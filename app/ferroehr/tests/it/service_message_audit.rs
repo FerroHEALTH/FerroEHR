@@ -95,7 +95,8 @@ async fn export_and_import_each_record_one_directed_extract_event() {
             .export_ehr(ehr, &Unscoped)
             .await
             .expect("extract_ehrs");
-        openehr_its::json::from_canonical_value(&exported).expect("EXTRACT")
+        openehr_its::json::from_canonical_value::<openehr_rm::prelude::Extract>(&exported)
+            .expect("EXTRACT")
     };
     target
         .import_ehr(None, extract, &Unscoped)
@@ -159,7 +160,8 @@ async fn the_extract_records_carry_the_categories_of_the_data() {
             .export_ehr(ehr, &Unscoped)
             .await
             .expect("extract_ehrs");
-        openehr_its::json::from_canonical_value(&exported).expect("EXTRACT")
+        openehr_its::json::from_canonical_value::<openehr_rm::prelude::Extract>(&exported)
+            .expect("EXTRACT")
     };
     target
         .import_ehr(None, extract, &Unscoped)

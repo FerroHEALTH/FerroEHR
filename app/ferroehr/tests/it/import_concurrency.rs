@@ -101,7 +101,7 @@ async fn folder_only_extract(source: &FerroEhrService) -> Extract {
         .export_ehr_extracts(spec, &Unscoped)
         .await
         .expect("folder-only export");
-    openehr_its::json::from_canonical_value(&exported).expect("folder EXTRACT")
+    openehr_its::json::from_canonical_value::<Extract>(&exported).expect("folder EXTRACT")
 }
 
 /// Two imports of the same container run at once: exactly one lands it, the

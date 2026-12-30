@@ -74,6 +74,7 @@ mod pools;
 pub mod process;
 pub mod recovery;
 mod usage_report_cmd;
+pub mod withdrawals;
 
 /// How long the audit chainer and forwarders get to stop on shutdown; what
 /// they leave waits in the store for the next run.
@@ -761,6 +762,7 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
     let booting = Booting::listen(&config.server.shared)
         .await
         .context("listening while the server boots")?;
+    config_check::refuse_declared(&config)?;
     let pools = pools::connect(&config, pools::Opening::Serving).await?;
     let pool = pools.clinical.clone();
     // The partitioned parents' planner statistics, which autovacuum never
@@ -770,6 +772,8 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
     // The declared deployment posture, over the clusters the pools actually
     // reached (#3226): `production` refuses here, `sandbox` says what is open.
     let deployment = evaluate_deployment(&config, &pools).await?;
+    // Nothing reads the record before a restored database is told apart (#8361).
+    let withdrawals = withdrawals::admitted(&config, &pools).await?;
 
     // The database's own subject-shape guard follows the declared namespaces
     // (#3241): stamped by the runtime role on every boot, read by the trigger.
@@ -902,11 +906,15 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
     if let Some(scim) = &config.auth.scim {
         service.spawn_contact_erasure(scim.erasure_minutes(), Duration::from_secs(60));
     }
+    // NOTE: GDPR Art. 17(1) and 5(1)(e), an erased person's images go though the server that
+    // erased the record stopped, and their digests a day later.
+    service.spawn_collected_blobs(Duration::from_mins(5));
     service.report_unplaced_archetypes().await;
     indicators.push(Arc::new(ArchetypeLineageHealth::new(Arc::clone(&service))));
     let upkeep = service.spawn_upkeep();
     let fence_copier = service.spawn_fence_copier();
     pmir::start(&service, &config, &mut indicators).context("starting the PMIR consumer")?;
+    indicators.extend(withdrawals.as_ref().map(withdrawals::health));
     let listener_sessions = policy::listen(&service, &config, config.pix.is_some()).await?;
     tracing::info!(
         budget = config.database.connection_budget,
@@ -991,14 +999,10 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
         .finish()
         .await
         .context("closing the listener of the boot")?;
-    let drained = Box::pin(ferroehr_rest::serve_full(
-        app_config,
-        service,
-        authz,
-        observability,
-    ))
-    .await
-    .context("serving ferroehr-rest")?;
+    let serving = ferroehr_rest::serve_full(app_config, service, authz, observability);
+    let drained = withdrawals::beside(withdrawals, Box::pin(serving))
+        .await
+        .context("serving ferroehr-rest")?;
     tracing::info!(?drained, "the listeners drained");
     instances::leave(&instances).await;
 

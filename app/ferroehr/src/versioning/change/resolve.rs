@@ -21,6 +21,7 @@ use super::{
 use crate::error::ServiceError;
 use crate::ids::{AllocatedVoId, EhrId, VoId};
 use crate::storage::render::index::Rendered;
+use crate::storage::version_repo::stated::Stated;
 use crate::telemetry::stage::{self, Stage};
 use crate::versioning::body::Body;
 use crate::versioning::coded::LIFECYCLE_STATE;
@@ -43,7 +44,7 @@ pub(super) async fn resolve_delete(
     vo_id: VoId,
     kind: Kind,
     expected: Option<Expected>,
-    (signature, lifecycle_text): (Option<String>, Option<String>),
+    (signature, lifecycle_text): (Option<String>, Option<Stated>),
     attestations: Vec<attestation::AttestationInput>,
     other_input_version_uids: Vec<String>,
 ) -> Result<ResolvedWrite, ServiceError> {
@@ -72,7 +73,7 @@ pub(super) async fn resolve_delete(
         tree: next.tree,
         lifecycle: lifecycle::state::DELETED.to_owned(),
         lifecycle_text: lifecycle_text
-            .and_then(|text| LIFECYCLE_STATE.text(lifecycle::state::DELETED, &text)),
+            .and_then(|text| LIFECYCLE_STATE.kept(lifecycle::state::DELETED, text)),
         preceding_uid: Some(next.preceding_uid),
         other_input_version_uids,
         template_id: None,
@@ -81,6 +82,7 @@ pub(super) async fn resolve_delete(
         rendered: None,
         content_digest: None,
         party_facts: None,
+        keeps_access: false,
         party_refs: Vec::new(),
         shared_from: None,
         preceding: None,
@@ -111,7 +113,7 @@ pub(super) struct Content {
     pub(super) kind: Kind,
     pub(super) body: Body,
     pub(super) lifecycle_state: Option<String>,
-    pub(super) lifecycle_text: Option<String>,
+    pub(super) lifecycle_text: Option<Stated>,
     pub(super) template_id: Option<String>,
     pub(super) signature: Option<String>,
     pub(super) attestations: Vec<attestation::AttestationInput>,
@@ -150,7 +152,7 @@ struct Placed {
     ehr_id: Option<EhrId>,
     ordinal: i32,
     tree: TreeId,
-    lifecycle: (String, Option<String>),
+    lifecycle: (String, Option<Stated>),
     preceding_uid: Option<String>,
     shared_from: Option<i32>,
     preceding: Option<Box<super::Preceding>>,
@@ -194,6 +196,7 @@ impl Prepared {
             rendered: Some(self.rendered),
             content_digest: Some(self.content_digest),
             party_facts: self.party_facts,
+            keeps_access: false,
             party_refs: self.party_refs,
             shared_from: placed.shared_from,
             preceding: placed.preceding,
@@ -232,8 +235,8 @@ pub(crate) fn canonical_text_and_digest(
 fn content_lifecycle(
     ctx: &SigningCtx<'_>,
     body: &Body,
-    (stated, text): (Option<String>, Option<String>),
-) -> Result<(String, Option<String>), ServiceError> {
+    (stated, text): (Option<String>, Option<Stated>),
+) -> Result<(String, Option<Stated>), ServiceError> {
     #[cfg(feature = "multimedia")]
     if let Some(engine) = ctx.multimedia {
         match body {
@@ -249,13 +252,17 @@ fn content_lifecycle(
     let _ = (ctx, body);
     let lifecycle = resolve_lifecycle(stated)?;
     reject_deleted_with_data(&lifecycle)?;
-    let text = text.and_then(|text| LIFECYCLE_STATE.text(&lifecycle, &text));
+    let text = text.and_then(|text| LIFECYCLE_STATE.kept(&lifecycle, text));
     Ok((lifecycle, text))
 }
 
 /// Stamp the version uid of the ACCEPTED body: the node rows the write
 /// decomposes it into reassemble to these bytes, and the released-generation
 /// reader's answer is what a later `stable` deployment reads back.
+///
+/// # Errors
+/// The refusal of [`profile::stamp`], and a body that does not serialize or
+/// names a malformed episode.
 fn prepare_body(
     ctx: &SigningCtx<'_>,
     kind: Kind,
@@ -271,15 +278,7 @@ fn prepare_body(
     ))?);
     let stable_compatible = {
         let _stage = stage::enter(Stage::Facts);
-        match &body {
-            Body::Canonical(canonical) => {
-                profile::stable_compatible(ctx.spec_profile, kind, canonical)
-            }
-            typed => {
-                ctx.spec_profile == crate::config::profile::SpecProfile::Stable
-                    || typed.expressible_in_released().unwrap_or(false)
-            }
-        }
+        profile::stamp(ctx.spec_profile, kind, &body)?
     };
     let rendered = body.render()?;
     let _stage = stage::enter(Stage::Facts);
@@ -419,9 +418,11 @@ pub(super) async fn resolve_modify(
     system::admit_content(kind, &content.body)?;
     external::admit_content(kind, &content.body, content.template_id.as_deref())?;
     person::refuse_altering_others(tx, kind, vo_id, &next.preceding).await?;
-    // the transition from the preceding version's state must be legal
-    // (master06 §Version Lifecycle state machine).
-    validate_transition(Some(&next.preceding_lifecycle), &lifecycle.0)?;
+    // NOTE: RM common master06 §Version Lifecycle: each transition is legal; the lost server
+    // judged those a replay stands in for, whose versions between are gone (#8361).
+    if !crate::party_binding::protect::rekey::restores(vo_id.0) {
+        validate_transition(Some(&next.preceding_lifecycle), &lifecycle.0)?;
+    }
     let body = prepare_body(ctx, kind, vo_id, next.tree, content.body)?;
     // Content equal to the preceding tip's is stored once: the new version
     // reads the tip's rows (its own, or the ones it shares), and nothing of

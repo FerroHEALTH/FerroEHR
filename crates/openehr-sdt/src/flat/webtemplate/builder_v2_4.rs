@@ -48,8 +48,8 @@ use openehr_lang::v1_1::beom::core::operator_kind::OperatorKind;
 use super::binding_v2_4::{bound_codes, split_operational, term_bindings_of};
 use super::cardinality_v2_4::{all_cardinalities, cardinalities};
 use super::constraint::{
-    SlotAssertion, SlotSemantics, WebTemplateArchetypeSlot, WebTemplateClosedAttribute,
-    WebTemplateExistence, WebTemplateStructuralStub,
+    self, SlotAssertion, SlotSemantics, WebTemplateArchetypeSlot, WebTemplateClosedAttribute,
+    WebTemplateExistence, WebTemplateSharedId, WebTemplateStructuralStub,
 };
 use super::facts::WebTemplateNodeFacts;
 use super::implicit;
@@ -116,7 +116,7 @@ pub fn build_web_template_v2_4(
     tree.max = 1;
 
     let tree = shape::finish(tree);
-    super::constraint::check_evaluable(&tree)?;
+    constraint::check_evaluable(&tree)?;
 
     Ok(WebTemplate {
         template_id,
@@ -460,6 +460,7 @@ fn build_children(
         node.existence = existence_constraints(co, &node.aql_path);
         node.prohibited_attributes = prohibited_under(ctx.prohibited, path);
         node.closed_attributes = closed_attributes(co, &node.aql_path, &ctx.overlay_parents);
+        node.shared_ids = shared_ids(co, node, &ctx.overlay_parents);
         node.structural_stubs = structural_stubs(ctx, term, co, &node.aql_path);
     }
     node.children = children;
@@ -1271,6 +1272,42 @@ fn closed_attributes(
         });
     }
     out
+}
+
+/// The objects of each container of `co`, the constraint of `node`, by path.
+///
+/// Nodes that redefine a parent node of at most one are alternatives, of which
+/// "only one can be applied at runtime" (AOM2 `master04.5` §VSONCO), and a flat
+/// template no longer says which do. So the largest lower bound of one path is
+/// asked for and no sum; the added upper bounds let more through than the parent.
+fn shared_ids(
+    co: &CObject,
+    node: &WebTemplateNode,
+    overlay_parents: &BTreeMap<String, String>,
+) -> Vec<WebTemplateSharedId> {
+    let object = |attribute: &CAttribute, child: &CObject| {
+        let id = object_archetype_node_id(child, overlay_parents);
+        let (least, most) = occurrences(child, Some(attribute), Some(&node.rm_type));
+        let name = name_constraint(child);
+        let path = build_path(
+            Some(node),
+            Some(&attribute.rm_attribute_name),
+            object_rm_type(child),
+            &id,
+            name.as_deref(),
+        );
+        (id, path, (least.unwrap_or(0).max(0), most))
+    };
+    co_attributes(co)
+        .iter()
+        .filter(|attribute| attribute.is_multiple)
+        .flat_map(|attribute| {
+            let objects = attribute.children.iter().flatten();
+            let filled = objects.filter(|child| !is_leaf_ignored(child));
+            let objects = filled.map(|child| object(attribute, child)).collect();
+            constraint::shared_ids(objects, i32::max)
+        })
+        .collect()
 }
 
 /// The admissible child identities of one attribute: its node-identified

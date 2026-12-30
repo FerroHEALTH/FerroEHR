@@ -24,7 +24,7 @@ use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use openehr_term::codes::{AuditChangeType, VersionLifecycleState};
 use uuid::Uuid;
 
-use crate::cdr::care::subject_of;
+use crate::cdr::care::{Care, subject_of};
 use crate::cdr::care_edit::{Unwritable, Written, edited, ended};
 use crate::cdr::care_write::CareRole;
 use crate::cdr::composition::VersionUid;
@@ -33,7 +33,7 @@ use crate::cdr::lifecycle::chosen_or_kept;
 use crate::cdr::parties::object_id;
 use crate::cdr::party_name::party_name;
 use crate::cdr::{Cdr, CdrError, Credential};
-use crate::http::handlers::care::{author, period_accepted};
+use crate::http::handlers::care::{author, judged, period_accepted};
 use crate::http::handlers::lost_answer::{Attempt, InState, Writer};
 use crate::http::handlers::record::header_beside;
 use crate::http::handlers::status::version_refused;
@@ -75,7 +75,7 @@ async fn find(
     credential: &Credential,
     ehr_id: Uuid,
     uid: Uuid,
-) -> Result<Option<PartyRelationship>, CdrError> {
+) -> Result<Option<Care>, CdrError> {
     let Some(subject) = subject_of(&cdr.ehr_status(credential, ehr_id).await?) else {
         return Ok(None);
     };
@@ -84,9 +84,8 @@ async fn find(
         .care_relationships(credential, &subject)
         .await?
         .into_iter()
-        .map(|care| care.relationship)
-        .find(|relationship| {
-            relationship
+        .find(|care| {
+            care.relationship
                 .uid
                 .as_ref()
                 .is_some_and(|uid| object_id(uid.value()) == id)
@@ -110,12 +109,17 @@ pub async fn show(
         cdr.relationship_history(&credential, uid),
     );
     let record = header_beside(head, false)?;
+    let mut unsure = false;
     let relationship = match found {
         Ok(None) => laravel::abort!(404),
-        Ok(Some(relationship)) => {
-            let read = cdr.carer(&credential, &relationship.target).await;
+        Ok(Some(care)) => {
+            let (read, judged) = futures::join!(
+                cdr.carer(&credential, &care.relationship.target),
+                judged(&cdr, &credential, std::slice::from_ref(&care), cdr_day()),
+            );
+            unsure = judged.unsure(&care);
             let carer = Part::of("a carer", read, |party| party_name(&party));
-            Ok(Detail::of(&relationship, carer, cdr_day()))
+            Ok(Detail::of(&care, carer, &judged))
         }
         Err(error) => Err(error),
     };
@@ -126,6 +130,7 @@ pub async fn show(
             uid => uid,
             record => record,
             relationship => Part::of("a care relationship", relationship, |detail| detail),
+            unsure => unsure,
             revisions => Part::of("care relationship history", history, |history| revisions(&history)),
             now => jiff::Timestamp::now().to_string(),
         },

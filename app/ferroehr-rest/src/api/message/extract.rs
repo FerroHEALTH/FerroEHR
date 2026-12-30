@@ -38,6 +38,7 @@ use openehr_rm::v1_2::ehr_extract::common::extract_spec::ExtractSpec;
 
 use ferroehr::ids::EhrId;
 use ferroehr::service::message::import_check::CompositionOutcome;
+use ferroehr::service::message::received::Received;
 
 use crate::api::refusals::NoCredential;
 use crate::api::{RequestParts, guarded_handler};
@@ -160,10 +161,10 @@ guarded_handler! {
                                           (`openehr-ehr`, `openehr-demographic`, \
                                           `openehr-synchronisation`, \
                                           `openehr-generic`, `generic-emr`, plus \
-                                          the catch-all `other`), or a \
-                                          selection this service does not support \
-                                          (`criteria`, an unsupported \
-                                          `commit_time_interval`).",
+                                          the catch-all `other`), an empty \
+                                          `item_list` or `criteria`, a criterion \
+                                          that is no AQL, or an unsupported \
+                                          `commit_time_interval`.",
              body = serde_json::Value),
             NoCredential,
             (status = 403, description = "The `EHR_ACCESS` settings of an EHR the \
@@ -248,8 +249,8 @@ guarded_handler! {
                                           and the caller may not write the \
                                           DEMOGRAPHIC API, or one of them there.",
              body = serde_json::Value),
-            (status = 409, description = "An EHR with the target id already \
-                                          exists, or the imported \
+            (status = 409, description = "The target id cannot be used for an \
+                                          import here, or the imported \
                                           `EHR_STATUS` names a subject another EHR \
                                           already holds (one EHR per subject, RM \
                                           ehr `master04` §EHR Status).",
@@ -330,7 +331,9 @@ guarded_handler! {
                                           status names a subject another EHR \
                                           holds, or the EHR is not modifiable and \
                                           the extract writes content without an \
-                                          `EHR_STATUS` that makes it so.",
+                                          `EHR_STATUS` that makes it so, or the EHR was \
+                                          created under an id that cannot be used \
+                                          for an import here.",
              body = serde_json::Value),
             (status = 415, description = "The request `Content-Type` is neither \
                                           `application/json` nor `application/xml`.",
@@ -567,11 +570,30 @@ pub(crate) async fn check_import(
 
 /// Decode the request body as a canonical `EXTRACT` (JSON or XML, per the
 /// shared RM body negotiation).
-fn read_extract(parts: &RequestParts) -> Result<Extract, RestError> {
-    Ok(negotiate::decode::rm_value::<Extract>(
-        &parts.headers,
-        &parts.body,
-    )?)
+///
+/// One whose COMPOSITIONs are of the released RM generation is read too
+/// ([`Received`]).
+fn read_extract(parts: &RequestParts) -> Result<Received, RestError> {
+    let (h, body) = (&parts.headers, &parts.body);
+    let refused = match negotiate::decode::rm_value::<Extract>(h, body) {
+        Ok(extract) => return Ok(extract.into()),
+        Err(refused) => refused,
+    };
+    let received = match (negotiate::content_type_format(h), &refused) {
+        (Some(negotiate::WireFormat::CanonicalJson), _) => {
+            negotiate::decode::refuse_repeated_names(body)
+                .and_then(|()| negotiate::decode::json_value(h, body))
+                .ok()
+                .and_then(Received::with_released)
+        }
+        (Some(negotiate::WireFormat::CanonicalXml), ApiError::BadRequest(_)) => {
+            std::str::from_utf8(body)
+                .ok()
+                .and_then(Received::with_released_xml)
+        }
+        _ => None,
+    };
+    received.ok_or_else(|| refused.into())
 }
 
 /// The OPTIONAL `ehr_id` query parameter of `import_ehr`.

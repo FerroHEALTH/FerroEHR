@@ -75,11 +75,13 @@ use crate::service::FerroEhrService;
 use crate::service::ehr::access_settings::check_written_settings;
 use crate::service::ehr::scope::ScopeJudge;
 use crate::service::message::import_check::Imported;
-use crate::service::message::import_containers::push_version;
+use crate::service::message::import_containers::{clone_target, push_version};
+use crate::service::message::import_erased::id_taken;
+use crate::service::message::received::Received;
 use crate::storage::ehr_repo;
 use crate::versioning::Kind;
 use crate::versioning::audit::{change_type, change_type_code};
-use crate::versioning::coded::{CHANGE_TYPE, Coded, LIFECYCLE_STATE};
+use crate::versioning::coded::{CHANGE_TYPE, Coded, LIFECYCLE_STATE, unwritable};
 use crate::versioning::import::{ImportContainer, ImportVersion, commit_import};
 use crate::versioning::import_parties::commit_demographic_import;
 use crate::versioning::lifecycle;
@@ -90,7 +92,6 @@ use crate::versioning::object_version_id::{
 };
 use openehr_base::prelude::ObjectRef;
 use openehr_rm::v1_2::common::generic::audit_details::AuditDetails;
-use openehr_rm::v1_2::ehr_extract::common::extract::Extract;
 use openehr_rm::v1_2::ehr_extract::common::extract_chapter::ExtractChapter;
 
 impl FerroEhrService {
@@ -112,7 +113,7 @@ impl FerroEhrService {
     ///   source EHR id when `an_ehr_id` is absent, or any content item /
     ///   `ORIGINAL_VERSION` is malformed (see the parse errors in this module).
     /// - `ehr_create_fail_duplicate_id` — an EHR with the target id already
-    ///   exists (`import_ehr` requires an empty target).
+    ///   exists (`import_ehr` requires an empty target), or was erased here.
     /// - `Conflict` (`409`) — the imported `EHR_STATUS` names a subject another
     ///   EHR in this repository already holds (one EHR per subject — RM ehr
     ///   master04 §EHR Status).
@@ -124,27 +125,49 @@ impl FerroEhrService {
     pub async fn import_ehr(
         &self,
         an_ehr_id: Option<EhrId>,
-        an_extract: Extract,
+        an_extract: impl Into<Received> + Send,
+        scope: &dyn ScopeJudge,
+    ) -> Result<Imported, ServiceError> {
+        let an_extract: Received = an_extract.into();
+        let named = clone_target(an_ehr_id, &an_extract).ok();
+        match (
+            Box::pin(self.cloned_ehr(an_ehr_id, &an_extract, scope)).await,
+            named,
+        ) {
+            (Err(refused), Some(ehr_id)) => Err(self.id_refused(ehr_id, refused).await),
+            (answered, _) => answered,
+        }
+    }
+
+    /// Imports the EHR of `an_extract` for [`Self::import_ehr`].
+    ///
+    /// # Errors
+    /// As [`Self::import_ehr`].
+    async fn cloned_ehr(
+        &self,
+        an_ehr_id: Option<EhrId>,
+        an_extract: &Received,
         scope: &dyn ScopeJudge,
     ) -> Result<Imported, ServiceError> {
         let (containers, parties) = self
-            .admitted(&an_extract, Operation::ImportEhr, scope)
+            .admitted(an_extract, Operation::ImportEhr, scope)
             .await?;
         self.check_imported_episodes(&containers, &parties, None)
             .await?;
         super::import_policy::require_ehr_status(&containers)?;
 
-        let ehr_id = match an_ehr_id {
-            Some(id) => id,
-            None => source_ehr_id(&an_extract)?,
-        };
+        let ehr_id = clone_target(an_ehr_id, an_extract)?;
         let checking = self.check_beside(&containers).await?;
 
         let audit = self.audit(change_type::CREATION, "EHR Extract import");
         let signing = self.signing_ctx();
-        self.import_parties(&signing, &audit, parties)
-            .await
-            .map_err(ServiceError::flattened)?;
+        if !parties.is_empty() {
+            // The parties commit on their own, so a refusal by the id leaves none behind.
+            super::import_erased::free_target(&mut *acquire(&self.pool).await?, ehr_id).await?;
+            self.import_parties(&signing, &audit, parties)
+                .await
+                .map_err(ServiceError::flattened)?;
+        }
 
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await.map_err(ServiceError::from)?;
@@ -156,8 +179,9 @@ impl FerroEhrService {
         // clone-target EHR row is inserted here (master06 §Copying Case-1)
         // rather than through the EHR create, which would mint a fresh EHR_STATUS.
         if !ehr_repo::insert_bare_ehr(&mut tx, ehr_id, &self.effective_system_id()).await? {
-            return Err(super::import_policy::duplicate_target(ehr_id));
+            return Err(id_taken(ehr_id));
         }
+        super::import_erased::never_erased(&mut tx, ehr_id).await?;
         let touches_ehr_access = containers.iter().any(|c| c.kind == Kind::EhrAccess);
         let landed: Vec<VoId> = containers.iter().map(|c| c.vo_id).collect();
         commit_import(&mut tx, &signing, &self.privacy, ehr_id, &audit, containers)
@@ -228,12 +252,28 @@ impl FerroEhrService {
     pub async fn import_ehr_extract(
         &self,
         an_ehr_id: EhrId,
-        an_extract: Extract,
+        an_extract: impl Into<Received> + Send,
+        scope: &dyn ScopeJudge,
+    ) -> Result<ImportNotices, ServiceError> {
+        match Box::pin(self.landed_extract(an_ehr_id, &an_extract.into(), scope)).await {
+            Err(refused) => Err(self.id_refused(an_ehr_id, refused).await),
+            landed => landed,
+        }
+    }
+
+    /// Lands the objects of `an_extract` for [`Self::import_ehr_extract`].
+    ///
+    /// # Errors
+    /// As [`Self::import_ehr_extract`].
+    async fn landed_extract(
+        &self,
+        an_ehr_id: EhrId,
+        an_extract: &Received,
         scope: &dyn ScopeJudge,
     ) -> Result<ImportNotices, ServiceError> {
         self.admit_import_target(an_ehr_id).await?;
         let (containers, parties) = self
-            .admitted(&an_extract, Operation::ImportEhrExtract, scope)
+            .admitted(an_extract, Operation::ImportEhrExtract, scope)
             .await?;
         self.check_imported_episodes(&containers, &parties, Some(an_ehr_id))
             .await?;
@@ -355,44 +395,6 @@ fn kind_from_x_versioned(xtype: &str) -> Option<Kind> {
     }
 }
 
-/// The source EHR id an `import_ehr` clone reuses when no fixed id is given:
-/// the `ehr_id` of the manifest entity the extract's entity chapter is keyed
-/// by, or of the manifest's one entity when the content sits in a plain
-/// chapter (master06 §Copying Case 1; `extract_entity_chapter.adoc`).
-pub(super) fn source_ehr_id(extract: &Extract) -> Result<EhrId, ServiceError> {
-    let entities = extract
-        .specification
-        .as_ref()
-        .map_or(&[][..], |s| &*s.manifest.entities);
-    let key = extract
-        .chapters
-        .iter()
-        .flatten()
-        .find_map(|chapter| match chapter {
-            ExtractChapter::ExtractEntityChapter(entity) => Some(&entity.extract_id_key),
-            ExtractChapter::ExtractChapter(_) => None,
-        });
-    let entity = match (key, entities) {
-        (Some(key), _) => entities.iter().find(|e| &e.extract_id_key == key),
-        (None, [only]) => Some(only),
-        (None, _) => None,
-    };
-    let raw = entity.and_then(|e| e.ehr_id.as_deref()).ok_or_else(|| {
-        ServiceError::precondition(
-            "import_ehr without a fixed ehr_id requires the extract's EXTRACT_SPEC manifest \
-             to name the source EHR id of its entity chapter",
-        )
-    })?;
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the mapped error already echoes the rejected token; the \
-                  discarded `uuid::Error` adds only its own wording, which \
-                  is not part of the wire contract"
-    )]
-    raw.parse()
-        .map_err(|_| ServiceError::precondition(format!("source ehr_id {raw:?} is not a UUID")))
-}
-
 /// Parse a received `EXTRACT` into the sets of versioned objects to import,
 /// grouped by cloned `vo_id` (the received `uid.object_id()` — master06
 /// §Copying): the EHR-owned containers plus any demographics-chapter parties
@@ -404,9 +406,10 @@ pub(super) fn source_ehr_id(extract: &Extract) -> Result<EhrId, ServiceError> {
 /// An import lands in one EHR, so an extract carrying the chapters of more
 /// than one entity (`master04-common_package.adoc` §The Manifest) is refused.
 pub(super) fn parse_import_containers(
-    extract: &Extract,
+    received: &Received,
 ) -> Result<(Vec<ImportContainer>, Vec<ImportContainer>), ServiceError> {
-    let entity_chapters = extract
+    let entity_chapters = received
+        .extract()
         .chapters
         .iter()
         .flatten()
@@ -417,7 +420,7 @@ pub(super) fn parse_import_containers(
             "an import lands in one EHR; the extract carries {entity_chapters} entity chapters"
         )));
     }
-    let value = openehr_its::json::to_canonical_value(extract);
+    let value = received.canonical();
     let empty: Vec<Value> = Vec::new();
     let mut by_container: BTreeMap<VoId, ImportContainer> = BTreeMap::new();
     let mut parties: BTreeMap<VoId, ImportContainer> = BTreeMap::new();
@@ -649,6 +652,11 @@ fn parse_wrapped_commit_audit(ov: &Value) -> Result<Value, ServiceError> {
         )));
     }
     storable_text(CHANGE_TYPE, &change_type.value)?;
+    if let Some(why) = unwritable(change_type) {
+        return Err(ServiceError::precondition(format!(
+            "imported commit_audit.change_type {why}"
+        )));
+    }
     #[expect(
         clippy::map_err_ignore,
         reason = "the mapped error already echoes the rejected token; the \
@@ -743,6 +751,7 @@ fn parse_imported_version(ov: &Value) -> Result<(VoId, ImportVersion), ServiceEr
         ))
     })?;
     storable_text(LIFECYCLE_STATE, lifecycle_text.unwrap_or_default())?;
+    let lifecycle_state_text = crate::versioning::coded::received_state(ov, &lifecycle_state)?;
 
     // data: Void (absent/null) exactly for a 523|deleted| version (master06
     // §Logical Deletion).
@@ -780,8 +789,7 @@ fn parse_imported_version(ov: &Value) -> Result<(VoId, ImportVersion), ServiceEr
             creating_system_id,
             preceding_version_uid,
             other_input_version_uids,
-            lifecycle_state_text: lifecycle_text
-                .and_then(|text| LIFECYCLE_STATE.text(&lifecycle_state, text)),
+            lifecycle_state_text,
             lifecycle_state,
             contribution,
             commit_audit,

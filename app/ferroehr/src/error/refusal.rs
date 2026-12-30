@@ -273,7 +273,7 @@ impl super::ServiceError {
 /// it: a typed conflict names itself, a codec fault and a driver failure read
 /// as curated text.
 fn storage_message(e: &crate::storage::error::StorageError) -> String {
-    use crate::storage::error::{CODEC_MESSAGE, INTERNAL_MESSAGE, StorageError};
+    use crate::storage::error::{CODEC_MESSAGE, INTERNAL_MESSAGE, JOURNAL_MESSAGE, StorageError};
     match e {
         StorageError::ContributionUidInUse(_)
         | StorageError::TrunkPositionInUse { .. }
@@ -291,6 +291,7 @@ fn storage_message(e: &crate::storage::error::StorageError) -> String {
         | StorageError::DanglingReference(_)
         | StorageError::FenceKey(_)
         | StorageError::FenceRandom(_) => INTERNAL_MESSAGE.to_owned(),
+        StorageError::JournalRefuses => JOURNAL_MESSAGE.to_owned(),
         StorageError::GuardMoved(_) => "the record moved while the write was judged".to_owned(),
     }
 }

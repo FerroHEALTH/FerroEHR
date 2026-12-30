@@ -269,7 +269,10 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   inserts the rows they name, a version written into an existing
   contribution, an imported version and an archive load write nothing unless
   those rows are stored, the EHR erasure deletes no audit a stored row still
-  names, and `change_control_integrity` holds it across every writer. The per-EHR entry index
+  names, and `change_control_integrity` holds it across every writer. The
+  EHR erasure locks the row of the EHR first, so a commit under way ends before
+  it and goes with it, and `erasure_reach` fails for a table that has no place
+  in the erasure (#8670). The per-EHR entry index
   `idx_node_hot_ehr_entry` (#7553) keys an EHR's rows by class and archetype
   parts (entity, major, concept) and carries the version, the nested-set
   interval and the start time, so a statement over named EHRs reads the
@@ -314,6 +317,13 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   it is not openEHR's English rubric of the code, and is `NULL` otherwise. A
   read serves it as committed, in the language it was written in (RM
   `data_types`, `DV_CODED_TEXT`), and gives the rubric where it is `NULL`.
+  The whole `DV_CODED_TEXT` is kept as `jsonb` only where it states more than a code
+  and a text: `mappings`, `formatting`, `hyperlink`, `language`, `encoding`, the
+  code's `preferred_term`, or a release of the terminology. A read then serves that.
+  A version keeps it in `lifecycle_state_stated`, an audit in a row of
+  `commit_audit_stated`, written in the audit's transaction and erased with it. Such
+  an audit always has a `change_type_text`, and the `commit_audit` view looks for the
+  row only where that is set, so no other audit costs a byte or a probe.
 - **The supporting relations** — `ehr`, `contribution` and `commit_audit`;
   `ehr_folder` and `item_tag`, which stand outside change control; the
   definition stores `template_ref`, `template_store`, `archetype_store`,
@@ -324,7 +334,9 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   lift of the last mark writes the commits it hid again for every reader,
   `extensions::outbox::lifted`); and
   `blob_ref`, which records that a version references an externalized
-  multimedia blob so collection is an index probe rather than a scan of `node`.
+  multimedia blob so collection is an index probe rather than a scan of `node`,
+  with `blob_collected`, which holds the blobs an erasure leaves until they are
+  gone and refuses a version whose blob was deleted beside its commit.
   Each replica holds the addresses `template_ref` registers in memory
   (`service::definition::registered`), refreshed through `LISTEN` on
   `ferroehr_template_ref`, which a registration or a release notifies, so a
@@ -900,6 +912,38 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   database together). Schema preparation runs per database: the `ext` set is
   applied by whichever domain reaches that database first, so two co-located
   domains share one `ext` and a relocated domain carries its own copy.
+- **The journal of withdrawals (`ferroehr::withdrawals`, `[recovery]`, #8361).** A
+  restore brings back what was withdrawn since the backup, so each such act is
+  also kept outside the database. The act notes the id of
+  its EHR or party in its own transaction and runs no statement more: the row of an erased
+  EHR in `ehr_deletion` is its note, the statement that commits a later version of a
+  party writes one in `withdrawal_note` unless the facts every binding and grant is
+  derived from (`party_binding::derive::Facts`) and the lifecycle state are as they
+  were (`storage::withdrawal_note::keeps_access`), so no kind of access is listed, and the trigger that
+  announces changed access settings notes them. Rarer acts have a trigger of their
+  own. Other commits cost nothing and nothing is notified. The copier
+  (`ferroehr-server::withdrawals`) asks each store once a second, takes the notes up
+  in `withdrawal`, one row for each object, and writes a numbered line of what the
+  object gives access to now (`withdrawals::access`) to
+  `journal_dir`, each naming the digest of the one before, its content sealed
+  with AES-256-GCM under `key_file`. No request waits for it. `withdrawal_head`
+  names the store's newest line: a journal that goes on after it means a restored
+  store, one that ends before it an older journal, another digest a second
+  database, and the server and the operator's commands work on none of them. A store
+  that holds records and keeps no journal, and one that keeps a journal
+  (`withdrawal_head.kept`) under a configuration without `[recovery]`, are refused too
+  until a person accepts it by name (`recovery accept-gap`). While none is kept no note
+  is written. `recovery replay --journal` notes the newest line of each object as owed in
+  one transaction, holds what the object gives access to against it, writes what differs
+  through the service function a request uses, and reads the store again: only an equal
+  one is done. No clock is asked. A person is given back no login and no role they were given since; their
+  relationships and the content of any other party come back as the line has them. An act that
+  was done on an object since the restore, or while no journal was kept, is left to a person in
+  every run. A newer line removes the content of the older ones, so
+  the journal holds no history of a person's choices, and lines go after
+  `keep_days`. While the journal cannot be written the clinical store refuses
+  the act (`FE361`, `503`); the party store never refuses to end an access. No
+  openEHR spec governs a restore: our own design.
 - **One checkout per pool per request.** Every REST request runs inside
   `db::acquire::request_scope`: the connection a request takes from a pool is
   kept between its statements and returns to the pool when the request
@@ -2721,9 +2765,12 @@ server's own committer, under the ceiling and the element rules. It is
 idempotent per client and operation. **Our own design.**
 
 **Basic users' roles and scopes, and the privileged grants** (#5438). A
-Basic user bound to a `PERSON` holds, beside its `[[auth.basic.users]]`
-table, the roles and SMART scopes its `hold_roles` and `hold_scopes` grants
-name (`ferroehr-rest` `authn::grants::basic`), which every gate then reads.
+Basic user bound to a `PERSON` holds the roles and SMART scopes its
+`hold_roles` and `hold_scopes` grants name (`ferroehr-rest`
+`authn::grants::basic`), which every gate then reads; `[[auth.basic.users]]`
+has a key for neither. Of the grants of the person themself or a representative
+only `hold_scopes` counts, and of it the `patient/` scopes
+(`party::own::scopes`, #8555), on the records the binding names.
 A token's roles and scopes stay the token's: its issuer is their authority,
 and a SMART scope is what the user consented to (SMART App Launch 2.2.0,
 Scopes and Launch Context). The privileges beyond clinical access are
@@ -2736,9 +2783,7 @@ privileged role of `[authz.rbac]` (`admin_role`) is reserved: a
 `hold_roles` grant naming it is
 `403` at commit (`GrantCeiling::with_reserved_roles`) and never honoured, so
 the administrator authority never comes from the party
-store. The keys `[[auth.basic.users]] roles` and `scopes` belong to
-`ferrohealth-smart`, so they leave the schema with that crate. **Our own
-design.**
+store. **Our own design.**
 
 **Just-in-time admission** (`party_binding::grants::admission`, #5441). Which
 first logins of a bound issuer create a provisional `PERSON` is policy,

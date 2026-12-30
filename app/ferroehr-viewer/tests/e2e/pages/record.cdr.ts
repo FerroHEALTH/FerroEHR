@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import { aql, done, fixture, get, json, read, remove, type Answer, type Asked, type Reply } from '../answer.ts';
+import { TWIN_EHRS } from '../apart.ts';
 import { isArchived } from '../archived.ts';
 import { DRAFTS_EHR, draftedRows } from '../drafts.ts';
 
@@ -205,7 +206,8 @@ function allergies(): Rows {
 function listed(reply: (asked: Asked) => Reply): (asked: Asked) => Reply {
     return (asked) => {
         const ehrId = asked.aql?.parameters.ehr_id;
-        if (isArchived(ehrId)) return json({ columns: [], rows: [] });
+        // The older of a patient's two records holds nothing, and the newer one does.
+        if (isArchived(ehrId) || ehrId === TWIN_EHRS[1]) return json({ columns: [], rows: [] });
         const drafted = ehrId === DRAFTS_EHR ? draftedRows(asked.aql?.q ?? '') : null;
         return drafted === null ? reply(asked) : json({ columns: [], rows: drafted });
     };

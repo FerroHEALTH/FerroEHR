@@ -11,7 +11,7 @@
 #   2. it is backed up, thrown away and restored;
 #   3. a volume with its secrets is lost, which the start says, and it gets new ones;
 #   4. a new installation starts with the shipped configuration;
-#   5. the databases of 6.0.0-rc17 and 6.0.0-rc18 move, and a store made without
+#   5. the databases of 6.0.0-rc17, rc18 and rc19 move, and a store made without
 #      the roles is refused, unchanged, until it has its rights.
 #
 # Each time PostgreSQL has to refuse the logins of the server what they may not
@@ -134,7 +134,7 @@ quickstart_people() {
   cat > ferroehr.production.toml <<'TOML'
 [deployment]
 profile = "production"
-accepts = ["plaintext_listener", "shared_cluster", "open_ehr_access_default", "rbac_off"]
+accepts = ["plaintext_listener", "shared_cluster", "open_ehr_access_default", "rbac_off", "withdrawals_not_kept"]
 
 [auth.issuer.basic_users]
 issuer = "https://basic-users.ferroehr.invalid"
@@ -301,7 +301,7 @@ follow "$PAGE" production-files
 cmp -s ferroehr.production.toml "$WORK/filled-in" || fail "fetching the files again overwrites a filled-in configuration"
 follow "$PAGE" production-start
 logins_are_apart "of a new installation"
-expect '.gaps == ["shared_cluster", "plaintext_listener"]' "a new installation lacks another separation than the two it says"
+expect '.gaps == ["shared_cluster", "plaintext_listener", "withdrawals_not_kept"]' "a new installation lacks another separation than the three it says"
 https /ferroehr/rest/status > "$ANSWER"
 expect '.status' "the server does not answer over HTTPS"
 [[ "$(command curl -s -o /dev/null -w '%{http_code}' --cacert "$WORK/root.crt" https://localhost/management/info)" == 404 ]] \
@@ -319,7 +319,7 @@ throw_away
 mkdir "$WORK/stores"
 cd "$WORK/stores"
 cp "$ATTACHED/separate-logins.sql" .
-for older in 6.0.0-rc17 6.0.0-rc18; do
+for older in 6.0.0-rc17 6.0.0-rc18 6.0.0-rc19; do
   echo "==> The database of $older moves"
   store "ghcr.io/ferrohealth/ferroehr-postgres:$older"
   server_in_store "ghcr.io/ferrohealth/ferroehr:$older" migrate "FERROEHR__DATABASE__URL=postgres://ferroehr:ferroehr@127.0.0.1:5432/ferroehr"

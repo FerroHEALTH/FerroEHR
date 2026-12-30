@@ -151,7 +151,7 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
                     {row.original.archivedAt !== null ? <StatusBadge tone="warn">{t.archived}</StatusBadge> : null}
                     {row.original.queryable ? null : <StatusBadge tone="warn">{t.notQueryable}</StatusBadge>}
                     {row.original.modifiable ? null : <StatusBadge tone="warn">{t.notModifiable}</StatusBadge>}
-                    {row.original.queryable && row.original.modifiable ? (
+                    {row.original.archivedAt === null && row.original.queryable && row.original.modifiable ? (
                         <StatusBadge tone="ok">{t.queryable}</StatusBadge>
                     ) : null}
                 </span>

@@ -105,8 +105,9 @@ terminology, and in `outcome.description` the step that refused and the
 directive or policy of that step, such as `step 2 (restriction): directive 1
 of EHR_ACCESS 5a1c…::cdr.example.org::2`. This holds for the `404` of an
 opt-out or a restriction too: the response says nothing (EHDS Art. 8), and
-the entry says why, to a reviewer. The person and their representative see
-that an access was refused, to whom and when, and no reason. A justified access and an emergency name their
+the entry says why, to a reviewer. The person sees
+that an access was refused, to whom and when, and no reason; a representative does not
+read of a refusal that names no object. A justified access and an emergency name their
 justification with the reason, so the person sees them in their access log
 (EHDS Art. 9 and 11(5)). The EHDS record
 writes the versions the grounds name after the data permit at
@@ -275,8 +276,8 @@ One EHR's log is read with AQL, on the ITS-REST query endpoint, by the person it
 is about, their representative and a reviewer. A natural person has the right to
 know who accessed their data, free of charge and without delay (Regulation (EU)
 2025/327, EHDS, Art. 9(1) and (2)), and a representative reads it for them
-(Art. 4(2)). The log needs a scope, as every query does, so give it to the
-application they use:
+(Art. 4(2)). The log needs a scope, as every query does. With a token, give it to
+the application they use:
 
 | Who reads | Scope of the token | What the token names besides |
 |---|---|---|
@@ -284,10 +285,22 @@ application they use:
 | a representative | `patient/aql-*.s` | the EHR of the person they represent, as the launch context |
 | a reviewer | `user/aql-*.s` | a role of the admin class (`admin_role`) |
 
-A token without the scope is refused with `403`. A person or a representative
-who signs in with HTTP Basic holds no scope and cannot read the log
-([#8555](https://github.com/FerroHEALTH/FerroEHR/issues/8555)): give them an application that signs in with a token. Name the EHR
-as the query's `ehr_id`:
+With HTTP Basic, give it to their `PERSON` in a `hold_scopes` grant
+([Operational policy](operational-policy.md#what-the-grants-decide)):
+
+| Who reads | Scope of the grant |
+|---|---|
+| the person | `patient/aql-*.s` |
+| a representative | `patient/aql-*.s` |
+| a reviewer | `user/aql-*.s` |
+
+The server gives a `hold_scopes` grant only when `[authz.grants] allowed` names
+`hold_scopes`, which it does not by default: add it there before you write the grant.
+
+A caller without the scope is refused with `403`. For a person and a
+representative on HTTP Basic no other scope than a `patient/` one counts. A
+person reads only their own log and a representative only the log of someone they
+represent. Name the EHR as the query's `ehr_id`:
 
 ```sql
 SELECT l FROM ACCESS_LOG_ENTRY l
@@ -347,8 +360,28 @@ entry, so a reviewer who does not know the EHR cannot find it.
   `reason` and `description` of a refusal, and the accessor members a
   [restriction](#restricting-the-subject-view-ehds-art-93) withholds. An entry about a composition held from the person under EHDS Art.
   3(3) is left out until the hold ends, as in the [subject-scoped ITI-81
-  read](audit.md#while-a-composition-is-held-from-the-person). A query scoped to any
+  read](audit.md#while-a-composition-is-held-from-the-person), and so is the entry of
+  a contribution once every document in it is held. A read of the register of holds is an
+  act on the register and stands in the reviewer's view alone. While [the access-delay
+  register](access-control.md#delayed-access-by-the-person-ehds-art-33) is on, an entry
+  that names its document shows the categories of it. An entry that covers several
+  documents, such as that of a query, an export or a contribution, shows who accessed,
+  when and for which purpose, and no categories, origins or retention date; that of a
+  contribution names it, and a read of the contribution answers the documents in it. No entry then shows how many rows or objects an access answered, whether or
+  not a composition is held at the time. A query scoped to any
   other EHR is refused, as every read of it is.
+- A **representative** reads the subject view under the directives of the record,
+  as they read the record itself. The log leaves out, in every query and on every
+  page: an entry that names an object or a contribution the directives keep from
+  them, or one the store no longer holds; an entry about the `EHR_ACCESS`; and an
+  access that was not granted and names no object. No entry shows them its
+  `authorisations`, the number of rows or objects an access answered, or the categories and
+  origins of an item that names no single object, such as a query's: each could
+  tell that the record holds more than they may read. They do read who accessed
+  what, when and for which purpose, an emergency access included (EHDS Art. 9(1)
+  and (2)). The stated reason is in the person's own log, which holds all of it.
+  The server reads the log for them from the newest entry asked for until the page
+  is full, so a page deep in the log costs more than the first.
 - The **full view**, each record in its ITS-JSON form, goes to
   a reviewer: a caller the admin class admits (`admin_role` under RBAC).
 - Every other caller is refused with `403`. The log has its own access

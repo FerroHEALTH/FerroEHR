@@ -15,6 +15,9 @@ test('no page of an archived record says that the CDR returned nothing', async (
         await page.goto(`/patients/${ARCHIVED_EHR}${list}`);
         await expect(page.getByText(/^This record is archived since /)).toBeVisible();
         await expect(page.getByText('This record is archived. Its content is not shown.').first()).toBeVisible();
+        const header = page.locator('#main');
+        await expect(header.getByText('Archived', { exact: true }).first()).toBeVisible();
+        await expect(header.getByText('Queryable', { exact: true })).toHaveCount(0);
         await expect(page.getByText(/The CDR returned no/)).toHaveCount(0);
         await expect(page.getByText('All 0', { exact: true })).toHaveCount(0);
         await expect(page.getByText('0 compositions', { exact: true })).toHaveCount(0);
@@ -40,8 +43,17 @@ test('an archived composition without its name is not called foreign or gone', a
             .filter({ visible: true })
             .first(),
     ).toBeVisible();
-    await expect(page.getByText('A composition no longer listed')).toHaveCount(0);
+    // Each is told from the others by its id, and the question before a release names it.
+    await expect(
+        page.getByText('2b3c4d5e-1f2a-4b3c-9d4e-5f6a7b8c9d0e').filter({ visible: true }).first(),
+    ).toBeVisible();
+    await expect(page.getByText(/This record is archived, so its compositions are not listed/)).toBeVisible();
     await capture(page, 'archived-legal-marks');
+    await page.getByRole('button', { name: 'Release…' }).click();
+    const release = page.getByRole('alertdialog', { name: 'Release the composition to the person' });
+    await expect(release.getByText('2b3c4d5e-1f2a-4b3c-9d4e-5f6a7b8c9d0e')).toBeVisible();
+    await expect(release.getByRole('link', { name: 'Open the composition' })).toBeVisible();
+    await capture(page, 'archived-legal-marks-release', { fullPage: false });
 });
 
 test('every reader of a record learns that it is archived', async ({ page }) => {

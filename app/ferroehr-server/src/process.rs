@@ -10,6 +10,7 @@
 
 use std::error::Error;
 use std::ffi::OsString;
+use std::num::NonZeroU8;
 use std::process::ExitCode;
 
 use ferrohealth_server::run::{EXIT_CONFIG, Failure, Run};
@@ -20,6 +21,14 @@ use crate::Cli;
 ///
 /// The AOM engine's recursive walks overflow Tokio's 2 MiB default (#3062).
 const RUNTIME_THREAD_STACK_BYTES: usize = 16 * 1024 * 1024;
+
+/// The exit code of a schema migration that could not have its lock:
+/// `EX_TEMPFAIL` of `sysexits(3)`, the failure a later start may not meet.
+const EXIT_MIGRATION_BLOCKED: NonZeroU8 = NonZeroU8::MIN.saturating_add(74);
+
+/// The exit code of a sweep that found versions whose image is gone (#8703): no
+/// failure of the command, and nothing a second run repairs.
+const EXIT_IMAGES_MISSING: NonZeroU8 = NonZeroU8::MIN.saturating_add(2);
 
 /// Runs the `ferroehr` binary with the command line `args`, the program name
 /// included, and returns the process exit code.
@@ -40,7 +49,9 @@ where
 ///
 /// Returns the [`Failure`] of the selected subcommand: a configuration the
 /// binary refuses exits [`EXIT_CONFIG`] (78, `EX_CONFIG` of `sysexits(3)`),
-/// every other boot, probe or serve failure exits 1.
+/// a migration that could not have its lock exits 75 (`EX_TEMPFAIL`), a sweep that
+/// found versions whose image is gone exits 3, and every
+/// other boot, probe or serve failure exits 1.
 pub async fn run(cli: Cli) -> Result<ExitCode, Failure> {
     Box::pin(crate::dispatch(cli))
         .await
@@ -49,22 +60,71 @@ pub async fn run(cli: Cli) -> Result<ExitCode, Failure> {
 }
 
 /// The failure `error` ends the process with: [`EXIT_CONFIG`] when its cause
-/// chain holds a refusal of the configuration, 1 otherwise.
+/// chain holds a refusal of the configuration, [`EXIT_MIGRATION_BLOCKED`] when
+/// it holds a migration that could not have its lock, [`EXIT_IMAGES_MISSING`] when it
+/// says that images are gone, 1 otherwise.
 fn failure(error: anyhow::Error) -> Failure {
     let refused = error.chain().any(refuses_configuration);
+    let blocked = error.chain().any(blocked_migration);
+    let missing = error.chain().any(images_missing);
     let failure = Failure::boxed(error);
     if refused {
         failure.with_code(EXIT_CONFIG)
+    } else if blocked {
+        failure.with_code(EXIT_MIGRATION_BLOCKED)
+    } else if missing {
+        failure.with_code(EXIT_IMAGES_MISSING)
     } else {
         failure
     }
 }
 
 /// Whether `cause` is a refusal of the configuration: the loader's, the
-/// semantic validation's, the `[auth]` rules' or the SCIM endpoint's check.
+/// semantic validation's, the `[auth]` rules', the SCIM endpoint's check or the
+/// deployment profile's.
 fn refuses_configuration(cause: &(dyn Error + 'static)) -> bool {
     cause.is::<ferroehr::config::loader::ConfigErrors>()
         || cause.is::<ferroehr::config::loader::ConfigError>()
         || cause.is::<ferroehr::config::auth::AuthConfigError>()
         || cause.is::<ferroehr_rest::scim::endpoint::EndpointError>()
+        || cause.is::<crate::config_check::DeploymentRefused>()
+}
+
+/// Whether `cause` is a schema migration that could not have its lock.
+fn blocked_migration(cause: &(dyn Error + 'static)) -> bool {
+    matches!(
+        cause.downcast_ref(),
+        Some(ferroehr::db::DbError::MigrationBlocked { .. })
+    )
+}
+
+/// Whether `cause` says that a sweep found versions whose image is gone.
+fn images_missing(cause: &(dyn Error + 'static)) -> bool {
+    cause.is::<crate::db_cmd::MissingImages>()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A sweep that found images gone is told apart from one that failed, by its status.
+    #[test]
+    fn a_sweep_that_found_images_gone_exits_3() {
+        let error = anyhow::Error::new(crate::db_cmd::MissingImages(2));
+        assert_eq!(failure(error).code().get(), 3);
+    }
+
+    /// A start whose migration could not have its lock is told apart from every
+    /// other failure by its status, 75.
+    #[test]
+    fn a_blocked_migration_exits_75() {
+        let blocked = ferroehr::db::DbError::MigrationBlocked {
+            migration: "clinical/0032".to_owned(),
+            waited: ferroehr::db::lock_wait::Waited(None),
+            source: sqlx::migrate::MigrateError::Dirty(32),
+        };
+        let error = anyhow::Error::new(blocked).context("preparing the database schema");
+        assert_eq!(failure(error).code().get(), 75);
+        assert_eq!(failure(anyhow::anyhow!("another failure")).code().get(), 1);
+    }
 }

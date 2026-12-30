@@ -553,7 +553,7 @@ impl FerroEhrService {
             .map(|status| {
                 status.unwrap_or_else(|| Content::Read(initial_ehr_status(self.spec_profile.rm())))
             })
-            .into_body(Kind::EhrStatus)?;
+            .into_body(Kind::EhrStatus, self.spec_profile)?;
         let created = self
             .commit_new_ehr(an_ehr_id, request)
             .await

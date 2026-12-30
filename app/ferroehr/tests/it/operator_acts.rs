@@ -534,3 +534,34 @@ async fn an_operator_reads_retries_dismisses_and_forgets() {
         assert_eq!(records(&pool, operation).await.len(), count, "{operation}");
     }
 }
+
+/// A database that holds records and never kept a journal is a server that begins
+/// to keep one or a restored backup of before (#8361). Nobody can tell, so it is a
+/// person's word, on the record before the journal begins.
+#[tokio::test]
+async fn a_journal_that_begins_beside_records_is_accepted_by_name() {
+    use ferroehr::withdrawals::store::{Standing, Store};
+
+    let (_db, pool, svc, handle) = recorded().await;
+    let place = crate::withdrawals::Place::new();
+    let journal = std::sync::Arc::new(crate::journal_replay::journal(&place, "clinical"));
+    let store = Store::new(pool.clone(), journal, std::sync::Arc::default());
+    crate::fixtures::create_ehr(&svc).await;
+    store.begin().await.expect("a start");
+    let standing = store.standing().await.expect("compares");
+    assert_eq!(standing, Standing::NotBegun, "a start does not decide it");
+    assert!(standing.to_string().contains("accept-gap"), "{standing}");
+    let lines = svc
+        .begin_journal_anew(&operator(), &store)
+        .await
+        .expect("accepted");
+    assert_eq!(lines, 1);
+    let standing = store.standing().await.expect("compares");
+    assert_eq!(standing, Standing::Even);
+    drained(svc, handle).await;
+    let accepted = records(&pool, "admin_journal_accept_gap").await;
+    let [(_, Some(gap), 0)] = accepted.as_slice() else {
+        panic!("one record of who accepted it, not {accepted:?}");
+    };
+    assert!(gap.starts_with("clinical:unknown/"), "{gap}");
+}

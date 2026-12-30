@@ -202,7 +202,9 @@ impl Builder<'_> {
     fn gate_vo_root(&mut self, root: &str) {
         let alias = format!("qg{}", self.next_ctr());
         let link = col(&alias, Ehr::Id).eq(col(root, Node::EhrId));
-        if self.streaming {
+        if let Some(walk) = self.newest.clone() {
+            self.join_walked_ehr(&alias, &walk.version);
+        } else if self.streaming {
             self.q
                 .join_as(JoinType::Join, Ehr::Table, iden(alias.as_str()), link);
         } else {

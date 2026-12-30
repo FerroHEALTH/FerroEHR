@@ -15,7 +15,10 @@
 //! reason and the text that names what decided it: EHDS Art. 9(2) names who,
 //! when and which data, and no reason. An entry about data
 //! held from the person under Art. 3(3) is left out of the subject view until
-//! the hold ends. Where the controller's `ACCESS_POLICY` declares an Art.
+//! the hold ends, and a representative is not shown what could tell of data the
+//! person keeps from them ([`LogReader::left_out`]). Where the deployment may
+//! delay the person's access, the person is not shown how many rows or objects
+//! an access answered, nor the categories of one that does not name its objects. Where the controller's `ACCESS_POLICY` declares an Art.
 //! 9(3) restriction, the subject view of an entry whose accessor is of a kind
 //! it names withholds the accessor attributes it names (#5570); the full entry
 //! is unchanged. No openEHR spec governs the access log: our own design.
@@ -54,6 +57,34 @@ const OUTCOME_WITHHELD: [&str; 2] = ["reason", "description"];
 const QUERY_WITHHELD: [&str; 2] = ["text", "text_digest"];
 /// The members of each item's `ACCESS_ORIGIN` the subject view leaves out.
 const ORIGIN_WITHHELD: [&str; 1] = ["endpoint"];
+/// The members of the entry a representative is not shown beside those: the grounds,
+/// one for each directive that admitted an access or was lifted for it, with the
+/// accessor's words on why. The purposes tell of an emergency without them.
+const GROUNDS: [&str; 1] = ["authorisations"];
+/// The members of the query left out for a reader from whom data may be kept: how
+/// many rows it answered, what they may not read among them.
+const QUERY_COUNT: [&str; 1] = ["rows"];
+/// The members of the outcome left out for the same reason: how many rows or
+/// objects the access delivered.
+const OUTCOME_COUNT: [&str; 1] = ["delivered"];
+/// The members of an item left out where the entry does not name its objects
+/// ([`names_objects`]): a summary of all of them.
+const ITEM_SUMMARY: [&str; 2] = ["categories", "origins"];
+/// The members of the retention left out with [`ITEM_SUMMARY`]: the period is the
+/// longest its categories and origins call for.
+const RETENTION_SUMMARY: [&str; 1] = ["retain_until"];
+
+/// The classes of an item's object by which an entry names its objects
+/// ([`names_objects`]).
+pub(crate) const OBJECT_CLASSES: [&str; 2] = ["COMPOSITION", "FOLDER"];
+
+/// The object a read of the register of an EHR's holds from the person is recorded
+/// under: an act on the register, which reaches no health data.
+///
+/// Neither the person nor a representative is shown it, whether or not a document is
+/// held at the time (EHDS Art. 3(3) and 9(1), `docs/law/eu/ehds/text.html`). No
+/// openEHR spec governs it: our own design.
+pub(crate) const HOLDS_READ: &str = "access-delay:ehr-wide";
 
 /// The refusal of a caller who is neither the person nor a reviewer.
 pub const LOG_REFUSED: &str = "the access log is read by its subject, their representative, or a \
@@ -62,8 +93,13 @@ pub const LOG_REFUSED: &str = "the access log is read by its subject, their repr
 /// Who reads an EHR's access log, which decides what of it they read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LogReader {
-    /// The subject of care or their representative, under EHDS Art. 9(2).
+    /// The subject of care, under EHDS Art. 9(2).
     Person,
+    /// The subject of care where the deployment may delay their access to a
+    /// document (EHDS Art. 3(3)), whether or not one is held at the time.
+    DelayedPerson,
+    /// Who reads it for the subject of care, under EHDS Art. 4(2) and 9(2).
+    Representative,
     /// A reviewer of the log (EHDS Annex II 3.3).
     Reviewer,
 }
@@ -97,24 +133,28 @@ pub struct OwnLog {
     /// reach an EHR only through the launch context (SMART on openEHR
     /// `master08` §Resource Scopes).
     pub launch_only: bool,
+    /// Whether the caller reads it for that person, as their representative.
+    pub represented: bool,
 }
 
 impl LogStanding {
-    /// The standing of the person of `ehrs` and `person`, or of who acts for
-    /// them, whose grants are not confined to a launch context.
+    /// The standing of the person of `ehrs` and `person`, whose grants are not
+    /// confined to a launch context.
     #[must_use]
     pub fn person(ehrs: Vec<EhrId>, person: Option<uuid::Uuid>) -> Self {
         Self::Person(std::sync::Arc::new(OwnLog {
             ehrs,
             person,
             launch_only: false,
+            represented: false,
         }))
     }
 }
 
-/// `record` as `reader` reads it: the full ITS-JSON record for a reviewer,
-/// the subject view of an entry under `restrictions` for the person, and `None` for a tombstone the
-/// person is never served.
+/// `record` as `reader` reads it, `None` when it is not served to them.
+///
+/// A reviewer reads the full ITS-JSON record, the person the subject view of an entry
+/// under `restrictions` without what [`LogReader::left_out`] names; a tombstone is served to the reviewer alone.
 ///
 /// # Errors
 /// The serialisation error when the record has no JSON form.
@@ -125,11 +165,93 @@ pub fn view_of(
 ) -> Result<Option<Value>, serde_json::Error> {
     match (record, reader) {
         (_, LogReader::Reviewer) => serde_json::to_value(record).map(Some),
-        (AccessLogRecord::AccessLogEntry(entry), LogReader::Person) => {
-            subject_view(entry, restrictions).map(Some)
+        (AccessLogRecord::AccessLogEntry(entry), _) => {
+            let named = names_objects(entry);
+            let left_out = |at: &[&str]| reader.left_out(at, named);
+            let mut view = subject_view(entry, restrictions)?;
+            remove(&mut view, left_out(&[]));
+            for member in ["query", "outcome", "retention"] {
+                if let Some(value) = view.get_mut(member) {
+                    remove(value, left_out(&[member]));
+                }
+            }
+            let items = view.get_mut("items").and_then(Value::as_array_mut);
+            for item in items.into_iter().flatten() {
+                remove(item, left_out(&["items"]));
+            }
+            Ok(Some(view))
         }
-        (AccessLogRecord::AccessLogTombstone(_), LogReader::Person) => Ok(None),
+        (AccessLogRecord::AccessLogTombstone(_), _) => Ok(None),
     }
+}
+
+impl LogReader {
+    /// Whether the path `path` of an entry is left out of every row this reader
+    /// selects: as [`Self::denies`], but what an entry that names its objects
+    /// shows the person is read of that entry ([`Self::opens_by_entry`]).
+    #[must_use]
+    pub fn is_unselected(self, path: &[&str], restrictions: &Restrictions) -> bool {
+        self.denies(path, restrictions, self == Self::DelayedPerson)
+    }
+
+    /// Whether the list `path` reaches is read of the entries that name their
+    /// objects and of no other.
+    #[must_use]
+    pub fn opens_by_entry(self, path: &[&str]) -> bool {
+        self == Self::DelayedPerson
+            && matches!(path, ["items", member, ..] if ITEM_SUMMARY.contains(member))
+    }
+
+    /// Whether what the attribute path `path` reaches is left out for this reader under
+    /// `restrictions` ([`subject_withholds`]) of an entry that names its objects when
+    /// `named`.
+    #[must_use]
+    pub fn denies(self, path: &[&str], restrictions: &Restrictions, named: bool) -> bool {
+        let left_out = (0..path.len()).any(|depth| {
+            let (at, below) = path.split_at(depth);
+            below
+                .first()
+                .is_some_and(|member| self.left_out(at, named).contains(member))
+        });
+        self != Self::Reviewer && (left_out || subject_withholds(path, restrictions))
+    }
+
+    /// The members left out for this reader of the value at `at`, beside those of
+    /// the subject view ([`subject_removals`]), in an entry that names its objects
+    /// when `named` ([`names_objects`]).
+    ///
+    /// EHDS Art. 9(2) asks for who accessed, when and which data
+    /// (`docs/law/eu/ehds/text.html`), and Art. 9(1) for an emergency access
+    /// too: each stays. What goes could tell a representative of data the
+    /// directives of the record keep from them, and it goes from every record
+    /// alike, since one left out for some would tell which. For the person it goes
+    /// while no document is held too (Art. 3(3)): a change would tell of a hold.
+    #[must_use]
+    pub fn left_out(self, at: &[&str], named: bool) -> &'static [&'static str] {
+        match (self, at) {
+            (Self::Reviewer | Self::Person, _) => &[],
+            (Self::Representative, []) => &GROUNDS,
+            (_, ["query"]) => &QUERY_COUNT,
+            (_, ["outcome"]) => &OUTCOME_COUNT,
+            (_, ["items"]) if !named => &ITEM_SUMMARY,
+            (_, ["retention"]) if !named => &RETENTION_SUMMARY,
+            _ => &[],
+        }
+    }
+}
+
+/// Whether each item of `entry` names its objects, so that its categories and
+/// origins are theirs: a version, a COMPOSITION or a FOLDER.
+///
+/// Those of a query, an extract, a CONTRIBUTION or the record sum up what it held.
+#[must_use]
+pub fn names_objects(entry: &AccessLogEntry) -> bool {
+    let items = entry.items.as_deref().unwrap_or_default();
+    items.iter().all(|item| {
+        item.version_id.is_some()
+            || matches!(&item.object, Some(ObjectRef::ObjectRef(object))
+                if OBJECT_CLASSES.contains(&object.r#type.as_str()))
+    })
 }
 
 /// Whether the subject view under `restrictions` may leave out what the
@@ -371,6 +493,121 @@ mod tests {
             );
         }
     }
+
+    /// A representative is not shown what could tell of data kept from them, and is
+    /// shown who accessed what, when and for which purpose.
+    #[test]
+    fn a_representative_reads_no_summary_of_what_an_access_held() {
+        let view = |entry: &Value| {
+            let entry = serde_json::from_value(entry.clone()).expect("the entry reads");
+            let record = AccessLogRecord::AccessLogEntry(entry);
+            view_of(&record, LogReader::Representative, &Restrictions::default())
+                .expect("a JSON form")
+                .expect("an entry is served")
+        };
+        let mut one = serde_json::to_value(entry()).expect("a JSON form");
+        one["items"][0]["categories"] = serde_json::json!([one["action"].clone()]);
+        one["query"] = serde_json::json!({ "_type": "ACCESS_QUERY", "rows": 2 });
+        one["outcome"]["delivered"] = 2.into();
+        let shown = view(&one);
+        for member in ["accessor", "time_recorded", "items", "purposes"] {
+            assert!(shown.get(member).is_some(), "{member}: {shown}");
+        }
+        assert!(shown.get("authorisations").is_none(), "{shown}");
+        assert!(shown["query"].get("rows").is_none(), "{shown}");
+        assert!(shown["outcome"].get("delivered").is_none(), "{shown}");
+        for member in ["categories", "origins"] {
+            assert!(shown["items"][0].get(member).is_some(), "{member}: {shown}");
+        }
+        let item = crate::access_log::entry::read_item("EHR", EHR, true);
+        let mut whole = one.clone();
+        for (member, value) in serde_json::to_value(item)
+            .expect("JSON")
+            .as_object()
+            .expect("an item")
+        {
+            whole["items"][0][member] = value.clone();
+        }
+        whole["items"][0]
+            .as_object_mut()
+            .expect("an item")
+            .remove("version_id");
+        let shown = view(&whole);
+        for member in ["categories", "origins"] {
+            assert!(shown["items"][0].get(member).is_none(), "{member}: {shown}");
+        }
+        for path in [
+            &["authorisations", "reason"][..],
+            &["query", "rows"],
+            &["outcome", "delivered"],
+            &["retention", "retain_until", "value"],
+            &["items", "categories", "value"],
+            &["items", "origins", "system_id", "value"],
+        ] {
+            let none = Restrictions::default();
+            assert!(
+                LogReader::Representative.denies(path, &none, false),
+                "{path:?}"
+            );
+            assert!(!LogReader::Person.denies(path, &none, false), "{path:?}");
+        }
+    }
+
+    /// Where the person's access may be delayed they are shown no count of any entry,
+    /// and the categories of one that names its objects alone.
+    #[test]
+    fn a_person_whose_access_may_be_delayed_reads_the_categories_of_named_objects() {
+        let shown = |class: &str, id: &str, reader: LogReader| {
+            let mut entry = serde_json::to_value(entry()).expect("a JSON form");
+            entry["query"] = serde_json::json!({ "_type": "ACCESS_QUERY", "rows": 2 });
+            entry["outcome"]["delivered"] = 2.into();
+            let item = crate::access_log::entry::read_item(class, id, true);
+            let mut item = serde_json::to_value(item).expect("JSON");
+            item["categories"] = serde_json::json!([entry["action"].clone()]);
+            entry["items"] = serde_json::json!([item]);
+            let entry = serde_json::from_value(entry).expect("the entry reads");
+            view_of(
+                &AccessLogRecord::AccessLogEntry(entry),
+                reader,
+                &Restrictions::default(),
+            )
+            .expect("a JSON form")
+            .expect("an entry is served")
+        };
+        for (class, named) in [
+            ("COMPOSITION", true),
+            ("CONTRIBUTION", false),
+            ("EHR", false),
+            ("EXTRACT", false),
+        ] {
+            let person = shown(class, EHR, LogReader::Person);
+            assert_eq!(person["query"]["rows"], 2, "{person}");
+            assert_eq!(person["outcome"]["delivered"], 2, "{person}");
+            assert!(person["items"][0].get("categories").is_some(), "{person}");
+            let delayed = shown(class, EHR, LogReader::DelayedPerson);
+            assert!(delayed["query"].get("rows").is_none(), "{delayed}");
+            assert!(delayed["outcome"].get("delivered").is_none(), "{delayed}");
+            assert_eq!(
+                delayed["items"][0].get("categories").is_some(),
+                named,
+                "{delayed}"
+            );
+            let kept = delayed["retention"].get("retain_until").is_some();
+            assert_eq!(kept, named, "{delayed}");
+            for member in [
+                "accessor",
+                "time_recorded",
+                "action",
+                "purposes",
+                "authorisations",
+            ] {
+                assert_eq!(delayed.get(member), person.get(member), "{class}: {member}");
+            }
+        }
+    }
+
+    /// The EHR an item of the record itself names.
+    const EHR: &str = "7d44b88c-4199-4bad-97dc-d78268e01398";
 
     #[test]
     fn a_refusal_is_told_without_its_reason() {

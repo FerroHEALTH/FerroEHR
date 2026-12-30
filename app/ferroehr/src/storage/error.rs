@@ -101,6 +101,10 @@ pub enum StorageError {
         count: usize,
     },
 
+    /// The journal of withdrawals cannot be written, so the act is not done (#8361).
+    #[error("the journal of withdrawals cannot be written")]
+    JournalRefuses,
+
     /// A driver/pool/query error from `sqlx`, carried as the source and kept
     /// out of this variant's own message.
     #[error("database operation failed")]
@@ -158,6 +162,7 @@ pub(crate) fn classify_storage(e: StorageError) -> ServiceError {
         StorageError::Database(db) => classify_sqlx(db),
         // Nothing ran: a temporary unavailability whatever the driver error.
         StorageError::Acquire(acquire) => classify_acquire(acquire),
+        StorageError::JournalRefuses => ServiceError::overloaded(JOURNAL_MESSAGE, e),
         // Two conflicts with content this repository already holds →
         // `409`: a client-supplied CONTRIBUTION uid already in use
         // (normally intercepted at the versioning call site; this is the
@@ -243,6 +248,16 @@ const OVERLOADED_MESSAGE: &str = "the server is temporarily overloaded; retry sh
 /// rolled back, so the request can be repeated.
 const CANCELLED_MESSAGE: &str = "the database cancelled the request's statement; retry shortly";
 
+/// The client-visible message of a withdrawal the journal cannot take: nothing of
+/// it was committed (#8361).
+pub(crate) const JOURNAL_MESSAGE: &str = "the journal of withdrawals cannot be written, so nothing was \
+     changed; send the request again later";
+
+/// The client-visible message of a commit whose image an erasure deleted beside it:
+/// nothing of it was stored, and the content sent again is uploaded again (#8703).
+const COLLECTED_MESSAGE: &str = "an image of this content was deleted from the object store while \
+     the content was committed, so nothing was stored; send the request again with the image in it";
+
 /// The client-visible message of a node-codec fault — a versioned-object tree
 /// the decomposer could not take apart, or stored node rows that do not
 /// reassemble into one tree. Opaque for the same reason the driver string is:
@@ -327,6 +342,22 @@ fn verdict(e: &sqlx::Error) -> Verdict {
                         "storage bridge: integrity-constraint violation → 409 conflict"
                     );
                     Verdict::Conflict(CONFLICT_MESSAGE)
+                }
+                // `withdrawal_noted` refuses the act before anything of it is committed (#8361).
+                "FE361" => {
+                    tracing::error!(
+                        sqlstate,
+                        "storage bridge: the journal of withdrawals cannot be written → 503"
+                    );
+                    Verdict::Overloaded(JOURNAL_MESSAGE)
+                }
+                // `blob_ref_holds` refuses a version whose image was collected (#8703).
+                "FE703" => {
+                    tracing::warn!(
+                        sqlstate,
+                        "storage bridge: an image was deleted beside the commit naming it → 503"
+                    );
+                    Verdict::Overloaded(COLLECTED_MESSAGE)
                 }
                 "40001" | "40P01" => {
                     tracing::warn!(

@@ -110,7 +110,7 @@ function Status({ status, readiness }: Readonly<Pick<Props, 'status' | 'readines
                         {readiness.state === 'read' ? (
                             <span className="flex flex-wrap items-center gap-2">
                                 <StatusBadge tone={stateTone[readiness.value.state]}>
-                                    {t.states[readiness.value.state] ?? readiness.value.state}
+                                    {t.readinessStates[readiness.value.state] ?? readiness.value.state}
                                 </StatusBadge>
                                 <span className="text-muted-foreground">{t.phases[readiness.value.phase]}</span>
                             </span>
@@ -263,7 +263,6 @@ export default function Overview({ off, status, readiness, build }: Readonly<Pro
                         status.state === 'read' ? fill(t.line, { time: time(status.value.timestamp) }) : t.lineUnread
                     }
                 />
-                <ManagementOff endpoints={off} />
                 {status.state === 'read' ? <Safeguards status={status.value} /> : null}
                 {status.state === 'failed' && status.failure.kind !== 'off' ? (
                     <FailureNote failure={status.failure} />
@@ -275,6 +274,7 @@ export default function Overview({ off, status, readiness, build }: Readonly<Pro
                     )}
                 </div>
                 {off.includes('info') && status.state === 'failed' ? null : <Build status={status} build={build} />}
+                <ManagementOff endpoints={off} />
             </div>
         </>
     );

@@ -203,6 +203,14 @@ pub enum DeploymentGap {
     /// `docs/law/eu/gdpr/text.html Art. 5(1)(d)`: personal data shall be
     /// "accurate and, where necessary, kept up to date".
     MergesNotFollowed,
+    /// There is no `[recovery]` table, so nothing outside the database says what was
+    /// withdrawn after a backup, and the server cannot know that its database was
+    /// restored (#8361).
+    ///
+    /// `docs/law/eu/gdpr/text.html Art. 5(2)`: the controller shall "be able to
+    /// demonstrate compliance"; an erasure, a restriction and an objection
+    /// (Art. 17, 18 and 21) do not end with a restore.
+    WithdrawalsNotKept,
 }
 
 impl DeploymentGap {
@@ -224,6 +232,7 @@ impl DeploymentGap {
             Self::PlaintextObjectStore => "plaintext_object_store",
             Self::UnverifiedDatabase => "unverified_database",
             Self::MergesNotFollowed => "merges_not_followed",
+            Self::WithdrawalsNotKept => "withdrawals_not_kept",
         }
     }
 
@@ -307,6 +316,12 @@ impl DeploymentGap {
                  the patient identity source who a patient is and does not hear of its merges and \
                  splits: after a merge a lookup finds the survivor's EHR alone; add [pix] to \
                  follow them, or accept merges_not_followed by name"
+            }
+            Self::WithdrawalsNotKept => {
+                "there is no [recovery] table, so after a restore nobody can say which records were \
+                 erased or restricted, who opted out and whose access ended since the backup, and \
+                 all of it is undone without a word; name a directory on another disk in [recovery] \
+                 journal_dir with its key_file, or accept withdrawals_not_kept by name"
             }
         }
     }
@@ -440,6 +455,9 @@ impl DeploymentPosture {
         }
         if merges_not_followed(config.record.subject_index, config.pix.as_ref()) {
             gaps.push(DeploymentGap::MergesNotFollowed);
+        }
+        if config.recovery.is_none() {
+            gaps.push(DeploymentGap::WithdrawalsNotKept);
         }
         let accepted = gaps
             .iter()

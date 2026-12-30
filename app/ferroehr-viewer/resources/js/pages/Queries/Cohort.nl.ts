@@ -34,6 +34,8 @@ export const cohort: typeof en.cohort = {
     withheldLine: 'Het CDR houdt een aantal achter als er te weinig dossiers voldoen.',
     leftOut:
         'In geen aantal en niet in het totaal: dossiers die niet doorzoekbaar zijn, beperkt zijn of een bezwaar tegen onderzoek hebben, en dossiers die u niet mag lezen.',
+    certain:
+        'Een uitslag met een grens telt alleen mee als het zeker is: "< 150" telt niet als boven 100, en "> 100" wel.',
     problem: 'Probleem is {code}',
     problemSubtypes: 'Probleem is {code} of een subtype',
     result: '{analyte} boven {above} {unit} in de laatste {days} dagen',

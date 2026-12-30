@@ -65,6 +65,10 @@ env:
   # watcher says so rather than someone noticing a slow pull request (#3131).
   TEST_SHARDS: "6"
   UI_E2E_SHARDS: "3"
+  # A fetch under 1,000 bytes a second for a minute ends with an error, which
+  # actions/checkout tries again (git-config, http.lowSpeedLimit; #8680).
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
   # CI builds are closer to from-scratch builds; incremental compilation only
@@ -932,6 +936,9 @@ jobs:
       - name: shellcheck / The release stages each default demographic definition with a checksum that verifies
         if: ${{ !cancelled() }}
         run: bash scripts/release/definition-assets.sh --self-test
+      - name: shellcheck / The release notes are refused when they leave out a definition whose text changed
+        if: ${{ !cancelled() }}
+        run: bash scripts/release/changed-definitions.sh --self-test
       - name: shellcheck / The crate stamp writes one version into the eleven manifests, their internal requirements and both locks, with or without git, and refuses an unknown crate set
         if: ${{ !cancelled() }}
         run: bash scripts/release/publish-crates.sh --self-test

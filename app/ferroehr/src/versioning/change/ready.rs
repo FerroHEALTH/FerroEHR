@@ -114,6 +114,8 @@ pub(crate) async fn prepare_write(
         });
     }
     let party_facts = resolved.party_facts.take();
+    let prior = guard.party.as_ref().map(|sync| &sync.prior);
+    resolved.compare(ctx, party_facts.as_deref(), prior);
     let mut prepared = prepare(ctx, &audit, ctx.stamp.mint(), resolved)?;
     prepared.committed.deleted = deleted;
     // A new FOLDER hierarchy joins `EHR.folders` in the guarded statement itself, at the
@@ -167,8 +169,9 @@ impl Ready {
 
     /// Whether the write writes rows after its statement, which a
     /// transaction then holds with it: a FOLDER membership, accompanying
-    /// attestations, blob references, the access-delay hold of a new
-    /// COMPOSITION, or a party's binding settle.
+    /// attestations, blob references, the attributes stated beside its change
+    /// type, the access-delay hold of a new COMPOSITION, or a party's binding
+    /// settle.
     pub(crate) fn needs_transaction(&self, ctx: &SigningCtx<'_>) -> bool {
         match &self.form {
             Form::Skipped(_) => false,
@@ -176,6 +179,7 @@ impl Ready {
                 prepared, access, ..
             } => {
                 prepared.writes_after()
+                    || self.audit.states_whole()
                     || access.is_some()
                     || ctx.access_delay.is_some()
                     || self.guard.party.is_some()

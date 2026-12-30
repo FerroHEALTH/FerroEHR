@@ -8,12 +8,13 @@
 //! our own design.
 
 use std::collections::BTreeSet;
+use std::path::Path;
 
 use uuid::Uuid;
 
 use super::{
     ArchiveReader, DemographicCommons, DemographicRecord, load_versions, references, refusals,
-    resolve_demographic_documents,
+    resolve_versions,
 };
 use crate::error::ServiceError;
 use crate::party_binding::store::reindex_loaded;
@@ -21,6 +22,7 @@ use crate::service::FerroEhrService;
 use crate::service::admin::types::{DumpLoadFailReport, ExportFormat};
 use crate::storage::dump_repo;
 use crate::storage::dump_repo::write::StoredAudit;
+use crate::storage::withdrawal_note;
 
 impl FerroEhrService {
     /// Loads one archived demographic record, returning the per-entity failure
@@ -37,7 +39,7 @@ impl FerroEhrService {
     /// The storage errors of the existence check and the load itself.
     pub(super) async fn load_demographic_record(
         &self,
-        archive: &mut ArchiveReader,
+        (archive, dir, blobs): (&mut ArchiveReader, &Path, &[String]),
         mut record: DemographicRecord,
         format: ExportFormat,
         archived: &BTreeSet<Uuid>,
@@ -58,13 +60,18 @@ impl FerroEhrService {
             return report(&record.kind, error.to_owned());
         }
         if format == ExportFormat::OpenehrCanonicalXml
-            && let Err(message) = resolve_demographic_documents(archive, &mut record)
+            && let Err(message) = resolve_versions(archive, &mut record.versions)
         {
             return report(
                 &record.kind,
                 format!("the archive's canonical-XML version payload is unreadable: {message}"),
             );
         }
+        #[cfg(not(feature = "multimedia"))]
+        let _: (&Path, &[String]) = (dir, blobs);
+        #[cfg(feature = "multimedia")]
+        self.import_blobs_named(archive, dir, blobs, &record.versions)
+            .await?;
         let kind = record.kind.clone();
         let named = references::named_parties(
             &self.grants.namespace(),
@@ -112,6 +119,7 @@ impl FerroEhrService {
         let mut tx = conn.begin().await?;
         dump_repo::write::insert_audits(&mut tx, &record.audits, StoredAudit::Keep).await?;
         load_versions(&mut tx, &self.privacy, None, record.versions).await?;
+        withdrawal_note::loaded(&mut tx, record.vo_id).await?;
         dump_repo::write::insert_attestations(&mut tx, &record.attestations).await?;
         dump_repo::write::insert_item_tags(&mut tx, None, &record.item_tags).await?;
         dump_repo::write::restore_archives(&mut tx, &record.archives).await?;

@@ -125,6 +125,13 @@ pub async fn load(service: &FerroEhrService, paths: &[PathBuf]) -> anyhow::Resul
         let source = tokio::fs::read_to_string(path)
             .await
             .with_context(|| format!("reading {}", path.display()))?;
+        // NOTE: our own design, PostgreSQL holds the character in no text (PostgreSQL 18,
+        // "Character Types"), so the file is named before the store refuses it.
+        anyhow::ensure!(
+            !source.contains('\0'),
+            "{} holds the character U+0000, which no text can hold",
+            path.display()
+        );
         let loaded = service
             .definition_load(format, &source)
             .await

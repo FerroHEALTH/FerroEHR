@@ -1,4 +1,3 @@
-| `merges_not_followed` | [`[pix]`](config-integrations.md#pix) beside `record.subject_index = "pixm"`, so the server hears of each merge and split of the patient identity source it asks. Without it a lookup after a merge finds the survivor's EHR alone (GDPR Art. 5(1)(d), accuracy). `subject_index = "local"` asks nobody and opens no gap |
 # Configuration reference
 
 FerroEHR is configured by **one file, `ferroehr.toml`**, whose sections cover
@@ -184,6 +183,14 @@ generations do not define is **refused with a typed error naming the active
 profile**: an AQL `FROM` class or a path attribute RM 1.1.0 does not declare
 is rejected at planning time rather than answered as though it existed.
 
+A **write** under `stable` is held to the same generations. A document that uses a
+class or an attribute RM 1.1.0 does not define, such as `EVALUATION.time_asserted`, is
+refused with `422 Unprocessable Entity`, by a direct write and in a CONTRIBUTION. The
+error names the profile, what is not defined and where it stands, and nothing is
+stored. The lifecycle states `800` (inactive) and `801` (abandoned) are the exception:
+RM 1.1.0 names neither, and `stable` still takes them. An EHR-Extract import and an
+archive load store what they receive, and a read refuses it.
+
 Released surface the development line later dropped **stays accepted** under
 `stable`, which is the half most implementations get wrong. A demographic
 party carrying the RM 1.1.0 `PARTY.reverse_relationships` attribute is read
@@ -192,10 +199,18 @@ because RM 1.2.0 removed it. The attribute is derived data the server
 recomputes from `relationships`, so the copy you send is validated and then
 dropped rather than stored.
 
-Reading a stored object is bounded the same way. Every commit records whether
-the released generations can express the body it accepted, and under `stable`
-a stored version they cannot is **refused with `409 Conflict`** naming the
-active profile, the version, and the remedy; never served under a generation
+`GENERIC_ENTRY.data` is the one attribute whose type the two releases give
+differently: `ITEM_TREE` in RM 1.1.0, `ITEM` (a `CLUSTER` or an `ELEMENT`) in RM
+1.2.0. Each profile writes the form of its own release and refuses the other with
+`422`, naming the release that defines it. The server never turns one into the
+other. An EHR-Extract import keeps every version as it was received, so a
+COMPOSITION of the other release is stored unchanged, and the import counts it
+among its notices as one a commit would have refused.
+
+Reading a stored object is bounded the same way. Every commit under
+`development` records whether the released generations can express the body it
+accepted, and under `stable` a stored version they cannot is **refused with
+`409 Conflict`** naming the active profile, the version, and the remedy; never served under a generation
 set that does not define it, and never rewritten to fit one. Under
 `development` the same object reads normally. This is FerroEHR's own
 extension: no openEHR specification governs runtime version selection, so the
@@ -235,7 +250,7 @@ they are not symmetric:
 
 | Direction | Supported? | Why |
 |---|---|---|
-| `stable` → `development` | **Always safe** | openEHR minor releases are additive by the Foundation's own release strategy, so every object stored under the released generations is valid under the development ones. |
+| `stable` → `development` | **Safe** | openEHR minor releases are additive by the Foundation's own release strategy, so an object stored under the released generations is valid under the development ones. The one exception is a `GENERIC_ENTRY`, whose `data` RM 1.2.0 gives another type: a stored one is still read as it was written, and a new version of it takes the RM 1.2.0 form. A template that constrains that `data` to an `ITEM_TREE` admits no such version: delete the document, or write it under another template. |
 | `development` → `stable` | **Only for data that never used a development-only construct** | There is no down-conversion. An object that did use one becomes unreadable (`409`, not a silently degraded body) until you switch back. |
 
 If you need to stay on released specifications, choose `stable` on day one
@@ -243,11 +258,11 @@ rather than migrating into it later. Silently rewriting stored clinical
 content to fit an older generation would be data loss disguised as a setting,
 so no tool does it.
 
-Objects committed before this stamp existed, and objects written by the
-verbatim-replay paths (EHR-Extract import, archive load), carry no recorded
-answer; they are assessed at read instead, which costs one extra parse per
-read of such an object and only under `stable`. Nothing is written back: a
-read stays a read.
+Objects of a store that a release candidate of 6.0.0 made, up to rc19, and
+objects written by the verbatim-replay paths (EHR-Extract import, archive load),
+carry no answer the server trusts; they are assessed at read instead, which costs one
+extra parse per read of such an object and only under `stable`. Nothing is
+written back: a read stays a read.
 
 > [!NOTE]
 > No openEHR specification governs runtime version selection; this key is
@@ -292,6 +307,8 @@ ticked by being present:
 | `plaintext_audit_feed` | An `https://` URL for an enabled audit FHIR feed (`[audit.fhir_feed] url`), so the access records, which name the patient and the professional, do not cross the network in clear (CRA Annex I Part I(2)(e)). A deployment whose repository is reached on a segment it trusts accepts `plaintext_audit_feed` by name |
 | `plaintext_object_store` | An `https://` `url` of the enabled multimedia store's backend (`record.multimedia.s3.url`, `azblob.url` or `gcs.url`), so the externalised clinical blobs travel over an `https://` endpoint (CRA Annex I Part I(2)(e)). A deployment whose object store is reached on a segment it trusts accepts `plaintext_object_store` by name |
 | `unverified_database` | `sslmode=verify-full` with `sslrootcert` in every database URL to a host on the network: `[database] url`, `migrate_url` and `listen_url`, and each `[database.<domain>]` `url`, `migrate_url` and `listen_url`. Only `verify-full` checks the server's certificate chain and host name (PostgreSQL 19 documentation, section 32.19.1), so `require` opens the gap too. A loopback host or a Unix socket passes. The refusal names each key and the mode it found, never the URL (CRA Annex I Part I(2)(e)) |
+| `merges_not_followed` | [`[pix]`](config-integrations.md#pix) beside `record.subject_index = "pixm"`, so the server hears of each merge and split of the patient identity source it asks. Without it a lookup after a merge finds the survivor's EHR alone (GDPR Art. 5(1)(d), accuracy). `subject_index = "local"` asks nobody and opens no gap |
+| `withdrawals_not_kept` | [`[recovery]`](../database-operations.md#with-a-journal-of-withdrawals) with `journal_dir` on another disk, `key_file` and `keep_days`, so that after a restore every erasure, restriction, objection, opt-out and ended access since the backup is put in force again (GDPR Art. 5(2)). Without it the server cannot know that its database was restored |
 
 An accepted gap is stated on every boot and on `/management/status`; it can be run,
 not hidden. Environment form: `FERROEHR__DEPLOYMENT__PROFILE=production`,
@@ -377,6 +394,7 @@ Three holdings have no cap of their own:
 | `[record.versioning]` | The opt-in answer to an update whose content equals the current version's, off by default | [Authentication & access](config-auth.md#recordversioning) |
 | `[record.query]` | AQL execution budgets and result ceilings | [Integrations](config-integrations.md) |
 | `record.subject_index`, `[pixm]`, `[pixm.endpoint]` | Who holds the patient-to-EHR cross-reference: an IHE patient identity source over PIXm or the in-instance map | [Integrations](config-integrations.md#pixm) |
+| `[recovery]` | The journal of withdrawals outside the database, by which a restored one is known | [Database operations](../database-operations.md#with-a-journal-of-withdrawals) |
 | `[record.change_feed]` | The commit-event outbox retention; its readers are grants in the CDR | [Integrations](config-integrations.md#recordchange_feed) |
 | `[terminology]`, `[record.multimedia]` | The terminology server, multimedia externalization | [Integrations](config-integrations.md) |
 | `[audit]`, `[audit.store]`, `[audit.syslog]`, `[audit.fhir_feed]` | The IHE ATNA audit trail and its sinks | [Audit](config-audit.md) |

@@ -116,10 +116,12 @@ async fn migrations_apply_cleanly_and_idempotently() {
             "adl2_artefact",
             "archetype_store",
             "audit_reservation",
+            "blob_collected",
             "blob_ref",
             "category_map",
             "commit_audit_facts",
             "commit_audit_shared",
+            "commit_audit_stated",
             "contribution",
             "definition_revision",
             "dpop_proof",
@@ -150,6 +152,9 @@ async fn migrations_apply_cleanly_and_idempotently() {
             "version_without_template",
             "vo_attestation",
             "vo_head",
+            "withdrawal",
+            "withdrawal_head",
+            "withdrawal_note",
         ]
     );
     assert_eq!(
@@ -177,9 +182,11 @@ async fn migrations_apply_cleanly_and_idempotently() {
             "binding_representation",
             "binding_stamp",
             "binding_state",
+            "blob_collected",
             "blob_ref",
             "commit_audit_facts",
             "commit_audit_shared",
+            "commit_audit_stated",
             "contribution",
             "event_outbox",
             "event_outbox_horizon",
@@ -200,6 +207,9 @@ async fn migrations_apply_cleanly_and_idempotently() {
             "version",
             "vo_attestation",
             "vo_head",
+            "withdrawal",
+            "withdrawal_head",
+            "withdrawal_note",
         ]
     );
 
@@ -731,6 +741,7 @@ async fn a_trunk_position_is_unique_across_creating_systems_but_a_branch_id_is_n
             other_input_version_uids: None,
             lifecycle_state: "532",
             lifecycle_state_text: None,
+            lifecycle_state_stated: None,
             contribution_id,
             commit_audit_id,
             template_id: None,
@@ -843,6 +854,7 @@ async fn an_as_of_read_answers_the_latest_version_of_that_time() {
         other_input_version_uids: None,
         lifecycle_state: "532",
         lifecycle_state_text: None,
+        lifecycle_state_stated: None,
         contribution_id,
         commit_audit_id,
         template_id: None,

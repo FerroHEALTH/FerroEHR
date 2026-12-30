@@ -67,7 +67,7 @@ definition
             PARTY_IDENTITY[id4] matches {{
                 details matches {{
                     ITEM_TREE[id5] matches {{
-                        items matches {{
+                        items existence matches {{1..1}} matches {{
                             ELEMENT[id6] occurrences matches {{1..1}} matches {{
                                 value matches {{ DV_TEXT[id8] }}
                             }}

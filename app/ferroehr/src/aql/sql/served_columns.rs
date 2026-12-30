@@ -20,6 +20,17 @@ use super::Builder;
 use super::expr::{col, derived_col, iden};
 
 impl Builder<'_> {
+    /// Every bound versioned-object root as a `(node, version)` alias pair:
+    /// the group roots, then the `OR` branch roots.
+    pub(super) fn served_roots(&self) -> Vec<(String, String)> {
+        self.group_roots
+            .iter()
+            .cloned()
+            .zip(self.group_vos.iter().cloned())
+            .chain(self.branch_roots.iter().cloned())
+            .collect()
+    }
+
     /// The EHR id of every EHR a row of this query is drawn from: each bound
     /// `EHR` source's `id`, then the `ehr_id` of each served root no source
     /// covers.

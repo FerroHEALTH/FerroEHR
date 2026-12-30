@@ -66,6 +66,16 @@ export const answers: Answer[] = [
         const admitted = purpose === 'TREAT' && reason !== '';
         return parts[0] === REFUSED_EHR && !admitted ? noCareRelationship : statusOf(parts[0]);
     }),
+    // The one record whose status names the subject, and the others of the person in a header.
+    get('openehr/v1/ehr', ({ search }) => {
+        const found = Object.values(APART).find(
+            ({ subject, namespace }) =>
+                subject === search.get('subject_id') && namespace === search.get('subject_namespace'),
+        );
+        if (!found) return json({ message: 'the stub CDR holds no such EHR' }, 404);
+        const link = `</ferroehr/rest/openehr/v1/ehr/${found.related}>; rel="related"`;
+        return { ...fixture('ehr.json'), headers: found.related ? { link } : {} };
+    }),
     get(/openehr\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_status\/revision_history/, fixture('ehr-status-history.json')),
     get(/openehr\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_status\/version\/.+/, () =>
         versionIn('532', read('ehr-status-detailed.json')),

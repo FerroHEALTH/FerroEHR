@@ -1,0 +1,3 @@
+- **The FerroSMART overlays run FerroSMART 0.26.1 with its console** in place of 0.25.0, pinned by tag and image-index digest. It holds [seven security repairs](https://github.com/FerroHEALTH/FerroSMART/releases/tag/ferrosmart-v0.26.1) (#8724).
+  - **Stop the old FerroSMART and save its database before you start the new one.** The clients, the remembered consents and the access log stay. Every running access ends, so everybody signs in once more. [The FerroSMART overlays](https://ferroehr.eu/docs/dev/installation/compose.html#update-ferrosmart) has the steps.
+  - With a FerroSMART configuration of your own that names more than one provider, each `[[ferrosmart.role]]` names the providers it counts from in `upstreams`.

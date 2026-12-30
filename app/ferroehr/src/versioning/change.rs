@@ -33,6 +33,7 @@ use crate::storage::access_facts::refuses_version;
 use crate::storage::render::index::Rendered;
 use crate::storage::version_repo::commit::{Folded, FoldedRows, commit_folded, outbox_envelope};
 use crate::storage::version_repo::guarded::Guard;
+use crate::storage::version_repo::stated::Stated;
 use crate::versioning::attestation::{self, PendingAttest};
 use crate::versioning::audit::AuditInput;
 use crate::versioning::body::Body;
@@ -201,7 +202,7 @@ impl Committed {
 /// stores (`AUDIT_DETAILS.Change_type_valid`, RM common master04 §Audit
 /// Details), so the series survives terminology display-text changes.
 pub(crate) fn meter_committed(committed: &Committed) {
-    crate::db::parent_statistics::COMMITTED.count();
+    crate::db::parent_statistics::COMMITTED.count_of(committed.kind);
     if committed.kind == Kind::Composition {
         crate::telemetry::metrics::metrics()
             .compositions_committed
@@ -238,7 +239,7 @@ pub(crate) enum Change {
         signature: Option<String>,
         lifecycle_state: Option<String>,
         /// The text stated beside that code.
-        lifecycle_text: Option<String>,
+        lifecycle_text: Option<Stated>,
         /// Wire `UPDATE_VERSION.attestations` committed with this version
         /// (master06 §Attestation "Signing content at committal").
         attestations: Vec<attestation::AttestationInput>,
@@ -257,7 +258,7 @@ pub(crate) enum Change {
         signature: Option<String>,
         lifecycle_state: Option<String>,
         /// The text stated beside that code.
-        lifecycle_text: Option<String>,
+        lifecycle_text: Option<Stated>,
         attestations: Vec<attestation::AttestationInput>,
         notices: Vec<Notice>,
         other_input_version_uids: Vec<String>,
@@ -270,7 +271,7 @@ pub(crate) enum Change {
         expected: Option<Expected>,
         signature: Option<String>,
         /// The text stated beside `523|deleted|`.
-        lifecycle_text: Option<String>,
+        lifecycle_text: Option<Stated>,
         /// As on a [`Change::Create`]: a deletion is committed "in the normal
         /// way" (master06 §Logical Deletion).
         attestations: Vec<attestation::AttestationInput>,
@@ -310,9 +311,8 @@ pub(crate) struct WriteEnvelope {
     /// `UPDATE_VERSION.lifecycle_state` (None → 532|complete|).
     pub(crate) lifecycle_state: Option<String>,
     /// The text stated beside that code.
-    pub(crate) lifecycle_text: Option<String>,
-    /// A client-supplied `VERSION.signature`, stored verbatim (master06
-    /// §Digital Signature).
+    pub(crate) lifecycle_text: Option<Stated>,
+    /// The client's `VERSION.signature`, stored verbatim (master06 §Digital Signature).
     pub(crate) signature: Option<String>,
     /// `UPDATE_VERSION.attestations` committed with the version.
     pub(crate) attestations: Vec<attestation::AttestationInput>,
@@ -582,7 +582,7 @@ struct ResolvedWrite {
     /// The `version_lifecycle_state` code (master06 §Version Lifecycle).
     lifecycle: String,
     /// The text stated beside it, where it is not openEHR's rubric.
-    lifecycle_text: Option<String>,
+    lifecycle_text: Option<Stated>,
     /// `ORIGINAL_VERSION.preceding_version_uid` (`None` for a first version).
     preceding_uid: Option<String>,
     /// `ORIGINAL_VERSION.other_input_version_uids` (empty when not a merge).
@@ -600,7 +600,7 @@ struct ResolvedWrite {
     rendered: Option<Rendered>,
     /// Whether the RELEASED generation set can express this body — the
     /// commit-time `version.stable_compatible` stamp
-    /// ([`crate::versioning::profile::stable_compatible`]).
+    /// ([`crate::versioning::profile::stamp`]).
     stable_compatible: bool,
     /// The distinct origins of the body, derived at commit
     /// ([`crate::versioning::origins`]); empty on a logical delete.
@@ -619,20 +619,20 @@ struct ResolvedWrite {
     /// the body was decomposed (#5220); `None` for a logical delete and for
     /// every kind but a party.
     party_facts: Option<Box<crate::party_binding::derive::Facts>>,
+    /// Whether it is known to end no access ([`Self::compare`]).
+    keeps_access: bool,
     /// The party references the body carries ([`super::party_refs::of_body`]).
     party_refs: Vec<super::party_refs::Reference>,
-    /// The version whose node rows this one reads when its content equals the
-    /// preceding tip's (`version.content_sys_version`, #4415); the body is
-    /// then signed and not decomposed.
+    /// The version whose node rows this one, of equal content, reads in place of its
+    /// own (`version.content_sys_version`, #4415).
     shared_from: Option<i32>,
     /// The preceding tip of a modify, which the opt-in re-send answer names
     /// instead of committing.
     preceding: Option<Box<Preceding>>,
     /// A newly created FOLDER hierarchy that joins `EHR.folders` (create only).
     is_first_folder: bool,
-    /// The transaction timestamp — the commit instant this transaction stamps
-    /// on every row, read before any insert so the `VERSION.signature` is
-    /// computable up front (RM common master06 §Digital Signature).
+    /// The commit instant of every row, read before any insert, which the
+    /// `VERSION.signature` covers (RM common master06 §Digital Signature).
     time_committed: jiff::Timestamp,
 }
 
@@ -879,6 +879,7 @@ async fn apply_change(
     }
     let party_facts = resolved.party_facts.take();
     let held = contribution_held(tx, &contribution, &resolved).await?;
+    resolved.compare(ctx, party_facts.as_deref(), held.prior.as_ref());
     // Boxed: the resolved write and the folded commit hold the whole version in their state,
     // which would otherwise put every caller's future over the size the lint allows.
     let (committed, id) = Box::pin(commit_resolved(tx, ctx, audit, contribution, resolved)).await?;

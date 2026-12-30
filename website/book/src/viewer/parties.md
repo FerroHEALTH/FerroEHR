@@ -29,8 +29,11 @@ Each row shows:
   archetype for staff. A professional of an archetype of your own has a masked
   login.
 - **Roles:** the roles it lists (`ACTOR.roles`) that you may read.
-- **Relationships:** how many relationships the party itself holds
-  (`PARTY.relationships`).
+- **Relationships:** how many relationships the party has: those it holds itself
+  (`PARTY.relationships`) and those the CDR stores on their own with the party at
+  either end. Care relationships are not counted, so the list reads no patient for a
+  number, and neither are relationships that only another party holds. When the CDR
+  refuses the count, the column is empty and the list shows the status.
 
 An archived party is not in the list, since AQL leaves archived content out;
 its own address, `/parties/{uid}`, still opens it.

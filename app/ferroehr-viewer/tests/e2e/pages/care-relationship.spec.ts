@@ -11,6 +11,7 @@ const RELATIONSHIP = `${CARE}/1e5f2a96-3b7c-4d8e-9f01-a2b3c4d5e6f7`;
 test('a care relationship opens from the list and is ended', async ({ page }) => {
     await page.goto(CARE);
     await page.locator(`a[href="${RELATIONSHIP}"]`).click();
+    await expect(page.getByRole('link', { name: 'All care relationships' })).toBeVisible();
     await expect(page.getByText('Attending physician')).toBeVisible();
     await expect(page.getByText('example-hospital', { exact: false })).toBeVisible();
     await capture(page, 'record-care-one');

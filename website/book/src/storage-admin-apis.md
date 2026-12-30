@@ -372,8 +372,9 @@ Unlike the admin routes, these are **not** admin-gated; see
   extract-content-type codes the openEHR Reference Model names
   (`openehr-ehr`, `openehr-demographic`, `openehr-synchronisation`,
   `openehr-generic`, `generic-emr`) or the catch-all `other`; anything else
-  is **400**, as is a selection this service does not support (search
-  criteria, an unsupported commit-time interval). This route is classified as
+  is **400**, as is a selection this service does not support (a criterion that is
+  not AQL, an unsupported commit-time interval). To export the whole record, leave
+  `item_list` and `criteria` out: an empty list is **400**, since it names nothing. This route is classified as
   a **read**: it selects over held versions and commits nothing, exactly like
   the ad-hoc AQL `POST`.
 - Both exports put the parties the content references in the demographics chapter
@@ -391,7 +392,9 @@ Unlike the admin routes, these are **not** admin-gated; see
   `{"uid": "<ehr_id>"}`, so a caller that supplied no id still learns what was
   created. The extract must carry an `EHR_STATUS` (**400**), and the target
   must not already exist: **409**, which also covers an imported `EHR_STATUS`
-  naming a subject another EHR already holds.
+  naming a subject another EHR already holds. The id of an EHR that was physically
+  deleted here is refused with the same **409**, whether the extract or `ehr_id` names
+  it: see [an erased EHR and its extract](#an-erased-ehr-and-its-extract).
 - `POST {ext}/message/import/{ehr_id}` with an `EXTRACT` body: add the
   extract's content to an **existing** EHR as new versions. **204**. **404**
   if the EHR does not exist; **403** if the EHR holds a marking or exclusions
@@ -445,3 +448,18 @@ other `Content-Type` is **415**.
 > openEHR conformance claim; see [Conformance](conformance.md). For the
 > workflow-level view (what an extract is good for and how to drive an
 > import) see [EHR Extract & messaging](beyond-core/messaging.md).
+
+### An erased EHR and its extract
+
+An extract does not bring back an EHR that was
+[physically deleted](operations-admin-apis.md) here. `POST {ext}/message/import` and its
+dry run answer **409** for its id. `PUT /ehr/{ehr_id}` may use the id again, as ITS-REST
+has it, and `POST {ext}/message/import/{ehr_id}` then answers **409** for that new EHR.
+Under another `ehr_id` the extract is imported as a new EHR.
+
+The answer is the one for an id that is in use, because who was erased is for the
+controller alone. The server's log and an access record `erased-ehr-id` say it, and an
+administrator can ask the [existence check](operations-admin-apis.md#the-ehr-existence-check).
+No openEHR specification governs an import after a physical deletion: this is our own
+design. It holds for a deleted test record as well, and for a record that moved to
+another system and is to come back.

@@ -30,7 +30,7 @@ const LOCAL: &str = ferroehr::service::DEFAULT_SYSTEM_ID;
 pub(crate) const FOREIGN: &str = "sysA.example.org";
 
 /// A CONTRIBUTION body modifying one composition (`251|modification|`).
-fn modify_contribution(data: &Value, preceding: &str) -> Value {
+pub(crate) fn modify_contribution(data: &Value, preceding: &str) -> Value {
     json!({
         "versions": [{
             "data": data,
@@ -62,8 +62,7 @@ pub(crate) fn all_versions_spec(ehr: ferroehr::ids::EhrId) -> Value {
                 "_type": "EXTRACT_ENTITY_MANIFEST",
                 "extract_id_key": ehr.to_string(),
                 "ehr_id": ehr.to_string(),
-                "other_ids": [],
-                "item_list": []
+                "other_ids": []
             } ]
         },
         "extract_type": {
@@ -77,8 +76,7 @@ pub(crate) fn all_versions_spec(ehr: ferroehr::ids::EhrId) -> Value {
         },
         "include_multimedia": true,
         "priority": 0,
-        "link_depth": 0,
-        "criteria": []
+        "link_depth": 0
     })
 }
 
@@ -123,7 +121,8 @@ pub(crate) async fn import_foreign(
     let target = ferroehr::ids::EhrId(Uuid::now_v7());
     svc.import_ehr(
         Some(target),
-        openehr_its::json::from_canonical_value(&extract).expect("EXTRACT deserializes"),
+        openehr_its::json::from_canonical_value::<openehr_rm::prelude::Extract>(&extract)
+            .expect("EXTRACT deserializes"),
         &Unscoped,
     )
     .await
@@ -422,7 +421,8 @@ async fn a_version_tree_with_branches_reexports_and_reimports_whole() {
     third_svc
         .import_ehr(
             Some(third),
-            openehr_its::json::from_canonical_value(&exported).expect("EXTRACT"),
+            openehr_its::json::from_canonical_value::<openehr_rm::prelude::Extract>(&exported)
+                .expect("EXTRACT"),
             &Unscoped,
         )
         .await

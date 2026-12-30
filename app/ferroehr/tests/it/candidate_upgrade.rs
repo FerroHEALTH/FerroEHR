@@ -19,6 +19,25 @@ const RC16: i64 = 23;
 ///
 /// Without its door the store is the one a dump of the candidate restores.
 const ADDED_SINCE: &[&[&str]] = &[
+    &["CREATE INDEX idx_event_outbox_committed ON clinical.event_outbox (committed_at)"],
+    &[
+        "DROP TRIGGER blob_ref_holds ON clinical.blob_ref",
+        "DROP FUNCTION clinical.blob_ref_holds(), clinical.collect_blobs(text[])",
+        "DROP TABLE clinical.blob_collected",
+    ],
+    &[
+        "DROP VIEW clinical.commit_audit",
+        "DROP FUNCTION clinical.commit_audit_change_type(uuid)",
+        "DROP TABLE clinical.commit_audit_stated",
+        "ALTER TABLE clinical.version DROP COLUMN lifecycle_state_stated",
+        "CREATE VIEW clinical.commit_audit AS SELECT f.id FROM clinical.commit_audit_facts f",
+    ],
+    &["ALTER TABLE clinical.version DROP COLUMN stamp_unasked"],
+    &[
+        "ALTER TABLE clinical.ehr_deletion DROP COLUMN journaled",
+        "DROP FUNCTION clinical.withdrawal_noted() CASCADE",
+        "DROP TABLE clinical.withdrawal, clinical.withdrawal_head, clinical.withdrawal_note",
+    ],
     &["DROP VIEW clinical_door.policy_revisions"],
     &["DELETE FROM clinical.version_without_template"],
     &[
@@ -67,21 +86,17 @@ async fn applied(pool: &PgPool) -> Vec<i64> {
         .expect("the ledger")
 }
 
-#[tokio::test]
-async fn a_store_of_the_last_candidate_takes_the_later_migrations() {
-    let (db, svc) = crate::fixtures::service().await;
-    let pool = db.pool();
-    let ehr = crate::fixtures::create_ehr(&svc).await;
-    let whole = applied(&pool).await;
+/// Takes `pool`'s store back to the one the candidate left.
+async fn back_to_the_candidate(pool: &PgPool) {
     for statement in ADDED_SINCE.iter().copied().flatten() {
         sqlx::query(*statement)
-            .execute(&pool)
+            .execute(pool)
             .await
             .expect("the store goes back to the candidate's");
     }
     let taken_back = sqlx::query("DELETE FROM clinical._sqlx_migrations WHERE version > $1")
         .bind(RC16)
-        .execute(&pool)
+        .execute(pool)
         .await
         .expect("the ledger goes back too")
         .rows_affected();
@@ -90,7 +105,20 @@ async fn a_store_of_the_last_candidate_takes_the_later_migrations() {
         Some(ADDED_SINCE.len()),
         "each migration after the candidate's has its line in ADDED_SINCE"
     );
-    assert_eq!(applied(&pool).await.last(), Some(&RC16));
+    assert_eq!(
+        applied(pool).await.last(),
+        Some(&RC16),
+        "the ledger ends with the candidate's last"
+    );
+}
+
+#[tokio::test]
+async fn a_store_of_the_last_candidate_takes_the_later_migrations() {
+    let (db, svc) = crate::fixtures::service().await;
+    let pool = db.pool();
+    let ehr = crate::fixtures::create_ehr(&svc).await;
+    let whole = applied(&pool).await;
+    back_to_the_candidate(&pool).await;
 
     ferroehr::db::run_migrations(&pool)
         .await
@@ -101,4 +129,36 @@ async fn a_store_of_the_last_candidate_takes_the_later_migrations() {
         .await
         .expect("a record of the candidate reads");
     crate::fixtures::create_ehr(&svc).await;
+}
+
+/// A candidate stamped every version a `stable` server wrote as released
+/// content (#8558). After the upgrade such a version is judged when it is read.
+#[tokio::test]
+async fn a_wrong_stamp_of_the_candidate_is_judged_at_the_read() {
+    let (db, svc) = crate::fixtures::service().await;
+    let pool = db.pool();
+    let later = crate::service_spec_profile::development_only_composition();
+    let clean = crate::service_spec_profile::stable_clean_composition();
+    let (later_ehr, later) = crate::service_spec_profile::commit(&svc, &later).await;
+    let (clean_ehr, clean) = crate::service_spec_profile::commit(&svc, &clean).await;
+    back_to_the_candidate(&pool).await;
+    sqlx::query("UPDATE clinical.version SET stable_compatible = true")
+        .execute(&pool)
+        .await
+        .expect("the candidate's stamps");
+
+    ferroehr::db::run_migrations(&pool)
+        .await
+        .expect("the later migrations apply");
+
+    let stable = crate::service_spec_profile::stable_service(&pool);
+    stable
+        .read_composition_raw(clean_ehr, clean, None)
+        .await
+        .expect("released content is served");
+    let refused = stable.read_composition_raw(later_ehr, later, None).await;
+    assert!(
+        matches!(refused, Err(ferroehr::error::ServiceError::Conflict(_))),
+        "content of a later release is refused"
+    );
 }

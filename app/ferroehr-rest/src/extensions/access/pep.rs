@@ -58,7 +58,7 @@ pub(crate) async fn post_check(state: &AppState, op: &'static str, resp: Respons
 /// Extracts the composition template id from the request body, or from the
 /// `openehr-template-id` request header for a FLAT/STRUCTURED body
 /// (`Requests_and_responses` §openehr-template-id).
-async fn composition_template(parts: &RequestParts) -> Option<String> {
+async fn composition_template(state: &AppState, parts: &RequestParts) -> Option<String> {
     let h = &parts.headers;
     if crate::formats::dispatch::is_simplified_body(h) {
         // A header that names no one template is refused where the body is read.
@@ -66,7 +66,8 @@ async fn composition_template(parts: &RequestParts) -> Option<String> {
     }
     // The same decode the commit seam performs, a draft's included, kept for it
     // so the body is decoded once.
-    let composition = crate::api::ehr::composition::canonical(h, &parts.body)
+    let profile = state.config().spec_profile;
+    let composition = crate::api::ehr::composition::canonical(h, &parts.body, profile)
         .await
         .ok()?;
     let template = composition.template_id().map(str::to_owned);
@@ -134,7 +135,7 @@ pub(crate) async fn pre_check(
             None => smart_composition(&principal, op, None),
         };
     }
-    let template = composition_template(parts).await;
+    let template = composition_template(state, parts).await;
     smart_composition(&principal, op, template.as_deref())?;
     if row.verb == Verb::Update {
         followed_template_covered(state, &principal, op, (parts, template.as_deref())).await?;

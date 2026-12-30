@@ -332,9 +332,9 @@ impl Builder<'_> {
             ir::Expr::Exists(target) => {
                 // EXISTS only asks whether the data is there, so a whole object
                 // is tested by its row rather than by its rebuilt fragment.
-                self.presence_only = true;
+                self.whole_read = super::content::WholeRead::Presence;
                 let operand = self.exists_operand(target);
-                self.presence_only = false;
+                self.whole_read = super::content::WholeRead::Fragment;
                 out.push_back(operand?);
                 Ok(())
             }

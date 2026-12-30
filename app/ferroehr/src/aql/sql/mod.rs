@@ -35,8 +35,9 @@ mod compact;
 pub mod composition_reads;
 mod condition;
 mod contained;
+mod content;
 mod defer;
-mod distinct;
+pub mod distinct;
 mod elements;
 mod entry;
 pub(crate) mod expr;
@@ -54,8 +55,10 @@ mod instants;
 pub(crate) mod jsonpath;
 mod late;
 mod listed;
+mod newest;
 pub(crate) mod one_ehr;
 mod or_exists;
+mod own_numbers;
 pub mod own_records;
 mod pair;
 mod param;
@@ -86,7 +89,7 @@ use std::sync::Arc;
 use sea_query::{Query, SelectStatement};
 use sea_query_sqlx::SqlxValues;
 
-use super::error::{AqlError, SqlError};
+use super::error::AqlError;
 use super::ir::{Coercion, Params, QueryDomain, QueryIr};
 use super::lineage::ArchetypeLineage;
 
@@ -194,6 +197,10 @@ pub enum CellKind {
     /// A whole structure object: four locator columns (`vo_id`, `sys_version`,
     /// `num`, `num_cap`) the executor reassembles through the node codec.
     WholeObject,
+    /// A whole object of a `SELECT DISTINCT` that can stand below the root of its
+    /// version, with the locator columns of [`Self::WholeObject`]: they name the first
+    /// of the places where the object is the same (`content.rs`).
+    DistinctObject,
     /// A data leaf read in Rust off the stored columns of a node row
     /// ([`NodeGroup`]): the fragment rebuilt and its path evaluated
     /// ([`crate::aql::fragment`]).
@@ -320,6 +327,8 @@ pub struct Layout {
     /// clinical query a request judges whose served versions are not read
     /// after it, a read that selects them itself.
     pub revisions: bool,
+    /// Which of its rows a page of the statement is read from.
+    pub page_read: distinct::PageRead,
 }
 
 /// The alias prefix of the hidden per-row EHR columns the access log reads.
@@ -508,6 +517,8 @@ struct Builder<'a> {
     /// The head aliases joined ahead of their version row, whose scope adds
     /// only its predicates (`head::HeadPlacement::Joined`).
     joined_heads: BTreeSet<String>,
+    /// The page that walks the start times ([`newest`]), when the statement is one.
+    newest: Option<newest::Walk>,
     /// Node aliases that root a VO group (targets of the REST `ehr_id` filter).
     group_roots: Vec<String>,
     /// The subset of `group_roots` whose rows are join-linked to a bound EHR
@@ -538,10 +549,8 @@ struct Builder<'a> {
     streaming: bool,
     /// How the anchor of a range comparison enters the statement.
     range_entry: anchor::RangeEntry,
-    /// Whether a whole-object read only has to say that the object is there:
-    /// set while a plain `COUNT` lowers its argument, so the row stands for
-    /// its rebuilt fragment, which is never `NULL` (`crate::storage::slim`).
-    presence_only: bool,
+    /// What a whole-object read has to answer for the expression being lowered.
+    whole_read: content::WholeRead,
     /// What the test being lowered has to tell apart: three answers under a
     /// `NOT` of the WHERE clause, two anywhere else.
     truth: class::Truth,
@@ -557,6 +566,8 @@ struct Builder<'a> {
     /// Whether each rendered cell also selects the jsonb cell PostgreSQL
     /// builds for it ([`build_executed`]).
     references: bool,
+    /// The most distinct rows a statement reads ([`distinct::build_first`]).
+    read_most: Option<u64>,
     /// The SELECT step bindings bound after the page ([`defer`]).
     deferred: Option<defer::Deferred>,
     /// The rows of the EHRs the statement names, read once each
@@ -583,6 +594,7 @@ impl<'a> Builder<'a> {
             vo_alias: BTreeMap::new(),
             version_vo: BTreeMap::new(),
             joined_heads: BTreeSet::new(),
+            newest: None,
             group_roots: Vec::new(),
             roots_linked_to_ehr: BTreeMap::new(),
             group_vos: Vec::new(),
@@ -592,7 +604,7 @@ impl<'a> Builder<'a> {
             sub_ctr: 0,
             streaming: false,
             range_entry: anchor::RangeEntry::default(),
-            presence_only: false,
+            whole_read: content::WholeRead::Fragment,
             truth: class::Truth::Two,
             gates: gates::Gates::current(
                 ir.domain,
@@ -607,21 +619,11 @@ impl<'a> Builder<'a> {
             step_bindings: Vec::new(),
             node_groups: Vec::new(),
             references: false,
+            read_most: None,
             deferred: None,
             named: entry::Named::default(),
             shared_walks: Vec::new(),
         }
-    }
-
-    /// Every bound versioned-object root as a `(node, version)` alias pair:
-    /// the group roots, then the `OR` branch roots.
-    fn served_roots(&self) -> Vec<(String, String)> {
-        self.group_roots
-            .iter()
-            .cloned()
-            .zip(self.group_vos.iter().cloned())
-            .chain(self.branch_roots.iter().cloned())
-            .collect()
     }
 
     pub(super) fn next_ctr(&mut self) -> usize {
@@ -636,7 +638,7 @@ impl<'a> Builder<'a> {
 /// # Errors
 ///
 /// [`crate::aql::error::AqlFeatureError`] for a read of a variable that binds
-/// no row (`NOT CONTAINS`), and [`SqlError`] for a planner-accepted construct
+/// no row (`NOT CONTAINS`), and [`SqlError`](super::error::SqlError) for a planner-accepted construct
 /// the SQL generator does not render.
 pub fn build(ir: &QueryIr, params: &Params, ctx: &SqlCtx) -> Result<PreparedQuery, AqlError> {
     let ir = stored_time::exact(ir, params);
@@ -658,9 +660,13 @@ pub(crate) fn build_executed(
 ) -> Result<PreparedQuery, AqlError> {
     let ir = stored_time::exact(ir, params);
     let mut builder = Builder::new(&ir, params, ctx);
-    builder.references =
-        cfg!(debug_assertions) && REFERENCE_CELLS.load(std::sync::atomic::Ordering::Relaxed);
+    builder.references = references();
     Builder::lower(builder)
+}
+
+/// Whether a statement selects the jsonb reference cells ([`build_executed`]).
+fn references() -> bool {
+    cfg!(debug_assertions) && REFERENCE_CELLS.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Whether a debug build selects the jsonb reference cells ([`build_executed`]).
@@ -681,18 +687,7 @@ impl Builder<'_> {
     fn lower(mut b: Self) -> Result<PreparedQuery, AqlError> {
         let (ir, ctx) = (b.ir, b.ctx);
         from::refuse_negated_reads(ir)?;
-        // NOTE: our own design (#5699), the service reads care before a statement is built, so an
-        // unread care is refused loudly rather than withholding every cared row.
-        if ctx.ehr_access.reads_care()
-            && ctx.ehr_access.groups().is_some_and(|groups| {
-                groups.cared == crate::access_eval::condition::care::Care::Unresolved
-            })
-        {
-            return Err(SqlError::Unsupported(
-                "an access condition whose care the service has not read".to_owned(),
-            )
-            .into());
-        }
+        care::refuse_unread(&ctx.ehr_access)?;
         // A query aimed at named EHRs, or pinned to one by its own text, reads
         // only those EHRs' versions, which the spine enters through the
         // `ehr_id` index, so it streams whatever its clauses (#5076).
@@ -700,6 +695,7 @@ impl Builder<'_> {
             stream::streaming_eligible(ir, ctx)
                 || ctx.names_ehrs()
                 || (ctx.ehr_ids.is_empty() && (plan.counts_roots(ir) || plan.pins_one_ehr(ir)))
+                || newest::walked(ir, ctx, plan)
         });
         match plan {
             Some(plan) => {
@@ -717,14 +713,13 @@ impl Builder<'_> {
             b.apply_ehr_scope();
             b.apply_population_gate();
         }
-        b.plan_deferral();
         b.bind_select_paths()?;
         let columns = b.build_select()?;
         let (access_ehr_cols, access_settled_cols) = b.build_access_ehr_columns(ir);
         let access_version_cols = b.build_access_version_columns(ir);
         let access_class_cols = b.build_access_class_columns(ir, access_version_cols.len());
         let selected_ids = b.build_selected_ids(ir);
-        let locators = served::locators(&access_version_cols, &columns);
+        let (locators, beside) = b.locators(&access_version_cols, &columns);
         // NOTE: our own design (#6320, #6839), a statement that selects its served facts reads
         // the revisions beside them, so no row of the query proper carries them.
         let revisions = clinical && ctx.ehr_access.groups().is_some() && locators.is_empty();
@@ -732,7 +727,7 @@ impl Builder<'_> {
         let access_object_cols = b.build_access_object_columns(ir);
         let (order, mut keys) =
             b.build_order_by(!locators.is_empty() || b.deferred.is_some() || ir.distinct)?;
-        b.drop_duplicates(&columns, &mut keys);
+        let folded = b.drop_duplicates(&columns, &mut keys, &beside);
         b.build_paging();
         if revisions {
             b.build_revision_columns(crate::party_binding::request::reads_door(), &order);
@@ -758,6 +753,7 @@ impl Builder<'_> {
             .into_iter()
             .chain(named.ctes)
             .collect();
+        let (held, visible) = (visible.is_some(), visible.or(folded));
         let served = served_facts.then_some(served::Served {
             locators: &locators,
             keys: &keys,
@@ -766,8 +762,10 @@ impl Builder<'_> {
             versions: named.versions,
             roots: named.roots,
             visible: visible.as_deref(),
+            held,
         };
-        let (mut sql, values) = served::render(ctes, statement, served, &reads)?;
+        let numbers = own_numbers::Numbered::of(b.newest.as_ref(), ir, ctx);
+        let (mut sql, values) = served::render(ctes, statement, (served, &reads), numbers)?;
         sql.insert_str(0, super::exec::READ_MARK);
         Ok(PreparedQuery {
             sql: sql.into(),
@@ -785,6 +783,7 @@ impl Builder<'_> {
                 selected_ids,
                 served_facts,
                 revisions,
+                page_read: distinct::PageRead::of(ir, visible.as_deref()),
             }),
         })
     }

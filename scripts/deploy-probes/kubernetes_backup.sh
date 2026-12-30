@@ -139,8 +139,7 @@ YAML
 
   probe "P-K8S-BACKUP-RESTORE" "$PROBE_WORKING" "database" "#8370" \
     "the dumps restore into an empty database of another cluster"
-  if ! FERROEHR_BIND_HOST=0.0.0.0 FERROEHR_DB_PORT="$K8S_BACKUP_PORT" docker compose -p "$K8S_BACKUP_PROJECT" \
-      -f docker-compose.yml -f docker-compose.db-publish.yml up -d ferroehr-postgres >/dev/null 2>&1 \
+  if ! k8s_pg_up "$K8S_BACKUP_PROJECT" "$K8S_BACKUP_PORT" \
     || ! k8s_pg_ready "$K8S_BACKUP_PROJECT" || ! k8s_db_certify "$K8S_BACKUP_PROJECT" "$K8S_BACKUP_CA"; then
     probe_fail "a second PostgreSQL cluster" "it never became ready"
     probe_done

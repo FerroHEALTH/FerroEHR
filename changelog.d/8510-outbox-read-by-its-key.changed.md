@@ -1,0 +1,1 @@
+- A commit that writes an event to the change feed writes one index entry fewer, about 64 bytes of write-ahead log. The clinical migration `0041` and the party migration `0038` drop the index on the commit time of the outbox, and the retention goes by the order of the events (#8510). Beside a slow reader the retention no longer reads the events that wait for it.

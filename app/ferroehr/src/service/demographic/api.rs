@@ -70,7 +70,7 @@ impl FerroEhrService {
         kind: PartyKind,
         request: WriteRequest<Content<Party>>,
     ) -> Result<ServiceResponse, ServiceError> {
-        let request = request.into_body(support::kind_of(kind))?;
+        let request = request.into_body(support::kind_of(kind), self.spec_profile)?;
         self.commit_new_party(kind, request)
             .await
             .map_err(ServiceError::flattened)
@@ -156,7 +156,7 @@ impl FerroEhrService {
         precondition: Precondition,
         request: WriteRequest<Content<Party>>,
     ) -> Result<ServiceResponse, ServiceError> {
-        let request = request.into_body(support::kind_of(kind))?;
+        let request = request.into_body(support::kind_of(kind), self.spec_profile)?;
         Box::pin(self.commit_party_update((kind, vo_id), precondition, request))
             .await
             .map_err(ServiceError::flattened)
@@ -410,7 +410,7 @@ impl FerroEhrService {
         &self,
         request: WriteRequest<Content<PartyRelationship>>,
     ) -> Result<ServiceResponse, ServiceError> {
-        let request = request.into_body(Kind::PartyRelationship)?;
+        let request = request.into_body(Kind::PartyRelationship, self.spec_profile)?;
         self.create_relationship(request)
             .await
             .map_err(ServiceError::flattened)
@@ -448,7 +448,7 @@ impl FerroEhrService {
         precondition: Precondition,
         request: WriteRequest<Content<PartyRelationship>>,
     ) -> Result<ServiceResponse, ServiceError> {
-        let request = request.into_body(Kind::PartyRelationship)?;
+        let request = request.into_body(Kind::PartyRelationship, self.spec_profile)?;
         self.commit_relationship_update(vo_id, precondition, request)
             .await
             .map_err(ServiceError::flattened)

@@ -880,14 +880,27 @@ async fn an_item_tag_of_another_patient_is_refused_as_its_target_is() {
     }
 }
 
+/// The person reads the item tags of their whole record, and writes those of
+/// what they inserted; the tags of what anyone else committed they leave as they
+/// are (EHDS Art. 5).
 #[tokio::test]
 async fn an_item_tag_of_the_callers_patient_is_served() {
     let (pg, svc, seed) = service_and_seed_app().await;
     seed_own(&seed, &pg.pool()).await;
     let uid = seed_composition(&seed, EHR_OWN).await;
-    let vo = uid.split("::").next().expect("object id").to_owned();
+    let theirs = uid.split("::").next().expect("object id").to_owned();
     let status_id = status_vo(&seed, EHR_OWN).await;
     let app = gated_app(svc).await;
+    let insert = request(
+        "POST",
+        &format!("/ehr/{EHR_OWN}/composition"),
+        &patient(Some(EHR_OWN)),
+        &own_composition(),
+    );
+    let (status, headers, body) = common::send(&app, insert).await;
+    assert_eq!(status, StatusCode::CREATED, "the person inserts: {body}");
+    let uid = common::etag_uid(&headers);
+    let vo = uid.split("::").next().expect("object id").to_owned();
 
     let served = [
         ("PUT", format!("/ehr/{EHR_OWN}/composition/{vo}/tags")),
@@ -896,13 +909,9 @@ async fn an_item_tag_of_the_callers_patient_is_served() {
             "DELETE",
             format!("/ehr/{EHR_OWN}/composition/{vo}/tags/reviewed"),
         ),
+        ("GET", format!("/ehr/{EHR_OWN}/composition/{theirs}/tags")),
         ("GET", format!("/ehr/{EHR_OWN}/tags")),
-        ("PUT", format!("/ehr/{EHR_OWN}/ehr_status/{status_id}/tags")),
         ("GET", format!("/ehr/{EHR_OWN}/ehr_status/{status_id}/tags")),
-        (
-            "DELETE",
-            format!("/ehr/{EHR_OWN}/ehr_status/{status_id}/tags/reviewed"),
-        ),
     ];
     for (method, path) in served {
         let s = tag_probe(&app, method, &path, EHR_OWN).await.status;
@@ -910,6 +919,16 @@ async fn an_item_tag_of_the_callers_patient_is_served() {
             s.is_success(),
             "a {method} of an own tag is served, got {s}"
         );
+    }
+    for target in [
+        format!("composition/{theirs}"),
+        format!("ehr_status/{status_id}"),
+    ] {
+        for (method, tag) in [("PUT", "tags"), ("DELETE", "tags/reviewed")] {
+            let path = format!("/ehr/{EHR_OWN}/{target}/{tag}");
+            let s = tag_probe(&app, method, &path, EHR_OWN).await.status;
+            assert_eq!(s, StatusCode::FORBIDDEN, "{method} {path}");
+        }
     }
 }
 

@@ -30,6 +30,8 @@ use crate::service::admin::marks::{self, no_such_object};
 use crate::service::demographic::identity_feed::undone;
 use crate::storage::access_delay;
 use crate::system_log::event::EventActionCode;
+#[cfg(feature = "fhir")]
+use crate::system_log::store::TrailReader;
 use crate::versioning::Kind;
 
 /// The register name a hold and its release carry in the access record.
@@ -38,8 +40,9 @@ const REGISTER: &str = "access-delay";
 const EXPIRY: &str = "access-delay-expiry";
 /// The registers whose record of an act on one document names the document as
 /// `<register>:<vo>`, which would tell the person that it exists.
-const NAMING: [&str; 4] = [
+const NAMING: [&str; 5] = [
     REGISTER,
+    EXPIRY,
     marks::RESTRICTION,
     marks::RETENTION_HOLD,
     undone::REGISTER,
@@ -140,6 +143,32 @@ impl FerroEhrService {
         Ok(())
     }
 
+    /// Puts back `row`, a hold a restored store lost, or the release of one it has in
+    /// force, also where the register is off by now.
+    ///
+    /// # Errors
+    /// As [`Self::release_person_access`] for the ids and the faults.
+    pub(in crate::service) async fn put_person_hold(
+        &self,
+        row: &access_delay::AccessDelayRow,
+    ) -> Result<(), ServiceError> {
+        self.check_mark_target(row.ehr_id, Some(row.vo_id)).await?;
+        let mut conn = self.recorded_conn(&self.pool).await?;
+        let mut tx = conn.begin().await.map_err(ServiceError::Database)?;
+        access_delay::put(&mut tx, row)
+            .await
+            .map_err(ServiceError::Storage)?;
+        let action = if row.released_at.is_some() {
+            EventActionCode::Delete
+        } else {
+            EventActionCode::Create
+        };
+        let mut record = self.mark_record(action, row.ehr_id, Some(row.vo_id), REGISTER);
+        crate::system_log::stamp_origin(&mut record);
+        self.commit_act_recorded(tx, vec![record]).await?;
+        Ok(())
+    }
+
     /// The access-delay register of one EHR, newest hold first.
     ///
     /// # Errors
@@ -203,7 +232,8 @@ impl FerroEhrService {
     /// The ITI-81 retrieval of one person's own access trail (EHDS Art. 9):
     /// a record about a composition held from them (Art. 3(3)) is left out
     /// until the hold is released or expires, and then served with its
-    /// original time.
+    /// original time. Where the deployment may hold data so, no record shows what
+    /// sums up the objects of an access.
     ///
     /// # Errors
     /// `precondition_violation` when no local store is wired, or `exception`
@@ -219,6 +249,16 @@ impl FerroEhrService {
         let fault = |error| ServiceError::internal(crate::system_log::SEARCH_FAULT, error);
         let ehrs = audit_store.ehrs_of(filter).await.map_err(fault)?;
         let now = jiff::Timestamp::now();
+        // NOTE: EHDS Art. 3(3), decided by the register and never by a hold, whose begin and end a
+        // change of what the person is shown would tell.
+        let filter = &crate::system_log::store::AuditSearchFilter {
+            reader: if self.access_delay_enabled() {
+                TrailReader::DelayedPerson
+            } else {
+                TrailReader::Person
+            },
+            ..filter.clone()
+        };
         match self.person_holds(&ehrs, now).await? {
             Some(holds) => audit_store.search_for_person(filter, &holds, now).await,
             None => audit_store.search(filter).await,
@@ -227,30 +267,35 @@ impl FerroEhrService {
     }
 
     /// The register of the holds on the EHRs `ehrs`, replayed oldest first,
-    /// or `None` when none of them is in force at `now`, so nothing is
-    /// withheld from the person's trail.
+    /// or `None` when none of them is in force at `now` or the access-delay
+    /// register is off, so nothing is withheld from the person's trail.
     pub(crate) async fn person_holds(
         &self,
         ehrs: &[String],
         now: jiff::Timestamp,
     ) -> Result<Option<ehds_logging::withheld::Holds>, ServiceError> {
+        // NOTE: EHDS Art. 3(1), with the register off the person reads every document, so its
+        // records are theirs to read too.
+        if !self.access_delay_enabled() {
+            return Ok(None);
+        }
         // NOTE: an audit record names its EHR as text, and one that is no UUID names no EHR
         // of this store, so it is absent from the register, never an error.
         let ids: Vec<uuid::Uuid> = ehrs
             .iter()
             .filter_map(|ehr| uuid::Uuid::parse_str(ehr).ok())
             .collect();
-        let rows = access_delay::holds_of(&self.pool, &ids)
+        let rows = access_delay::holds_of(&self.pool, &ids, now)
             .await
             .map_err(ServiceError::Storage)?;
         if !rows
             .iter()
-            .any(|row| row.released_at.is_none() && row.withheld_until > now)
+            .any(|(row, _)| row.released_at.is_none() && row.withheld_until > now)
         {
             return Ok(None);
         }
         let mut holds = ehds_logging::withheld::Holds::default();
-        for row in &rows {
+        for (row, _) in &rows {
             // NOTE: EHDS Art. 3(3), the record of an act on the document tells the person that it
             // exists, as the hold's own does, so each is held with the document.
             let acts = NAMING.map(|register| format!("{register}:{}", row.vo_id));
@@ -261,6 +306,13 @@ impl FerroEhrService {
                         .release(&key, released)
                         .map_err(|e| ServiceError::internal("replay the access delays", e))?;
                 }
+            }
+        }
+        // NOTE: EHDS Art. 3(3), a CONTRIBUTION is held while all of its documents are, as in a read
+        // of it. The rows name it for a hold in force alone.
+        for (row, contributions) in &rows {
+            for contribution in contributions {
+                holds.hold(contribution.to_string(), row.withheld_until);
             }
         }
         Ok(Some(holds))

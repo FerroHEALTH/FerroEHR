@@ -215,6 +215,13 @@ impl NewCare {
 struct Policy {
     #[serde(default)]
     value_sets: Vec<Bound>,
+    relationship_grace: Option<Grace>,
+}
+
+/// The value of the `DV_DURATION` access outlasts a care relationship by.
+#[derive(Deserialize)]
+struct Grace {
+    value: String,
 }
 
 /// One `ACCESS_VALUE_SET` of the policy.
@@ -296,34 +303,54 @@ impl Cdr {
         }
     }
 
+    /// Reads the access policy in force (`GET {extensions}admin/access_policy`),
+    /// `None` when there is none.
+    async fn policy_in_force(&self, credential: &Credential) -> Result<Option<Policy>, CdrError> {
+        let request = Request::new(Method::GET, String::from("/admin/access_policy"));
+        match self
+            .answer(&self.extensions, request, credential, StatusCode::OK)
+            .await
+        {
+            Ok(answer) => decode(&answer).map(Some),
+            Err(error) if error.refused() == Some(StatusCode::NOT_FOUND) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// How long the access policy lets access outlast a care relationship,
+    /// `None` when it adds no time.
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for a user who may not read the policy and
+    /// any other refusal, and the errors of the call.
+    pub async fn care_grace(
+        &self,
+        credential: &Credential,
+    ) -> Result<Option<jiff::Span>, CdrError> {
+        // NOTE: a grace that is no duration admits nothing after the end, as the CDR reads it.
+        Ok(self
+            .policy_in_force(credential)
+            .await?
+            .and_then(|policy| policy.relationship_grace)
+            .and_then(|grace| grace.value.parse().ok()))
+    }
+
     /// The URL of the value set a care role is from: the one the access
-    /// policy binds (`GET {extensions}admin/access_policy`), else HL7's of
-    /// [`PARTICIPATION`]. A user who may not read the policy is offered HL7's
-    /// too, since the CDR checks the role against the bound one at the write.
+    /// policy binds, else HL7's of [`PARTICIPATION`]. A user who may not read
+    /// the policy is offered HL7's too, since the CDR checks the role against
+    /// the bound one at the write.
     ///
     /// # Errors
     /// Returns [`CdrError::Status`] for any other refusal, and the errors of the
     /// call.
     pub async fn care_role_set(&self, credential: &Credential) -> Result<String, CdrError> {
-        let request = Request::new(Method::GET, String::from("/admin/access_policy"));
-        let policy: Policy = match self
-            .answer(&self.extensions, request, credential, StatusCode::OK)
-            .await
-        {
-            Ok(answer) => decode(&answer)?,
-            Err(error)
-                if matches!(
-                    error.refused(),
-                    Some(StatusCode::NOT_FOUND | StatusCode::FORBIDDEN)
-                ) =>
-            {
-                return Ok(PARTICIPATION_SET.to_owned());
-            }
-            Err(error) => return Err(error),
+        let policy = match self.policy_in_force(credential).await {
+            Err(error) if error.refused() == Some(StatusCode::FORBIDDEN) => None,
+            read => read?,
         };
         Ok(policy
-            .value_sets
             .into_iter()
+            .flat_map(|policy| policy.value_sets)
             .find(|bound| bound.binding.defining_code.code_string == "care_role")
             .map_or_else(
                 || PARTICIPATION_SET.to_owned(),

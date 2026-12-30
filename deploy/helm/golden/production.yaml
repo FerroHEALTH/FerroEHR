@@ -53,7 +53,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc20
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc19"
+    app.kubernetes.io/version: "6.0.0-rc20"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
 spec:
@@ -106,7 +106,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc20
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc19"
+    app.kubernetes.io/version: "6.0.0-rc20"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
 spec:
@@ -141,7 +141,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc20
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc19"
+    app.kubernetes.io/version: "6.0.0-rc20"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
 automountServiceAccountToken: false
@@ -219,7 +219,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc20
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc19"
+    app.kubernetes.io/version: "6.0.0-rc20"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
 data:
@@ -280,7 +280,7 @@ data:
       migrations = "verify"
     
     [deployment]
-      accepts = ["plaintext_listener", "merges_not_followed"]
+      accepts = ["plaintext_listener", "merges_not_followed", "withdrawals_not_kept"]
       profile = "production"
     
     [management]
@@ -351,7 +351,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc20
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc19"
+    app.kubernetes.io/version: "6.0.0-rc20"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
   annotations:
@@ -504,7 +504,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc20
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc19"
+    app.kubernetes.io/version: "6.0.0-rc20"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
 spec:
@@ -526,7 +526,7 @@ spec:
         # secret values. Hashing the ConfigMap template alone missed the last two,
         # so a rotated passphrase or an edited mounted file propagated into the
         # volume while every pod kept running on the value it read at startup.
-        checksum/config: 91568f23a565cd25c05cd56143132bb638c3ea6a18df9c65b6adcba454c71480
+        checksum/config: 8bbc14acbde1b92478521cc63f56525a5552c7da4cc3f14fc403610cb584f3c8
       labels:
         app.kubernetes.io/name: ferroehr
         app.kubernetes.io/instance: ferroehr
@@ -552,7 +552,7 @@ spec:
         supplementalGroupsPolicy: Strict
       containers:
         - name: ferroehr
-          image: "ghcr.io/ferrohealth/ferroehr:6.0.0-rc19"
+          image: "ghcr.io/ferrohealth/ferroehr:6.0.0-rc20"
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
@@ -757,7 +757,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc20
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc19"
+    app.kubernetes.io/version: "6.0.0-rc20"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
 spec:
@@ -816,7 +816,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc20
     app.kubernetes.io/name: ferroehr-migration
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc19"
+    app.kubernetes.io/version: "6.0.0-rc20"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
     app.kubernetes.io/component: migration
@@ -835,7 +835,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc20
     app.kubernetes.io/name: ferroehr-migration
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc19"
+    app.kubernetes.io/version: "6.0.0-rc20"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
     app.kubernetes.io/component: migration
@@ -854,13 +854,18 @@ spec:
       - action: Ignore
         onPodConditions:
           - type: DisruptionTarget
+      - action: FailJob
+        onExitCodes:
+          containerName: migrate
+          operator: In
+          values: [75]
   template:
     metadata:
       labels:
         helm.sh/chart: ferroehr-45.0.0-rc20
         app.kubernetes.io/name: ferroehr-migration
         app.kubernetes.io/instance: ferroehr
-        app.kubernetes.io/version: "6.0.0-rc19"
+        app.kubernetes.io/version: "6.0.0-rc20"
         app.kubernetes.io/managed-by: Helm
         app.kubernetes.io/part-of: ferroehr
         app.kubernetes.io/component: migration
@@ -884,7 +889,7 @@ spec:
         supplementalGroupsPolicy: Strict
       containers:
         - name: migrate
-          image: "ghcr.io/ferrohealth/ferroehr:6.0.0-rc19"
+          image: "ghcr.io/ferrohealth/ferroehr:6.0.0-rc20"
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false

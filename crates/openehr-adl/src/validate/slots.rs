@@ -246,7 +246,7 @@ fn slot_widens_by_literal(
 /// True if the parent slot admits the archetype `id`, by the ADL 2 rule
 /// ([`openehr_its::adl2_slot::admits`]): a lone list is a recommendation, and
 /// a substantive list beside an open one binds. An ADL 1.4 parent's lone list
-/// arrives already bound in that form ([`crate::adl14::slots`]).
+/// arrives already bound in that form ([`crate::adl14::as_adl2`]).
 pub(crate) fn slot_admits(slot: &ArchetypeSlot, id: &str) -> bool {
     if slot.is_closed {
         return false;

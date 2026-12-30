@@ -42,7 +42,7 @@ version: 45.0.0-rc20
 # defaults: values track development between releases, so the publish lane
 # re-checks the pairing against an image, and the `chart-boot` CI job replays it
 # against the image built from the tree.
-appVersion: "6.0.0-rc19"
+appVersion: "6.0.0-rc20"
 
 # FerroPIX, the IHE patient identity source the CDR's EHR index asks over PIXm
 # (ITI-83), taken whole as a dependency rather than copied: its Deployment,
@@ -177,7 +177,7 @@ annotations:
   # leaving a false claim in place, so it is deliberately not used.
   artifacthub.io/images: |
     - name: ferroehr
-      image: ghcr.io/ferrohealth/ferroehr:6.0.0-rc19  # party: first
+      image: ghcr.io/ferrohealth/ferroehr:6.0.0-rc20  # party: first
       platforms:
         - linux/amd64
         - linux/arm64
@@ -187,7 +187,7 @@ annotations:
     # the entry describes a surface an operator opts into rather than one every
     # install carries, and it is listed so that surface is scanned.
     - name: ferroehr-viewer
-      image: ghcr.io/ferrohealth/ferroehr-viewer:6.0.0-rc19  # party: first
+      image: ghcr.io/ferrohealth/ferroehr-viewer:6.0.0-rc20  # party: first
       platforms:
         - linux/amd64
         - linux/arm64
@@ -195,7 +195,7 @@ annotations:
     # `backup.enabled` is set: it carries pg_dump. The chart still provisions no
     # database — this image runs as a client, on a schedule, and exits.
     - name: ferroehr-postgres
-      image: ghcr.io/ferrohealth/ferroehr-postgres:6.0.0-rc19  # party: first
+      image: ghcr.io/ferrohealth/ferroehr-postgres:6.0.0-rc20  # party: first
       platforms:
         - linux/amd64
         - linux/arm64
@@ -225,7 +225,7 @@ annotations:
     # to `ferroehr.bridgePinnedVersion` in _helpers.tpl and
     # `bridge.image.digest` in values.yaml.
     - name: ferrobridge
-      image: ghcr.io/ferrohealth/ferrobridge:0.0.47@sha256:359b2af91d2f201870e72e052db7bfba873f54e9757db9443520818e71986f0a  # party: third
+      image: ghcr.io/ferrohealth/ferrobridge:0.0.48@sha256:7a405daa1951c16dfc533bfefdcc18d7b46906565cd50059cbbbd8d949aace60  # party: third
       platforms:
         - linux/amd64
         - linux/arm64

@@ -267,7 +267,7 @@ async fn a_document_from_another_system_names_it_and_its_subject() {
 }
 
 /// Moves `objects` into the other patient's record, as the operator.
-async fn relocate(
+pub(crate) async fn relocate(
     svc: &FerroEhrService,
     review: &Review,
     objects: &[Uuid],
@@ -360,6 +360,185 @@ async fn a_moved_document_stands_in_the_other_record_and_is_deleted_here() {
     assert!(matches!(again, Err(ServiceError::Conflict(_))), "{again:?}");
 }
 
+/// A finished move stays decided once the record it went to is erased, and one that
+/// stopped half way is decided on again: its document still stands here.
+#[tokio::test]
+async fn a_move_into_an_erased_record_is_not_asked_about_again() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db, true).await;
+    let both = announced(&svc).await;
+    let [a, b] = &both;
+    merge(&svc, &both).await;
+    let written = write(&svc, b.ehr, "of A").await;
+    undo(&svc, &both).await;
+    let open = review(&svc).await;
+    let done = relocate(&svc, &open, &[document(&written)], false)
+        .await
+        .expect("it is moved");
+    assert_eq!(done.state, State::Decided);
+
+    svc.admin_ehr_delete(a.ehr).await.expect("erased");
+    let after = review(&svc).await;
+    assert_eq!(after.state, State::Decided, "nobody is asked again");
+    let decided = after.documents[0].decided.as_ref().expect("a decision");
+    assert_eq!(decided.by, operator().subject, "who decided is kept");
+    assert_eq!((decided.to_ehr_id, &decided.moved_to), (None, &None));
+    assert!(!decided.unfinished);
+    assert_eq!(svc.undone_merges_open().await.expect("they are counted"), 0);
+    let told = record_notices(&svc, b.ehr).await;
+    assert_eq!(told.undone_merge_since, None, "nothing waits");
+}
+
+/// RM integration, SPECRM-18: `development` writes no COMPOSITION whose
+/// `GENERIC_ENTRY` holds an `ITEM_TREE`, so the move of a stored one is refused
+/// before it begins, and a person can still leave it. `stable` moves it as it is.
+#[tokio::test]
+async fn a_document_of_the_released_generation_is_moved_by_stable_alone() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db, true).await;
+    let both = announced(&svc).await;
+    let [a, b] = &both;
+    merge(&svc, &both).await;
+    let mut written = Vec::new();
+    for _ in 0..2 {
+        let committed = crate::service_spec_profile::commit_released(&db.pool(), b.ehr).await;
+        written.push(committed.version_uid());
+    }
+    undo(&svc, &both).await;
+    let open = review(&svc).await;
+    for listed in &open.documents {
+        let barred = serde_json::to_value(&listed.not_movable).expect("it is JSON");
+        assert_eq!(barred["because"], "of-another-release", "{barred}");
+        let words = listed.what_to_do.expect("what to do about it");
+        assert!(words.contains("in the form this server writes"), "{words}");
+    }
+    let refused = relocate(&svc, &open, &[document(&written[0])], false).await;
+    let Err(ServiceError::Conflict(refusal)) = refused else {
+        panic!("it is refused: {refused:?}");
+    };
+    for named in ["of-another-release", "RM 1.1.0", "`development`"] {
+        assert!(
+            refusal.message.contains(named),
+            "{named}: {}",
+            refusal.message
+        );
+    }
+    assert!(audits(&db, a.ehr).await.is_empty(), "nothing is copied");
+    leave(
+        &svc,
+        &open,
+        &[document(&written[0])],
+        "written there by hand",
+    )
+    .await
+    .expect("it is left");
+
+    let stable = svc.with_spec_profile(ferroehr::config::profile::SpecProfile::Stable);
+    let shown = review(&stable).await;
+    let waiting = shown
+        .documents
+        .iter()
+        .find(|d| d.object_id == document(&written[1]))
+        .expect("it is listed");
+    assert_eq!(waiting.not_movable, None, "stable writes it");
+    let done = relocate(&stable, &open, &[document(&written[1])], false)
+        .await
+        .expect("it is moved");
+    let moved = done
+        .documents
+        .iter()
+        .find_map(|d| d.decided.as_ref()?.moved_to.clone());
+    let body = stable
+        .read_composition_raw(a.ehr, object(moved.expect("the new version")), None)
+        .await
+        .expect("it reads there")
+        .into_value_response()
+        .expect("a body")
+        .body;
+    let sent = crate::service_spec_profile::released_only_composition();
+    assert_eq!(body["content"], sent["content"]);
+}
+
+/// `stable` writes no document of RM 1.2.0, so the list bars it there too, and an
+/// order of two that holds one moves neither.
+#[tokio::test]
+async fn an_order_with_a_later_document_moves_nothing_under_stable() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db, true).await;
+    let both = announced(&svc).await;
+    let [a, b] = &both;
+    merge(&svc, &both).await;
+    let of_both = write(&svc, b.ehr, "of A").await;
+    let later = crate::service_spec_profile::development_only_composition();
+    let later = svc
+        .create_composition(b.ehr, uv(&later, "249", None))
+        .await
+        .expect("development writes it")
+        .version_uid();
+    undo(&svc, &both).await;
+
+    let stable = svc.with_spec_profile(ferroehr::config::profile::SpecProfile::Stable);
+    let open = review(&stable).await;
+    let barred = |uid: &str| {
+        let listed = open.documents.iter().find(|d| d.object_id == document(uid));
+        serde_json::to_value(&listed.expect("it is listed").not_movable).expect("it is JSON")
+    };
+    assert_eq!(barred(&later)["because"], "of-another-release");
+    assert_eq!(barred(&of_both), serde_json::Value::Null);
+    let order = [document(&of_both), document(&later)];
+    let refused = relocate(&stable, &open, &order, false).await;
+    assert!(
+        matches!(refused, Err(ServiceError::Conflict(_))),
+        "{refused:?}"
+    );
+    assert!(audits(&db, a.ehr).await.is_empty(), "nothing is copied");
+}
+
+/// GDPR Art. 18: the processing of one document is restricted by itself. The review
+/// is shown all the same, the others can be moved and left, and that one is not moved.
+#[tokio::test]
+async fn a_restricted_document_closes_no_review() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db, true).await;
+    let both = announced(&svc).await;
+    let [a, b] = &both;
+    merge(&svc, &both).await;
+    let mut written = Vec::new();
+    for name in ["restricted", "moved", "left"] {
+        written.push(write(&svc, b.ehr, name).await);
+    }
+    undo(&svc, &both).await;
+    svc.restrict_processing(b.ehr, Some(object(&written[0])), "gdpr-18-1-d", None)
+        .await
+        .expect("it is restricted");
+
+    let stable = svc
+        .clone()
+        .with_spec_profile(ferroehr::config::profile::SpecProfile::Stable);
+    for server in [&svc, &stable] {
+        let open = review(server).await;
+        assert_eq!(open.documents.len(), written.len());
+        assert!(open.documents.iter().all(|d| d.not_movable.is_none()));
+    }
+    let open = review(&svc).await;
+    let order = [document(&written[1]), document(&written[0])];
+    let refused = relocate(&svc, &open, &order, false).await;
+    assert!(
+        matches!(refused, Err(ServiceError::Restricted(_))),
+        "{refused:?}"
+    );
+    assert!(audits(&db, a.ehr).await.is_empty(), "nothing is copied");
+    let after = review(&svc).await;
+    assert!(after.documents.iter().all(|d| d.decided.is_none()));
+    relocate(&svc, &open, &[document(&written[1])], false)
+        .await
+        .expect("another one is moved");
+    leave(&svc, &open, &[document(&written[2])], "it is theirs")
+        .await
+        .expect("and another one is left");
+    assert_eq!(audits(&db, a.ehr).await.len(), 1, "one copy");
+}
+
 /// A move that stopped after its copy is finished by the same decision, and makes
 /// no second copy.
 #[tokio::test]
@@ -394,6 +573,64 @@ async fn a_move_that_stopped_is_finished_without_a_second_copy() {
     assert_eq!(audits(&db, b.ehr).await.len(), 2, "one deletion");
 }
 
+/// `stable` copied a document of its own release and stopped: `development`, which
+/// writes no such copy, has only the deletion left to make and finishes the move.
+#[tokio::test]
+async fn a_move_stable_began_is_finished_under_development() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db, true).await;
+    let both = announced(&svc).await;
+    let [a, b] = &both;
+    merge(&svc, &both).await;
+    let written = crate::service_spec_profile::commit_released(&db.pool(), b.ehr)
+        .await
+        .version_uid();
+    undo(&svc, &both).await;
+    let stable = svc
+        .clone()
+        .with_spec_profile(ferroehr::config::profile::SpecProfile::Stable);
+    let open = review(&stable).await;
+    refuse_deletions(&db).await;
+    relocate(&stable, &open, &[document(&written)], false)
+        .await
+        .expect_err("the move stops after its copy");
+    allow_deletions(&db).await;
+
+    let stopped = review(&svc).await;
+    assert_eq!(stopped.documents[0].not_movable, None);
+    let words = stopped.documents[0].what_to_do.expect("what to do");
+    assert!(words.contains("the same decision again"), "{words}");
+    let finished = relocate(&svc, &stopped, &[document(&written)], false)
+        .await
+        .expect("it is finished");
+    assert_eq!(finished.state, State::Decided);
+    assert_eq!(audits(&db, a.ehr).await.len(), 1, "one copy");
+    assert_eq!(audits(&db, b.ehr).await.len(), 2, "one deletion");
+}
+
+/// Makes every deletion of a version fail.
+async fn refuse_deletions(db: &testkit::TestDb) {
+    for statement in [
+        "CREATE FUNCTION clinical.test_no_deletion() RETURNS trigger LANGUAGE plpgsql AS $$ \
+         BEGIN RAISE EXCEPTION 'the server stops here'; END $$",
+        "CREATE TRIGGER test_no_deletion BEFORE INSERT ON clinical.version FOR EACH ROW \
+         WHEN (NEW.lifecycle_state = '523') EXECUTE FUNCTION clinical.test_no_deletion()",
+    ] {
+        sqlx::query(statement)
+            .execute(&db.pool())
+            .await
+            .expect("the deletion is made to fail");
+    }
+}
+
+/// Undoes [`refuse_deletions`].
+async fn allow_deletions(db: &testkit::TestDb) {
+    sqlx::query("DROP TRIGGER test_no_deletion ON clinical.version")
+        .execute(&db.pool())
+        .await
+        .expect("the deletion works again");
+}
+
 /// The copy stands and the deletion failed: the list says so and what to do, and the
 /// same decision finishes it.
 #[tokio::test]
@@ -406,17 +643,7 @@ async fn a_move_that_stopped_half_way_is_listed_as_unfinished() {
     let written = write(&svc, b.ehr, "of A").await;
     undo(&svc, &both).await;
     let open = review(&svc).await;
-    for statement in [
-        "CREATE FUNCTION clinical.test_no_deletion() RETURNS trigger LANGUAGE plpgsql AS $$ \
-         BEGIN RAISE EXCEPTION 'the server stops here'; END $$",
-        "CREATE TRIGGER test_no_deletion BEFORE INSERT ON clinical.version FOR EACH ROW \
-         WHEN (NEW.lifecycle_state = '523') EXECUTE FUNCTION clinical.test_no_deletion()",
-    ] {
-        sqlx::query(statement)
-            .execute(&db.pool())
-            .await
-            .expect("the deletion is made to fail");
-    }
+    refuse_deletions(&db).await;
     relocate(&svc, &open, &[document(&written)], false)
         .await
         .expect_err("the move stops after its copy");
@@ -433,10 +660,7 @@ async fn a_move_that_stopped_half_way_is_listed_as_unfinished() {
         "and so does the one here"
     );
 
-    sqlx::query("DROP TRIGGER test_no_deletion ON clinical.version")
-        .execute(&db.pool())
-        .await
-        .expect("the deletion works again");
+    allow_deletions(&db).await;
     let finished = relocate(&svc, &stopped, &[document(&written)], false)
         .await
         .expect("it is finished");

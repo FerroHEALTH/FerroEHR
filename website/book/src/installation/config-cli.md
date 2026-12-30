@@ -39,6 +39,7 @@ failure written to stderr with its whole cause:
 | `0` | The command did what it was asked. |
 | `1` | The command failed for any other reason: a database it cannot reach, a probe that reads unhealthy, a server that cannot serve. |
 | `2` | clap could not parse the command line. |
+| `75` | A schema migration could not have its lock within five minutes, because a transaction of another session holds the table (`EX_TEMPFAIL`). Nothing of it is applied. End that transaction, or start again later. |
 | `78` | The binary refuses its configuration (`EX_CONFIG` of `sysexits(3)`): an unknown or invalid key, a semantic rule the configuration breaks, an `[auth]` table with no mechanism, or a SCIM mapping it cannot serve. |
 
 An orchestrator can tell a configuration to fix from a failure to retry by the
@@ -319,7 +320,7 @@ ferroehr integrity verify | rebuild-nodes
 ferroehr archive ehrs | restore-ehrs | parties | restore-parties
 ferroehr ehr-access repair
 ferroehr party delete
-ferroehr recovery replay | close
+ferroehr recovery replay | close | accept-gap
 ferroehr party-binding rekey
 ferroehr pmir undone-merges | undone-merge | decide
 ferroehr access-log erase
@@ -338,7 +339,8 @@ are described where their subject is:
 [definitions](../templates-validation.md#deleting-a-template),
 [audit delivery](../audit.md#how-a-record-is-delivered),
 [unreadable access settings](../access-control.md),
-[undone merges](config-integrations.md) and
+[undone merges](config-integrations.md),
+[what was withdrawn before a restore](../database-operations.md#what-was-withdrawn-is-back) and
 [an erasure from the access log](../ehds-logging.md#retention-and-who-chooses-it).
 
 ### `ferroehr access-log …`

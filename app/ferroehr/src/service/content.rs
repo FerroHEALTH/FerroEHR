@@ -18,13 +18,14 @@
 )]
 
 use openehr_rm::prelude::Composition;
-use openehr_rm::v1_2::validate::incomplete::name_classes;
 use serde_json::Value;
 
+use crate::config::profile::SpecProfile;
 use crate::error::ServiceError;
 use crate::service::version_update::WriteRequest;
 use crate::versioning::Kind;
 use crate::versioning::body::{Body, decoded};
+use crate::versioning::released::name_classes;
 
 /// The content of a direct write of a `T`.
 pub enum Content<T> {
@@ -33,6 +34,9 @@ pub enum Content<T> {
     /// The canonical value of a draft the strict reader refuses. A write in a
     /// lifecycle state that demands every value is refused for it.
     Lacking(Value),
+    /// The canonical value of a document that only the released RM generation
+    /// defines, read strictly by its classes under the `stable` profile.
+    Released(Value),
 }
 
 /// Names the form alone: the content is clinical.
@@ -41,6 +45,7 @@ impl<T> std::fmt::Debug for Content<T> {
         f.write_str(match self {
             Content::Read(_) => "Read(..)",
             Content::Lacking(_) => "Lacking(..)",
+            Content::Released(_) => "Released(..)",
         })
     }
 }
@@ -52,6 +57,7 @@ impl<T> Content<T> {
         match self {
             Content::Read(rm) => Content::Read(f(rm)),
             Content::Lacking(value) => Content::Lacking(value),
+            Content::Released(value) => Content::Released(value),
         }
     }
 }
@@ -66,7 +72,7 @@ impl Content<Composition> {
                 .as_ref()
                 .and_then(|details| details.template_id.as_ref())
                 .map(|id| id.value.as_str()),
-            Content::Lacking(value) => value
+            Content::Lacking(value) | Content::Released(value) => value
                 .pointer("/archetype_details/template_id/value")
                 .and_then(Value::as_str),
         }
@@ -74,7 +80,7 @@ impl Content<Composition> {
 }
 
 impl<T> WriteRequest<Content<T>> {
-    /// The request over the body of `kind` it commits.
+    /// The request over the body of `kind` it commits under `profile`.
     ///
     /// A demographic draft is always its canonical value, which its checks read
     /// for what is wrong and not for what is missing. An object that names no
@@ -86,6 +92,7 @@ impl<T> WriteRequest<Content<T>> {
     pub(in crate::service) fn into_body(
         self,
         kind: Kind,
+        profile: SpecProfile,
     ) -> Result<WriteRequest<Body>, ServiceError>
     where
         Body: From<T>,
@@ -98,10 +105,11 @@ impl<T> WriteRequest<Content<T>> {
             Content::Read(rm) => Ok(Body::from(rm)),
             Content::Lacking(mut value) => {
                 if !signed {
-                    name_classes(&mut value, kind.as_str());
+                    name_classes(profile, kind, &mut value);
                 }
                 decoded(kind, value, incomplete)
             }
+            Content::Released(value) => Ok(Body::Canonical(value)),
         })
     }
 }
@@ -119,7 +127,7 @@ mod tests {
             "folders": [{ "archetype_node_id": "at0001" }]
         })));
         request.lifecycle_state = state.map(str::to_owned);
-        request.into_body(Kind::Folder)
+        request.into_body(Kind::Folder, SpecProfile::Development)
     }
 
     /// RM common master06 §Version Lifecycle: a version is `complete` unless it

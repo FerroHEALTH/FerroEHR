@@ -1,0 +1,1 @@
+- `POST {base}/message/export` refuses an empty `item_list`, and empty `criteria` where no `item_list` stands, with a `400` that says to leave the list out. It exported the whole record for either.

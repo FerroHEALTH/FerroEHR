@@ -419,6 +419,11 @@ secret VALUE refused outright.
 {{- if not (dig "deployment" "profile" "" $config) -}}
 {{- fail "config.deployment.profile is unset, and the chart has no default: choose the posture this installation runs. `sandbox` must not hold real patient data (the server names every missing separation on every boot); `production` refuses to boot while a separation is missing (start from values-production.yaml). Set it in your values file or with --set config.deployment.profile=sandbox|production." -}}
 {{- end -}}
+{{/* Without a journal nobody is told what a restore brought back, so under `production`
+     that is chosen in the values of the site and never by the chart (#8361). */}}
+{{- if and (eq (dig "deployment" "profile" "" $config) "production") (not .Values.recovery.journalExistingClaim) (not (has "withdrawals_not_kept" (dig "deployment" "accepts" (list) $config))) -}}
+{{- fail "recovery.journalExistingClaim is empty under config.deployment.profile=production: after a restore nobody would know which records were erased, who opted out and whose access ended since the backup. Name a claim on other storage than the database's, with recovery.keyExistingSecret and config.recovery.keep_days, or say in your own values that you go without: add withdrawals_not_kept to config.deployment.accepts." -}}
+{{- end -}}
 {{- $findings := include "ferroehr.secretScan" (dict "node" $config "path" "") | trim -}}
 {{- $lines := list -}}
 {{- range $finding := splitList "\n" $findings -}}
@@ -965,7 +970,7 @@ entry in Chart.yaml to it. Bumping FerroBRIDGE is this line plus
 `bridge.image.digest` in values.yaml.
 */}}
 {{- define "ferroehr.bridgePinnedVersion" -}}
-0.0.47
+0.0.48
 {{- end }}
 
 {{/*
@@ -1160,6 +1165,26 @@ config.server.tls says, so the scheme there is always http.
 {{- else }}
 {{- printf "%s%s/" (include "ferroehr.cdrOrigin" .) $basePath }}
 {{- end }}
+{{- end }}
+
+{{/*
+Refuse a journal of withdrawals the server could not open: without the key it
+is sealed with, without the days its lines are kept, or on a volume that two
+pods cannot mount while the values ask for two. The chart cannot read the access
+mode of a claim, so the site states that the volume is shared. No openEHR spec governs
+the journal: our own design (#8361).
+*/}}
+{{- define "ferroehr.recoveryRequired" -}}
+{{- if not .Values.recovery.keyExistingSecret -}}
+{{- fail "recovery.journalExistingClaim is set and recovery.keyExistingSecret is empty: name the Secret holding the key the journal is sealed with, 32 random bytes in base64 (openssl rand -base64 32)." -}}
+{{- end -}}
+{{- $recovery := .Values.config.recovery | default dict -}}
+{{- if not $recovery.keep_days -}}
+{{- fail "recovery.journalExistingClaim is set and config.recovery.keep_days is not: say how many days your oldest backup is kept, since a line of the journal goes when it is older." -}}
+{{- end -}}
+{{- if and (not .Values.recovery.journalShared) (or .Values.autoscaling.enabled (gt (int .Values.replicaCount) 1) (ne (.Values.strategy.type | default "RollingUpdate") "Recreate")) -}}
+{{- fail "recovery.journalExistingClaim is mounted by more than one pod, of several replicas or during a rolling update. When its volume can be, its access mode is ReadWriteMany: say so with recovery.journalShared=true. Else run one pod at a time: replicaCount=1, autoscaling.enabled=false, strategy.type=Recreate and strategy.rollingUpdate=null." -}}
+{{- end -}}
 {{- end }}
 
 {{/*

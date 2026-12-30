@@ -24,7 +24,7 @@ use crate::api::{RequestParts, access_log_query, guarded_handler};
 use crate::extensions::access::authn::{Principal, current_principal};
 use crate::extensions::access::authz::AuthzHandle;
 use crate::extensions::access::authz::classify::OperationClass;
-use crate::extensions::access::caller::bound_person_alone;
+use crate::extensions::access::caller::{bound_person_alone, represents_nobody_named};
 use crate::extensions::access::delay::acts_for_the_person;
 use crate::negotiate;
 use crate::overview::error::RestError;
@@ -115,7 +115,9 @@ async fn run(state: &AppState, parts: &RequestParts) -> Result<Response, RestErr
     let reach = Reach {
         records: admits(OperationClass::Clinical, &ehr_data(Permission::Read)),
         administrator: admits(OperationClass::Admin, &product),
-        access_log: access_log_query::standing(state) != LogStanding::Refused,
+        // A representative reads the log of each record they name and represent.
+        access_log: access_log_query::standing(state) != LogStanding::Refused
+            || principal.as_deref().is_some_and(represents_nobody_named),
         parties: admits(OperationClass::Clinical, &product),
         definitions: admits(OperationClass::Clinical, &store),
         barred_templates: state.backend().barred_templates().await?,

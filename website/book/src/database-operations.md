@@ -340,9 +340,9 @@ Exercised against a real PostgreSQL 19:
   moved to it, and that store restored from its dumps
   (`docker/production-test.sh`), and the same move under the chart (probe
   P-K8S-PROD-LOGINS). Each serving login is refused a change of the schema and
-  the other domain's data. Databases that 6.0.0-rc17 and 6.0.0-rc18 prepared move
-  too, and a store made without the roles is refused, unchanged, until it has its
-  rights.
+  the other domain's data. Databases that 6.0.0-rc17, 6.0.0-rc18 and
+  6.0.0-rc19 prepared move too, and a store made without the roles is refused,
+  unchanged, until it has its rights.
 - The compose stack's grant boundary read back from the running database by
   `scripts/deploy-probe.sh`, which also records that the stack is
   single-credential by design.
@@ -629,6 +629,8 @@ and credentials.
   dumps
 - FerroEHR's signing key and its passphrase, when `[record.signing]` signs
 - the object store, when multimedia is kept outside the database
+- the [journal of withdrawals](#with-a-journal-of-withdrawals) from its own disk, and its
+  key, when `[recovery]` is set
 
 > [!WARNING]
 > **The patient index must not be older than the record.** An EHR names its
@@ -737,8 +739,13 @@ an earlier release is refused as older than this build: run `db migrate` first, 
 docker compose run --rm --no-deps ferroehr db verify
 ```
 
-**5. The start**, with fresh planner statistics. Before it, ask your audit repository for
-[what was withdrawn](#what-was-withdrawn-is-back):
+**5. What was withdrawn since the backup.** With a
+[journal](#with-a-journal-of-withdrawals) the server does not start before that is in force
+again: do its steps now and come back. Without one, ask your
+[audit repository](#without-a-journal-from-the-audit-repository) now, and do each act again
+after the start.
+
+**6. The start**, with fresh planner statistics:
 
 <!-- smoke:restore-start -->
 ```shell
@@ -854,16 +861,217 @@ at a server that checks its signature alone.
 
 #### What was withdrawn is back
 
-A restore also brings back what was withdrawn after the backup: a record you
-erased for a patient (GDPR Art. 17), a restriction or an opt-out, an ended
-grant. **Do each of them again before you let people in.** A record that was
+A restore brings back what was withdrawn after its backup: a record you erased for a
+patient (GDPR Art. 17), a restriction, an opt-out, an access that had ended. None of
+these ends with a restore, so each has to be in force again before you let people in.
+
+#### With a journal of withdrawals
+
+With a journal the server puts all of it back, and serves nobody before that is done.
+Set it up long before you need it. In the Compose stack, `FERROEHR_JOURNAL_DIR` is a
+directory on another disk than the database, by its full path:
+
+<!-- smoke:journal -->
+```shell
+mkdir -p "$FERROEHR_JOURNAL_DIR"
+echo "FERROEHR_JOURNAL_DIR=$FERROEHR_JOURNAL_DIR" >> .env
+(umask 027; openssl rand -base64 32 > journal-key)
+cat > docker-compose.override.yml <<'YAML'
+services:
+  ferroehr:
+    environment:
+      FERROEHR__RECOVERY__JOURNAL_DIR: /journal
+      FERROEHR__RECOVERY__KEY_FILE: /journal-key
+      FERROEHR__RECOVERY__KEEP_DAYS: "90"
+    volumes:
+      - ${FERROEHR_JOURNAL_DIR:?}:/journal
+      - ./journal-key:/journal-key:ro
+YAML
+```
+
+The server runs as user 65532. This gives it the directory and the key:
+
+<!-- smoke:journal-owner -->
+```shell
+export "$(grep '^FERROEHR_JOURNAL_DIR=' .env)"
+docker compose run --rm --no-deps -T -v "$FERROEHR_JOURNAL_DIR:/journal" -v "$PWD/journal-key:/journal-key" \
+  --entrypoint sh ferroehr-postgres -c 'chown 65532:65532 /journal && chgrp 65532 /journal-key'
+```
+
+Then somebody says that this database was not restored, which the server cannot tell from a
+database that holds records already. On a new installation it has nothing to accept and
+changes nothing:
+
+<!-- smoke:journal-begin -->
+```shell
+docker compose run --rm --no-deps -T ferroehr recovery accept-gap --apply --operator "$(id -un)"
+```
+
+It prints for each store from when nothing says what was withdrawn, begins the journal, and
+the audit trail keeps who accepted that. **Do not run it on a restored database** before you
+asked the [audit repository](#without-a-journal-from-the-audit-repository): what was withdrawn
+after its backup is in no line of the new journal. Without `--apply` it changes nothing.
+
+Then `docker compose up --wait` starts the server with it. On your own servers it is a
+table of `ferroehr.toml`:
+
+```toml
+[recovery]
+journal_dir = "/srv/ferroehr-journal"
+key_file = "/run/secrets/journal-key"
+keep_days = 90
+```
+
+- **`journal_dir`** is on another disk than the database. On the same disk it is lost
+  together with the database and protects nothing, and the server cannot see that. Every
+  server process of one database uses the same directory, and each database has one of its
+  own. The directory has to exist, and its file system has to support hard links.
+- **`key_file`** holds 32 random bytes in base64. Keep a copy outside the database and
+  outside its backups. Without the key the journal says how many acts there were and when,
+  and not which.
+- **`keep_days`** is how long you keep your oldest backup. Older lines go.
+
+Do not restore the journal from a backup of the same night as the database: the newest
+state of the directory is what the replay needs. [Under
+Kubernetes](installation/kubernetes.md#the-journal-of-withdrawals) it is a volume claim of
+its own.
+
+The journal holds one line for each EHR and each person, organisation, system, role, group or
+relationship something was withdrawn on, and the line says what it gives access to now:
+
+- **an EHR:** its restrictions with their grounds, the holds on a result that have not run out,
+  the objection to research, the two flags of
+  the `EHR_STATUS`, the access settings, and the subject only once somebody changed it;
+- **a person:** the lifecycle state, the template, the identifiers that bind a login, a client,
+  a patient or a record, the ids of their roles, and the relationships that carry an access.
+  No name, no birth date, no address and no other number;
+- **any other party:** what it says, without its contacts, and of a role without its details.
+  An organisation and a system keep their `identities`, which can hold a client id.
+
+All of that is sealed under the key. Without the key the files say how many lines there were,
+when, which of them are about one object, and by their size how many are erasures. The journal holds no clinical content, and of a
+choice that was changed only the newest.
+The id of an erased record stays until `keep_days`, as long as a backup can bring that record
+back (GDPR Art. 17(3)(b) and 5(2)).
+
+**Each version of a party that changes who may do what is in it**: another login or client id,
+a role that is taken off or changed, a party that is set inactive, active again, deleted or
+erased, a membership or a representation that ends. A change of a name is not.
+
+**To change the key**, after a leak for example: stop the server, move the directory away, put
+the new key in `key_file`, and run `recovery accept-gap --apply` as above. The new journal
+begins with what the database still names. Remove the old directory with the oldest
+backup that needs it.
+
+**When you take `[recovery]` out**, the server does not start, and no command that changes or
+exports a record works on the database, except `party-binding grant`: it knows that a journal is kept, and a restored one would be served without a word.
+Put the table back, or say by name that no journal is kept any more, with the same command as
+above: `recovery accept-gap --apply`. The audit trail keeps who said it, and the notes go.
+Before a journal begins again the server asks for a word again.
+When you did this by mistake on a restored database, put the table and the journal back: the
+replay still works. Nothing noted what was done in the meantime, so it does the erasures and
+leaves every other act that differs to you (`no_notes_kept` in the plan).
+
+**An act is answered when it is in force, and copied to the journal within a second. When
+the database's disk is lost in that second, that act is lost from both.** While the journal
+cannot be written it is behind: the health indicator `withdrawal_journal` reads `DEGRADED`,
+and the log repeats `the journal of withdrawals cannot be written` with the path every five
+seconds. A new erasure, restriction, hold or opt-out is then answered `503` and nothing is changed;
+an access can always be ended. Once the directory can be written again the server copies what
+waits by itself. The server also reads every line once a day. When one is damaged the
+indicator says so, and nothing is refused: put a whole copy back while you have one.
+
+**After a restore**, with the databases of step 2 back, put the journal and the key it was
+written with in their place. On a new machine, bring `docker-compose.override.yml` and `.env`
+as well, and give the server the key again with the second command
+[above](#with-a-journal-of-withdrawals). A server you start now says that this database was restored, and stops. That is
+right, and it may go on trying: it serves nobody.
+
+First print how much is owed. This changes nothing, and names nobody:
+
+<!-- smoke:restore-journal-plan -->
+```shell
+docker compose run --rm --no-deps -T ferroehr recovery replay --journal --operator "$(id -un)"
+```
+
+Then do it, with `DIGEST` the `digest` of that plan:
+
+<!-- smoke:restore-journal-apply -->
+```shell
+docker compose run --rm --no-deps -T ferroehr recovery replay --journal --operator "$(id -un)" --apply "$DIGEST"
+```
+
+**Exit code 0 says that everything the journal holds is in force: go on with step 6, the
+start.** The last lines say at which moment the journal ends. When the server ran after that
+moment, the directory is an older copy: look for the newest one first. When it was
+cut off, or an act failed, print the plan again and apply that one: what is done is not done
+twice.
+
+Of a person's logins, client ids and roles the journal only takes away. One that somebody was
+given after the backup is lost with everything else of that time: let the identity system
+synchronise, or give it again. A login that was changed is changed again.
+
+The relationships of a person, and an organisation, a system, a role, a group or a
+relationship of its own, come back as the line has them, also what was given there after the
+backup. When the line names a party that was made after the backup, the act fails in every
+run, with the part that ends an access: do it by hand, as below. A care relationship that a
+new colleague took over is the usual one.
+
+Three things are left to you (`by_hand`): a change of the access policy, since only you know
+which version was in force; a party the backup holds as deleted and somebody brought back; and
+an EHR or a party on which something was done after the restore, or in the second before the
+backup was made. `recovery owed` writes each act that is left, and each that failed, to a file
+that you alone can read: its id, its store, and the id of the EHR or the party. `--plan FILE` beside `replay` writes the whole plan so. Remove the file
+when you are done: it says whose record was erased or restricted.
+
+```shell
+umask 077
+docker compose run --rm --no-deps -T ferroehr recovery owed --plan - --operator "$(id -un)" > owed.txt
+```
+
+Close them, and the server starts. Let nobody reach it but you until you have done each by
+hand:
+
+```shell
+cut -f1 owed.txt | docker compose run --rm --no-deps -T ferroehr recovery close --journal \
+  --acts - --reason by-hand-next --operator "$(id -un)"
+```
+
+Something done after the restore stays as it is until you close it so: `--reason changed-since`
+when it holds, or `by-hand-next` when the line of the journal does. No clock decides it.
+
+**Two things no journal line says.** Look at both before you let people in:
+
+- **A merge of two patients that was undone after the backup.** The restore puts it back, and
+  what is written about one is shown for the other. With `[pix]` the replay asks for every
+  tied patient to be read back from the Patient Identity Registry, and the server undoes such
+  a merge again after it started: wait until the health indicator of the feed is up. A decision
+  somebody took on a document of an undone merge is lost, and is asked for again. Without
+  `[pix]`, undo the merge by hand.
+- **An entry that was erased from the access log.** The restore brings it back. Ask the
+  [audit repository](#without-a-journal-from-the-audit-repository) for these.
+
+| What the server or the command says | What you do |
+|---|---|
+| The journal ends before the line this database names, or a line is damaged | Put the newest whole copy of the directory it names back. Without one, move that directory away, keep it, and run `ferroehr recovery accept-gap --apply --operator NAME`. The new journal begins with what the database still names. When the database was restored as well, nothing holds what was withdrawn since the backup: ask the audit repository, as below |
+| The plan has `silent_until`, and `--apply` asks for `--accept-gap` | The backup is older than the journal. Look in the audit repository for what was withdrawn between `silent_from` and `silent_until`, as below, and add `--accept-gap` to the command with `--apply` |
+| No journal is kept for this database, which holds records | After a restore, ask the audit repository first. Then run `ferroehr recovery accept-gap --apply --operator NAME`, in an empty directory |
+| This database keeps a journal and there is no `[recovery]` table | Put the table back, with the journal and the key it had. After a restore on a new machine this is the first thing to look for |
+| A sealed part does not open under the key | Give the key the journal was written with. No other makes it readable |
+
+Somebody who removes the newest lines of the journal and restores the database at the same
+time leaves no trace here.
+
+#### Without a journal, from the audit repository
+
+**Do each withdrawal again before you let people in.** A record that was
 erased may not live on because of a restore.
 
 FerroEHR's own log of these acts is in the database you lost. An external audit
 repository has them, when you run one ([Sinks](audit.md#sinks)): it receives a
 record of each act as it happens.
 
-**First, before step 5, ask the repository.** The restored server writes to the same
+**First, before step 6, ask the repository.** The restored server writes to the same
 repository under the same name as soon as it starts. `SINCE` is a moment before the
 oldest of your dumps, `REPOSITORY` the FHIR address, and `SOURCE` your
 [`[audit] source_id`](audit.md), which is the `system_id` when you set none. Write the
@@ -996,11 +1204,10 @@ repository can add an act to it, so read each line before you apply it.
 **FerroPIX** keeps its own list of merges, and FerroSMART its own audit records.
 
 > [!WARNING]
-> **Without an external audit repository nothing outside the lost database knows
-> of these acts**, and the only list is the one you keep yourself
-> ([#8361](https://github.com/FerroHEALTH/FerroEHR/issues/8361)). Run a
-> repository, or recover to the moment of the failure with the write-ahead log,
-> which loses none of them.
+> **Without a journal and without an external audit repository nothing outside the lost
+> database knows of these acts**, and the only list is the one you keep yourself. Keep a
+> [journal](#with-a-journal-of-withdrawals), or recover to the moment of the failure with
+> the write-ahead log, which loses none of them.
 
 #### What does not come back
 

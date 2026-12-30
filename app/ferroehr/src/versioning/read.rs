@@ -24,6 +24,7 @@ use uuid::Uuid;
 use crate::error::{ServiceError, Violation};
 use crate::ids::{EhrId, VoId};
 use crate::storage::version_repo::read::{Body, VersionAt, read_one};
+use crate::storage::version_repo::stated::Stated;
 use crate::versioning::Kind;
 use crate::versioning::audit::StoredAudit;
 use crate::versioning::lifecycle;
@@ -93,7 +94,7 @@ pub(crate) struct VersionRead {
     pub(crate) other_input_version_uids: Vec<String>,
     pub(crate) lifecycle_state: String,
     /// The text stated beside it, where it is not openEHR's rubric.
-    pub(crate) lifecycle_state_text: Option<String>,
+    pub(crate) lifecycle_state_text: Option<Stated>,
     /// The immutable identity of the system that created this version (RM common
     /// master06 §Distributed Versioning), the middle part of its
     /// `OBJECT_VERSION_ID`.

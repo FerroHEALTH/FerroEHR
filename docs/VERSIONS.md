@@ -115,8 +115,8 @@ issue per image behind.
 
 | Image | Pin | Licence |
 |---|---|---|
-| `ferrosmart` | `ghcr.io/ferrohealth/ferrosmart:0.25.0@sha256:a9e91289cbaccc80598b7156ae8b70cf4388f19b6a980671b7847857457190e9` | BUSL-1.1 (FerroHEALTH) |
-| `ferrosmart-console` | `ghcr.io/ferrohealth/ferrosmart-console:0.25.0@sha256:4bc60ae70f275809a57cac7cfa39e7119b312fa47dfda2925b41221623a1e885` | BUSL-1.1 (FerroHEALTH), the pages FerroSMART sends the browser to; moves with the `ferrosmart` row |
+| `ferrosmart` | `ghcr.io/ferrohealth/ferrosmart:0.26.1@sha256:ddd9b5e46038d941b38e0ca747c52001c3e48afe7ee688f0ed1bf67f799f2154` | BUSL-1.1 (FerroHEALTH) |
+| `ferrosmart-console` | `ghcr.io/ferrohealth/ferrosmart-console:0.26.1@sha256:cb04c5b55e94e0e69454ded479aa48a1dee452d7ebd89364f0d610bf9c04a211` | BUSL-1.1 (FerroHEALTH), the pages FerroSMART sends the browser to; moves with the `ferrosmart` row |
 | `keycloak` | `quay.io/keycloak/keycloak:26.8.4@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165` | Apache-2.0, the pin of `docker-compose.keycloak.yml` |
 | `zitadel` | `ghcr.io/zitadel/zitadel:v4.23.2@sha256:4faf6b9c782592d2292f608baa730b9f93d24bba0104d0eb77475e7f6be95323` | AGPL-3.0-only, run unmodified |
 | `zitadel-login` | `ghcr.io/zitadel/zitadel-login:v4.23.2@sha256:a1fb209813750e6ca03b04d204c90c854d9b41ad3faa9951895ad9dc493873bf` | MIT (`apps/login/`) |
@@ -247,9 +247,8 @@ possibly data migration".
   at read, never silently down-converted. The mechanism is a **commit-time
   stamp read at serve time**: every accepted commit records in
   `version.stable_compatible` whether the RELEASED generation's own reader
-  can express the body (`true` by construction under `stable`; the extra
-  in-memory parse runs only under `development`), and the one seam every
-  stored version body leaves storage through
+  can express the body (`stable` refuses the write with a `422` when it
+  cannot), and the one seam every stored version body leaves storage through
   (`ferroehr::versioning::read::version_read`) refuses a `false`-stamped
   version under the `stable` profile with a `409` naming the profile, the
   version and the remedy. A `NULL` stamp — a row committed before the column

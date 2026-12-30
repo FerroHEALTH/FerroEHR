@@ -189,6 +189,33 @@ k8s_try_db_hosts() {
   printf '%s' "$out" | sed -n 's/.*HOST=\([^ ]*\).*/\1/p' | tr -d '\r' | sed -n 1p
 }
 
+# k8s_db_why <compose project>: the state of that project's containers and the end
+# of what they wrote, on stderr, so a database that did not come up says why. A
+# line that names a password is left out.
+k8s_db_why() {
+  local project="$1"
+  {
+    docker compose -p "$project" ps -a --format 'table {{.Service}}\t{{.Image}}\t{{.Status}}'
+    docker compose -p "$project" logs --no-color --tail 25 db-tls ferroehr-postgres 2>&1 \
+      | sed '/[Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd]/d'
+  } >&2
+}
+
+# k8s_pg_up <compose project> <host port>: starts that project's database with
+# its port published. The quickstart file publishes none (#2879), and the
+# cluster's pods reach the database through the host. Compose is heard only
+# when it fails, as when an image cannot be pulled.
+k8s_pg_up() {
+  local project="$1" port="$2" out
+  out="$(FERROEHR_BIND_HOST=0.0.0.0 FERROEHR_DB_PORT="$port" \
+    docker compose -p "$project" \
+    -f docker-compose.yml -f docker-compose.db-publish.yml \
+    up -d --quiet-pull ferroehr-postgres 2>&1)" && return 0
+  printf 'docker compose up (%s) failed:\n%s\n' "$project" "$out" | tail -n 25 >&2
+  k8s_db_why "$project"
+  return 1
+}
+
 # k8s_pg_ready <compose project>: wait for the FINAL PostgreSQL server of that
 # project's ferroehr-postgres. The image's entrypoint runs its init scripts on a
 # temporary server started with listen_addresses='' (docker-library/postgres,
@@ -208,19 +235,12 @@ k8s_pg_ready() {
     fi
     sleep 2
   done
+  k8s_db_why "$project"
   return 1
 }
 
 k8s_db_up() {
-  # The db-publish overlay is required here (#2879): the quickstart file
-  # publishes no database port, and this probe is the one consumer that
-  # genuinely needs one (cluster pods reach the compose postgres through the
-  # Docker Desktop gateway).
-  FERROEHR_BIND_HOST=0.0.0.0 FERROEHR_DB_PORT="$K8S_DB_PORT" \
-    docker compose -p "$COMPOSE_PROJECT" \
-    -f docker-compose.yml -f docker-compose.db-publish.yml \
-    up -d ferroehr-postgres >/dev/null 2>&1
-  k8s_pg_ready "$COMPOSE_PROJECT"
+  k8s_pg_up "$COMPOSE_PROJECT" "$K8S_DB_PORT" && k8s_pg_ready "$COMPOSE_PROJECT"
 }
 
 # k8s_db_certify <project> <ca-out>: certifies one compose project's database

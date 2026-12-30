@@ -47,11 +47,11 @@ use crate::versioning::read::VersionRead;
 use openehr_rm::draft::access_control::terminology::Confidentiality;
 
 /// The name the access record gives the act.
-const ACT: &str = "ehr-access-repair";
+pub(in crate::service) const ACT: &str = "ehr-access-repair";
 
 /// The name the access record gives the controller's commit and read of the
 /// settings.
-const SETTINGS: &str = "ehr-access";
+pub(in crate::service) const SETTINGS: &str = "ehr-access";
 
 impl FerroEhrService {
     /// Replace the `EHR_ACCESS` settings of an EHR held closed by settings that
@@ -160,6 +160,28 @@ impl FerroEhrService {
         ))
     }
 
+    /// Writes `settings` again as the `EHR_ACCESS.settings` of `ehr_id`, after a
+    /// restore brought older ones back (#8361). `null` stands for none.
+    ///
+    /// # Errors
+    /// As [`Self::commit_ehr_access_settings`].
+    pub(in crate::service) async fn put_ehr_access_settings(
+        &self,
+        ehr_id: EhrId,
+        settings: Value,
+    ) -> Result<(), ServiceError> {
+        let (vo_id, tip, current) = self.current_ehr_access(ehr_id).await?;
+        let record = self.mark_record(EventActionCode::Update, ehr_id, None, SETTINGS);
+        let replacing = self.replace_ehr_access_settings(
+            ehr_id,
+            (vo_id, tip, current.canonical),
+            settings,
+            "EHR_ACCESS settings put in force again after a restore",
+        );
+        Box::pin(self.recorded_beside(record, replacing)).await?;
+        Ok(())
+    }
+
     /// Every version of an EHR's `EHR_ACCESS`, newest first, each as its
     /// version uid and its settings (`null` for none or a logical deletion):
     /// the controller's read of the person's choices and their history.
@@ -249,7 +271,7 @@ impl FerroEhrService {
         }
         self.validate_for_commit(Kind::EhrAccess, &access, false)
             .await?;
-        self.externalize(&mut access).await?;
+        self.externalize(Kind::EhrAccess, &mut access).await?;
         let access = crate::versioning::body::decoded(Kind::EhrAccess, access, false)?;
         let audit = self.audit(change_type::MODIFICATION, description);
         let committed = self

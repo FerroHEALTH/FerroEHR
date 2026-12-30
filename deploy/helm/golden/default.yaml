@@ -49,7 +49,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc20
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc19"
+    app.kubernetes.io/version: "6.0.0-rc20"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
 spec:
@@ -98,7 +98,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc20
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc19"
+    app.kubernetes.io/version: "6.0.0-rc20"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
 spec:
@@ -133,7 +133,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc20
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc19"
+    app.kubernetes.io/version: "6.0.0-rc20"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
 automountServiceAccountToken: false
@@ -162,7 +162,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc20
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc19"
+    app.kubernetes.io/version: "6.0.0-rc20"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
 type: Opaque
@@ -242,7 +242,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc20
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc19"
+    app.kubernetes.io/version: "6.0.0-rc20"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
 data:
@@ -371,7 +371,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc20
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc19"
+    app.kubernetes.io/version: "6.0.0-rc20"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
   annotations:
@@ -524,7 +524,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc20
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc19"
+    app.kubernetes.io/version: "6.0.0-rc20"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
 spec:
@@ -572,7 +572,7 @@ spec:
         supplementalGroupsPolicy: Strict
       containers:
         - name: ferroehr
-          image: "ghcr.io/ferrohealth/ferroehr:6.0.0-rc19"
+          image: "ghcr.io/ferrohealth/ferroehr:6.0.0-rc20"
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
@@ -769,7 +769,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc20
     app.kubernetes.io/name: ferroehr-migration
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc19"
+    app.kubernetes.io/version: "6.0.0-rc20"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
     app.kubernetes.io/component: migration
@@ -788,7 +788,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc20
     app.kubernetes.io/name: ferroehr-migration
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc19"
+    app.kubernetes.io/version: "6.0.0-rc20"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
     app.kubernetes.io/component: migration
@@ -807,13 +807,18 @@ spec:
       - action: Ignore
         onPodConditions:
           - type: DisruptionTarget
+      - action: FailJob
+        onExitCodes:
+          containerName: migrate
+          operator: In
+          values: [75]
   template:
     metadata:
       labels:
         helm.sh/chart: ferroehr-45.0.0-rc20
         app.kubernetes.io/name: ferroehr-migration
         app.kubernetes.io/instance: ferroehr
-        app.kubernetes.io/version: "6.0.0-rc19"
+        app.kubernetes.io/version: "6.0.0-rc20"
         app.kubernetes.io/managed-by: Helm
         app.kubernetes.io/part-of: ferroehr
         app.kubernetes.io/component: migration
@@ -837,7 +842,7 @@ spec:
         supplementalGroupsPolicy: Strict
       containers:
         - name: migrate
-          image: "ghcr.io/ferrohealth/ferroehr:6.0.0-rc19"
+          image: "ghcr.io/ferrohealth/ferroehr:6.0.0-rc20"
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
