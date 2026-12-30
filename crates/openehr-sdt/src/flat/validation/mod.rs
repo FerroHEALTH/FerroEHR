@@ -20,6 +20,7 @@
               (#1694)"
 )]
 
+mod beside_slot;
 mod compiled;
 mod declared;
 pub(crate) mod leaf;
@@ -57,15 +58,22 @@ pub struct Conformance {
     /// The codes whose value set only a terminology server knows, for the caller
     /// that has one to ask.
     pub bound: Vec<ConstraintBindingCheck>,
+    /// The codes of such a value set where nothing says whether the entry is the one
+    /// the template names or fills the open slot beside it, which refuse nothing.
+    pub unasked: Vec<ConstraintBindingCheck>,
 }
 
 impl Conformance {
     /// What `v` found, as the pass leaves it.
     fn of(v: Validator) -> Self {
+        let (unasked, bound): (Vec<Question>, Vec<Question>) =
+            v.bindings.into_iter().partition(|one| one.may_fill_slot);
+        let checks = |of: Vec<Question>| of.into_iter().map(|one| one.check).collect();
         Self {
             violations: v.out,
             unchecked: v.unchecked,
-            bound: v.bindings,
+            bound: checks(bound),
+            unasked: checks(unasked),
         }
     }
 }
@@ -170,6 +178,15 @@ pub struct ConstraintBindingCheck {
     /// The instance code (`CODE_PHRASE.code_string`) whose membership is in
     /// question.
     pub instance_code: String,
+}
+
+/// A terminology question the walk raised.
+struct Question {
+    /// What is asked.
+    check: ConstraintBindingCheck,
+    /// Whether the entry that holds the code may fill an open slot, of which the
+    /// template says nothing.
+    may_fill_slot: bool,
 }
 
 /// Validate the `|other` open-value-set rules on a FLAT input map, before
@@ -405,7 +422,7 @@ struct Validator {
     /// common master06 §"Incomplete Content").
     relax_lower_bounds: bool,
     /// The codes whose value set only a terminology server knows.
-    bindings: Vec<ConstraintBindingCheck>,
+    bindings: Vec<Question>,
     /// The codes nobody can judge by the names of their terminologies.
     unchecked: Vec<UncheckedCode>,
 }
@@ -524,13 +541,16 @@ impl Validator {
                 .attr("terminology_id")
                 .and_then(|t| t.str_at("value"))
                 .unwrap_or_default();
-            self.bindings.push(ConstraintBindingCheck {
-                path: wt.aql_path.clone(),
-                ac_code: binding.ac_code.clone(),
-                binding_terminology: binding.terminology.clone(),
-                query_uri: binding.query_uri.clone(),
-                instance_terminology: instance_terminology.to_owned(),
-                instance_code: code.to_owned(),
+            self.bindings.push(Question {
+                check: ConstraintBindingCheck {
+                    path: wt.aql_path.clone(),
+                    ac_code: binding.ac_code.clone(),
+                    binding_terminology: binding.terminology.clone(),
+                    query_uri: binding.query_uri.clone(),
+                    instance_terminology: instance_terminology.to_owned(),
+                    instance_code: code.to_owned(),
+                },
+                may_fill_slot: false,
             });
         }
     }
@@ -623,7 +643,7 @@ impl Validator {
                     continue;
                 }
                 let mut counts = self.match_closed_children(*container, ca, closed);
-                let filled = share_out(*container, closed, &mut counts);
+                let filled = beside_slot::share_out(*container, ca, closed, &mut counts);
                 self.check_slot_occurrences(ca, &closed.attribute, &counts, &filled);
             }
         }
@@ -803,18 +823,6 @@ impl Validator {
         }
     }
 
-    /// How much the walk has found and asked so far.
-    fn said(&self) -> (usize, usize, usize) {
-        (self.out.len(), self.bindings.len(), self.unchecked.len())
-    }
-
-    /// Takes back what the walk found and asked after `before`.
-    fn unsay(&mut self, before: (usize, usize, usize)) {
-        self.out.truncate(before.0);
-        self.bindings.truncate(before.1);
-        self.unchecked.truncate(before.2);
-    }
-
     /// Resolve a group of children sharing an aql path against the instance:
     /// occurrence-check it, then recurse into each matched instance.
     ///
@@ -863,27 +871,33 @@ impl Validator {
                 several = std::iter::once(first).chain(others).collect();
                 &several
             };
-            let before = self.said();
-            let mut sound = 0;
-            for node in matched {
-                let own = self.out.len();
-                self.walk_group_targets(node, &group.trailing, members);
-                if group.is_value {
-                    for member in members {
-                        self.check_null_constraints(node, &member.null_constraints);
-                        self.check_element_existence(node, member);
-                        if let Some(element_path) = member.aql_path.strip_suffix("/value") {
-                            self.check_name_type(node, member, element_path);
-                        }
-                    }
-                }
-                sound += usize::from(self.out.len() == own);
+            // Nothing says which of them fill the slot, and a draft may lack any.
+            if let Some(least) = demanded {
+                let least = if self.relax_lower_bounds { 0 } else { least };
+                self.walk_shared(matched, least, group, members);
+                continue;
             }
-            // Nothing says which of them fill the slot, so as many as the template
-            // demands have to be sound.
-            let demanded = demanded.map(|least| if self.relax_lower_bounds { 0 } else { least });
-            if demanded.is_some_and(|least| sound >= least) {
-                self.unsay(before);
+            for node in matched {
+                self.walk_matched(node, group, members);
+            }
+        }
+    }
+
+    /// Checks `node`, matched to the `members` of `group`, and what is below it.
+    fn walk_matched<'i, I: Instance<'i>>(
+        &mut self,
+        node: I,
+        group: &GroupPlan,
+        members: &[&WebTemplateNode],
+    ) {
+        self.walk_group_targets(node, &group.trailing, members);
+        if group.is_value {
+            for member in members {
+                self.check_null_constraints(node, &member.null_constraints);
+                self.check_element_existence(node, member);
+                if let Some(element_path) = member.aql_path.strip_suffix("/value") {
+                    self.check_name_type(node, member, element_path);
+                }
             }
         }
     }
@@ -1010,27 +1024,21 @@ impl Validator {
         // An alternative that judges every code wins over one that cannot.
         let mut unjudged = None;
         for alt in &conforming {
-            let mark = (self.out.len(), self.bindings.len(), self.unchecked.len());
+            let mark = self.said();
             self.walk_node(target, alt);
             if (self.out.len(), self.unchecked.len()) == (mark.0, mark.2) {
                 return;
             }
-            let found = (
-                self.out.split_off(mark.0),
-                self.bindings.split_off(mark.1),
-                self.unchecked.split_off(mark.2),
-            );
-            if found.0.is_empty() {
+            let found = self.take_after(mark);
+            if found.refused.is_empty() {
                 unjudged.get_or_insert(found);
             } else {
                 refusals.push(found);
             }
         }
         let only = (refusals.len() == 1).then(|| refusals.pop()).flatten();
-        if let Some((mut findings, mut bindings, mut unchecked)) = unjudged.or(only) {
-            self.out.append(&mut findings);
-            self.bindings.append(&mut bindings);
-            self.unchecked.append(&mut unchecked);
+        if let Some(found) = unjudged.or(only) {
+            self.put_back(found);
             return;
         }
         self.push(
@@ -1041,8 +1049,8 @@ impl Validator {
             ),
             ValidationKind::WrongType,
         );
-        for (alt, (findings, ..)) in conforming.iter().zip(refusals) {
-            for finding in findings {
+        for (alt, found) in conforming.iter().zip(refusals) {
+            for finding in found.refused {
                 self.push(
                     finding.path,
                     format!("alternative {}: {}", alt.rm_type, finding.message),
@@ -1147,28 +1155,6 @@ impl Validator {
 //
 // RM-path parsing and navigation are [`openehr_rm::v1_2::paths`], reached via
 // [`crate::flat::rmpath`]; only the validation-specific checks live here.
-
-/// Adds to `counts` what the fixed siblings of each slot leave to it (AOM 1.4
-/// `c_attribute.adoc`), and returns the slots one of theirs may fill.
-fn share_out<'i, I: Instance<'i>>(
-    container: I,
-    closed: &ClosedPlan,
-    counts: &mut [usize],
-) -> Vec<usize> {
-    let mut filled = Vec::new();
-    for share in &closed.shares {
-        let of_archetype = |child: &I| child.str_at("archetype_node_id") == Some(share.id.as_str());
-        let children = container.objects(&closed.attribute).into_iter();
-        let held = children.filter(of_archetype).count();
-        if held > share.least {
-            filled.push(share.slot);
-        }
-        if let (Some(count), Some(most)) = (counts.get_mut(share.slot), share.most) {
-            *count += held.saturating_sub(most);
-        }
-    }
-    filled
-}
 
 /// The group's combined occurrence bounds: the loosest of its members'.
 fn group_occurrences(members: &[&WebTemplateNode]) -> (i32, i32) {

@@ -746,6 +746,19 @@ used in ADL 2, which is ADL 2's own form for a hard constraint. A slot an ADL 2
 archetype restates follows ADL 2. FerroEHR raises no warning for a
 recommendation.
 
+A template can name an entry, such as an observation "Seated", and have an open
+slot beside it that takes the same archetype. An entry under another name is then
+the named one renamed or a filler of the slot, and nothing in it says which:
+
+- **No more renamed entries than the template allows of the named one:** each is
+  held to the rules of the named one, a filler of the slot too. This is
+  FerroEHR's own choice, since a renamed "Seated" would go in unchecked otherwise.
+- **More of them:** the slots that take the archetype take the rest, each within
+  its own occurrences. As many as the template demands of the named one have to
+  meet its rules.
+- **More than all allow together:** the composition is refused with `422`, also
+  where "Seated" itself is there and only the slot is over its limit.
+
 ### Date and time patterns
 
 A template can constrain which parts of a date, time or date-time value must be

@@ -21,10 +21,14 @@ use openehr_sdt::flat::error::FlatError;
 use openehr_sdt::flat::example::{DetailLevel, example_composition};
 use openehr_sdt::flat::navigate::Navigator;
 use openehr_sdt::flat::validation::{
-    validate_archetype_conformance, validate_archetype_conformance_incomplete,
+    Conformance, conformance, validate_archetype_conformance,
+    validate_archetype_conformance_incomplete,
 };
 use openehr_sdt::flat::webtemplate::builder::build_web_template;
-use openehr_sdt::flat::webtemplate::model::WebTemplate;
+use openehr_sdt::flat::webtemplate::constraint::{
+    WebTemplateCodeList, WebTemplateConstraintBinding,
+};
+use openehr_sdt::flat::webtemplate::model::{WebTemplate, WebTemplateInput, WebTemplateInputType};
 use openehr_sdt::rm_instance::ValidationKind;
 use serde_json::{Value, json};
 
@@ -392,12 +396,21 @@ fn the_content_of_a_renamed_tree_beside_a_slot_is_checked() {
     assert_refused("Another", &record("Another", 5), &wt);
 }
 
-/// "Seated" `named` times beside a slot that takes `slotted` of its archetype.
-fn seated_beside_a_slot_of(named: (i32, Option<i32>), slotted: (i32, Option<i32>)) -> WebTemplate {
+/// How often the template takes an entry.
+type Bounds = (i32, Option<i32>);
+
+/// "Seated" `named` times beside open slots, each for as many of its archetype as
+/// `slotted` says.
+fn seated_beside_slots(named: Bounds, slotted: &[Bounds]) -> WebTemplate {
     content_changed(|content| {
         seat(content, named.0, named.1);
-        if let Some(CObject::ArchetypeSlot(slot)) = content.children.last_mut() {
-            slot.occurrences = bounds(slotted.0, slotted.1);
+        content.children.pop();
+        for (least, most) in slotted {
+            let mut slot = open_slot("OBSERVATION");
+            if let CObject::ArchetypeSlot(slot) = &mut slot {
+                slot.occurrences = bounds(*least, *most);
+            }
+            content.children.push(slot);
         }
     })
 }
@@ -432,41 +445,131 @@ fn renamed_entries_are_shared_between_the_named_one_and_the_slot() {
         (none_or_one, any, &["Seated", "Seated"], &[Occurrences]),
         ((2, None), any, &["Standing"], &[Occurrences]),
     ] {
-        let wt = seated_beside_a_slot_of(named, slotted);
+        let wt = seated_beside_slots(named, &[slotted]);
         let found = kinds(&with_named_entries(&wt, names), &wt);
         assert_eq!(found, expected, "{named:?}, {slotted:?}, {names:?}");
     }
+}
+
+/// Each slot beside the named entry takes the archetype, so what one has no room for
+/// fills another, and an entry to spare fills the one that has to be filled.
+#[test]
+fn renamed_entries_are_shared_among_all_slots_that_take_them() {
+    use ValidationKind::{Occurrences, Required};
+    let any = (0, None);
+    let some = (1, None);
+    let none_or_one = (0, Some(1));
+    let three = ["Seated", "Standing", "Lying"];
+    let four = ["Seated", "Standing", "Lying", "Supine"];
+    for (slotted, names, expected) in [
+        ([none_or_one, any], &three[..], &[][..]),
+        ([any, none_or_one], &three, &[]),
+        ([none_or_one, none_or_one], &three, &[]),
+        ([none_or_one, none_or_one], &four, &[Occurrences]),
+        ([any, some], &["Standing"], &[]),
+        ([some, some], &["Standing"], &[Required]),
+        ([some, some], &["Standing", "Lying"], &[]),
+        ([none_or_one, some], &three, &[]),
+    ] {
+        let wt = seated_beside_slots(none_or_one, &slotted);
+        let found = kinds(&with_named_entries(&wt, names), &wt);
+        assert_eq!(found, expected, "{slotted:?}, {names:?}");
+    }
+}
+
+/// "Seated" `least` to one times with a "Baseline" event, beside an open slot.
+fn seated_with_a_baseline(least: i32) -> WebTemplate {
+    content_changed(|content| {
+        seat(content, least, Some(1));
+        let events = events_of(entry_of(content));
+        baseline(events).occurrences = bounds(1, Some(1));
+    })
+}
+
+/// Two renamed entries, each with the event the template demands where `whole` says so.
+fn two_renamed(wt: &WebTemplate, whole: [bool; 2]) -> Value {
+    let mut record = with_named_entries(wt, &["Standing", "Lying"]);
+    let entries = record.pointer_mut("/content").and_then(Value::as_array_mut);
+    for (entry, whole) in entries.into_iter().flatten().zip(whole) {
+        let event = entry.pointer_mut("/data/events/0/name/value");
+        let name = if whole { "Baseline" } else { "Follow up" };
+        *event.unwrap_or_else(|| panic!("the entry has an event")) = json!(name);
+    }
+    record
 }
 
 /// Nothing says which of several renamed entries fill the slot, so as many of them
 /// as the template demands have to hold to what it says of the named one.
 #[test]
 fn an_entry_that_may_fill_the_slot_is_not_held_to_the_named_one() {
-    let template = |least: i32| {
-        content_changed(|content| {
-            seat(content, least, Some(1));
-            let events = events_of(entry_of(content));
-            baseline(events).occurrences = bounds(1, Some(1));
-        })
-    };
-    let record = |wt: &WebTemplate, whole: &[bool]| {
-        let mut record = with_named_entries(wt, &["Standing", "Lying"]);
-        let entries = record["content"].as_array_mut().into_iter().flatten();
-        for (entry, whole) in entries.zip(whole) {
-            let event = entry.pointer_mut("/data/events/0/name/value");
-            let name = if *whole { "Baseline" } else { "Follow up" };
-            *event.unwrap_or_else(|| panic!("the entry has an event")) = json!(name);
-        }
-        record
-    };
     for (least, whole, sound) in [
         (0, [false, false], true),
         (1, [true, false], true),
         (1, [false, true], true),
         (1, [false, false], false),
     ] {
-        let wt = template(least);
-        let found = kinds(&record(&wt, &whole), &wt);
+        let wt = seated_with_a_baseline(least);
+        let found = kinds(&two_renamed(&wt, whole), &wt);
         assert_eq!(found.is_empty(), sound, "{least}, {whole:?}: {found:?}");
+    }
+}
+
+/// What two renamed entries of [`seated_with_a_baseline`] raise where the template
+/// binds the language of "Seated" to a value set and names another terminology for it.
+fn of_a_bound_language(least: i32, whole: [bool; 2]) -> Conformance {
+    let mut wt = seated_with_a_baseline(least);
+    let record = two_renamed(&wt, whole);
+    let seated = wt.tree.children.iter_mut();
+    let mut seated = seated.filter(|node| node.aql_path.starts_with("/content["));
+    let seated = seated
+        .next()
+        .unwrap_or_else(|| panic!("the template has an entry"));
+    seated
+        .constraint_bindings
+        .push(WebTemplateConstraintBinding {
+            attr: "language".to_owned(),
+            ac_code: "ac0001".to_owned(),
+            terminology: "LANGUAGES".to_owned(),
+            query_uri: "http://terminology.example/ValueSet/languages".to_owned(),
+        });
+    seated.code_lists.push(WebTemplateCodeList {
+        attr: "language".to_owned(),
+        terminology: Some("LANGUAGES".to_owned()),
+        codes: Vec::new(),
+    });
+    // A node without an input has no code list judged.
+    seated
+        .inputs
+        .push(WebTemplateInput::new(WebTemplateInputType::Text, None));
+    conformance(&record, &wt)
+}
+
+/// The one entry that holds to what the template demands of the named one is that
+/// one, so its codes are asked and reported as those of the named one.
+#[test]
+fn the_codes_of_the_entry_the_template_demands_are_asked() {
+    for whole in [[true, false], [false, true]] {
+        let found = of_a_bound_language(1, whole);
+        assert_eq!(found.violations, [], "{whole:?}");
+        assert_eq!(found.bound.len(), 1, "{whole:?}: asked");
+        assert_eq!(found.unchecked.len(), 1, "{whole:?}: reported");
+    }
+}
+
+/// Where more entries hold to it than the template demands, nothing says whose codes
+/// the value set is for: none is asked, and each is reported.
+#[test]
+fn a_code_that_may_fill_the_slot_is_reported_and_not_asked() {
+    for (least, whole, reported) in [
+        (1, [true, true], 2),
+        (0, [true, true], 2),
+        (0, [true, false], 1),
+        (0, [false, false], 0),
+    ] {
+        let found = of_a_bound_language(least, whole);
+        assert_eq!(found.violations, [], "{least}, {whole:?}");
+        assert_eq!(found.bound, [], "{least}, {whole:?}: asked");
+        assert_eq!(found.unchecked.len(), reported, "{least}, {whole:?}");
+        assert_eq!(found.unasked.len(), reported, "{least}, {whole:?}");
     }
 }

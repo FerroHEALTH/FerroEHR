@@ -69,6 +69,11 @@ How to move a running deployment to a new release, and how long a release is sup
   names, and the content of each is checked. A second one under another name was stored
   unchecked before. Stored versions stay readable, and a new version of one has to meet
   the template (#8688).
+- **An open slot beside a named entry has its limit.** Where a template names an entry and
+  has an open slot with a limit beside it that takes the same archetype, more entries of
+  that archetype than both allow together are refused with `422`, also where the named entry
+  is there and only the slot is over its limit. Nobody counted these before. Stored versions
+  stay readable, and a new version of one has to meet the template (#8738).
 - **The viewer of v6.0.0-rc16 takes no `[cdr] timeout` of 30 seconds or more.** An
   earlier viewer had 30 seconds as its own default, so a file may name
   `timeout = "30s"`. Lower it or take the line out, or the viewer does not
