@@ -71,9 +71,10 @@ pub(crate) struct GrantFacts {
     /// The container an actor's first inline acts-for `PARTY_RELATIONSHIP`
     /// targets: the provider a client acts for.
     pub(crate) provider: Option<uuid::Uuid>,
-    /// An `ORGANISATION`'s identifier as a provider, `(issuer, id)`: the
-    /// first `DV_IDENTIFIER` in its `details` that names no client.
-    pub(crate) identifier: Option<(String, String)>,
+    /// The identifiers an `ORGANISATION` carries, `(issuer, id)`: each
+    /// `DV_IDENTIFIER` in its `details` that names no client, in document
+    /// order.
+    pub(crate) identifiers: Vec<(String, String)>,
     /// The caller facts: the role a `ROLE` names, the care relationships of
     /// a `PERSON` and the memberships of an `ORGANISATION`, in document
     /// order.
@@ -89,6 +90,12 @@ pub(crate) struct GrantFacts {
 }
 
 impl GrantFacts {
+    /// An `ORGANISATION`'s identifier as a provider, `(issuer, id)`: the first
+    /// it carries.
+    pub(crate) fn identifier(&self) -> Option<&(String, String)> {
+        self.identifiers.first()
+    }
+
     /// The episodes of care the care relationships among the facts name.
     pub(crate) fn episodes(&self) -> impl Iterator<Item = EpisodeKey> {
         self.facts.iter().filter_map(|fact| match &fact.value {
@@ -124,7 +131,7 @@ impl GrantFacts {
                         container(&relationship.pointer_text("/target/id/value")?)
                     });
                 if kind == Kind::Organisation {
-                    facts.identifier = body.get("details").and_then(provider_identifier);
+                    facts.identifiers = body.get("details").map_or_default(provider_identifiers);
                     caller::coded_name(body, FactKind::OrganisationType, &mut facts);
                 }
                 caller::relationships(kind, body, &mut facts);
@@ -241,22 +248,21 @@ pub(crate) fn walk<'a, T: Tree<'a>>(value: T, visit: &mut impl FnMut(T)) {
     }
 }
 
-/// The `(issuer, id)` of the first identifier in `details` that is no client
-/// identifier ([`client_identifier`]).
-fn provider_identifier<'a, T: Tree<'a>>(details: T) -> Option<(String, String)> {
-    let mut found = None;
+/// The `(issuer, id)` of each identifier in `details` that is no client
+/// identifier ([`client_identifier`]), in document order.
+fn provider_identifiers<'a, T: Tree<'a>>(details: T) -> Vec<(String, String)> {
+    let mut found = Vec::new();
     walk(details, &mut |element| {
         let Some(value) = element.get("value") else {
             return;
         };
         let text = |key: &str| value.get_text(key);
-        if found.is_none()
-            && element.get_text("_type").as_deref() == Some("ELEMENT")
+        if element.get_text("_type").as_deref() == Some("ELEMENT")
             && text("_type").as_deref() == Some("DV_IDENTIFIER")
             && client_identifier(element).is_none()
             && let (Some(issuer), Some(id)) = (text("issuer"), text("id"))
         {
-            found = Some((issuer.into_owned(), id.into_owned()));
+            found.push((issuer.into_owned(), id.into_owned()));
         }
     });
     found
