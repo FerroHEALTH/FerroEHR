@@ -33,6 +33,35 @@ async fn the_sign_in_page_offers_the_account_form_only_where_configured() {
 }
 
 #[tokio::test]
+async fn the_login_of_a_viewer_without_a_provider_leads_to_the_account_form() {
+    let viewer = Viewer::without_provider().await.expect("the viewer starts");
+    let login = viewer.app.get("/login?return=%2Fparties").await;
+    login.assert_status(303);
+    login.assert_redirect_to("/sign-in");
+    viewer
+        .app
+        .get("/sign-in")
+        .await
+        .assert_inertia()
+        .equals("offer.basic", true)
+        .equals("offer.provider", false);
+}
+
+#[tokio::test]
+async fn a_launch_of_a_viewer_without_a_provider_is_stopped() {
+    let viewer = Viewer::without_provider().await.expect("the viewer starts");
+    let launch = viewer
+        .app
+        .get("/launch?iss=https%3A%2F%2Fcdr.example.org&launch=synthetic")
+        .await;
+    launch.assert_status(503);
+    launch
+        .assert_inertia()
+        .component("Auth/Stopped")
+        .equals("code", "not_configured");
+}
+
+#[tokio::test]
 async fn an_account_form_the_viewer_does_not_offer_is_not_found() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     viewer
@@ -87,6 +116,29 @@ async fn an_account_the_cdr_refuses_goes_back_with_the_account_error() {
         .form(form("synthetic-wrong-password"))
         .await;
     refused.assert_invalid_messages(&[("account", "account")]);
+    assert!(
+        refused.cookie(SESSION_COOKIE).is_none(),
+        "a refused account began a session"
+    );
+}
+
+/// RFC 9110 §15.5.4: a `403` is an answer about this account, so the page does not ask to
+/// try again (#8749).
+#[tokio::test]
+async fn an_account_the_cdr_accepts_and_refuses_the_read_goes_back_with_the_forbidden_error() {
+    let viewer = Viewer::offering(true).await.expect("the viewer starts");
+    Mock::given(method("GET"))
+        .and(path("/ferroehr/rest/openehr/v1/definition/template/adl1.4"))
+        .respond_with(ResponseTemplate::new(403))
+        .mount(&viewer.cdr)
+        .await;
+    let refused = viewer
+        .app
+        .post("/sign-in")
+        .header("referer", "http://localhost/sign-in")
+        .form(form(PASSWORD))
+        .await;
+    refused.assert_invalid_messages(&[("account", "forbidden")]);
     assert!(
         refused.cookie(SESSION_COOKIE).is_none(),
         "a refused account began a session"

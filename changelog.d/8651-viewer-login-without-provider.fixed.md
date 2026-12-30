@@ -1,0 +1,1 @@
+- `/login` of a viewer without an OpenID Provider leads to the sign-in page, whose form takes a CDR account. It answered `503` and a page with no way on (#8651).

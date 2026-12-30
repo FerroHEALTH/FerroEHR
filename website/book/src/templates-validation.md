@@ -727,8 +727,10 @@ national identifier anywhere in clinical content. See
 
 ### Archetype slots
 
-A filler in a slot is checked against the slot's `include` and `exclude`
-lists, read by the language the slot's archetype was written in:
+What fills a slot is checked against the reference model and the slot's lists,
+but not against its own archetype, also where the server holds that archetype.
+The `include` and `exclude` lists are read by the language the slot's archetype
+was written in:
 
 | The slot | ADL 1.4 archetype | ADL 2 archetype |
 |---|---|---|
@@ -745,6 +747,22 @@ template or OPT2: it gains the open opposite list when the 1.4 archetype is
 used in ADL 2, which is ADL 2's own form for a hard constraint. A slot an ADL 2
 archetype restates follows ADL 2. FerroEHR raises no warning for a
 recommendation.
+
+A template can name an entry, such as an observation "Seated", and have an open
+slot beside it that takes the same archetype. An entry under another name is then
+the named one renamed or a filler of the slot, and nothing in it says which:
+
+- **No more renamed entries than the template allows of the named one:** each is
+  held to the rules of the named one, a filler of the slot too. This is
+  FerroEHR's own choice, since a renamed "Seated" would go in unchecked otherwise.
+- **More of them:** the slots that take the archetype take the rest, each within
+  its own occurrences. As many as the template demands of the named one, and as
+  many as the slots have no room for, have to meet its rules.
+- **Beside "Seated" itself, where the template allows more than one of it:** the
+  renamed ones fill the slots, and as many as these have no room for have to meet
+  the rules of "Seated".
+- **More than all allow together:** the composition is refused with `422`, also
+  where "Seated" itself is there and only the slot is over its limit.
 
 ### Date and time patterns
 

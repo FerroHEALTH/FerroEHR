@@ -279,7 +279,7 @@
         "description": "**Our own extension — no ITS-REST operation governs this** (module docs).",
         "operationId": "admin_delay_access",
         "requestBody": {
-          "description": "`{ \"ehr_id\": …, \"vo_id\": …, \"until\": …?, \"note\": …? }`. `until` is an RFC 3339 instant no later than `access_delay.hours` from now, the limit by default (EHDS Art. 3(3)).",
+          "description": "`{ \"ehr_id\": …, \"vo_id\": …, \"until\": …?, \"note\": … }`. `note` states the reason. `until` is an RFC 3339 instant no later than the access-delay register's `max_delay` after the first hold of the composition's latest version, the limit by default (EHDS Art. 3(3)).",
           "content": {
             "application/json": {
               "schema": {},
@@ -297,7 +297,7 @@
             "description": "The hold is recorded. A patient-context read, query or export treats the composition as absent until a release or `until`; a professional reads it as before."
           },
           "400": {
-            "description": "The body is not the object above, `access_delay` is not enabled, `until` is not in the future or past the limit, or the object is not a COMPOSITION.",
+            "description": "The body is not the object above, `note` is blank, the access-delay register is off, the limit has passed, `until` is not in the future or past the limit, or the object is not a COMPOSITION.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4144,7 +4144,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The notices of the version, OUR OWN payload shape, `application/json` only. A `not-checked` entry is a code whose `terminology` has another name than the ones the template constrains it to (`constrained_to`). Two names can mean one terminology (BASE base_types, §\"Equivalence\"), so the code was accepted. Three reasons mark a code whose value set, named in `constrained_to`, only a terminology server knows: `no-terminology-server` when none is configured, `unreachable` when it gave no answer, and `unknown-to-server` when it knows not the value set or the terminology. Of an imported version `server-not-asked` marks one: an import does not ask the server. An imported version can also carry `template-missing`, with the `template_id` this server holds no operational template for, and `template-refused`, with the `violations` a commit would refuse it for.",
+            "description": "The notices of the version, OUR OWN payload shape, `application/json` only. A `not-checked` entry is a code whose `terminology` has another name than the ones the template constrains it to (`constrained_to`). Two names can mean one terminology (BASE base_types, §\"Equivalence\"), so the code was accepted. Three reasons mark a code whose value set, named in `constrained_to`, only a terminology server knows: `no-terminology-server` when none is configured, `unreachable` when it gave no answer, and `unknown-to-server` when it knows not the value set or the terminology. Of an imported version `server-not-asked` marks one: an import does not ask the server. `may-fill-slot` marks a code of an entry that is the one the template names or fills the open slot beside it, and nothing says which. An imported version can also carry `template-missing`, with the `template_id` this server holds no operational template for, and `template-refused`, with the `violations` a commit would refuse it for.",
             "content": {
               "application/json": {
                 "schema": {

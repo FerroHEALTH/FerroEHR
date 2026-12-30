@@ -30,7 +30,16 @@ export const partyForm: typeof en.partyForm = {
     create: 'Partij aanmaken',
     save: 'Versie {version} opslaan',
     cancel: 'Annuleren',
+    refusedParts: 'Waarden die het template niet toestaat',
+    refusedPartsLine:
+        'Het CDR kan elke wijziging van deze partij weigeren zolang een van deze waarden blijft staan. Kies een andere waarde.',
+    keepValue: 'Behoud {value}',
+    clearValue: 'Laat het weg',
+    noOffer: 'Het template biedt geen andere waarde en de partij kan er niet zonder.',
+    places: 'Het CDR weigert de partij bij:',
     errors: {
+        refused: 'Het CDR weigert deze waarde.',
+        refusedPart: 'Het template staat deze keuze niet toe.',
         name: 'Geef de partij een naam.',
         nameLength: 'Een naam bevat hoogstens 200 tekens.',
         kind: 'Kies de soort partij.',
