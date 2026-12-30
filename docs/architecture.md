@@ -269,7 +269,10 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   inserts the rows they name, a version written into an existing
   contribution, an imported version and an archive load write nothing unless
   those rows are stored, the EHR erasure deletes no audit a stored row still
-  names, and `change_control_integrity` holds it across every writer. The per-EHR entry index
+  names, and `change_control_integrity` holds it across every writer. The
+  EHR erasure locks the row of the EHR first, so a commit under way ends before
+  it and goes with it, and `erasure_reach` fails for a table that has no place
+  in the erasure (#8670). The per-EHR entry index
   `idx_node_hot_ehr_entry` (#7553) keys an EHR's rows by class and archetype
   parts (entity, major, concept) and carries the version, the nested-set
   interval and the start time, so a statement over named EHRs reads the
@@ -331,7 +334,9 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   lift of the last mark writes the commits it hid again for every reader,
   `extensions::outbox::lifted`); and
   `blob_ref`, which records that a version references an externalized
-  multimedia blob so collection is an index probe rather than a scan of `node`.
+  multimedia blob so collection is an index probe rather than a scan of `node`,
+  with `blob_collected`, which holds the blobs an erasure leaves until they are
+  gone and refuses a version whose blob was deleted beside its commit.
   Each replica holds the addresses `template_ref` registers in memory
   (`service::definition::registered`), refreshed through `LISTEN` on
   `ferroehr_template_ref`, which a registration or a release notifies, so a
@@ -2764,9 +2769,12 @@ server's own committer, under the ceiling and the element rules. It is
 idempotent per client and operation. **Our own design.**
 
 **Basic users' roles and scopes, and the privileged grants** (#5438). A
-Basic user bound to a `PERSON` holds, beside its `[[auth.basic.users]]`
-table, the roles and SMART scopes its `hold_roles` and `hold_scopes` grants
-name (`ferroehr-rest` `authn::grants::basic`), which every gate then reads.
+Basic user bound to a `PERSON` holds the roles and SMART scopes its
+`hold_roles` and `hold_scopes` grants name (`ferroehr-rest`
+`authn::grants::basic`), which every gate then reads; `[[auth.basic.users]]`
+has a key for neither. Of the grants of the person themself or a representative
+only `hold_scopes` counts, and of it the `patient/` scopes
+(`party::own::scopes`, #8555), on the records the binding names.
 A token's roles and scopes stay the token's: its issuer is their authority,
 and a SMART scope is what the user consented to (SMART App Launch 2.2.0,
 Scopes and Launch Context). The privileges beyond clinical access are
@@ -2779,9 +2787,7 @@ privileged role of `[authz.rbac]` (`admin_role`) is reserved: a
 `hold_roles` grant naming it is
 `403` at commit (`GrantCeiling::with_reserved_roles`) and never honoured, so
 the administrator authority never comes from the party
-store. The keys `[[auth.basic.users]] roles` and `scopes` belong to
-`ferrohealth-smart`, so they leave the schema with that crate. **Our own
-design.**
+store. **Our own design.**
 
 **Just-in-time admission** (`party_binding::grants::admission`, #5441). Which
 first logins of a bound issuer create a provisional `PERSON` is policy,

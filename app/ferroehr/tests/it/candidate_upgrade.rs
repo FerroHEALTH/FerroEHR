@@ -19,10 +19,13 @@ const RC16: i64 = 23;
 ///
 /// Without its door the store is the one a dump of the candidate restores.
 const ADDED_SINCE: &[&[&str]] = &[
+    &["DROP INDEX clinical.idx_node_hot_value_time"],
+    &["DROP STATISTICS clinical.st_node_hot_value_time"],
     &["CREATE INDEX idx_event_outbox_committed ON clinical.event_outbox (committed_at)"],
     &[
-        "DROP STATISTICS clinical.st_node_hot_value_time",
-        "DROP INDEX clinical.idx_node_hot_value_time",
+        "DROP TRIGGER blob_ref_holds ON clinical.blob_ref",
+        "DROP FUNCTION clinical.blob_ref_holds(), clinical.collect_blobs(text[])",
+        "DROP TABLE clinical.blob_collected",
     ],
     &[
         "DROP VIEW clinical.commit_audit",
@@ -111,61 +114,64 @@ async fn back_to_the_candidate(pool: &PgPool) {
     );
 }
 
-/// A commit names the outbox and the node table in one statement, and reaches the
-/// partition of the node rows last. So no migration holds that partition while it waits for
-/// the outbox: a commit under way beside it finishes, and the migration after it (#8510).
+/// The index of the times is built while a commit is under way and others come: the build
+/// waits for the first and holds back none of them (#8510).
 #[tokio::test]
 #[expect(
     clippy::disallowed_methods,
     reason = "a test holds a lock on a raw pool connection, outside any request"
 )]
-async fn a_commit_under_way_finishes_beside_the_index_of_the_times() {
-    let db = testkit::db().await.expect("testkit database");
+async fn commits_go_on_beside_the_build_of_the_index_of_the_times() {
+    let (db, svc) = crate::fixtures::service().await;
     let pool = db.pool();
-    for (schema, first) in [("clinical", 41_i64), ("party", 38)] {
+    let ehr = crate::fixtures::create_ehr(&svc).await;
+    for (schema, index) in [("clinical", 43_i64), ("party", 40)] {
         for statement in [
-            format!("DROP STATISTICS {schema}.st_node_hot_value_time"),
             format!("DROP INDEX {schema}.idx_node_hot_value_time"),
-            format!(
-                "CREATE INDEX idx_event_outbox_committed ON {schema}.event_outbox (committed_at)"
-            ),
-            format!("DELETE FROM {schema}._sqlx_migrations WHERE version >= {first}"),
+            format!("DELETE FROM {schema}._sqlx_migrations WHERE version = {index}"),
         ] {
             sqlx::query(sqlx::AssertSqlSafe(statement))
                 .execute(&pool)
                 .await
                 .expect("the store goes back to before the index");
         }
-        let lock = |table: &str, how: &str| {
+        let lock = |how: &str| {
             sqlx::AssertSqlSafe(format!(
-                "LOCK TABLE {schema}.{table} IN ROW EXCLUSIVE MODE {how}"
+                "LOCK TABLE {schema}.node_hot IN ROW EXCLUSIVE MODE {how}"
             ))
         };
         let mut commit = pool.begin().await.expect("a commit begins");
-        sqlx::query(lock("event_outbox", ""))
+        sqlx::query(lock(""))
             .execute(&mut *commit)
             .await
-            .expect("the commit holds the outbox");
+            .expect("the commit writes node rows");
         let (migrated, ()) = tokio::join!(ferroehr::db::run_migrations(&pool), async {
             testkit::lock_waits::queued(&pool, 1)
                 .await
-                .expect("a migration waits for the outbox");
-            sqlx::query(lock("node_hot", "NOWAIT"))
-                .execute(&mut *commit)
+                .expect("the build waits for the commit");
+            let mut other = pool.begin().await.expect("another commit begins");
+            sqlx::query(lock("NOWAIT"))
+                .execute(&mut *other)
                 .await
-                .expect("the commit reaches the node rows");
+                .expect("the other commit does not queue behind the build");
+            other.commit().await.expect("the other commit ends");
+            svc.create_composition(
+                ehr,
+                crate::fixtures::uv(&crate::fixtures::composition("beside"), "249", None),
+            )
+            .await
+            .expect("a composition is committed beside the build");
             commit.commit().await.expect("the commit ends");
         });
         migrated.expect("the migrations apply");
-        let indexes: Vec<String> = sqlx::query_scalar(
-            "SELECT indexname::text FROM pg_indexes WHERE schemaname = $1 \
-             AND indexname IN ('idx_event_outbox_committed', 'idx_node_hot_value_time')",
+        let valid: bool = sqlx::query_scalar(
+            "SELECT indisvalid FROM pg_index WHERE indexrelid = to_regclass($1)",
         )
-        .bind(schema)
-        .fetch_all(&pool)
+        .bind(format!("{schema}.idx_node_hot_value_time"))
+        .fetch_one(&pool)
         .await
-        .expect("the indexes read");
-        assert_eq!(indexes, ["idx_node_hot_value_time"], "{schema}");
+        .expect("the index is there");
+        assert!(valid, "{schema}");
     }
 }
 

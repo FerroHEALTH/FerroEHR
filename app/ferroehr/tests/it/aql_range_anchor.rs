@@ -27,9 +27,10 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 
 use crate::fixtures::{ckm_example, composition, create_ehr, uv};
+use crate::kept_plan::{MODES, explain_prepared};
 use crate::storage_plans::{
-    EXPLAIN, analyze_as_autovacuum, aql_sql, aql_sql_with, explain_aql, on, render, scans,
-    wide_leaf, wide_observation_composition,
+    analyze_as_autovacuum, aql_sql, aql_sql_with, explain_aql, on, render, scans, wide_leaf,
+    wide_observation_composition,
 };
 
 /// The archetype of the OBSERVATION the equality store commits.
@@ -1169,15 +1170,20 @@ fn in_kilopascal(mut body: Value) -> Value {
 }
 
 /// `EXPLAIN` a lowered AQL statement under the server's planner settings,
-/// sequential scans included.
-async fn explain_as_served(pool: &PgPool, prepared: ferroehr::aql::sql::PreparedQuery) -> Value {
-    sqlx::query_scalar_with(
-        sqlx::AssertSqlSafe(format!("{EXPLAIN}{}", prepared.sql)),
-        prepared.values,
-    )
-    .fetch_one(pool)
-    .await
-    .expect("explain the AQL statement")
+/// sequential scans included, with the plan `mode` chooses.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test reads the database on a raw pool connection, outside any request"
+)]
+async fn explain_as_served(
+    pool: &PgPool,
+    prepared: &ferroehr::aql::sql::PreparedQuery,
+    mode: &str,
+) -> Value {
+    let mut tx = pool.begin().await.expect("begin the explain transaction");
+    let plan = explain_prepared(&mut tx, prepared, mode).await;
+    tx.rollback().await.expect("roll the explain back");
+    plan
 }
 
 /// The node rows a composition of the stale-statistics store holds at most:
@@ -1330,7 +1336,8 @@ fn grown_reads(kept: u32, late: u32) -> [(&'static str, String, u32); 5] {
 }
 
 /// Asserts that each of `reads`, fetching [`GROWN_FETCH`] rows as served,
-/// keeps a plan linear in the `population` of versions ([`assert_linear`]).
+/// keeps a plan linear in the `population` of versions ([`assert_linear`]), the
+/// one for its values and the one a connection may keep for any.
 async fn assert_reads_linear(
     pool: &PgPool,
     reads: &[(&str, String, u32)],
@@ -1344,13 +1351,15 @@ async fn assert_reads_linear(
             Vec::new(),
             Some(i64::from(GROWN_FETCH)),
         );
-        let plan = explain_as_served(pool, prepared).await;
-        assert_linear(
-            &format!("{name} on {statistics}"),
-            &plan,
-            *expected,
-            population,
-        );
+        for mode in MODES {
+            let plan = explain_as_served(pool, &prepared, mode).await;
+            assert_linear(
+                &format!("{name} on {statistics}, {mode}"),
+                &plan,
+                *expected,
+                population,
+            );
+        }
     }
 }
 

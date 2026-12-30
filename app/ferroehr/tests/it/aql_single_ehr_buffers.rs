@@ -28,6 +28,7 @@ use ferroehr::service::FerroEhrService;
 use ferroehr::service::query::request::AqlQueryRequest;
 
 use crate::fixtures::{ckm_example, uv};
+use crate::kept_plan::{MODES, explain_prepared};
 use crate::storage_plans::aql_sql_with;
 
 /// The CKM examples the store holds, cycled over each EHR's compositions:
@@ -382,23 +383,13 @@ fn rescanned(node: &Value, rows: f64, out: &mut Vec<String>) {
     }
 }
 
-/// The generic plan of `shape` over `ehr`, executed (`EXPLAIN ANALYZE`) in a
-/// rolled-back transaction.
-async fn explained(pool: &PgPool, shape: &Shape, ehr: EhrId) -> Value {
+/// The plan of `shape` over `ehr` that `mode` chooses, executed
+/// (`EXPLAIN ANALYZE`) in a rolled-back transaction.
+async fn explained(pool: &PgPool, shape: &Shape, ehr: EhrId, mode: &str) -> Value {
     let aql = shape.aql.replace("$ehr_uid", &format!("'{}'", ehr.0));
-    let mut tx = crate::storage_plans::explain_tx(pool).await;
-    sqlx::query("SET LOCAL plan_cache_mode = force_generic_plan")
-        .execute(&mut *tx)
-        .await
-        .expect("generic plans");
     let prepared = aql_sql_with(&aql, &Params::default(), Vec::new(), shape.fetch);
-    let plan: Value = sqlx::query_scalar_with(
-        sqlx::AssertSqlSafe(format!("{}{}", crate::storage_plans::EXPLAIN, prepared.sql)),
-        prepared.values,
-    )
-    .fetch_one(&mut *tx)
-    .await
-    .unwrap_or_else(|e| panic!("explain {}: {e}", shape.name));
+    let mut tx = crate::storage_plans::explain_tx(pool).await;
+    let plan = explain_prepared(&mut tx, &prepared, mode).await;
     tx.rollback().await.expect("roll the explain back");
     plan
 }
@@ -420,13 +411,15 @@ async fn a_single_ehr_query_scans_each_of_its_ctes_once() {
     let pool = db.pool();
     let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
     let ehr = Box::pin(seeded(&svc, &pool)).await;
-    let plan = explained(&pool, shape("chart"), ehr).await;
-    let mut found = Vec::new();
-    rescanned(&plan[0]["Plan"], 20.0, &mut found);
-    assert!(
-        found.is_empty(),
-        "the chart statement rescans its CTEs: {found:?}"
-    );
+    for mode in MODES {
+        let plan = explained(&pool, shape("chart"), ehr, mode).await;
+        let mut found = Vec::new();
+        rescanned(&plan[0]["Plan"], 20.0, &mut found);
+        assert!(
+            found.is_empty(),
+            "{mode}: the chart statement rescans its CTEs: {found:?}"
+        );
+    }
 }
 
 /// The scans of `relation` a plan ran once or more, as `relation index`
@@ -457,13 +450,15 @@ async fn an_entry_led_query_reads_each_entrys_subtree_once() {
         ("latest pulse", 2),
         ("problem list", 4),
     ] {
-        let plan = explained(&pool, shape(name), ehr).await;
-        let nodes = read_scans(&crate::served_q::query_plan(&plan), "node");
-        assert_eq!(
-            nodes.len(),
-            reads,
-            "{name}: the node scans the plan runs\n{nodes:#?}"
-        );
+        for mode in MODES {
+            let plan = explained(&pool, shape(name), ehr, mode).await;
+            let nodes = read_scans(&crate::served_q::query_plan(&plan), "node");
+            assert_eq!(
+                nodes.len(),
+                reads,
+                "{name}, {mode}: the node scans the plan runs\n{nodes:#?}"
+            );
+        }
     }
 }
 
@@ -508,13 +503,15 @@ async fn a_page_bound_after_its_sort_carries_its_served_facts() {
         binds_after_the_page(&prepared.sql),
         "the problem list binds its context after the page"
     );
-    let plan = explained(&pool, problems, ehr).await;
-    let served = loops_of(&plan[0]["Plan"], "version_hot", "v");
-    let page = page_rows(&plan[0]["Plan"]);
-    assert!(
-        page > 0.0 && served == 0.0,
-        "the served versions read {served} version rows by key for a page of {page} rows"
-    );
+    for mode in MODES {
+        let plan = explained(&pool, problems, ehr, mode).await;
+        let served = loops_of(&plan[0]["Plan"], "version_hot", "v");
+        let page = page_rows(&plan[0]["Plan"]);
+        assert!(
+            page > 0.0 && served == 0.0,
+            "{mode}: the served versions read {served} version rows by key for a page of {page} rows"
+        );
+    }
 }
 
 /// The rows of the CTE `q`, the page, in the plan tree `node`.
@@ -590,21 +587,24 @@ async fn the_first_and_the_last_contact_read_one_stored_text_each() {
             COMPOSITIONS * EHRS,
         ),
     ] {
-        let plan = explained(&pool, &shape, ehr).await;
-        let mut reads = Vec::new();
-        node_reads(&plan[0]["Plan"], false, &mut reads);
-        let (fetches, found): (Vec<_>, Vec<_>) = reads.into_iter().partition(|(fetch, ..)| *fetch);
-        assert!(
-            !fetches.is_empty() && fetches.iter().all(|(_, rows, loops)| rows * loops <= 1.0),
-            "{}: each extreme reads the text of one row: {fetches:?}\n{plan:#}",
-            shape.name
-        );
-        let rows: f64 = found.iter().map(|(_, rows, loops)| rows * loops).sum();
-        let bound = f64::from(u32::try_from(compositions * 2).expect("a small store"));
-        assert!(
-            rows > 0.0 && rows < bound,
-            "{}: {rows} node rows find the extremes, not a second one per composition\n{plan:#}",
-            shape.name
-        );
+        for mode in MODES {
+            let plan = explained(&pool, &shape, ehr, mode).await;
+            let mut reads = Vec::new();
+            node_reads(&plan[0]["Plan"], false, &mut reads);
+            let (fetches, found): (Vec<_>, Vec<_>) =
+                reads.into_iter().partition(|(fetch, ..)| *fetch);
+            assert!(
+                !fetches.is_empty() && fetches.iter().all(|(_, rows, loops)| rows * loops <= 1.0),
+                "{}, {mode}: each extreme reads the text of one row: {fetches:?}\n{plan:#}",
+                shape.name
+            );
+            let rows: f64 = found.iter().map(|(_, rows, loops)| rows * loops).sum();
+            let bound = f64::from(u32::try_from(compositions * 2).expect("a small store"));
+            assert!(
+                rows > 0.0 && rows < bound,
+                "{}, {mode}: {rows} node rows find the extremes, not a second one per composition\n{plan:#}",
+                shape.name
+            );
+        }
     }
 }

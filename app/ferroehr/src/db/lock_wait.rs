@@ -9,8 +9,13 @@
 //! §13.3 "Explicit Locking"). `lock_timeout` bounds that wait and nothing else,
 //! so it cuts off no work (§19.11.1). A migration file is one transaction with
 //! its line in the bookkeeping, so a refused one leaves nothing behind, and
-//! each file has its own patience. No openEHR spec governs migrations: our own
-//! design.
+//! each file has its own patience.
+//!
+//! A file that builds an index beside the commits is one `CREATE INDEX
+//! CONCURRENTLY` outside a transaction (PostgreSQL 18, "Building Indexes
+//! Concurrently"). Nothing queues behind its waits, so it waits as long as the
+//! patience is, and what a refused one leaves is dropped before the next
+//! attempt. No openEHR spec governs migrations: our own design.
 
 use std::collections::BTreeSet;
 use std::convert::Infallible;
@@ -212,6 +217,37 @@ fn catches_its_refusal(migration: &Migration) -> bool {
     migration.sql.as_str().contains("WHEN lock_not_available")
 }
 
+/// Drops what an attempt at the concurrent build in `sql` left: an index that is
+/// not valid serves no read, and `IF NOT EXISTS` would keep it.
+async fn drop_unfinished(conn: &mut PgConnection, sql: &str) -> Result<(), sqlx::Error> {
+    let unfinished: Vec<String> = sqlx::query_scalar(
+        "SELECT format('DROP INDEX CONCURRENTLY %I.%I', n.nspname, c.relname) \
+         FROM pg_index i \
+         JOIN pg_class c ON c.oid = i.indexrelid \
+         JOIN pg_namespace n ON n.oid = c.relnamespace \
+         WHERE NOT i.indisvalid AND n.nspname = current_schema() \
+           AND c.relname::text = ANY (regexp_split_to_array($1, '[^a-z0-9_]+'))",
+    )
+    .bind(sql)
+    .fetch_all(&mut *conn)
+    .await?;
+    for statement in unfinished {
+        sqlx::query(sqlx::AssertSqlSafe(statement))
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(())
+}
+
+/// Sets the `lock_timeout` of the session.
+async fn wait_at_most(conn: &mut PgConnection, bound: Duration) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT set_config('lock_timeout', $1, false)")
+        .bind(format!("{}ms", bound.as_millis()))
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 /// One migration file on its way into the store.
 struct File<'a> {
     /// The set the file belongs to.
@@ -224,9 +260,19 @@ struct File<'a> {
     /// The same database, for the connection that watches.
     options: &'a PgConnectOptions,
     waits: LockWaits,
+    /// Whether the operator set no `lock_timeout`, so that [`LockWaits`] holds.
+    ours: bool,
 }
 
 impl File<'_> {
+    /// Applies the file once.
+    async fn attempt(&self, conn: &mut PgConnection) -> Result<(), MigrateError> {
+        if self.migration.no_tx {
+            drop_unfinished(conn, self.migration.sql.as_str()).await?;
+        }
+        self.migrator.run_to(self.migration.version, conn).await
+    }
+
     /// Applies the file, and after a refusal tries again once the transaction
     /// in its way has ended.
     async fn run(&self, conn: &mut PgConnection) -> Result<(), DbError> {
@@ -238,13 +284,18 @@ impl File<'_> {
             .execute(&mut *conn)
             .await?;
         }
+        let patient = self.migration.no_tx && self.ours;
+        if patient {
+            wait_at_most(conn, self.waits.patience).await?;
+        }
         let mut refusals: u32 = 0;
-        let mut first: Option<Instant> = None;
+        // A concurrent build has waited its patience when it is refused.
+        let mut first: Option<Instant> = patient.then(Instant::now);
         loop {
             let mut seen = None;
             let outcome = tokio::select! {
                 biased;
-                outcome = self.migrator.run_to(self.migration.version, &mut *conn) => outcome,
+                outcome = self.attempt(conn) => outcome,
                 never = self.watch(&mut seen) => match never {},
             };
             let Err(source) = outcome else { break };
@@ -275,6 +326,9 @@ impl File<'_> {
                 }
                 tokio::time::sleep(Duration::from_secs(1)).await;
             }
+        }
+        if patient {
+            wait_at_most(conn, self.waits.attempt).await?;
         }
         if bounded {
             sqlx::query("RESET statement_timeout")
@@ -360,10 +414,7 @@ pub(super) async fn run_set(
     .fetch_one(&mut *conn)
     .await?;
     if unset {
-        sqlx::query("SELECT set_config('lock_timeout', $1, false)")
-            .bind(format!("{}ms", waits.attempt.as_millis()))
-            .execute(&mut *conn)
-            .await?;
+        wait_at_most(conn, waits.attempt).await?;
     }
     conn.ensure_migrations_table(LEDGER).await?;
     let applied: BTreeSet<i64> = conn
@@ -383,6 +434,7 @@ pub(super) async fn run_set(
             backend,
             options,
             waits,
+            ours: unset,
         };
         file.run(conn).await?;
     }

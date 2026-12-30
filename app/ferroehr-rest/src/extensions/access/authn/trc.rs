@@ -70,6 +70,9 @@ impl Shape {
                 .is_none_or(|gate| gate.serves_patient_data(matched)),
             reached: super::portal::Reached {
                 ehr: target_ehr(&requirement, matched, uri, req.headers()),
+                of_no_record: matched.is_some_and(|matched| {
+                    crate::extensions::access::authz::tells_of_no_record(req.method(), matched)
+                }),
                 subject: layer
                     .smart
                     .looks_up_by_subject(req.method(), matched)

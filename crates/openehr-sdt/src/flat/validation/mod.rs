@@ -27,6 +27,7 @@ mod name_type;
 pub(crate) mod node_ids;
 pub(crate) mod plan;
 mod presence;
+mod siblings;
 pub(crate) mod subtype;
 pub mod unchecked;
 mod unique;
@@ -99,6 +100,11 @@ pub fn conformance_incomplete(composition: &Value, wt: &WebTemplate) -> Conforma
 
 /// Validate only the archetype-conformance pass against a resolved
 /// [`WebTemplate`].
+///
+/// A mandatory node is asked for where its container is there. An empty list in
+/// `composition` is; [`validate_archetype_conformance_typed`], which judges a
+/// commit, reads one as absent. A container the reference model gives at least one
+/// member, as `COMPOSITION.content`, takes no empty list in typed form at all.
 #[must_use]
 pub fn validate_archetype_conformance(
     composition: &Value,
@@ -392,15 +398,6 @@ fn find_node_by_segments<'a>(
     Some(node)
 }
 
-/// Name-based routing for same-archetype-id sibling constraints.
-///
-/// Maps each `(attribute, archetype_node_id)` the template repeats across
-/// sibling paths to the `name/value` constraints its name-qualified siblings
-/// carry (RM common `master03-archetyped_package.adoc` §"The `LOCATABLE`
-/// class"; AOM 1.4 `master04-constraint_model_package.adoc` §`node_id`). The
-/// unqualified sibling admits every same-id instance except those names.
-pub(crate) type SiblingNameIndex = std::collections::HashMap<(String, String), Vec<String>>;
-
 #[derive(Default)]
 struct Validator {
     out: Vec<ValidationMessage>,
@@ -622,6 +619,9 @@ impl Validator {
                 continue;
             };
             for container in frame.containers(compiled, instance, closed.prefix) {
+                if !container.is_present(&closed.attribute) {
+                    continue;
+                }
                 let slot_counts = self.match_closed_children(*container, ca, closed);
                 self.check_slot_occurrences(ca, &closed.attribute, &slot_counts);
             }
@@ -726,7 +726,11 @@ impl Validator {
     }
 
     /// Type conformance for the wrapper constraints the compactor hoisted away
-    /// (`ITEM_*`, `HISTORY`, single `EVENT`; master16 "Class not allowed").
+    /// (`ITEM_*`, `HISTORY`, single `EVENT`; master16 "Class not allowed"), and
+    /// the occurrences of a hoisted `EVENT` (AOM 1.4 `master04` §occurrences).
+    ///
+    /// NOTE: ADL 1.4 `master05-cadl.adoc` §Existence says "whether the whole container [...] is
+    /// mandatory or not", so an absent one is asked for none of its members.
     fn check_slots<'i, I: Instance<'i>>(
         &mut self,
         instance: I,
@@ -734,9 +738,17 @@ impl Validator {
         frame: &mut Frame<'i, I>,
     ) {
         for sg in &compiled.slots {
+            let attribute = sg.identity.attribute();
             for container in frame.containers(compiled, instance, sg.prefix) {
-                let members = Members::of(*container, sg.identity.attribute());
-                for node in sg.identity.select(&members) {
+                if !container.is_present(attribute) {
+                    continue;
+                }
+                let members = Members::of(*container, attribute);
+                let held = sg.identity.select(&members);
+                if let Some(bounds) = sg.occurrences {
+                    self.emit_occurrences(|| sg.path.as_str(), bounds, held.len());
+                }
+                for node in held {
                     let Some(it) = node.rm_type() else {
                         continue;
                     };
@@ -790,6 +802,9 @@ impl Validator {
 
     /// Resolve a group of children sharing an aql path against the instance:
     /// occurrence-check it, then recurse into each matched instance.
+    ///
+    /// NOTE: AOM 1.4 `master04-constraint_model_package.adoc` §existence says "whether the
+    /// container object will be there (at all)", so an absent one is asked for no member.
     #[expect(
         clippy::indexing_slicing,
         reason = "`group.first` and `group.others` are indices into `wt_parent.children` recorded by `NodeWalk::build` over that same child vector, so every index here is in bounds by construction"
@@ -803,6 +818,9 @@ impl Validator {
         compiled: &Compiled,
     ) {
         for container_members in frame.members(compiled, parent, group.source) {
+            if !container_members.is_present() {
+                continue;
+            }
             let matched = group.identity.select(container_members);
             if let Some(bounds) = group.occurrences {
                 let path = || wt_parent.children[group.first].aql_path.as_str();
@@ -1784,6 +1802,7 @@ mod tests {
             path: "/content[at0001]/data[at0002]".to_owned(),
             rm_type: "ITEM_LIST".to_owned(),
             name: None,
+            occurrences: None,
         }];
         let wrong = json!({"_type": "EVALUATION", "archetype_node_id": "at0001",
             "data": {"_type": "ITEM_TREE", "archetype_node_id": "at0002", "items": []}});

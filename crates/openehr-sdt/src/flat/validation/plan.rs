@@ -6,8 +6,8 @@
 
 use openehr_rm::v1_2::paths::PathSegment;
 
-use super::SiblingNameIndex;
 use super::compiled::{Compiled, Compiler};
+use super::siblings::{Siblings, shared};
 use crate::flat::rmpath;
 use crate::flat::webtemplate::model::WebTemplateNode;
 
@@ -140,6 +140,8 @@ struct ChildGroup {
 struct SlotGroup<'a> {
     /// The allowed RM types (first-seen order — the `join(", ")` message order).
     allowed: Vec<String>,
+    /// The occurrence bounds of the group's first member.
+    occurrences: Option<(i32, i32)>,
     /// The absolute slot path (the violation path the walk pushes).
     path: &'a str,
     /// The slot path parsed relative to the node's `aqlPath` (empty = not an
@@ -147,12 +149,25 @@ struct SlotGroup<'a> {
     segments: Vec<PathSegment>,
 }
 
+impl SlotGroup<'_> {
+    /// Whether the last object `segments` identify is this hoisted wrapper, as for
+    /// `events[at0002]/offset`, an attribute of the wrapper's own.
+    fn wraps(&self, segments: &[PathSegment]) -> bool {
+        !self.segments.is_empty()
+            && segments
+                .strip_prefix(self.segments.as_slice())
+                .is_some_and(|own| {
+                    !own.is_empty() && own.iter().all(|step| step.predicate.is_empty())
+                })
+    }
+}
+
 impl NodeWalk {
     /// Build the walk plan for `node` from its (final, post-compaction) constraint
     /// vectors and children. Parses each constraint path once.
     #[expect(
         clippy::indexing_slicing,
-        reason = "`gi` is either an index already recorded in the `child_idx`/`slot_idx` map or `next == len` immediately after the matching `push`, so both `child_groups[gi]` and `slot_groups[gi]` are in bounds by construction"
+        reason = "`gi` is either an index already recorded in the `child_idx` map or `next == len` immediately after the matching `push`, so `child_groups[gi]` is in bounds by construction"
     )]
     pub(crate) fn build(node: &WebTemplateNode) -> Self {
         let aql = node.aql_path.as_str();
@@ -174,34 +189,18 @@ impl NodeWalk {
             }
             child_groups[gi].members.push(i);
         }
-        let child_names =
-            sibling_index_from_segments(child_groups.iter().map(|g| g.segments.as_slice()));
-
-        // Slot groups: grouped by absolute slot path, first-seen order.
-        let mut slot_groups: Vec<SlotGroup<'_>> = Vec::new();
-        let mut slot_idx: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
-        for slot in &node.slots {
-            let key = slot.path.as_str();
-            let next = slot_groups.len();
-            let gi = *slot_idx.entry(key).or_insert(next);
-            if gi == next {
-                let segments = key.strip_prefix(aql).map_or_default(rmpath::parse);
-                slot_groups.push(SlotGroup {
-                    allowed: Vec::new(),
-                    path: key,
-                    segments,
-                });
-            }
-            slot_groups[gi].allowed.push(slot.rm_type.clone());
-        }
-        let slot_names =
-            sibling_index_from_segments(slot_groups.iter().map(|g| g.segments.as_slice()));
-        let name_fallback = rmpath::name_fallback_from_segments(
-            child_groups
-                .iter()
-                .map(|g| g.segments.as_slice())
-                .chain(slot_groups.iter().map(|g| g.segments.as_slice())),
-        );
+        let slot_groups = slot_groups(node);
+        let shared = shared(node);
+        let constrained = || {
+            let children = child_groups.iter().map(|g| g.segments.as_slice());
+            children.chain(slot_groups.iter().map(|g| g.segments.as_slice()))
+        };
+        // A hoisted event may share its id with one that stays a node, or with one
+        // the tree dropped, so the names are told apart over all of them.
+        let paths: Vec<_> = constrained()
+            .chain(shared.iter().map(|(path, ..)| path.as_slice()))
+            .collect();
+        let name_fallback = rmpath::name_fallback_from_segments(paths.iter().copied());
 
         let rel = |p: &str| p.strip_prefix(aql).map_or_default(rmpath::parse);
         let existence: Vec<_> = node.existence.iter().map(|e| rel(&e.path)).collect();
@@ -212,21 +211,28 @@ impl NodeWalk {
             .map(|c| rel(&c.path))
             .collect();
 
-        let mut paths = Compiler::new(&name_fallback);
+        let siblings = Siblings {
+            paths,
+            shared: &shared,
+            closed: node
+                .closed_attributes
+                .iter()
+                .zip(closed.iter().map(Vec::as_slice))
+                .collect(),
+        };
+        let mut paths = Compiler::new(&name_fallback, siblings);
         for group in &child_groups {
-            paths.group(
-                &group.segments,
-                &child_names,
-                &group.members,
-                &node.children,
-            );
+            let wrapped = slot_groups.iter().any(|slot| slot.wraps(&group.segments));
+            paths.group(&group.segments, &group.members, &node.children, wrapped);
         }
         for group in &slot_groups {
+            // A node of the same path counts for both, so nothing is said twice.
+            let counted = child_groups.iter().any(|c| c.segments == group.segments);
             paths.slot(
                 &group.segments,
-                &slot_names,
                 group.allowed.clone(),
                 group.path,
+                group.occurrences.filter(|_| !counted),
             );
         }
         for (ex, segs) in node.existence.iter().zip(&existence) {
@@ -245,8 +251,9 @@ impl NodeWalk {
             .iter()
             .map(|c| rmpath::relative(aql, &c.aql_path))
             .collect();
+        let claimed_names = rmpath::claimed_names(&child_segments, shared.iter().map(|(p, ..)| p));
         Self {
-            claimed_names: rmpath::claimed_names(&child_segments),
+            claimed_names,
             name_fallback,
             child_segments,
             child_wrappers: Vec::new(),
@@ -265,35 +272,26 @@ impl NodeWalk {
     }
 }
 
-/// Build the name-based sibling routing index from parsed relative sibling
-/// paths: identities carried by more than one sibling, with their explicit
-/// `name/value` constraints.
-fn sibling_index_from_segments<'a>(
-    groups: impl Iterator<Item = &'a [PathSegment]>,
-) -> SiblingNameIndex {
-    let mut acc: std::collections::HashMap<(String, String), (u32, Vec<String>)> =
-        std::collections::HashMap::new();
-    for segs in groups {
-        let Some(id_seg) = segs.iter().rfind(|s| !s.predicate.is_empty()) else {
-            continue;
-        };
-        let Some(id) = &id_seg.predicate.archetype_node_id else {
-            continue;
-        };
-        let entry = acc
-            .entry((id_seg.attribute.clone(), id.clone()))
-            .or_default();
-        entry.0 += 1;
-        if let Some(name) = &id_seg.predicate.name_value
-            && !entry.1.contains(name)
-        {
-            entry.1.push(name.clone());
-        }
+/// The hoisted-wrapper slots of `node` grouped by absolute path, in first-seen
+/// order.
+fn slot_groups(node: &WebTemplateNode) -> Vec<SlotGroup<'_>> {
+    let mut groups: indexmap::IndexMap<&str, SlotGroup<'_>> = indexmap::IndexMap::new();
+    for slot in &node.slots {
+        let path = slot.path.as_str();
+        groups
+            .entry(path)
+            .or_insert_with(|| SlotGroup {
+                allowed: Vec::new(),
+                occurrences: slot.occurrences,
+                path,
+                segments: path
+                    .strip_prefix(node.aql_path.as_str())
+                    .map_or_default(rmpath::parse),
+            })
+            .allowed
+            .push(slot.rm_type.clone());
     }
-    acc.into_iter()
-        .filter(|(_, (count, _))| *count > 1)
-        .map(|(k, (_, names))| (k, names))
-        .collect()
+    groups.into_values().collect()
 }
 
 /// Populate the walk plan on `node` and every descendant.

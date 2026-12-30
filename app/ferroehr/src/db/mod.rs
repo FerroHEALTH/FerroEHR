@@ -1556,8 +1556,15 @@ async fn verify_set(
     Ok(())
 }
 
-/// The session advisory lock the whole preparation of one database holds.
-const PREPARATION_LOCK: &str = "SELECT pg_advisory_lock(hashtext('ferroehr:schema-preparation'))";
+/// Asks for the session advisory lock the whole preparation of one database
+/// holds.
+///
+/// It is asked for again and again and never waited for: a statement that waits
+/// holds a snapshot, a concurrent index build waits for every older snapshot, and
+/// the two replicas would stand in a deadlock (PostgreSQL 18, "Building Indexes
+/// Concurrently").
+const PREPARATION_LOCK: &str =
+    "SELECT pg_try_advisory_lock(hashtext('ferroehr:schema-preparation'))";
 
 /// Runs the bootstrap, the `ext` set and each named set on one dedicated
 /// connection.
@@ -1578,16 +1585,14 @@ async fn apply_migrations(
     options: &PgConnectOptions,
     domains: &[Domain],
 ) -> Result<(), DbError> {
-    // Another replica may prepare for minutes, and nothing queues behind this lock.
-    sqlx::query("SET lock_timeout = 0")
-        .execute(&mut *conn)
-        .await?;
     // NOTE: our own design (#6744): two sessions running `CREATE SCHEMA IF NOT EXISTS`
     // at once collide on `pg_namespace_nspname_index`, before sqlx's own migration lock.
-    sqlx::query(PREPARATION_LOCK).execute(&mut *conn).await?;
-    sqlx::query("RESET lock_timeout")
-        .execute(&mut *conn)
-        .await?;
+    while !sqlx::query_scalar::<_, bool>(PREPARATION_LOCK)
+        .fetch_one(&mut *conn)
+        .await?
+    {
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    }
     if server_version::FindOrStore::of(conn) == server_version::FindOrStore::InsertThenRead {
         // NOTE: PostgreSQL 18 docs, check_function_bodies: audit 0001 and 0011 write PL/pgSQL
         // bodies with ON CONFLICT DO SELECT, which 18 cannot parse; audit 0012 replaces them.

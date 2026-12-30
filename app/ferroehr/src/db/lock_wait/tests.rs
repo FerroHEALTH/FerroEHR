@@ -243,7 +243,8 @@ async fn whom_a_migration_waits_for_is_named() {
 }
 
 /// A replica waits for the one that prepares, past a `lock_timeout` the
-/// operator set: nothing queues behind that lock.
+/// operator set, and holds no snapshot meanwhile: a concurrent index build of
+/// the other one would wait for it.
 #[tokio::test]
 async fn a_replica_outwaits_the_lock_timeout_behind_another() {
     let (_db, pool) = behind().await;
@@ -252,6 +253,10 @@ async fn a_replica_outwaits_the_lock_timeout_behind_another() {
         .execute(&mut other)
         .await
         .expect("another replica prepares");
+    let holder: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut other)
+        .await
+        .expect("the other replica's pid");
     let bounded = PgPool::connect_with(
         PgConnectOptions::clone(&pool.connect_options()).options([("lock_timeout", "20ms")]),
     )
@@ -262,12 +267,13 @@ async fn a_replica_outwaits_the_lock_timeout_behind_another() {
     let preparing = async {
         loop {
             let outwaited: bool = sqlx::query_scalar(
-                "SELECT EXISTS (SELECT 1 FROM pg_locks l \
-                            JOIN pg_database d ON d.oid = l.database \
-                            WHERE d.datname = current_database() AND l.locktype = 'advisory' \
-                              AND NOT l.granted \
-                              AND clock_timestamp() - l.waitstart > interval '200 ms')",
+                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity \
+                            WHERE datname = current_database() AND pid <> $1 \
+                              AND query = $2 AND state = 'idle' AND backend_xmin IS NULL \
+                              AND clock_timestamp() - backend_start > interval '200 ms')",
             )
+            .bind(holder)
+            .bind(PREPARATION_LOCK)
             .fetch_one(&pool)
             .await
             .expect("the locks");
@@ -289,18 +295,119 @@ async fn a_replica_outwaits_the_lock_timeout_behind_another() {
 }
 
 /// A refused file is run again from its start, which is safe because each is
-/// one transaction.
+/// one transaction, or one concurrent build whose rest is dropped first.
 #[test]
-fn every_migration_is_one_transaction() {
+fn every_migration_is_one_transaction_or_one_concurrent_build() {
     let sets = std::iter::once(&EXT_MIGRATOR)
         .chain(Domain::ALL.iter().map(|domain| domain_migrator(*domain).1));
-    for migration in sets.flat_map(|set| set.iter()) {
+    for migration in sets.flat_map(|set| set.iter()).filter(|file| file.no_tx) {
+        let statement: Vec<&str> = migration
+            .sql
+            .as_str()
+            .lines()
+            .filter(|line| !line.starts_with("--") && !line.is_empty())
+            .collect();
+        let statement = statement.join("\n");
         assert!(
-            !migration.no_tx,
+            statement.starts_with("CREATE INDEX CONCURRENTLY IF NOT EXISTS ")
+                && statement.find(';') == Some(statement.len() - 1),
             "{:04} runs outside a transaction, so a refused lock leaves half of it",
             migration.version
         );
     }
+}
+
+/// A store that lacks `clinical/0043`, the build of an index beside the commits,
+/// and a commit under way that wrote node rows.
+async fn before_the_build() -> (testkit::TestDb, PgPool, PgConnection) {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let mut commit = session(&pool).await;
+    for statement in [
+        "DROP INDEX clinical.idx_node_hot_value_time",
+        "DELETE FROM clinical._sqlx_migrations WHERE version = 43",
+        "BEGIN",
+        "LOCK TABLE clinical.node_hot IN ROW EXCLUSIVE MODE",
+    ] {
+        sqlx::query(statement)
+            .execute(&mut commit)
+            .await
+            .expect("the store goes back, and the commit begins");
+    }
+    (db, pool, commit)
+}
+
+/// Whether the index of `clinical/0043` is valid; `None` without an index.
+async fn built(pool: &PgPool) -> Option<bool> {
+    sqlx::query_scalar(
+        "SELECT indisvalid FROM pg_index \
+         WHERE indexrelid = to_regclass('clinical.idx_node_hot_value_time')",
+    )
+    .fetch_optional(pool)
+    .await
+    .expect("the catalog")
+}
+
+/// A build that gives up leaves an index no statement uses, and the next start
+/// drops it and builds it whole.
+#[tokio::test]
+async fn a_build_that_was_cut_off_is_built_again() {
+    let (_db, pool, commit) = before_the_build().await;
+    let options = PgConnectOptions::clone(&pool.connect_options());
+    let bounded = options.clone().options([("lock_timeout", "40ms")]);
+    let (outcome, _) = once(bounded, Duration::from_hours(1)).await;
+    let error = outcome.expect_err("a commit is under way");
+    assert!(
+        matches!(&error, DbError::MigrationBlocked { migration, .. } if migration == "clinical/0043"),
+        "{error}"
+    );
+    assert_eq!(built(&pool).await, Some(false));
+
+    ends(commit).await;
+    run_migrations(&pool)
+        .await
+        .expect("the next start builds it");
+    assert_eq!(built(&pool).await, Some(true));
+}
+
+/// Two replicas start together: the one that waits for its turn does not stand
+/// in the way of the build of the other.
+#[tokio::test]
+async fn a_replica_that_waits_does_not_stop_a_build() {
+    let (_db, pool, commit) = before_the_build().await;
+    let beside = LocalSet::new();
+    let start = |pool: PgPool| beside.spawn_local(async move { run_migrations(&pool).await });
+    let first = start(pool.clone());
+    let starting = async {
+        testkit::lock_waits::queued(&pool, 1)
+            .await
+            .expect("the build waits for the commit");
+        let second = start(pool.clone());
+        loop {
+            let asks: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity \
+                                WHERE datname = current_database() AND query = $1)",
+            )
+            .bind(PREPARATION_LOCK)
+            .fetch_one(&pool)
+            .await
+            .expect("the sessions");
+            if asks {
+                break;
+            }
+            assert!(!second.is_finished(), "the second replica waits");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        ends(commit).await;
+        for replica in [first, second] {
+            replica
+                .await
+                .expect("the task ends")
+                .expect("the replica starts");
+        }
+    };
+    beside.run_until(starting).await;
+    assert_eq!(built(&pool).await, Some(true));
 }
 
 /// The pause grows and has an end.

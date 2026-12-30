@@ -323,16 +323,12 @@ async fn incomplete_lifecycle_relaxes_lower_bounds_but_not_wrongness() {
         .expect("upload IPS OPT");
     let ehr_uuid = crate::fixtures::create_ehr(&svc).await;
 
-    // A composition missing its mandatory sections (content emptied): under the
-    // IPS template each SECTION has occurrences min >= 1, so this is a pure
-    // lower-bound (Required/Occurrences) violation with no wrongness. Missing
-    // content is represented as ABSENT (Void) — a present-empty `content: []`
-    // violates COMPOSITION.Content_valid (`content /= Void implies not
-    // content.is_empty`, composition.adoc), an RM invariant that stays at full
-    // strictness even under 553 ("data may be missing, but it may not be
-    // wrong", RM common master06 §Incomplete Content).
+    // A composition that holds the first of three mandatory sections: a pure
+    // lower-bound violation with no wrongness. The container has to be there, for
+    // the template lets `content` be absent (existence 0..1), and an absent one
+    // asks for no section (ADL 1.4 master05-cadl.adoc §Existence).
     let mut missing = composition("ips_canonical.json");
-    missing.as_object_mut().unwrap().remove("content");
+    missing["content"].as_array_mut().unwrap().truncate(1);
 
     // Committed as `532|complete|` (the direct create path is always complete),
     // the missing-section lower bound is enforced → 422.

@@ -41,11 +41,12 @@ use crate::versioning::stated::named_by;
 
 /// Judges an import of `containers` into the EHR `ehr_id` on `tx`, which holds the
 /// EHR row lock from here on: the EHR exists, `scope` covers what the import does
-/// to it, a commit of the same would land, and no second singleton arrives.
+/// to it, a commit of the same would land, no erased EHR had its id before, and no
+/// second singleton arrives.
 ///
 /// # Errors
 /// `404` for no such EHR, and the refusals of `import_scope::check_containers`,
-/// `check_writes` and
+/// `check_writes`, `import_erased::not_erased_before` and
 /// `import_singletons::reject_second_singleton`.
 pub(super) async fn judge_into(
     tx: &mut PgConnection,
@@ -66,6 +67,7 @@ pub(super) async fn judge_into(
     };
     super::import_scope::check_containers(tx, ehr_id, containers, scope).await?;
     check_writes(tx, ehr_id, modifiable, containers).await?;
+    super::import_erased::not_erased_before(tx, ehr_id).await?;
     super::import_singletons::reject_second_singleton(tx, ehr_id, containers).await
 }
 

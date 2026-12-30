@@ -38,5 +38,5 @@ keywords:
   - ITS-REST
   - Rust
   - PostgreSQL
-version: 6.0.0-rc19
+version: 6.0.0-rc20
 date-released: 2026-12-29

@@ -43,6 +43,32 @@ How to move a running deployment to a new release, and how long a release is sup
   the commit time of its audit, which a query on `commit_audit/time_committed`
   reads. A replica of the earlier release that imports an EHR extract or loads
   an archive after they ran stores times that can differ from the audit's.
+- **A commit is held to the occurrences of a single event.** Where a template allows an
+  event at most once, a composition with two of it is refused with `422`, where it was
+  stored before. A second event under another name counts too, unless the template tells
+  events of one node id apart by name. Where the template makes the event mandatory, a
+  history that holds other events and not that one is refused in the same way. A history
+  with a `summary` and no `events` is accepted as before, where the template lets `events`
+  be absent. FLAT and STRUCTURED input works as before: the server makes the event. A
+  stored version stays readable and exportable, an import keeps what it received, and a
+  new version of it has to meet the template (#8677).
+- **An order that names no medicine can be stored.** A commit asks for a template's
+  mandatory nodes only where the container that holds them is there. Where the template
+  lets the container be absent (existence `0..1`), as most do for `ITEM_TREE.items` and
+  `INSTRUCTION.activities`, a composition without it was refused with `422` and is stored
+  from now on. An order with only its narrative is one case. An order whose description
+  has no items at all is another, also where the template makes the medicine mandatory; a
+  description that holds another item and no medicine is still refused. If you relied on
+  the refusal, check it in the application that sends the orders. A template whose
+  existence for the container is `1..1` has the server refuse it. The same holds for a
+  party of a mapped template: a `PERSON` whose identity details hold no item is
+  `complete` now, also over SCIM, unless the template states that `items` has to be
+  there (`items existence matches {1..1}` in ADL 2) (#8687).
+- **A second node under another name counts.** Where a template allows a node at most once
+  and no sibling shares its node id, two of it are refused with `422` whatever their
+  names, and the content of each is checked. A second one under another name was stored
+  unchecked before. Stored versions stay readable, and a new version of one has to meet
+  the template (#8688).
 - **The viewer of v6.0.0-rc16 takes no `[cdr] timeout` of 30 seconds or more.** An
   earlier viewer had 30 seconds as its own default, so a file may name
   `timeout = "30s"`. Lower it or take the line out, or the viewer does not
@@ -56,7 +82,8 @@ How to move a running deployment to a new release, and how long a release is sup
 - **A migration runs without a time limit, and steps back from a lock it cannot have.**
   The server applies its migrations over a connection of its own when it starts, without
   the `[database] statement_timeout`, so a long migration is not cut off halfway. Each
-  migration file is one transaction, which keeps its locks to its end.
+  migration file is one transaction, which keeps its locks to its end. Only a file that
+  builds an index beside the commits is none, and it makes no read and no write wait.
   - **It waits for a lock.** When a transaction of another session holds a table that a
     file alters, the file waits two seconds for the lock and steps back, so that the reads
     and writes behind it go on. It tries again once that transaction has ended. The log
@@ -98,6 +125,28 @@ How to move a running deployment to a new release, and how long a release is sup
   The times grow with the number of versions, and your disks and data differ.
   Restore a backup into a copy of the database, start the new release against
   the copy, time it, and choose a quiet moment by what you find.
+- **Look once for lost images if you keep them in an object store.** Up to v6.0.0-rc19
+  the erasure of an EHR or a party could delete an image that a commit for another
+  patient was reusing at the same moment. That document was stored without its image,
+  and nobody was told. You can be hit if `[record.multimedia]` was on, you erased a
+  record, and the same image is in more than one record. Run
+  `ferroehr db sweep-blobs` once after the upgrade: it counts them, `--list` names them in
+  a file, and the book says [what to do](beyond-core/s3-multimedia.md#find-versions-whose-blob-is-gone).
+  From the release after v6.0.0-rc19 on, such a commit is refused with `503` and stored
+  when it is sent again. The clinical migration `0040` and the party migration `0037`
+  bring one small table each. In a rolling upgrade, erase no EHR and delete no party until the
+  last old replica has stopped, and stop every scheduled `sweep-blobs --apply` until it
+  runs the new image: an old one still deletes without looking.
+- **The change feed's outbox loses an index after v6.0.0-rc19.** The clinical migration
+  `0041` and the party migration `0038` drop the index on the commit time, which takes a
+  moment once the commits under way have ended. In a rolling upgrade a replica on
+  v6.0.0-rc19 or earlier then reads the whole outbox each time it looks for events past
+  their retention, by default once an hour, and each time a legal mark is lifted there.
+  Where the feed keeps many events, the look for old ones can run into the
+  `statement_timeout`: it then removes nothing, logs a warning and tries again the next
+  hour. A replica on the new release removes the same events meanwhile. Nothing is lost
+  and no commit waits. Lift marks on a replica of the new release: on an old one the lift
+  can run into the same limit, it then fails, and the mark stays.
 - **The server reports ITS-REST `1.2.0` after v6.0.0-rc19.** `OPTIONS /`, the
   status, the OpenAPI document and `_schema_version` of a query's result said
   `1.1.0`. It is the development text, which openEHR has not released; no request
@@ -113,48 +162,23 @@ How to move a running deployment to a new release, and how long a release is sup
   transaction, and logs how many moved. An object without a branch is not touched.
   In a rolling upgrade, restart one replica once the last old one has stopped,
   since an old replica still writes the head of the trunk.
-- **An index over the times of the day is built.** The release candidate after
-  v6.0.0-rc19 brings it, with the clinical migration `0041` and the party migration
-  `0038`. Each reads the node table once, the largest table of a store, and indexes
-  the `DV_TIME` values alone. Commits wait until it is built and reads go on.
-  A server answers once its migrations have run, so with one server the time below
-  is added to its start. In a rolling upgrade the replicas on the earlier release
-  go on answering reads, and their commits wait.
+- **An index over the times of the day is built, and commits go on meanwhile.** The release
+  after v6.0.0-rc20 brings it, with the clinical migration `0043` and the party migration
+  `0040`. Each reads the node table twice, the largest table of a store, and indexes the
+  `DV_TIME` values alone. No read and no commit waits for it.
 
-  Measured on a GitHub Actions runner with the store in memory and PostgreSQL not
-  waiting for the disk, one value in ten a `DV_TIME`, three builds each:
+  A server answers once its migrations have run, so with one server the time of the build is
+  added to its start. In a rolling upgrade the replicas on the earlier release go on.
 
-  | Compositions | Rows of the node table | Its size | Took | The index |
-  |---|---|---|---|---|
-  | 60,000 | 0.44 million | 0.19 GB | 0.07 to 0.12 seconds | 64 kB |
-  | 600,000 | 4.4 million | 1.85 GB | 0.5 to 0.6 seconds | 460 kB |
+  The build waits for the transactions that were open when it began. A transaction that stays
+  open for five minutes, such as a running `pg_dump`, ends the start with exit status `75`.
+  What the build had made is dropped at the next start, which builds it again. Let backups
+  end first.
 
-  That is about a second for each million versions of this size, 3 GB of the node
-  table. A store that does not fit in memory is read from its disk, which was not
-  measured: at 200 MB a second the same million would take about 15 seconds. Both
-  are estimates from the table, and versions with more content take longer in
-  proportion. Time the start on a restored copy.
+  MEASURED
 
-  A commit waits for at most the `statement_timeout` of its server, `[database]
-  statement_timeout`, one minute unless you set it. After that it fails with
-  status `503`, nothing of it is stored, and the client has to send it again. So
-  where the build takes longer than that on the copy, do one of these:
-
-  - Stop the writes: choose a quiet moment, and let the clients that write wait
-    until the new release answers.
-  - Set `statement_timeout` on the replicas that still serve above the time you
-    measured, and restart them before the upgrade. A client then waits that long, so
-    its own timeout and `[server] request_timeout` have to allow it.
-
-  After that a commit writes one index entry for each `DV_TIME` it holds, 60 to 110
-  bytes of write-ahead log in the same measurement, and none for any other value.
-  The migrations after them, clinical `0042` and party `0039`, drop the index on the
-  commit time of the change feed's outbox, so on a server that serves a change feed
-  each commit writes one entry fewer. In a rolling upgrade a replica on the earlier
-  release then reads the whole outbox
-  each time it looks for events past their retention, by default once an hour, and
-  each time a legal mark is lifted there. Both give the same result as before; move
-  such replicas soon where the feed keeps many events.
+  After that a commit writes one index entry for each `DV_TIME` it holds, 60 to 110 bytes of
+  write-ahead log in a measurement, and none for any other value.
 - **The first start of v6.0.0-rc18 fills the archetype of loaded records.** An
   archive load of an earlier candidate left it out of the row that names the
   latest version, and an access rule on an archetype, or on a category that is
@@ -561,6 +585,55 @@ facility and the participations given on the first were not stored. They stand i
 no version and no query finds them; only the system that sent the document can
 have them.
 
+### An event that changed its name
+
+A template can give one of two events of a node id no content, for example a
+"Follow up" that only names its time beside a "Baseline" with values. The Web
+Template then has no node for that event. Up to 6.0.0-rc19, a FLAT or STRUCTURED
+read showed a record that holds only the follow-up under the path of the baseline.
+What was stored was right, and canonical JSON and XML showed it.
+
+A client that read such a record as FLAT or STRUCTURED, changed something and wrote
+it back sent the follow-up as "Baseline". The version before still has the right
+name.
+
+After 6.0.0-rc19 the read of such a record is answered with **406**, as the one
+of a record with a third event name beside these two is. A client reads canonical
+JSON or XML for it.
+
+**Find the versions.** Take the `archetype_node_id` the two events share, from the
+template, and run this on the release you run now or after the upgrade. It answers
+version ids and the names of the events. Page with `fetch` and `offset` until a page
+comes back short, and save the pages as `events.json`.
+
+```sql
+SELECT e/ehr_id/value, v/uid/value, n/name/value
+FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c CONTAINS EVENT n
+WHERE c/archetype_details/template_id/value = 'your template id'
+  AND n/archetype_node_id = 'at0002'
+ORDER BY v/uid/value
+```
+
+This prints, for each version that lacks an event name the version before it has,
+the EHR, that version, the one before, the names that went and the names that came:
+
+```bash
+jq -rn --slurpfile events events.json '
+  [$events[].rows[] | {ehr: .[0], uid: .[1], name: .[2]}
+    | . + (.uid | split("::") | {object: .[0], tree: .[2]})
+    | select(.tree | test("^[0-9]+$"))]
+  | group_by(.object)[]
+  | group_by(.tree | tonumber) | map(.[0] + {names: (map(.name) | unique)})
+  | range(1; length) as $i | .[$i - 1] as $before | .[$i] as $now
+  | ($before.names - $now.names) as $gone | select($gone != [])
+  | [$now.ehr, $now.uid, $before.uid, ($gone | join(", ")),
+     ($now.names - $before.names | join(", "))] | @tsv'
+```
+
+A row where "Follow up" went and "Baseline" came is what to look for. A version that
+lost every event of the node id is not found this way. Look at each one, and put the
+name back as above.
+
 ### Find the compositions a FLAT read will refuse
 
 From 6.0.0-rc17 on, a FLAT or STRUCTURED read is answered with **406** when the
@@ -801,7 +874,7 @@ The check that closes that gap runs the image against your rendered
 configuration:
 
 ```shell
-FERROEHR_IMAGE=ghcr.io/ferrohealth/ferroehr:6.0.0-rc19 \
+FERROEHR_IMAGE=ghcr.io/ferrohealth/ferroehr:6.0.0-rc20 \
   deploy/helm/ci/boot-check.sh my-values.yaml
 ```
 

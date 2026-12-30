@@ -191,9 +191,7 @@ async fn an_erasure_takes_them_along() {
             "a direct write"
         );
     }
-    let mut body = stated();
-    body["versions"][0]["attestations"] = json!([]);
-    committed(&svc, ehr, body).await;
+    committed(&svc, ehr, stated()).await;
     assert_eq!(rows(&pool, "clinical.commit_audit_stated").await, 4);
     svc.admin_ehr_delete(ehr).await.expect("the erasure");
     assert_eq!(rows(&pool, "clinical.commit_audit_stated").await, 1);
