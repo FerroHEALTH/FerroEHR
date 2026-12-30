@@ -5,8 +5,9 @@
 //! §Resource Scopes; #7406): a query returns only COMPOSITIONs of templates a
 //! read grant covers, its `COUNT` agrees, an EHR row no contained COMPOSITION
 //! decides needs a grant on every template, and a `patient/` grant stays on
-//! its launch-context EHR. The draft is silent on how a scope bounds a query,
-//! so the bound is our own design.
+//! its launch-context EHR. A query of which the scopes admit no row is refused,
+//! alike for every record (#8752). The draft is silent on how a scope bounds a
+//! query, so both are our own design.
 
 use std::sync::Arc;
 
@@ -21,6 +22,7 @@ use http::StatusCode;
 use crate::access_evaluator_patient_http::{
     AUDIENCE, EHR_OTHER, EHR_OWN, PATIENTS, SUBJECT, rest_config, seed_ehr, seed_own,
 };
+use crate::access_restriction_http::{MEDICS, app, commit, ehr, mark};
 use crate::common;
 use crate::smart_http::{config, issuer, token};
 use ferroehr_rest::extensions::management::Observability;
@@ -46,6 +48,10 @@ const EHRS: &str = "SELECT e/ehr_id/value FROM EHR e";
 
 /// Every `EHR_STATUS`.
 const STATUSES: &str = "SELECT s/uid/value FROM EHR e CONTAINS EHR_STATUS s";
+
+/// The COMPOSITIONs of the EHR whose subject has one id.
+const BY_SUBJECT: &str = "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c \
+     WHERE e/ehr_status/subject/external_ref/id/value = 'synthetic-1'";
 
 /// The two EHRs: the first holds two eReferrals and one IPS COMPOSITION,
 /// the second one of each.
@@ -184,21 +190,103 @@ async fn a_user_query_returns_only_the_templates_its_read_grants_cover() {
     assert_eq!(count(&counted), 5);
 }
 
-/// A token with no `composition-` read grant runs a query and reads no
-/// COMPOSITION, whatever other permissions its `composition-` grants hold.
+/// The `403` that `q` answers `credential`, scoped to `ehr` when given: its body
+/// without what names the request, and the challenge.
+async fn refused(app: &Router, credential: &str, q: &str, ehr: Option<&str>) -> (Value, String) {
+    let mut request = common::req("POST", format!("{BASE}/query/aql")).auth(credential);
+    if let Some(ehr) = ehr {
+        request = request.header("openehr-ehr-id", ehr);
+    }
+    let request = request.json(json!({ "q": q }).to_string()).build();
+    let (status, headers, body) = common::send(app, request).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{q}: {body}");
+    let challenge = headers
+        .get(http::header::WWW_AUTHENTICATE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .to_owned();
+    let mut problem: Value = serde_json::from_str(&body).expect("a problem");
+    if let Some(members) = problem.as_object_mut() {
+        members.remove("instance");
+    }
+    (problem, challenge)
+}
+
+/// The detail of the problem `refused` answered.
+fn detail(problem: &Value) -> &str {
+    problem["detail"].as_str().unwrap_or_default()
+}
+
+/// A token with no `composition-` read grant is refused a query of COMPOSITIONs
+/// and their `COUNT`, whatever other permissions its `composition-` grants hold:
+/// an answer with no rows would read as a record that holds nothing. The refusal
+/// names the scope that is missing.
 #[tokio::test]
-async fn a_query_without_a_composition_read_grant_reads_no_composition() {
+async fn a_query_without_a_composition_read_grant_is_refused() {
     let issuer = issuer().await;
     let uri = issuer.uri();
     let (db, app) = common::app(config(&uri, false)).await;
     seed(&db).await;
     for scope in ["user/aql-*.s", "user/aql-*.s user/composition-*.cu"] {
         let credential = token(&uri, scope, &json!({}));
-        let (status, found) = run(&app, &credential, TEMPLATES, None).await;
-        assert_eq!(status, StatusCode::OK, "{scope}");
-        assert_eq!(found, Vec::<Value>::new(), "{scope}");
-        let (_, counted) = run(&app, &credential, COUNT, None).await;
-        assert_eq!(count(&counted), 0, "{scope}");
+        for q in [TEMPLATES, COUNT, EHRS] {
+            let (problem, challenge) = refused(&app, &credential, q, None).await;
+            assert!(
+                detail(&problem).contains("needs a `composition-` scope with read permission"),
+                "{scope}: {q}: {problem}"
+            );
+            assert!(
+                challenge.contains("insufficient_scope"),
+                "{scope}: {q}: {challenge}"
+            );
+        }
+    }
+}
+
+/// The refusal tells nothing of the record: an EHR with content, one whose
+/// COMPOSITION the person keeps back, one kept back as a whole, one that was
+/// erased and one that is not there answer it word for word.
+#[tokio::test]
+async fn the_refusal_of_a_query_is_the_same_for_every_record() {
+    let (_db, pool, app) = app().await;
+    let (plain, part, whole) = (ehr(&app).await, ehr(&app).await, ehr(&app).await);
+    let gone = ehr(&app).await;
+    FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool))
+        .admin_ehr_delete(gone.parse().expect("an EHR id"))
+        .await
+        .expect("the EHR is erased");
+    commit(&app, &plain).await;
+    let kept = commit(&app, &part).await;
+    commit(&app, &whole).await;
+    mark(&app, &part, Some(&kept), false).await;
+    mark(&app, &whole, None, false).await;
+    let unknown = uuid::Uuid::now_v7().to_string();
+    for (scope, q) in [
+        ("user/aql-*.s", TEMPLATES),
+        ("user/aql-*.s", COUNT),
+        ("user/aql-*.s user/composition-eReferral.r", STATUSES),
+        ("user/aql-*.s user/composition-eReferral.r", BY_SUBJECT),
+    ] {
+        let credential = common::bearer(&json!({
+            "sub": "medic", "iss": MEDICS, "aud": "ferroehr",
+            "exp": jiff::Timestamp::now().as_second() + 3600,
+            "roles": ["USER"], "scope": scope,
+        }));
+        let expected = refused(&app, &credential, q, Some(&plain)).await;
+        assert!(
+            detail(&expected.0).contains("scope"),
+            "{scope}: {}",
+            expected.0
+        );
+        for (case, named) in [
+            ("a COMPOSITION kept back", &part),
+            ("an EHR kept back", &whole),
+            ("an EHR that was erased", &gone),
+            ("an EHR that is not there", &unknown),
+        ] {
+            let answer = refused(&app, &credential, q, Some(named)).await;
+            assert_eq!(answer, expected, "{case}: {scope}: {q}");
+        }
     }
 }
 
@@ -216,9 +304,11 @@ async fn the_ehr_s_own_data_needs_a_read_grant_on_every_template() {
         &json!({}),
     );
     for q in [EHRS, STATUSES] {
-        let (status, found) = run(&app, &referral, q, None).await;
-        assert_eq!(status, StatusCode::OK, "{q}");
-        assert_eq!(found, Vec::<Value>::new(), "{q}");
+        let (problem, _) = refused(&app, &referral, q, None).await;
+        assert!(
+            detail(&problem).contains("needs a `composition-*` scope with read permission"),
+            "{q}: {problem}"
+        );
     }
     let every = token(&uri, "user/aql-*.s user/composition-**.r", &json!({}));
     let (_, found) = run(&app, &every, EHRS, None).await;
@@ -236,6 +326,55 @@ async fn the_ehr_s_own_data_needs_a_read_grant_on_every_template() {
     let (status, found) = run(&app, &referral, either, None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(found.len(), 2, "each EHR holds an eReferral");
+}
+
+/// A path into the `EHR_STATUS` of an `EHR` needs the read grant the `EHR_STATUS`
+/// itself needs, in every clause, and a template the grants do not cover is
+/// refused by name; what the grants may answer is served without the rest.
+#[tokio::test]
+async fn a_path_of_the_ehr_status_needs_a_read_grant_on_every_template() {
+    let issuer = issuer().await;
+    let uri = issuer.uri();
+    let (db, app) = common::app(config(&uri, false)).await;
+    seed(&db).await;
+    let covered = |pattern: &str| {
+        let scope = format!("user/aql-*.s user/composition-{pattern}.r");
+        token(&uri, &scope, &json!({}))
+    };
+    let (referral, every) = (covered(REFERRAL), covered("*"));
+    let queryable = "SELECT e/ehr_status/is_queryable, c/uid/value \
+                     FROM EHR e CONTAINS COMPOSITION c";
+    let only_queryable = "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c \
+                          WHERE e/ehr_status/is_queryable = true";
+    let subject = "SELECT CONCAT(e/ehr_status/subject/external_ref/id/value, '') \
+                   FROM EHR e CONTAINS COMPOSITION c";
+    for q in [queryable, only_queryable, BY_SUBJECT, subject] {
+        let (problem, _) = refused(&app, &referral, q, None).await;
+        assert!(
+            detail(&problem).contains("needs a `composition-*` scope with read permission"),
+            "{q}: {problem}"
+        );
+        let (status, _) = run(&app, &every, q, None).await;
+        assert_eq!(status, StatusCode::OK, "{q}");
+    }
+    let summaries = format!("{TEMPLATES} WHERE c/archetype_details/template_id/value = '{IPS}'");
+    let (problem, _) = refused(&app, &referral, &summaries, None).await;
+    assert!(detail(&problem).contains("for that template"), "{problem}");
+    let (_, found) = run(&app, &every, &summaries, None).await;
+    assert_eq!(found.len(), 2);
+
+    let either = "SELECT c/uid/value, s/uid/value \
+                  FROM EHR e CONTAINS (COMPOSITION c OR EHR_STATUS s)";
+    let (status, found) = run(&app, &referral, either, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let mut compositions: Vec<&str> = found.iter().filter_map(|row| row[0].as_str()).collect();
+    compositions.sort_unstable();
+    compositions.dedup();
+    assert_eq!(compositions.len(), 3, "each eReferral: {found:?}");
+    assert!(
+        found.iter().all(|row| row[1].is_null()),
+        "no EHR_STATUS: {found:?}"
+    );
 }
 
 /// A pattern covers templates by the scope grammar: `*` within one `::`
@@ -346,7 +485,6 @@ async fn a_system_query_is_bounded_by_its_composition_read_grants() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(firsts(&found), vec![REFERRAL; 3]);
     let none = token(&uri, &format!("system/aql-{name}.s"), &json!({}));
-    let (status, found) = rows(&app, stored(&none)).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(found, Vec::<Value>::new());
+    let (status, body) = common::send_json(&app, stored(&none)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
 }

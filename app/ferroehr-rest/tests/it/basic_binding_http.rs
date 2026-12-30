@@ -57,14 +57,14 @@ fn deployment(mapped: bool) -> AppConfig {
     config
 }
 
-/// Grants the `PERSON` at `person_uid` the [`common::FULL_SCOPES`] a Basic
-/// user holds through `hold_scopes`.
-async fn scoped(svc: &FerroEhrService, person_uid: &str) {
+/// Grants the `PERSON` at `person_uid` the `scopes` a Basic user holds through
+/// `hold_scopes`.
+async fn scoped(svc: &FerroEhrService, person_uid: &str, scopes: &str) {
     common::allowing(svc, &[Operation::HoldScopes]);
     svc.grant_person(&ferroehr::party_binding::grants::bootstrap::PersonGrant {
         person: vo(person_uid).0,
         operation: Operation::HoldScopes,
-        elements: common::FULL_SCOPES
+        elements: scopes
             .split_whitespace()
             .map(
                 |scope| ferroehr::party_binding::grants::bootstrap::GrantElement::Text {
@@ -112,7 +112,7 @@ async fn a_mapped_basic_user_commits_as_the_person_carrying_its_key() {
     assert!(body.contains("refused-unbound"), "{body}");
 
     let (person_uid, _) = professional(&svc, KEY, "532").await;
-    scoped(&svc, &person_uid).await;
+    scoped(&svc, &person_uid, common::FULL_SCOPES).await;
     let ehr = ehr(&app, &credential).await;
     let (_, body) = answered(
         &app,
@@ -153,11 +153,46 @@ async fn a_mapped_basic_user_commits_as_the_person_carrying_its_key() {
     );
 }
 
+/// A Basic user whose `composition-` scopes give no read is refused a query of a
+/// record and of its `COUNT`, as a token is, and reads both once a read scope
+/// stands beside them (#8752).
+#[tokio::test]
+async fn a_basic_user_without_a_read_scope_is_refused_the_records() {
+    let (_db, svc) = service().await;
+    let app = app(&svc, deployment(true)).await;
+    let credential = common::basic_credential(USER);
+    let (person_uid, _) = professional(&svc, KEY, "532").await;
+    scoped(&svc, &person_uid, "user/aql-*.s user/composition-*.c").await;
+    let ehr = ehr(&app, &credential).await;
+    let queries = [
+        ("SELECT COUNT(*) FROM EHR e", 1),
+        ("SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c", 0),
+    ]
+    .map(|(aql, rows)| {
+        let q = urlencoding::encode(aql);
+        (format!("/query/aql?q={q}&ehr_id={ehr}"), rows)
+    });
+    for (path, _) in &queries {
+        let query = request("GET", path, &credential);
+        let (_, body) = answered(&app, query, StatusCode::FORBIDDEN, path).await;
+        assert!(body.contains("`composition-` scope"), "{path}: {body}");
+    }
+    let read = vec![named("scope", "user/composition-*.r")];
+    let held = vec![capability("hold_scopes", read)];
+    grant(&svc, &vo(&person_uid).to_string(), held).await;
+    for (path, rows) in &queries {
+        let query = request("GET", path, &credential);
+        let (_, body) = answered(&app, query, StatusCode::OK, path).await;
+        let page: Value = serde_json::from_str(&body).expect("a RESULT_SET");
+        assert_eq!(page["rows"].as_array().map(Vec::len), Some(*rows), "{body}");
+    }
+}
+
 #[tokio::test]
 async fn a_mapped_basic_user_stays_below_an_assurance_minimum() {
     let (_db, svc) = service().await;
     let (person_uid, _) = professional(&svc, KEY, "532").await;
-    scoped(&svc, &person_uid).await;
+    scoped(&svc, &person_uid, common::FULL_SCOPES).await;
     let mut config = deployment(true);
     config.assurance = AssuranceSection {
         levels: [("loa-low".to_owned(), AssuranceLevel::Low)]

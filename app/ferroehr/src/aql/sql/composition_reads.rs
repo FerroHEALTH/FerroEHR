@@ -12,6 +12,9 @@
 //! admitted rows. The EHR's own data, `EHR_STATUS`, `DIRECTORY` and
 //! `EHR_ACCESS`, and an `EHR` row no composition of the query is bound under,
 //! need a grant on every template, as their routes do. Our own design (#7406).
+//!
+//! A query of which no row can pass that bound is refused before it runs
+//! ([`crate::aql::unread`], #8752).
 
 use std::sync::Arc;
 
@@ -76,6 +79,27 @@ impl CompositionReads {
     #[must_use]
     pub fn every(&self) -> bool {
         matches!(self, Self::Every)
+    }
+
+    /// Whether no template is read.
+    pub(in crate::aql) fn none(&self) -> bool {
+        matches!(self, Self::Matching(templates)
+            if templates.exact.is_empty() && templates.patterns.is_empty())
+    }
+
+    /// Whether the template `id` is read, as [`Self::on_head`] asks the store.
+    pub(in crate::aql) fn covers(&self, id: &str) -> bool {
+        match self {
+            Self::Every => true,
+            Self::Matching(templates) => {
+                templates.exact.iter().any(|exact| exact == id)
+                    || templates.patterns.iter().any(|pattern| {
+                        // A translated glob always compiles; one that did not is
+                        // left to the store, which judges every row.
+                        regex::Regex::new(pattern).map_or(true, |pattern| pattern.is_match(id))
+                    })
+            }
+        }
     }
 
     /// The predicate on the head row `h`: a COMPOSITION of a template read,
@@ -191,5 +215,14 @@ mod tests {
         assert!(!reads("a.(b)*", "axbc"));
         assert!(!reads("a+*", "aa"));
         assert!(reads("a$^|*", "a$^|z"));
+    }
+
+    #[test]
+    fn a_template_is_covered_by_its_name_and_by_a_pattern() {
+        let some = CompositionReads::of_patterns(["a.v1", "org.example::*"]);
+        assert!(some.covers("a.v1") && some.covers("org.example::vitals.v1"));
+        assert!(!some.covers("A.v1") && !some.covers("org.other::vitals.v1"));
+        assert!(CompositionReads::Every.covers("b.v1"));
+        assert!(CompositionReads::of_patterns([]).none() && !some.none());
     }
 }
