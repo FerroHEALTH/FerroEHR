@@ -320,6 +320,49 @@ How to move a running deployment to a new release, and how long a release is sup
   delete the line, there is nothing to put in its place. `name`, `birth_date` and
   `sex` of the same section stay. `ferroehr config check` of the new release finds the
   key before you switch.
+- **A system that feeds practitioners and their roles needs the right to.** A `ROLE` whose
+  `name` is a code says which role its performer holds in the access policy. Its writer is
+  a SCIM client with a `scim_provision` grant that lists the role
+  ([SCIM roles](installation/config-scim.md#roles)), or a caller holding `admin_role`.
+  With `access_demographic` or the product scope alone the answer is `403`, whether the
+  `ROLE` is created, changed or deleted. Such a system still writes persons and roles
+  named in text. Before you upgrade, move a feed of coded roles to SCIM. `admin_role`
+  would do as well, but it gives far more than a feed needs.
+- **A feed of organisations meets `403` in four cases,** unless its login holds
+  `admin_role`. This is about FerroBRIDGE too, where it writes FHIR `Organization`s to
+  the demographic store. The feed registers organisations and keeps their names and
+  addresses current as before. An administrator does the following:
+  - register an `ORGANISATION` under an identifier another one is found by. That is the
+    first `DV_IDENTIFIER` in `details` that is no client identifier;
+  - change the coded type of a stored `ORGANISATION`, or add, change or remove one of its
+    identifiers, or put another one first. The order of those behind the first is no
+    change;
+  - delete an `ORGANISATION` with a coded type or an identifier;
+  - bring such a one back after it was deleted.
+- **A care relationship names a provider that one `ORGANISATION` is.** When two in your
+  store are found by its identifier, a new or changed care relationship is refused with
+  `422` at `/details`. Those that are stored go on, and an archive that holds them
+  loads. Look for such pairs before you
+  upgrade, with the second query below, and leave the identifier with one of them.
+- **Look once at who wrote the coded roles and the organisations.** Run both queries as an
+  administrator, since other callers do not see every party. They answer a row for each
+  version with who committed it. Expected
+  committers are your administrators and SCIM clients, and for organisations your feed.
+  Look at the rows of anybody else, and delete what nobody assigned. Nothing that is
+  stored changes by the upgrade.
+
+  ```sql
+  SELECT r/uid/value, r/name/value, r/performer/id/value,
+         v/commit_audit/committer, v/commit_audit/time_committed/value
+  FROM VERSION v[ALL_VERSIONS] CONTAINS ROLE r
+  WHERE EXISTS r/name/defining_code/code_string
+  ```
+
+  ```sql
+  SELECT o/uid/value, o/name/value, o/details,
+         v/commit_audit/committer, v/commit_audit/time_committed/value
+  FROM VERSION v[ALL_VERSIONS] CONTAINS ORGANISATION o
+  ```
 - **Two endpoints of the extensions are gone.** An application that calls `GET
   {extensions}/ehr/{ehr_id}/subject` reads the `EHR_STATUS` and asks AQL for the
   `PERSON` ([whom the record is
@@ -648,6 +691,18 @@ A row where "Follow up" went and "Baseline" came is what to look for. A version 
 lost every event of the node id is not found this way. Look at each one, and put the
 name back as above.
 
+**An entry or a cluster beside an open slot.** Up to 6.0.0-rc20 the same happened
+where a template names an entry or a cluster and has an open slot beside it that
+takes the same archetype. A composition with only what fills the slot was shown
+under the path of the named one, and one that was written back has the name of the
+template. After 6.0.0-rc20 the read is answered with **406**, unless the template
+demands the named one: then what stands alone there is still
+[taken for it](using-the-api/content-negotiation.md).
+
+To find these versions, run the query with the class in the place of `EVENT`, for
+example `OBSERVATION` or `CLUSTER`, and the archetype id in the place of `at0002`.
+The `jq` line stays the same. The name the template gives is the one that came.
+
 ### Find the compositions a FLAT read will refuse
 
 From 6.0.0-rc17 on, a FLAT or STRUCTURED read is answered with **406** when the
@@ -684,8 +739,8 @@ the query, as `CONTAINS CLUSTER k[openEHR-EHR-CLUSTER.example.v1]`, and select
 `c/uid/value`.
 
 This finds the archetypes in slots. It does not find a value of a type the template
-does not offer, a node under a name of its own, or the workflow details of an
-action. After the upgrade, a FLAT read of the composition itself gives the answer
+does not offer, a node under a name of its own (after 6.0.0-rc20 also an entry or a cluster
+beside an open slot that takes its archetype), or the workflow details of an action. After the upgrade, a FLAT read of the composition itself gives the answer
 for all of them.
 
 ## How long the version you pinned is supported

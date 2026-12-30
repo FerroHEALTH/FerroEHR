@@ -57,6 +57,8 @@ pub(crate) struct Head {
     /// The date the head was committed here, which a relationship naming no
     /// start counts from.
     committed_on: jiff::civil::Date,
+    /// Whether a commit writes it now, and no load lands what is stored.
+    by_commit: bool,
 }
 
 impl From<&Committed> for Head {
@@ -72,6 +74,7 @@ impl From<&Committed> for Head {
                 .time_committed
                 .to_zoned_datetime(jiff::tz::TimeZone::UTC)
                 .date(),
+            by_commit: true,
         }
     }
 }
@@ -79,7 +82,9 @@ impl From<&Committed> for Head {
 /// Judges the care relationship the stored latest version of `vo_id` holds under
 /// `facts`, as an import or an archive load lands it, against `policy`, and
 /// writes the end it takes, on `tx`. An end already kept for that very
-/// version stays, so a load that leaves the head as it was moves nothing.
+/// version stays, so a load that leaves the head as it was moves nothing. A
+/// provider two `ORGANISATION`s are found by refuses no load: the relationship
+/// went on beside them where it was stored.
 ///
 /// # Errors
 /// The refusals of [`verdict`], and a storage failure.
@@ -114,6 +119,7 @@ pub(crate) async fn judge_stored(
             .to_jiff()
             .to_zoned_datetime(jiff::tz::TimeZone::UTC)
             .date(),
+        by_commit: false,
     };
     let changed = kept.as_deref() != Some(head.version_uid.as_str());
     let end = verdict(tx, policy, &head, facts, changed).await?;
@@ -130,8 +136,8 @@ pub(crate) async fn judge_stored(
 /// change.
 ///
 /// # Errors
-/// `422` for a provider that names no `ORGANISATION` of the store, a validity
-/// or a target the policy refuses, a missing episode the policy requires, `403` for a self-declared relationship its
+/// `422` for a provider that names no `ORGANISATION` of the store or, in a
+/// commit, more than one, a validity or a target the policy refuses, a missing episode the policy requires, `403` for a self-declared relationship its
 /// writer may not write, and a storage failure. The writer at the subject's
 /// marking is judged before the commit (`FerroEhrService::care_writer_check`).
 pub(crate) async fn verdict(
@@ -169,6 +175,16 @@ pub(crate) async fn verdict(
             ),
         ));
     };
+    if provider.several && head.by_commit {
+        return Err(refused(
+            PROVIDER,
+            &format_args!(
+                "its provider {} names more than one ORGANISATION of this store: an \
+                 administrator leaves the identifier with the one it is",
+                care.provider
+            ),
+        ));
+    }
     relationship::target(rules, care.kind, care.carer, provider_party)
         .map_err(|refusal| refused(TARGET, &refusal))?;
     let covered = Written {
@@ -282,10 +298,13 @@ fn refused(path: &str, refusal: &dyn std::fmt::Display) -> ServiceError {
 }
 
 /// The provider of a care relationship as the party store holds it: its
-/// `ORGANISATION`'s container and the types it names for itself.
+/// `ORGANISATION`'s container and the types it names for itself, and whether
+/// another `ORGANISATION` carries its identifier too, which leaves open who the
+/// provider is.
 #[derive(Debug, Default)]
 struct Provider {
     party: Option<Uuid>,
+    several: bool,
     types: Vec<ForeignCode>,
 }
 
@@ -335,7 +354,7 @@ async fn provider_and_dates(
             })
         });
         if let Some(party) = party {
-            provider.party.get_or_insert(party);
+            provider.several |= *provider.party.get_or_insert(party) != party;
         }
         if let (Some(terminology), Some(code)) = (terminology, code) {
             provider.types.push(ForeignCode { terminology, code });

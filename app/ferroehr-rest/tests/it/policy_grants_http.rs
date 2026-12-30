@@ -561,3 +561,120 @@ async fn a_client_granted_access_demographic_imports_no_policy_party() {
     assert_eq!(code, StatusCode::FORBIDDEN, "a client's AGENT: {said}");
     assert!(said.contains("is a policy party"), "{said}");
 }
+
+/// What the refusal of a version says that states what the rules read.
+const STATED: &str = "states what the access policy reads";
+
+/// The extract of a new EHR and of one party with the versions `bodies`.
+fn moved(bodies: &[&Value]) -> Value {
+    use crate::smart_extract_http::{extract, item, received, unheld};
+
+    let status = json!({
+        "_type": "EHR_STATUS", "archetype_node_id": "openEHR-EHR-EHR_STATUS.generic.v1",
+        "archetype_details": archetyped("openEHR-EHR-EHR_STATUS.generic.v1"),
+        "name": text("EHR Status"), "subject": { "_type": "PARTY_SELF" },
+        "is_queryable": true, "is_modifiable": true
+    });
+    let settings = crate::ehr_access_write_http::ehr_access(&common::access_settings("open", &[]));
+    let one = |class: &str, data: &Value| item(class, &[received(&unheld(), 9, Some(data))]);
+    let object = uuid::Uuid::now_v7();
+    let versions: Vec<Value> = (1_u8..)
+        .zip(bodies)
+        .map(|(version, body)| {
+            let uid = format!("{object}::source.example::{version}");
+            received(&uid, 8 + version, Some(body))
+        })
+        .collect();
+    extract(&[
+        one("X_VERSIONED_EHR_STATUS", &status),
+        one("X_VERSIONED_EHR_ACCESS", &settings),
+        item("X_VERSIONED_PARTY", &versions),
+    ])
+}
+
+/// The route of an import that makes a new EHR.
+fn import() -> String {
+    let ehr = uuid::Uuid::now_v7();
+    format!("{}/message/import?ehr_id={ehr}", common::EXT)
+}
+
+/// An extract brings a client granted `access_demographic` no `ROLE` that had a
+/// coded name in any version, and no `ORGANISATION` under an identifier another
+/// one holds.
+#[tokio::test]
+async fn an_extract_brings_no_role_or_provider_a_client_may_not_write() {
+    use crate::demographic_party_writers_http::{organisation, performer, profession, role};
+
+    let (_db, pool) = common::migrated_pool().await;
+    let ceiling = GrantCeiling::new([Operation::AccessDemographic]);
+    let app = Box::pin(replica(&pool, None, ceiling)).await;
+    client_granted(&app, "register", "access_demographic").await;
+    let (_, person, said) = write(&app, "POST", "person", None, &performer()).await;
+    assert!(!person.is_empty(), "{said}");
+    let named = role(vo(&person), &profession("PHYSICIAN"));
+    let plain = role(vo(&person), &text("Physician"));
+    let clinic = |id: &str| organisation(&profession("CLINIC"), id);
+    for (case, versions, expected) in [
+        ("two in text", vec![&plain, &plain], StatusCode::CREATED),
+        ("a code before", vec![&named, &plain], StatusCode::FORBIDDEN),
+        ("a new number", vec![&clinic("1")], StatusCode::CREATED),
+        ("a held number", vec![&clinic("1")], StatusCode::FORBIDDEN),
+        ("another number", vec![&clinic("2")], StatusCode::CREATED),
+    ] {
+        let request = common::req("POST", import())
+            .auth(system_with("register", "system/composition-*.cruds"))
+            .json(moved(&versions).to_string())
+            .build();
+        let (code, said) = common::send_body(&app, request).await;
+        assert_eq!(code, expected, "{case}: {said}");
+        let ruled = expected == StatusCode::FORBIDDEN;
+        assert!(!ruled || said.contains(STATED), "{case}: {said}");
+    }
+}
+
+/// A client granted `access_demographic` writes a `ROLE` named in text, and no
+/// coded name of one, by its route, in a CONTRIBUTION and in an extract; a
+/// client with `composition` scopes alone writes neither.
+#[tokio::test]
+async fn a_client_granted_access_demographic_writes_no_coded_name_of_a_role() {
+    use crate::demographic_party_writers_http::{contribution_by, performer, profession, role};
+
+    let (_db, pool) = common::migrated_pool().await;
+    let ceiling = GrantCeiling::new([Operation::AccessDemographic]);
+    let app = Box::pin(replica(&pool, None, ceiling)).await;
+    client_granted(&app, "register", "access_demographic").await;
+    let (_, person, said) = write(&app, "POST", "person", None, &performer()).await;
+    assert!(!person.is_empty(), "{said}");
+    let named = role(vo(&person), &profession("PHYSICIAN"));
+    let plain = role(vo(&person), &text("Physician"));
+    let sent = async |client: &str, uri: String, body: Value| {
+        let request = common::req("POST", uri)
+            .auth(system_with(client, "system/composition-*.cruds"))
+            .json(body.to_string())
+            .build();
+        common::send_body(&app, request).await
+    };
+    let demographic = |resource: &str| format!("{BASE}/demographic/{resource}");
+    for (client, body, expected) in [
+        ("register", &plain, StatusCode::CREATED),
+        ("register", &named, StatusCode::FORBIDDEN),
+        ("other", &plain, StatusCode::FORBIDDEN),
+        ("other", &named, StatusCode::FORBIDDEN),
+    ] {
+        let kind = &body["name"]["_type"];
+        for (route, uri, content) in [
+            ("the route", demographic("role"), body.clone()),
+            (
+                "a CONTRIBUTION",
+                demographic("contribution"),
+                contribution_by((MACHINES, client), body),
+            ),
+            ("an extract", import(), moved(&[body])),
+        ] {
+            let (code, said) = sent(client, uri, content).await;
+            assert_eq!(code, expected, "{client}: {route}: {kind}: {said}");
+            let ruled = client == "register" && expected == StatusCode::FORBIDDEN;
+            assert!(!ruled || said.contains(STATED), "{route}: {said}");
+        }
+    }
+}

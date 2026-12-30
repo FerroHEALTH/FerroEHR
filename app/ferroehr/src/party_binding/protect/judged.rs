@@ -4,6 +4,9 @@
 //! The version of a party or a relationship the protection rules judge, whether
 //! a commit wrote it or an import is about to.
 
+use sqlx::PgConnection;
+
+use crate::error::ServiceError;
 use crate::ids::VoId;
 use crate::versioning::Kind;
 use crate::versioning::change::Committed;
@@ -28,4 +31,23 @@ impl From<&Committed> for Judged {
             sys_version: committed.sys_version,
         }
     }
+}
+
+/// The stored body of the version `sys_version` of `vo_id`, `None` when it
+/// holds none.
+pub(crate) async fn body(
+    tx: &mut PgConnection,
+    vo_id: VoId,
+    sys_version: i32,
+) -> Result<Option<String>, ServiceError> {
+    Ok(
+        sqlx::query_scalar(
+            "SELECT v.body FROM version v WHERE v.vo_id = $1 AND v.sys_version = $2",
+        )
+        .bind(vo_id)
+        .bind(sys_version)
+        .fetch_optional(&mut *tx)
+        .await?
+        .flatten(),
+    )
 }
