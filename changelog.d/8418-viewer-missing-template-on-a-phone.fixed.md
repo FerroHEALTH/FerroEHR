@@ -1,0 +1,1 @@
+- The check before the import of an EHR Extract in the viewer shows the whole name of a missing template on a phone; a long name ran out of its card.
