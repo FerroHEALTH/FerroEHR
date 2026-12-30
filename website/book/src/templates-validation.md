@@ -764,6 +764,19 @@ the named one renamed or a filler of the slot, and nothing in it says which:
 - **More than all allow together:** the composition is refused with `422`, also
   where "Seated" itself is there and only the slot is over its limit.
 
+Where the template gives the entry no name, the same holds for every entry of its
+archetype, whatever it is named. Of several slots that take an entry, none is
+preferred: the composition is refused only where no way to share the entries out
+keeps each slot within its occurrences.
+
+A template can also give several nodes of one id a fixed name each. The name then says
+which of them a node is, so one under any other name is refused with `422`, unless an open
+slot beside them takes it. "X #2" is another name than "X". This holds for a list of nodes
+and for an attribute of one value, as the data of an event. A coded name in other
+words, such as those of another language, is judged by the archetype's own term it states. Where only one node has the
+id, its name is free, and a node whose list of names the template leaves open takes the names
+no sibling has.
+
 ### Date and time patterns
 
 A template can constrain which parts of a date, time or date-time value must be

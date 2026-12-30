@@ -1,0 +1,1 @@
+- A composition whose entries fit into the open slots of its template is no longer refused with `422` because the first slot that takes them was full, or because another one that has to be filled was left empty. It is refused only where no way to share the entries out keeps every slot within its occurrences.

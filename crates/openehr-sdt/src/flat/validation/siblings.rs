@@ -13,13 +13,20 @@
 use openehr_rm::v1_2::paths::PathSegment;
 
 use super::compiled::Selector;
+use crate::flat::instance::{Instance, at};
 use crate::flat::rmpath;
-use crate::flat::webtemplate::constraint::WebTemplateClosedAttribute;
+use crate::flat::webtemplate::constraint::{OWN_TERMS, WebTemplateClosedAttribute};
 use crate::flat::webtemplate::model::WebTemplateNode;
 
-/// The objects of one container at one path relative to the Web Template node:
-/// their bounds, and whether they are several.
-pub(super) type Shared = (Vec<PathSegment>, (i32, i32), bool);
+/// The objects of one container at one path relative to the Web Template node.
+pub(super) struct Shared {
+    pub(super) path: Vec<PathSegment>,
+    bounds: (i32, i32),
+    /// Whether they are several.
+    several: bool,
+    /// The term of the archetype itself the template names them by.
+    code: Option<String>,
+}
 
 /// The objects below `node` that share their container and their id, those the
 /// Web Template has no node for among them.
@@ -28,8 +35,50 @@ pub(super) fn shared(node: &WebTemplateNode) -> Vec<Shared> {
     let relative = |path: &str| path.strip_prefix(own).map_or_default(rmpath::parse);
     node.shared_ids
         .iter()
-        .map(|object| (relative(&object.path), object.occurrences, object.several))
+        .map(|object| Shared {
+            path: relative(&object.path),
+            bounds: object.occurrences,
+            several: object.several,
+            code: object.name.as_ref().and_then(|name| name.code.clone()),
+        })
         .collect()
+}
+
+/// The terms of the archetype itself that a template names siblings of one id by.
+///
+/// A name with the text of a sibling is that sibling's, whatever its code. Another that
+/// states one of the terms is judged by the code: its words may be those of another
+/// language (RM common `master03-archetyped_package.adoc` §"The `LOCATABLE` class").
+#[derive(Debug, Clone, Default)]
+pub(super) struct Terms {
+    /// The one of the object asked for, where it is named by one.
+    own: Option<String>,
+    all: Vec<String>,
+    /// The names of all of them.
+    texts: Vec<String>,
+}
+
+impl Terms {
+    /// Whether `node` states the term of the object asked for; `None` where its name
+    /// states none of the terms, or has the text of one of them.
+    pub(super) fn names<'i, I: Instance<'i>>(&self, node: I) -> Option<bool> {
+        let code = own_term(node)?;
+        let stated = self.all.iter().any(|term| term == code);
+        let text = node.attr("name").and_then(|name| name.str_at("value"));
+        if !stated || self.texts.iter().any(|own| Some(own.as_str()) == text) {
+            return None;
+        }
+        Some(self.own.as_deref() == Some(code))
+    }
+}
+
+/// The code of the archetype's own term the name of `node` states.
+pub(super) fn own_term<'i, I: Instance<'i>>(node: I) -> Option<&'i str> {
+    let code = at(node, &["name", "defining_code"])?;
+    let terminology = at(code, &["terminology_id"])?.str_at("value")?;
+    (terminology == OWN_TERMS)
+        .then(|| code.str_at("code_string"))
+        .flatten()
 }
 
 /// The siblings of one Web Template node's constraint paths.
@@ -83,7 +132,7 @@ impl Siblings<'_> {
     /// and the unnamed one the rest. Without one, `seg` takes every node under
     /// its id, whatever the name, but where a slot may hold the other.
     pub(super) fn identity(&self, before: &[PathSegment], seg: &PathSegment) -> Selector {
-        match self.names(before, seg) {
+        let selector = match self.names(before, seg) {
             Some(_) if seg.predicate.name_value.is_some() => {
                 Selector::with_fallback(seg, false, Vec::new())
             }
@@ -94,7 +143,34 @@ impl Siblings<'_> {
                 own.predicate.name_value = None;
                 Selector::with_fallback(&own, false, Vec::new())
             }
+        };
+        selector.told_by(self.terms(before, seg))
+    }
+
+    /// The archetype's own terms the template names `seg` and its siblings in the
+    /// container `before` by; `None` when it names none of them so.
+    pub(super) fn terms(&self, before: &[PathSegment], seg: &PathSegment) -> Option<Terms> {
+        let mut terms = Terms::default();
+        for object in self.shared {
+            let Some((last, container)) = object.path.split_last() else {
+                continue;
+            };
+            let (own, of) = (&seg.predicate, &last.predicate);
+            if container != before
+                || last.attribute != seg.attribute
+                || of.archetype_node_id != own.archetype_node_id
+            {
+                continue;
+            }
+            terms.texts.extend(of.name_value.clone());
+            if let Some(code) = &object.code {
+                if of.name_value == own.name_value {
+                    terms.own = Some(code.clone());
+                }
+                terms.all.push(code.clone());
+            }
         }
+        (!terms.all.is_empty()).then_some(terms)
     }
 
     /// The least and most nodes a container holds of the objects at `path`; `None`
@@ -103,12 +179,12 @@ impl Siblings<'_> {
     /// Two events folded away under one path leave a container each, which no path
     /// tells apart, so the loosest bounds hold.
     pub(super) fn bounds(&self, path: &[PathSegment]) -> Option<(i32, i32)> {
-        let here = || self.shared.iter().filter(|(own, ..)| own == path);
-        if !here().any(|(.., several)| *several) {
+        let here = || self.shared.iter().filter(|object| object.path == path);
+        if !here().any(|object| object.several) {
             return None;
         }
         here()
-            .map(|(_, bounds, _)| *bounds)
+            .map(|object| object.bounds)
             .reduce(|(least, most), (other_least, other_most)| {
                 let unlimited = most == -1 || other_most == -1;
                 let most = if unlimited { -1 } else { most.max(other_most) };
