@@ -125,7 +125,7 @@ async fn commits_go_on_beside_the_build_of_the_index_of_the_times() {
     let (db, svc) = crate::fixtures::service().await;
     let pool = db.pool();
     let ehr = crate::fixtures::create_ehr(&svc).await;
-    for (schema, index) in [("clinical", 43_i64), ("party", 40)] {
+    for (schema, index) in [("clinical", 43_i64), ("party", 43)] {
         for statement in [
             format!("DROP INDEX {schema}.idx_node_hot_value_time"),
             format!("DELETE FROM {schema}._sqlx_migrations WHERE version = {index}"),
