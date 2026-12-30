@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! What the erasure of an EHR reads of a large archive of others (#8775): GDPR Art. 17
-//! has it done without undue delay, however many records the cold tier holds. No openEHR
-//! spec governs a physical deletion or an index: our own design.
+//! What the erasure of an EHR reads of a large archive of others (#8775) and of a large
+//! outbox (#8785): GDPR Art. 17 has it done without undue delay, however many records the
+//! cold tier holds and events the outbox. No openEHR spec governs a physical deletion or an
+//! index: our own design.
 
 use ferroehr::db::acquire::acquire;
 use ferroehr::ids::EhrId;
@@ -44,28 +45,33 @@ pub(crate) async fn archive_of_others(pool: &PgPool, versions: u32) {
     }
 }
 
-/// The buffers this session has read of the versions and attestations in the cold tier with
-/// their indexes, and the pages these tables have. A session publishes what it counted
+/// The tables of the cold tier an erasure asks.
+pub(crate) const ARCHIVE: &[&str] = &["clinical.version_cold", "clinical.vo_attestation_cold"];
+/// The outbox of the clinical store.
+const OUTBOX: &[&str] = &["clinical.event_outbox"];
+
+/// The buffers this session has read of `tables` with their indexes, and the pages these
+/// tables have. A session publishes what it counted
 /// between two transactions, so both ends of a measurement lie in one.
-pub(crate) async fn archive_buffers(tx: &mut PgConnection) -> (i64, i64) {
+pub(crate) async fn buffers_of(tx: &mut PgConnection, tables: &[&str]) -> (i64, i64) {
     sqlx::query_as(
         "SELECT coalesce(sum(pg_stat_get_xact_blocks_fetched(c.oid)), 0)::bigint, \
                 sum(pg_relation_size(c.oid) / 8192) FILTER (WHERE c.relkind = 'r')::bigint \
            FROM pg_class c LEFT JOIN pg_index i ON i.indexrelid = c.oid \
-          WHERE coalesce(i.indrelid, c.oid) IN ('clinical.version_cold'::regclass, \
-                                                'clinical.vo_attestation_cold'::regclass)",
+          WHERE coalesce(i.indrelid, c.oid) = ANY ($1::text[]::regclass[])",
     )
+    .bind(tables)
     .fetch_one(tx)
     .await
     .expect("the statistics read")
 }
 
-/// The buffers the statements of `admin_ehr_delete` for `ehr` read of the archive, and its
+/// The buffers the statements of `admin_ehr_delete` for `ehr` read of `tables`, and their
 /// pages. They run in a transaction of the case, which can ask for its counts.
-async fn read_to_erase(pool: &PgPool, ehr: EhrId) -> (i64, i64) {
+async fn read_to_erase(pool: &PgPool, ehr: EhrId, tables: &[&str]) -> (i64, i64) {
     let mut conn = acquire(pool).await.expect("a connection");
     let mut tx = conn.begin().await.expect("a transaction");
-    let (before, pages) = archive_buffers(&mut tx).await;
+    let (before, pages) = buffers_of(&mut tx, tables).await;
     erasure::lock_ehrs(&mut tx, &[ehr]).await.expect("locked");
     erasure::ehr_blob_uris(&mut tx, &[ehr])
         .await
@@ -78,7 +84,7 @@ async fn read_to_erase(pool: &PgPool, ehr: EhrId) -> (i64, i64) {
     erasure::delete_commit_audits(&mut tx, &audits)
         .await
         .expect("its audits go");
-    let (after, _) = archive_buffers(&mut tx).await;
+    let (after, _) = buffers_of(&mut tx, tables).await;
     tx.commit().await.expect("the commit");
     (after - before, pages)
 }
@@ -98,7 +104,7 @@ async fn an_erasure_costs_the_same_beside_a_larger_archive() {
             if archived {
                 svc.archive_ehrs(&[ehr]).await.expect("archived");
             }
-            let (buffers, of) = read_to_erase(&pool, ehr).await;
+            let (buffers, of) = read_to_erase(&pool, ehr, ARCHIVE).await;
             read.push(buffers);
             pages = of;
         }
@@ -129,6 +135,61 @@ async fn an_erasure_costs_the_same_beside_a_larger_archive() {
     assert!(
         bytes <= 96,
         "{bytes} bytes for a version and its attestation"
+    );
+}
+
+/// The erasure of an EHR reads the outbox once, however many CONTRIBUTIONs it has, and
+/// takes their events and no other.
+#[tokio::test]
+async fn an_erasure_reads_the_outbox_once() {
+    let (db, svc) = service().await;
+    let pool = db.pool();
+    let beside = create_ehr(&svc).await;
+    let events = "SELECT count(*) FROM clinical.event_outbox \
+                  WHERE ehr_id = $1 AND contribution_id IS NOT NULL";
+    let mut read = Vec::new();
+    for others in [5_000, 15_000] {
+        in_schema(
+            &pool,
+            "clinical",
+            &format!(
+                "INSERT INTO event_outbox (contribution_id, ehr_id, envelope, committed_at) \
+                 SELECT o.contribution_id, o.ehr_id, o.envelope, o.committed_at \
+                   FROM (SELECT * FROM event_outbox WHERE ehr_id = '{}' LIMIT 1) o, \
+                        generate_series(1, {others})",
+                beside.0
+            ),
+        )
+        .await;
+        for contributions in [2, 12] {
+            let ehr = create_ehr(&svc).await;
+            for _ in 0..contributions {
+                sent(&svc, &pool, ehr, "Ward Engine", &["One"]).await;
+            }
+            let of = |ehr: EhrId| {
+                sqlx::query_scalar::<_, i64>(events)
+                    .bind(ehr)
+                    .fetch_one(&pool)
+            };
+            let kept = of(beside).await.expect("the events of the other EHR");
+            assert!(
+                of(ehr).await.expect("its events") >= contributions,
+                "each CONTRIBUTION has its event"
+            );
+            let (buffers, pages) = read_to_erase(&pool, ehr, OUTBOX).await;
+            assert_eq!(of(ehr).await.expect("its events"), 0, "they went with it");
+            assert_eq!(
+                of(beside).await.expect("the events of the other EHR"),
+                kept,
+                "those of another EHR stay"
+            );
+            read.push((contributions, buffers, pages));
+        }
+    }
+    assert!(
+        read.iter()
+            .all(|(_, buffers, pages)| *buffers * 2 <= *pages * 3),
+        "CONTRIBUTIONs, buffers read, pages of the outbox: {read:?}"
     );
 }
 

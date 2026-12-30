@@ -14,6 +14,7 @@ use std::time::Duration;
 use ferroehr::extensions::outbox::{After, OutboxDomain, prune};
 use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
+use ferroehr::storage::erasure;
 use openehr_rm::draft::access_control::terminology::CallerKind;
 use serde_json::Value;
 use sqlx::Connection as _;
@@ -296,6 +297,43 @@ async fn marks_lifted_at_once_leave_out_nothing() {
     for commit in commits_of(&pool, ehr).await {
         assert!(told.contains(&commit), "{commit} is served: {told:?}");
     }
+}
+
+/// A lift that writes what a restriction hid while the EHR is erased waits for the erasure
+/// and leaves no event of it behind (GDPR Art. 17, #8785).
+#[tokio::test]
+async fn a_lift_beside_an_erasure_leaves_no_event() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (svc, _) = granted_feed(&pool).await;
+    let ehr = crate::fixtures::create_ehr(&svc).await;
+    committed(&svc, &pool, ehr, "hidden").await;
+    restrict(&svc, ehr, None).await;
+
+    let mut erasing = sqlx::PgConnection::connect_with(&pool.connect_options())
+        .await
+        .expect("a connection of its own");
+    let mut tx = erasing.begin().await.expect("begin");
+    erasure::lock_ehrs(&mut tx, &[ehr]).await.expect("locked");
+    erasure::delete_ehrs(&mut tx, &[ehr], None)
+        .await
+        .expect("the EHR goes");
+    // The lift of an erased EHR may be refused.
+    let (_answer, ()) = tokio::join!(svc.lift_restriction(ehr, None), async {
+        testkit::lock_waits::queued(&pool, 1)
+            .await
+            .expect("the lift waits for the erasure");
+        tx.commit().await.expect("the erasure ends");
+    });
+    let left: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM clinical.event_outbox \
+         WHERE ehr_id = $1 AND contribution_id IS NOT NULL",
+    )
+    .bind(ehr)
+    .fetch_one(&pool)
+    .await
+    .expect("the outbox reads");
+    assert_eq!(left, 0, "no event of the erased EHR");
 }
 
 /// Holds the rows of the restriction register of `ehr`, so a lift stops at them

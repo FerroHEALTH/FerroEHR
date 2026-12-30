@@ -366,15 +366,19 @@ async fn write(
             (commit.id, Json(envelope))
         })
         .unzip();
-    // The retention of a row counts from now, as of one written again for one reader.
+    // The retention of a row counts from now, as of one written again for one reader. The
+    // CONTRIBUTIONs are held, so one that an erasure deletes meanwhile gets no event and an
+    // erasure that comes later finds those written here (#8785).
     let written = sqlx::query(
         "WITH gate AS (SELECT pg_advisory_xact_lock_shared( \
              hashtext(current_schema() || '.event_outbox'), 0)), \
          fresh AS MATERIALIZED ( \
              SELECT c.id, c.envelope, c.n \
              FROM unnest($2::uuid[], $3::jsonb[]) WITH ORDINALITY c (id, envelope, n) \
+             JOIN contribution k ON k.id = c.id \
              WHERE (c.id, hashtextextended(c.envelope::text, 0)) NOT IN ( \
-                 SELECT h.id, h.digest FROM unnest($4::uuid[], $5::bigint[]) h (id, digest))), \
+                 SELECT h.id, h.digest FROM unnest($4::uuid[], $5::bigint[]) h (id, digest)) \
+             FOR KEY SHARE OF k), \
          replaced AS ( \
              DELETE FROM event_outbox_withheld \
              WHERE ehr_id = $1 AND contribution_id IN (SELECT id FROM fresh)) \

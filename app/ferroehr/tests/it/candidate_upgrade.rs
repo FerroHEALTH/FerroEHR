@@ -20,9 +20,14 @@ const RC16: i64 = 23;
 /// Without its door the store is the one a dump of the candidate restores.
 const ADDED_SINCE: &[&[&str]] = &[
     &[
-        "DROP INDEX clinical.idx_version_cold_ehr, clinical.idx_version_cold_commit_audit, \
-       clinical.idx_vo_attestation_cold_contribution",
+        "DROP TRIGGER contribution_events_deleted ON clinical.contribution",
+        "DROP FUNCTION clinical.contribution_events_deleted()",
+        "ALTER TABLE clinical.event_outbox ADD CONSTRAINT fk_event_outbox_contribution \
+           FOREIGN KEY (contribution_id) REFERENCES clinical.contribution (id) ON DELETE CASCADE",
     ],
+    &["DROP INDEX clinical.idx_vo_attestation_cold_contribution"],
+    &["DROP INDEX clinical.idx_version_cold_commit_audit"],
+    &["DROP INDEX clinical.idx_version_cold_ehr"],
     &["DROP INDEX clinical.idx_node_hot_value_time"],
     &["DROP STATISTICS clinical.st_node_hot_value_time"],
     &["CREATE INDEX idx_event_outbox_committed ON clinical.event_outbox (committed_at)"],
@@ -119,21 +124,46 @@ async fn back_to_the_candidate(pool: &PgPool) {
     );
 }
 
-/// The index of the times is built while a commit is under way and others come: the build
-/// waits for the first and holds back none of them (#8510).
+/// An index is built while a commit is under way and others come: the build waits for the
+/// first and holds back none of them (#8510). An attestation and a CONTRIBUTION taken member
+/// by member ask for the cold tier too, whether or not the record is archived (#8775).
 #[tokio::test]
 #[expect(
     clippy::disallowed_methods,
     reason = "a test holds a lock on a raw pool connection, outside any request"
 )]
-async fn commits_go_on_beside_the_build_of_the_index_of_the_times() {
+async fn commits_go_on_beside_the_build_of_an_index() {
     let (db, svc) = crate::fixtures::service().await;
     let pool = db.pool();
     let ehr = crate::fixtures::create_ehr(&svc).await;
-    for (schema, index) in [("clinical", 43_i64), ("party", 43)] {
+    let attested = svc
+        .create_composition(
+            ehr,
+            crate::fixtures::uv(&crate::fixtures::composition("attested"), "249", None),
+        )
+        .await
+        .expect("a composition")
+        .version_uid();
+    for (schema, file, index, table) in [
+        ("clinical", 43_i64, "idx_node_hot_value_time", "node_hot"),
+        ("party", 43, "idx_node_hot_value_time", "node_hot"),
+        ("clinical", 45, "idx_version_cold_ehr", "version_cold"),
+        (
+            "clinical",
+            46,
+            "idx_version_cold_commit_audit",
+            "version_cold",
+        ),
+        (
+            "clinical",
+            47,
+            "idx_vo_attestation_cold_contribution",
+            "vo_attestation_cold",
+        ),
+    ] {
         for statement in [
-            format!("DROP INDEX {schema}.idx_node_hot_value_time"),
-            format!("DELETE FROM {schema}._sqlx_migrations WHERE version = {index}"),
+            format!("DROP INDEX {schema}.{index}"),
+            format!("DELETE FROM {schema}._sqlx_migrations WHERE version = {file}"),
         ] {
             sqlx::query(sqlx::AssertSqlSafe(statement))
                 .execute(&pool)
@@ -142,14 +172,14 @@ async fn commits_go_on_beside_the_build_of_the_index_of_the_times() {
         }
         let lock = |how: &str| {
             sqlx::AssertSqlSafe(format!(
-                "LOCK TABLE {schema}.node_hot IN ROW EXCLUSIVE MODE {how}"
+                "LOCK TABLE {schema}.{table} IN ROW EXCLUSIVE MODE {how}"
             ))
         };
         let mut commit = pool.begin().await.expect("a commit begins");
         sqlx::query(lock(""))
             .execute(&mut *commit)
             .await
-            .expect("the commit writes node rows");
+            .expect("the commit writes the table");
         let (migrated, ()) = tokio::join!(ferroehr::db::run_migrations(&pool), async {
             testkit::lock_waits::queued(&pool, 1)
                 .await
@@ -166,17 +196,18 @@ async fn commits_go_on_beside_the_build_of_the_index_of_the_times() {
             )
             .await
             .expect("a composition is committed beside the build");
+            crate::service_aql_attestation::attest(&svc, ehr, &attested, index, false).await;
             commit.commit().await.expect("the commit ends");
         });
         migrated.expect("the migrations apply");
         let valid: bool = sqlx::query_scalar(
             "SELECT indisvalid FROM pg_index WHERE indexrelid = to_regclass($1)",
         )
-        .bind(format!("{schema}.idx_node_hot_value_time"))
+        .bind(format!("{schema}.{index}"))
         .fetch_one(&pool)
         .await
         .expect("the index is there");
-        assert!(valid, "{schema}");
+        assert!(valid, "{schema}.{index}");
     }
 }
 

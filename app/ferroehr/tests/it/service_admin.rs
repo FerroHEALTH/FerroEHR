@@ -495,6 +495,16 @@ async fn physical_party_delete_tombstones_the_party_outbox() {
     .await
     .expect("count the tombstones naming the surviving party");
     assert_eq!(surviving, 0, "no tombstone for a party that still exists");
+
+    // The events of the commits go with them, as the clinical ones do (#8785).
+    let left: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM party.event_outbox o WHERE o.contribution_id IS NOT NULL \
+           AND NOT EXISTS (SELECT 1 FROM party.contribution c WHERE c.id = o.contribution_id)",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("count the events of the commits that are gone");
+    assert_eq!(left, 0, "no event of a commit that is gone");
 }
 
 #[tokio::test]
