@@ -75,6 +75,7 @@ mod admin_existence;
 mod admin_fixture;
 mod aql_aggregate_order;
 mod aql_code_anchor;
+mod aql_composition_reads;
 mod aql_depth_bound;
 mod aql_distinct_served;
 mod aql_dropped_parts;

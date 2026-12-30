@@ -251,6 +251,31 @@ How to move a running deployment to a new release, and how long a release is sup
   The Helm overlay `values-production.yaml` does not decide this for you: the chart renders under
   `production` once your values name `recovery.journalExistingClaim`, or `withdrawals_not_kept`
   in `config.deployment.accepts`.
+- **Give an application that queries a scope to read compositions, before v6.0.0-rc21.**
+  A query of which the caller's scopes can admit no row answered `200` with no rows, which
+  reads as "this patient has no documents". It answers `403` now, a stored query and a cohort
+  that have run for a long time included. Look at each client, user and person that holds an
+  `aql-` scope:
+  - one that queries compositions, or anything inside them, needs `composition-<template>`
+    with `r` for the templates it reads, in the same compartment: `patient/`, `user/` or
+    `system/`.
+  - one that queries the EHR's own data (`EHR` alone, `EHR_STATUS`, `FOLDER` or
+    `EHR_ACCESS`), one with a path below `e/ehr_status`, and one that joins a party to its
+    EHR (`FROM PERSON p CONTAINS EHR e`) needs `composition-*` with `r`.
+  - one that finds a patient's compositions by number, `WHERE
+    e/ehr_status/subject/external_ref/id/value = `, needs `composition-*` with `r`
+    too, for that path. An application with scopes on some templates asks `GET
+    /ehr?subject_id=…&subject_namespace=…` for the EHR, under a credential that may, and
+    queries that `ehr_id`.
+  - one that reads the [access log](access-log.md#reading-the-access-log-over-its-rest) alone needs nothing more.
+
+  A cohort query that is no AQL the server runs answers `400` also when its cohort is empty,
+  which answered `200` before.
+
+  With a token, give the scope at the authorization server. With HTTP Basic, give it in the
+  `hold_scopes` grant of the caller's `PERSON`
+  ([Operational policy](operational-policy.md#what-the-grants-decide)). A caller that holds
+  `composition-*` with `r` notices nothing.
 - **Some writes and queries that were taken are refused after v6.0.0-rc19.** Nothing stored
   changes: every version reads, exports and imports as before. Check what your
   applications send:

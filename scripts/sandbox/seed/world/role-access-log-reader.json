@@ -11,7 +11,7 @@
   },
   "name": {
     "_type": "DV_TEXT",
-    "value": "Reader of the access log"
+    "value": "Reader of the record and its access log"
   },
   "identities": [
     {
@@ -38,7 +38,7 @@
             },
             "value": {
               "_type": "DV_TEXT",
-              "value": "Reader of the access log"
+              "value": "Reader of the record and its access log"
             }
           }
         ]
@@ -108,6 +108,26 @@
             "value": {
               "_type": "DV_TEXT",
               "value": "patient/aql-*.s"
+            }
+          },
+          {
+            "_type": "ELEMENT",
+            "archetype_node_id": "at0030",
+            "name": {
+              "_type": "DV_CODED_TEXT",
+              "value": "scope",
+              "defining_code": {
+                "_type": "CODE_PHRASE",
+                "terminology_id": {
+                  "_type": "TERMINOLOGY_ID",
+                  "value": "openehr_access"
+                },
+                "code_string": "scope"
+              }
+            },
+            "value": {
+              "_type": "DV_TEXT",
+              "value": "patient/composition-*.r"
             }
           }
         ]
