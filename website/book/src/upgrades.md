@@ -72,8 +72,10 @@ How to move a running deployment to a new release, and how long a release is sup
 - **An open slot beside a named entry has its limit.** Where a template names an entry and
   has an open slot with a limit beside it that takes the same archetype, more entries of
   that archetype than both allow together are refused with `422`, also where the named entry
-  is there and only the slot is over its limit. Nobody counted these before. Stored versions
-  stay readable, and a new version of one has to meet the template (#8738).
+  is there and only the slot is over its limit. As many as the slot has no room for have to
+  meet the rules of the named entry, whatever they are called. Nobody checked either
+  before where the named entry was there. Stored versions stay readable, and a new version
+  of one has to meet the template (#8738).
   In a rolling upgrade, a replica of v6.0.0-rc20 or earlier answers the
   [notices](using-the-api/resources.md#codes-nobody-could-check) of a version with an error
   where a code in them has the new reason `may-fill-slot`, and a `ferroehr dump` of that

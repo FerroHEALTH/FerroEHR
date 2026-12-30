@@ -8,6 +8,7 @@
 
 use openehr_rm::v1_2::paths::{PathSegment, Predicate};
 
+use super::beside_slot::Shared;
 use super::declared::rm_declares_attribute;
 use super::siblings::Siblings;
 use super::{group_occurrences, is_locatable};
@@ -261,6 +262,17 @@ impl Selector {
                 .is_some_and(|rest| !matches(rest, node))
     }
 
+    /// The values under the selector's id that [`Self::select`] leaves out beside one
+    /// under its own name, though it may take them too.
+    pub(crate) fn passed_over<'i, I: Instance<'i>>(&self, members: &Members<'i, I>) -> Vec<I> {
+        let mut out = Vec::new();
+        if let Some(fallback) = &self.fallback {
+            fallback.pick(members, &mut out);
+            out.retain(|node| self.renamed(*node));
+        }
+        out
+    }
+
     /// The values the selector takes from `members`, in document order.
     pub(crate) fn select<'i, I: Instance<'i>>(&self, members: &Members<'i, I>) -> Vec<I> {
         let mut out = Vec::new();
@@ -380,6 +392,24 @@ pub(crate) struct Compiled {
     pub(crate) cardinalities: Vec<Option<(usize, PathSegment)>>,
     /// Per closed attribute, its plan.
     pub(crate) closed: Vec<Option<ClosedPlan>>,
+}
+
+impl Compiled {
+    /// Where the objects of `group` share their archetype with an open slot: the closed
+    /// attribute and the share, by their indices.
+    pub(crate) fn share_of(&self, group: &GroupPlan) -> Option<(usize, usize)> {
+        let (prefix, attribute) = self.sources.get(group.source)?;
+        let id = &group.identity.primary.id.as_ref()?.text;
+        let closed = self.closed.iter().enumerate();
+        let mut shares = closed.filter_map(|(at, closed)| {
+            let closed = closed.as_ref()?;
+            let here = closed.prefix == *prefix && *closed.attribute == **attribute;
+            let mut shares = closed.shares.iter();
+            let share = shares.position(|share| here && *share.id == **id)?;
+            Some((at, share))
+        });
+        shares.next()
+    }
 }
 
 /// Builds [`Compiled`], deduplicating the prefixes and member sources.
@@ -553,6 +583,8 @@ impl<'a> Compiler<'a> {
 pub(crate) struct Frame<'i, I> {
     containers: Vec<Option<Vec<I>>>,
     members: Vec<Option<Vec<Members<'i, I>>>>,
+    /// The entries that the closed attributes settle ([`Shared`]).
+    pub(super) shared: Vec<Shared>,
 }
 
 impl<'i, I: Instance<'i>> Frame<'i, I> {
@@ -564,6 +596,7 @@ impl<'i, I: Instance<'i>> Frame<'i, I> {
             members: std::iter::repeat_with(|| None)
                 .take(compiled.sources.len())
                 .collect(),
+            shared: Vec::new(),
         }
     }
 

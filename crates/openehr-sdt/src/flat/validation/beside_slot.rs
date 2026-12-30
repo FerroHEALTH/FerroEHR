@@ -9,6 +9,7 @@
 //! the two it is.
 
 use super::compiled::{ClosedPlan, GroupPlan};
+use super::fillers::Sharing;
 use super::unchecked::UncheckedCode;
 use super::{Question, ValidationMessage, Validator};
 use crate::flat::instance::Instance;
@@ -23,6 +24,25 @@ pub(super) struct Found {
     bindings: Vec<Question>,
     /// The codes nobody can judge.
     pub(super) unchecked: Vec<UncheckedCode>,
+}
+
+/// The entries of one archetype in a container of which nothing says whether they are the
+/// objects the template names or fill a slot beside them.
+pub(super) struct Shared {
+    /// The closed attribute, by its index in [`Compiled::closed`].
+    ///
+    /// [`Compiled::closed`]: super::compiled::Compiled::closed
+    pub(super) closed: usize,
+    /// The container, by its index among those of the attribute.
+    pub(super) container: usize,
+    /// The archetype, by its index in [`ClosedPlan::shares`].
+    pub(super) share: usize,
+    /// How many carry the name the template gives, which are none of these.
+    pub(super) named: usize,
+    /// What the walk found of those that hold to the named objects.
+    pub(super) sound: Vec<Found>,
+    /// What it found of the others.
+    pub(super) others: Vec<Found>,
 }
 
 impl Validator {
@@ -47,37 +67,63 @@ impl Validator {
         self.unchecked.extend(found.unchecked);
     }
 
-    /// Checks `matched`, more than the named `members` take, of which the template
-    /// demands `least`: that many have to hold to what it says of them.
-    ///
-    /// The others fill the slot. Where more than `least` hold to it, nothing says
-    /// which of them their terminology questions are asked for.
+    /// Checks each of `entries`, which are the named `members` or fill a slot, against
+    /// what the template says of the members, and keeps what it finds for
+    /// [`Self::settle_shared`].
     pub(super) fn walk_shared<'i, I: Instance<'i>>(
         &mut self,
-        matched: Vec<I>,
-        least: usize,
+        entries: Vec<I>,
         group: &GroupPlan,
         members: &[&WebTemplateNode],
-    ) {
-        let asked = self.bindings.len();
-        let mut sound = 0;
-        let mut others = Vec::new();
-        for node in matched {
+    ) -> (Vec<Found>, Vec<Found>) {
+        let walked = entries.into_iter().map(|node| {
             let before = self.said();
             self.walk_matched(node, group, members);
-            if self.out.len() == before.0 {
-                sound += 1;
-            } else {
-                others.push(self.take_after(before));
-            }
-        }
-        if sound < least {
-            for found in others {
+            self.take_after(before)
+        });
+        walked.partition(|found| found.refused.is_empty())
+    }
+
+    /// Says what the walk of the `shared` entries of `container` found, now that all of
+    /// its entries are known.
+    ///
+    /// Those that do not hold to their named entry fill the slots, and are refused where
+    /// these have no room for them. Of those that do, exactly as many as no slot has
+    /// room for are the named entry; where more do, nothing says whose their terminology
+    /// questions are.
+    pub(super) fn settle_shared<'i, I: Instance<'i>>(
+        &mut self,
+        container: I,
+        ca: &WebTemplateClosedAttribute,
+        closed: &ClosedPlan,
+        shared: Vec<Shared>,
+    ) {
+        let sharing = Sharing::of(container, ca, closed, self.relax_lower_bounds);
+        let limits = |less: Option<usize>| {
+            shared.iter().enumerate().map(move |(at, one)| {
+                let sound = one.named + one.sound.len();
+                (
+                    one.share,
+                    sound.saturating_sub(usize::from(less == Some(at))),
+                )
+            })
+        };
+        let holds = sharing.holds(limits(None));
+        let each = shared.iter().enumerate();
+        let spare =
+            each.map(|(at, one)| holds && !one.sound.is_empty() && sharing.holds(limits(Some(at))));
+        let open: Vec<bool> = spare.collect();
+        for (one, open) in shared.into_iter().zip(open) {
+            for mut found in one.sound {
+                for question in &mut found.bindings {
+                    question.may_fill_slot |= open;
+                }
                 self.put_back(found);
             }
-        } else if sound > least {
-            for question in self.bindings.iter_mut().skip(asked) {
-                question.may_fill_slot = true;
+            if !holds {
+                for found in one.others {
+                    self.put_back(found);
+                }
             }
         }
     }

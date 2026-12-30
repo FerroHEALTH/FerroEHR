@@ -754,8 +754,11 @@ the named one renamed or a filler of the slot, and nothing in it says which:
   held to the rules of the named one, a filler of the slot too. This is
   FerroEHR's own choice, since a renamed "Seated" would go in unchecked otherwise.
 - **More of them:** the slots that take the archetype take the rest, each within
-  its own occurrences. As many as the template demands of the named one have to
-  meet its rules.
+  its own occurrences. As many as the template demands of the named one, and as
+  many as the slots have no room for, have to meet its rules.
+- **Beside "Seated" itself, where the template allows more than one of it:** the
+  renamed ones fill the slots, and as many as these have no room for have to meet
+  the rules of "Seated".
 - **More than all allow together:** the composition is refused with `422`, also
   where "Seated" itself is there and only the slot is over its limit.
 
