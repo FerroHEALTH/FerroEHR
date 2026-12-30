@@ -15,9 +15,16 @@ use super::super::tokens::KnownTokens;
 use super::super::{EntryToken, GroupWriter, IntakeEntry, IntakeMember, columns_of, take_in};
 use super::{indexed, job, keyed_entry, policy, tokens_of, writer};
 use crate::access_log::member::{Member, PartyClass, Target};
+use crate::access_log::seal::ACCESS_LOG;
+use crate::access_log::store::AccessLogStore;
 use crate::system_log::event::AuditEvent;
 use crate::system_log::render::CompiledPolicy;
 use crate::system_log::store::entries::{entry_tokens, index_row};
+
+/// Takes every coding out of the store, which its triggers refuse.
+const LOSE_CODINGS: &str = "ALTER TABLE audit.access_log_coding DISABLE TRIGGER USER; \
+     DELETE FROM audit.access_log_coding; \
+     ALTER TABLE audit.access_log_coding ENABLE TRIGGER USER";
 
 /// The EHR `n` of these cases.
 fn ehr(n: usize) -> String {
@@ -269,6 +276,124 @@ async fn a_lean_write_stores_the_members_a_whole_write_stores() {
     for (uid, members) in uids.into_iter().zip([3, 0, 5]) {
         assert_eq!(member_rows(&mut conn, &[uid]).await.len(), members);
     }
+
+    // Groups that go in lean one by one go in whole together once their members or the
+    // entries pass the size.
+    for (groups, each) in [(2, 20), (LEAN_MAX + 1, 1)] {
+        let batch: Vec<_> = (0..groups)
+            .map(|_| {
+                let [one, _] = group(&ehrs(each));
+                one
+            })
+            .collect();
+        assert_eq!(lean_statement(&known, &batch[1..]), Some(LEAN_GROUPED));
+        assert_eq!(lean_statement(&known, &batch), None, "{groups} of {each}");
+        write_known(&mut conn, &known, &batch, None)
+            .await
+            .expect("the whole write of the groups");
+        for entry in &batch {
+            assert_eq!(member_rows(&mut conn, &[entry.uid()]).await.len(), each);
+        }
+    }
+}
+
+/// A group written lean is sealed with its members and verifies, and one of its members
+/// changed afterwards is reported.
+#[tokio::test]
+async fn a_lean_group_is_sealed_and_verifies() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (policy, known, mut conn) = writer(&pool).await;
+    let targets = [7, 8, 9].map(|n| Target::Ehr(uuid::Uuid::from_u128(n)));
+    let group = |n| [indexed(&ehr(n), &policy, "nurse").with_members(members_of(&targets))];
+    write_known(&mut conn, &known, &group(0), None)
+        .await
+        .expect("the first write");
+    let second = group(1);
+    let uid = second[0].uid();
+    assert_eq!(lean_statement(&known, &second), Some(LEAN_GROUPED));
+    write_known(&mut conn, &known, &second, None)
+        .await
+        .expect("the lean write");
+    let log = AccessLogStore::new(pool.clone());
+    log.seal_committed(&ACCESS_LOG).await.expect("the seals");
+    let findings = log
+        .verify_windows(&ACCESS_LOG, false)
+        .await
+        .expect("the verification runs");
+    assert!(findings.is_empty(), "{findings:?}");
+    let sealed: i64 = sqlx::query_scalar("SELECT last_id FROM audit.access_log_seal_state")
+        .fetch_one(&mut *conn)
+        .await
+        .expect("the seal state reads");
+    let newest: i64 = sqlx::query_scalar(
+        "SELECT max(m.id) FROM audit.access_log_member m \
+           JOIN audit.access_log_entry e ON e.id = m.entry_id WHERE e.uid = $1",
+    )
+    .bind(uid)
+    .fetch_one(&mut *conn)
+    .await
+    .expect("the newest member reads");
+    assert!(newest <= sealed, "the seals reach the group's last member");
+
+    sqlx::raw_sql(
+        "ALTER TABLE audit.access_log_member DISABLE TRIGGER USER; \
+         UPDATE audit.access_log_member SET subject = 'someone-else' \
+          WHERE id = (SELECT max(id) FROM audit.access_log_member WHERE subject IS NOT NULL); \
+         ALTER TABLE audit.access_log_member ENABLE TRIGGER USER",
+    )
+    .execute(&mut *conn)
+    .await
+    .expect("a member of the lean group is changed");
+    let findings = log
+        .verify_windows(&ACCESS_LOG, false)
+        .await
+        .expect("the verification runs");
+    assert!(!findings.is_empty(), "the changed member is reported");
+}
+
+/// A lean group whose shared part or whose coding the store lost is refused and goes in
+/// whole, with its members and what was lost, once.
+#[tokio::test]
+async fn a_lean_group_of_a_lost_part_or_coding_goes_in_whole() {
+    for (lost, loss) in [
+        ("shared part", "DELETE FROM audit.access_log_shared"),
+        ("coding", LOSE_CODINGS),
+    ] {
+        let db = testkit::db().await.expect("testkit database");
+        let pool = db.pool();
+        let (policy, known, mut conn) = writer(&pool).await;
+        let targets = [7, 8].map(|n| Target::Ehr(uuid::Uuid::from_u128(n)));
+        let group = |n| [indexed(&ehr(n), &policy, "nurse").with_members(members_of(&targets))];
+        write_known(&mut conn, &known, &group(0), None)
+            .await
+            .expect("the first write");
+        sqlx::raw_sql(loss)
+            .execute(&mut *conn)
+            .await
+            .unwrap_or_else(|error| panic!("lose the {lost}: {error:?}"));
+        let second = group(1);
+        let uids = [second[0].uid()];
+        assert_eq!(
+            lean_statement(&known, &second),
+            Some(LEAN_GROUPED),
+            "the writer still knows the {lost}"
+        );
+        write_known(&mut conn, &known, &second, None)
+            .await
+            .unwrap_or_else(|error| panic!("{lost}: refused once and sent again: {error:?}"));
+        assert_eq!(member_rows(&mut conn, &uids).await.len(), 2, "{lost}");
+        let held: Vec<bool> = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT FROM audit.access_log_shared s WHERE s.digest = e.shared) \
+                AND EXISTS (SELECT FROM audit.access_log_coding c WHERE c.key = e.coding) \
+               FROM audit.access_log_entry e WHERE e.uid = ANY ($1)",
+        )
+        .bind(uids)
+        .fetch_all(&mut *conn)
+        .await
+        .expect("the entry reads");
+        assert_eq!(held, [true], "one entry, whose {lost} the store holds");
+    }
 }
 
 /// A lean group whose tokens retention deleted is refused and goes in whole.
@@ -379,14 +504,10 @@ async fn a_lean_write_of_a_lost_coding_goes_in_whole() {
     )
     .await
     .expect("the first write");
-    sqlx::raw_sql(
-        "ALTER TABLE audit.access_log_coding DISABLE TRIGGER USER; \
-         DELETE FROM audit.access_log_coding; \
-         ALTER TABLE audit.access_log_coding ENABLE TRIGGER USER",
-    )
-    .execute(&mut *conn)
-    .await
-    .expect("lose the coding");
+    sqlx::raw_sql(LOSE_CODINGS)
+        .execute(&mut *conn)
+        .await
+        .expect("lose the coding");
     let second = [indexed(&ehr(1), &policy, "nurse")];
     assert!(lean(&known, &second), "the writer still knows the coding");
     write_known(&mut conn, &known, &second, None)
