@@ -423,7 +423,8 @@ fn named_beside_a_slot(opt: &str) -> String {
     let (before, _) = before
         .rsplit_once("<occurrences>")
         .expect("its occurrences");
-    let after = after.replace(last, &slot);
+    let term = r#"<term_definitions code="at0009"><items id="description">Any other</items><items id="text">Other</items></term_definitions></definition>"#;
+    let after = after.replace(last, &slot).replace("</definition>", term);
     format!("{before}<occurrences>{at_most_once}</occurrences>{named}{after}")
 }
 

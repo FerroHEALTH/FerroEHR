@@ -1,0 +1,1 @@
+- **A person and a representative change the item tags of what they inserted themselves, and of nothing else** (EHDS Art. 5). (GHSA-6h7x-m3wg-96x5) A `PUT` or `DELETE` on the tags of a COMPOSITION or an `EHR_STATUS` a professional or another system committed answers `403` to them.
