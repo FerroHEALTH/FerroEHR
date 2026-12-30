@@ -9,7 +9,8 @@
 //! `master04-constraint_model_package.adoc` §occurrences). What no slot has room for
 //! is the named entry whatever it is called, and has to hold to its rules.
 
-use openehr_its::opt14::types::CObject;
+use openehr_its::opt14::types::{CAttribute, CObject};
+use openehr_sdt::flat::example::{DetailLevel, example_composition};
 use openehr_sdt::flat::validation::{
     conformance, validate_archetype_conformance, validate_archetype_conformance_incomplete,
 };
@@ -18,8 +19,8 @@ use serde_json::{Value, json};
 
 use super::allowed_instances::baseline;
 use super::named_beside_slot::{
-    Bounds, bind_language, content_changed, entry_of, events_of, name_copies, push_slots, seat,
-    with_named_entries,
+    Bounds, bind_language, content_changed, entry_of, events_of, into_section, name_copies,
+    push_slots, seat, with_named_entries,
 };
 use super::renamed_nodes::bounds;
 
@@ -42,8 +43,13 @@ fn seated(named: Bounds, slotted: &[Bounds]) -> WebTemplate {
 /// with one more than the template allows where not.
 fn entries(wt: &WebTemplate, names: &[&str], sound: &[bool]) -> Value {
     let mut record = with_named_entries(wt, names);
-    let content = record.pointer_mut("/content").and_then(Value::as_array_mut);
-    for (entry, sound) in content.into_iter().flatten().zip(sound) {
+    set_events(&mut record["content"], sound);
+    record
+}
+
+/// Gives each of `entries` one "Baseline" event, and one more where `sound` says no.
+fn set_events(entries: &mut Value, sound: &[bool]) {
+    for (entry, sound) in entries.as_array_mut().into_iter().flatten().zip(sound) {
         let events = entry.pointer_mut("/data/events");
         let held: &[&str] = if *sound {
             &["Baseline"]
@@ -55,7 +61,6 @@ fn entries(wt: &WebTemplate, names: &[&str], sound: &[bool]) -> Value {
             held,
         );
     }
-    record
 }
 
 /// Whether `record` is accepted, complete and as a draft alike.
@@ -154,6 +159,45 @@ fn two_archetypes_share_the_room_of_a_slot() {
             entry["archetype_node_id"] = json!(OTHER);
         }
         assert_eq!(accepted(&record, &wt), expected, "{slot:?}, {sound:?}");
+    }
+}
+
+/// A renamed SECTION in which the slot has no room for an entry does not hold to the
+/// named one, so it can only fill the slot beside that.
+#[test]
+fn a_section_is_held_to_what_its_own_slot_has_no_room_for() {
+    let wt = content_changed(|content| {
+        seat(content, 0, Some(1));
+        into_section(content, UP_TO_ONE);
+        let section = entry_of(content);
+        let items = section.attributes.first_mut();
+        let Some(CAttribute::CMultipleAttribute(items)) = items else {
+            panic!("the section has items");
+        };
+        items.children.pop();
+        push_slots(items, "OBSERVATION", &[UP_TO_ONE]);
+        baseline(events_of(entry_of(items))).occurrences = bounds(0, Some(1));
+    });
+    for (sections, expected) in [
+        (&[[true, false]][..], true),
+        (&[[false, false]], false),
+        (&[[true, false], [false, true]], true),
+        (&[[false, false], [true, false]], true),
+        (&[[true, false], [false, false]], true),
+        (&[[false, false], [false, false]], false),
+    ] {
+        let names = ["Exam", "Admission"];
+        let names = names.get(..sections.len());
+        let names = names.unwrap_or_else(|| panic!("a name for each section"));
+        let mut record = example_composition(&wt, DetailLevel::Complete)
+            .unwrap_or_else(|e| panic!("the example builds: {e}"));
+        name_copies(&mut record["content"], names);
+        let held = record["content"].as_array_mut().into_iter().flatten();
+        for (section, sound) in held.zip(sections) {
+            name_copies(&mut section["items"], &["Standing", "Lying"]);
+            set_events(&mut section["items"], sound);
+        }
+        assert_eq!(accepted(&record, &wt), expected, "{sections:?}");
     }
 }
 

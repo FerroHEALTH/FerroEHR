@@ -727,8 +727,10 @@ national identifier anywhere in clinical content. See
 
 ### Archetype slots
 
-A filler in a slot is checked against the slot's `include` and `exclude`
-lists, read by the language the slot's archetype was written in:
+What fills a slot is checked against the reference model and the slot's lists,
+but not against its own archetype, also where the server holds that archetype.
+The `include` and `exclude` lists are read by the language the slot's archetype
+was written in:
 
 | The slot | ADL 1.4 archetype | ADL 2 archetype |
 |---|---|---|
