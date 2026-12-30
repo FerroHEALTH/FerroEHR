@@ -771,8 +771,11 @@ keeps each slot within its occurrences.
 
 A template can also give several nodes of one id a fixed name each. The name then says
 which of them a node is, so one under any other name is refused with `422`, unless an open
-slot beside them takes it. A coded name that states the archetype's own term is judged by
-its code, whatever its words. Where only one node has the id, its name is free.
+slot beside them takes it. "X #2" is another name than "X". This holds for a list of nodes
+and for an attribute of one value, as the data of an event. A coded name that states the
+archetype's own term is judged by its code, whatever its words. Where only one node has the
+id, its name is free, and a node whose list of names the template leaves open takes the names
+no sibling has.
 
 ### Date and time patterns
 

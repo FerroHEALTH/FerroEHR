@@ -149,6 +149,9 @@ pub(crate) struct WebTemplateSharedId {
     pub(crate) occurrences: (i32, i32),
     /// Whether more than one object stands at the path.
     pub(crate) several: bool,
+    /// Whether they are the alternatives of an attribute of one value, which its other
+    /// constraints count.
+    alternative: bool,
     /// Whether another object of the container has their id, at this path or under
     /// another name.
     beside: bool,
@@ -172,16 +175,19 @@ pub(crate) struct FixedName {
     pub(super) any_code: bool,
 }
 
-/// One object of a container: its id, its path with its name, and its occurrences.
+/// One object of an attribute: its id, its path with its name, and its occurrences.
 pub(super) struct ContainedObject {
     pub(super) id: String,
     pub(super) path: String,
     pub(super) occurrences: (i32, i32),
+    /// Whether the attribute holds one value, so that its objects are alternatives
+    /// (AOM 1.4 `c_attribute.adoc`, `children`).
+    pub(super) alternative: bool,
     pub(super) name: Option<FixedName>,
 }
 
-/// The objects of one container by their path, of `objects`. `least` joins the lower bounds of two at one path; the
-/// upper ones are added.
+/// The objects of one attribute by their path, of `objects`. `least` joins the lower
+/// bounds of two at one path of a container; the upper ones are added.
 pub(super) fn shared_ids(
     objects: Vec<ContainedObject>,
     least: fn(i32, i32) -> i32,
@@ -193,6 +199,7 @@ pub(super) fn shared_ids(
             id,
             path,
             occurrences,
+            alternative,
             name,
         } = object;
         if let Some(held) = out.iter_mut().find(|held| held.path == path) {
@@ -203,7 +210,7 @@ pub(super) fn shared_ids(
                 own.1.saturating_add(other.1)
             };
             held.occurrences = (least(own.0, other.0), most);
-            held.several = true;
+            held.several = !alternative;
         } else {
             let beside = ids.iter().filter(|other| **other == id).count() > 1;
             out.push(WebTemplateSharedId {
@@ -211,6 +218,7 @@ pub(super) fn shared_ids(
                 path,
                 occurrences,
                 several: false,
+                alternative,
                 beside,
                 name,
             });
@@ -241,13 +249,16 @@ impl WebTemplateSharedId {
     /// their id as well.
     fn beside_slot(&self, closed: &WebTemplateClosedAttribute) -> bool {
         let below = self.path.strip_prefix(closed.path.as_str());
-        below.is_some_and(|step| step.starts_with('[')) && closed.slot_takes(&self.id)
+        !self.alternative
+            && below.is_some_and(|step| step.starts_with('['))
+            && closed.slot_takes(&self.id)
     }
 }
 
 impl WebTemplateClosedAttribute {
     /// The names of the objects of each id the attribute tells apart by name alone:
-    /// several names, no object of the id without one, and no open slot that takes it.
+    /// several names, no object of the id without one, and no open slot that takes it. Two
+    /// containers folded under one path give each name once.
     pub(crate) fn told_by_name(
         &self,
         shared: &[WebTemplateSharedId],
@@ -260,13 +271,18 @@ impl WebTemplateClosedAttribute {
         for object in shared.iter().filter(here) {
             let name = object.name.clone();
             match told.iter_mut().find(|(id, _)| *id == object.id) {
+                Some((_, names)) if names.contains(&name) => {}
                 Some((_, names)) => names.push(name),
                 None => told.push((object.id.clone(), vec![name])),
             }
         }
         told.into_iter()
             .filter_map(|(id, names)| Some((id, names.into_iter().collect::<Option<Vec<_>>>()?)))
-            .filter(|(id, names)| names.len() > 1 && !self.slot_takes(id))
+            .filter(|(id, names)| {
+                let mut texts = names.iter().map(|name| &name.text);
+                let first = texts.next();
+                texts.any(|text| Some(text) != first) && !self.slot_takes(id)
+            })
             .collect()
     }
 

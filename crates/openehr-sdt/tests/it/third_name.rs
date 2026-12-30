@@ -1,24 +1,36 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+#![expect(clippy::panic, reason = "test assertions/diagnostics/fixtures")]
 //! A node under the id of siblings that all have a fixed name, whose own name
 //! is none of theirs.
 //!
 //! An attribute with objects takes no node that conforms to none of them (AOM 1.4
 //! `c_attribute.adoc`, `any_allowed`), and the name is a constraint of each.
 
+use openehr_base::v1_3::base_types::identification::archetype_id::ArchetypeId;
 use openehr_its::opt14;
-use openehr_its::opt14::types::{CObject, Intervalofinteger};
+use openehr_its::opt14::types::{
+    ArchetypeTerm, CArchetypeRoot, CAttribute, CCodePhrase, CComplexObject, CObject,
+    CSingleAttribute, Intervalofinteger,
+};
+use openehr_sdt::flat::convert::{composition_from_flat, composition_to_flat};
 use openehr_sdt::flat::validation::{
     validate_archetype_conformance, validate_archetype_conformance_incomplete,
 };
 use openehr_sdt::flat::webtemplate::builder::build_web_template;
+use openehr_sdt::flat::webtemplate::model::WebTemplate;
 use openehr_sdt::rm_instance::ValidationKind;
 use serde_json::{Value, json};
 
-use super::allowed_instances::with_named_events;
+use crate::common::{compositions, web_templates};
+
+use super::allowed_instances::{assert_rows, baseline, repeated, with_named_events};
 use super::named_beside_slot::{content_changed, seat, with_named_entries};
-use super::renamed_nodes::{bounds, elements, found, kinds, name_of, naming, set_elements};
+use super::renamed_nodes::{
+    bounds, count_element, data, elements, elements_changed, found, items, kinds, name_of, naming,
+    set_elements, text_of,
+};
 
 /// At most one.
 fn once() -> Intervalofinteger {
@@ -95,10 +107,10 @@ fn a_name_that_states_a_term_is_judged_by_its_code() {
     assert_eq!(another.len(), own.len() + 1, "{another:?}");
 }
 
-/// An open slot beside the siblings takes the entry.
-#[test]
-fn an_entry_a_slot_takes_goes_to_the_slot() {
-    let wt = content_changed(|content| {
+/// A template with the entries "Seated" and "Standing", with an open slot beside them
+/// that takes their archetype or without one.
+fn seated_and_standing(slot: bool) -> WebTemplate {
+    content_changed(|content| {
         seat(content, 0, Some(1));
         let CObject::CArchetypeRoot(mut second) = content.children[0].clone() else {
             panic!("the fixture constrains an entry");
@@ -106,8 +118,261 @@ fn an_entry_a_slot_takes_goes_to_the_slot() {
         let name = name_of(&second.attributes);
         second.attributes.retain(|a| *a != name);
         second.attributes.push(naming(name, &["Standing"]));
+        if !slot {
+            content.children.truncate(1);
+        }
         content.children.push(CObject::CArchetypeRoot(second));
+    })
+}
+
+/// An open slot beside the siblings takes the entry, and without one it is refused.
+#[test]
+fn an_entry_under_a_third_name_goes_to_a_slot_or_is_refused() {
+    let slotted = seated_and_standing(true);
+    let record = with_named_entries(&slotted, &["Seated", "Lying"]);
+    assert_eq!(kinds(&record, &slotted), []);
+    let closed = seated_and_standing(false);
+    let record = with_named_entries(&closed, &["Seated", "Standing"]);
+    assert_eq!(kinds(&record, &closed), []);
+    let record = with_named_entries(&closed, &["Seated", "Lying"]);
+    assert_eq!(kinds(&record, &closed), [ValidationKind::Unexpected]);
+}
+
+/// An event too, though the Web Template folds one of the two away.
+#[test]
+fn an_event_under_a_third_name_is_refused() {
+    assert_rows(
+        "a baseline beside follow-ups",
+        &repeated(|_| ()),
+        &[
+            (&["Baseline", "Follow up"], &[]),
+            (&["Baseline", "Discharge"], &[ValidationKind::Unexpected]),
+        ],
+    );
+}
+
+/// A number behind a name makes it another name.
+#[test]
+fn a_numbered_name_is_another_name() {
+    let wt = elements(&[(&["X"], bounds(0, None)), (&["Y"], once())]);
+    assert_eq!(found(&wt, &[("X", 1), ("X", 2)]), []);
+    let numbered = found(&wt, &[("X", 1), ("X #2", 2)]);
+    assert_eq!(numbered, [ValidationKind::Unexpected]);
+}
+
+/// A list of names left open "is not considered exhaustive" (AOM 1.4 `c_string.adoc`,
+/// `list_open`), so its node takes the names no sibling has, and holds them to its rules.
+#[test]
+fn an_open_list_of_names_takes_any_other() {
+    let wt = elements_changed(&[(&["X"], once()), (&["Y"], once())], |elements| {
+        let Some(CObject::CComplexObject(first)) = elements.first_mut() else {
+            panic!("the first element");
+        };
+        let name = first.attributes.first_mut();
+        text_of(name.unwrap_or_else(|| panic!("its name"))).list_open = Some(true);
     });
-    let record = with_named_entries(&wt, &["Seated", "Lying"]);
-    assert_eq!(kinds(&record, &wt), []);
+    assert_eq!(found(&wt, &[("X", 1), ("Y", 1)]), []);
+    assert_eq!(found(&wt, &[("Z", 1), ("Y", 1)]), []);
+    let twice = [ValidationKind::Occurrences];
+    assert_eq!(found(&wt, &[("X", 1), ("Z", 1)]), twice);
+    assert_eq!(found(&wt, &[("Z", 99)]), found(&wt, &[("X", 99)]));
+    assert_eq!(found(&wt, &[("Z", 99)]).len(), 1);
+}
+
+/// The objects of an attribute of one value are alternatives (AOM 1.4
+/// `c_attribute.adoc`, `children`), and a value under no name of theirs is none of them.
+#[test]
+fn a_value_under_a_third_name_is_refused() {
+    let wt = repeated(|events| {
+        events.children.truncate(1);
+        let event = baseline(events);
+        let name = name_of(&event.attributes);
+        items(event).children = vec![CObject::CComplexObject(count_element(
+            &name,
+            &["X"],
+            once(),
+        ))];
+        let trees = data(event);
+        let Some(CObject::CComplexObject(tree)) = trees.first().cloned() else {
+            panic!("the fixture constrains the event's tree");
+        };
+        *trees = ["A", "B"]
+            .map(|text| {
+                let mut tree: CComplexObject = tree.clone();
+                tree.occurrences = once();
+                tree.attributes.push(naming(name.clone(), &[text]));
+                CObject::CComplexObject(tree)
+            })
+            .into();
+    });
+    let holding = |name: &str, count: i64| {
+        let mut record = with_named_events(&wt, &["Baseline"]);
+        set_elements(&mut record, &[("X", count)]);
+        let tree = record.pointer_mut("/content/0/data/events/0/data/name/value");
+        *tree.unwrap_or_else(|| panic!("the example names the tree")) = json!(name);
+        kinds(&record, &wt)
+    };
+    for name in ["A", "B"] {
+        assert_eq!(holding(name, 1), [], "{name}");
+        assert_eq!(holding(name, 99).len(), 1, "{name}");
+    }
+    assert_eq!(holding("C", 1), [ValidationKind::Unexpected]);
+}
+
+/// Two containers folded under one path give each name once: two siblings of one name
+/// are told apart by nothing, and the refusal lists no name twice.
+#[test]
+fn containers_under_one_path_give_each_name_once() {
+    let folded = |names: [&str; 2]| {
+        repeated(|events| {
+            events.children.truncate(1);
+            let event = baseline(events);
+            let name = name_of(&event.attributes);
+            items(event).children = names
+                .map(|text| CObject::CComplexObject(count_element(&name, &[text], once())))
+                .into();
+            events.children.push(events.children[0].clone());
+        })
+    };
+    assert_eq!(found(&folded(["X", "X"]), &[("Z", 1)]), []);
+    let wt = folded(["X", "Y"]);
+    let mut record = with_named_events(&wt, &["Baseline"]);
+    set_elements(&mut record, &[("Z", 1)]);
+    let refused = validate_archetype_conformance(&record, &wt);
+    assert!(!refused.is_empty());
+    for finding in refused {
+        assert!(finding.message.ends_with(": 'X', 'Y'"), "{finding:?}");
+    }
+}
+
+/// The terms a template names an archetype's root by are those of that archetype.
+#[test]
+fn the_name_of_a_root_is_judged_by_its_own_terms() {
+    const ID: &str = "openEHR-EHR-CLUSTER.organ.v1";
+    let term = |code: &str, text: &str| ArchetypeTerm {
+        code: code.to_owned(),
+        items: [("text".to_owned(), text.to_owned())].into_iter().collect(),
+    };
+    let wt = elements_changed(&[(&["X"], once())], |elements| {
+        let Some(CObject::CComplexObject(element)) = elements.pop() else {
+            panic!("the element");
+        };
+        *elements = ["Heart", "Lung"]
+            .map(|text| {
+                let mut name = naming(name_of(&element.attributes), &[text]);
+                let CAttribute::CSingleAttribute(own) = &mut name else {
+                    panic!("a name is one value");
+                };
+                let Some(CObject::CComplexObject(value)) = own.children.first_mut() else {
+                    panic!("a name is a text");
+                };
+                value.rm_type_name = "DV_CODED_TEXT".to_owned();
+                value
+                    .attributes
+                    .push(CAttribute::CSingleAttribute(CSingleAttribute {
+                        rm_attribute_name: "defining_code".to_owned(),
+                        existence: bounds(1, Some(1)),
+                        children: vec![CObject::CCodePhrase(CCodePhrase {
+                            rm_type_name: "CODE_PHRASE".to_owned(),
+                            occurrences: bounds(1, Some(1)),
+                            node_id: String::new(),
+                            assumed_value: None,
+                            terminology_id: None,
+                            code_list: vec!["at0001".to_owned(), "at0002".to_owned()],
+                        })],
+                    }));
+                CObject::CArchetypeRoot(CArchetypeRoot {
+                    rm_type_name: "CLUSTER".to_owned(),
+                    occurrences: once(),
+                    node_id: "at0000".to_owned(),
+                    attributes: vec![name],
+                    archetype_id: ArchetypeId {
+                        value: ID.to_owned(),
+                    },
+                    template_id: None,
+                    term_definitions: vec![term("at0001", "Heart"), term("at0002", "Lung")],
+                    term_bindings: Vec::new(),
+                })
+            })
+            .into();
+    });
+    let named = |words: &str, code: &str| {
+        let mut record = with_named_events(&wt, &["Baseline"]);
+        set_elements(&mut record, &[("X", 1)]);
+        let item = record.pointer_mut("/content/0/data/events/0/data/items/0");
+        let item = item.unwrap_or_else(|| panic!("the event holds an item"));
+        let element = item.take();
+        *item = json!({
+            "_type": "CLUSTER",
+            "archetype_node_id": ID,
+            "archetype_details": {
+                "_type": "ARCHETYPED",
+                "archetype_id": { "_type": "ARCHETYPE_ID", "value": ID },
+                "rm_version": "1.1.0"
+            },
+            "name": {
+                "_type": "DV_CODED_TEXT",
+                "value": words,
+                "defining_code": {
+                    "_type": "CODE_PHRASE",
+                    "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "local" },
+                    "code_string": code
+                }
+            },
+            "items": [element]
+        });
+        kinds(&record, &wt)
+    };
+    assert_eq!(named("Heart", "at0001"), []);
+    assert_eq!(named("Herz", "at0001"), []);
+    assert_eq!(named("Lunge", "at0002"), []);
+    assert_eq!(named("Leber", "at0003"), [ValidationKind::Unexpected]);
+}
+
+/// A container sent whole in FLAT brings its own names (ITS-REST simplified formats
+/// `master04`, on raw canonical JSON).
+#[test]
+fn a_container_sent_raw_is_held_to_the_names() {
+    let wt = elements(&[(&["X"], once()), (&["Y"], once())]);
+    let mut record = with_named_events(&wt, &["Baseline"]);
+    let entry = wt
+        .tree
+        .children
+        .iter()
+        .find(|child| child.rm_type == "OBSERVATION");
+    let entry = entry.unwrap_or_else(|| panic!("the template has an entry"));
+    let key = format!("{}/{}", wt.tree.id, entry.id);
+    set_elements(&mut record, &[("X", 1)]);
+    let mut document =
+        composition_to_flat(&record, &wt).unwrap_or_else(|e| panic!("the example is read: {e}"));
+    document.retain(|path, _| !path.starts_with(&key));
+    for (name, expected) in [("X", &[][..]), ("Z", &[ValidationKind::Unexpected])] {
+        set_elements(&mut record, &[(name, 1)]);
+        document.insert(format!("{key}:0|raw"), record["content"][0].clone());
+        let built = composition_from_flat(&document, &wt, "2026-01-01T00:00:00Z")
+            .unwrap_or_else(|e| panic!("{name} is built: {e}"));
+        assert_eq!(kinds(&built, &wt), expected, "{name}");
+    }
+}
+
+/// The virology example of the openEHR SDK beside its template names a result "Wert"; the
+/// template has "Nachweis", a text, and "Viruslast (ct-Wert)", a quantity.
+#[test]
+fn the_virology_example_is_refused_for_the_name_of_its_result() {
+    const EXAMPLE: &str = "virology_finding_with_specimen.json";
+    let templates = web_templates();
+    let examples = compositions();
+    let example = examples.iter().find(|(file, ..)| file == EXAMPLE);
+    let (_, id, record) = example.unwrap_or_else(|| panic!("{EXAMPLE} is vendored"));
+    let wt = templates
+        .get(id)
+        .unwrap_or_else(|| panic!("no template {id}"));
+    let named: Vec<String> = validate_archetype_conformance(record, wt)
+        .into_iter()
+        .map(|finding| finding.message)
+        .filter(|message| message.contains("has a name the template gives none"))
+        .collect();
+    assert_eq!(named.len(), 1, "{named:?}");
+    assert!(named[0].contains("'Nachweis'"), "{named:?}");
+    assert!(named[0].contains("'Viruslast (ct-Wert)'"), "{named:?}");
 }

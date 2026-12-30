@@ -88,7 +88,8 @@ How to move a running deployment to a new release, and how long a release is sup
   more nodes of one id a fixed name each, a node of that id under any other name was stored
   unchecked. It is refused with `422` now, in a draft too, and the answer names the node id,
   the place and the names the template gives. An entry that an open slot beside them takes
-  goes to the slot. Where the template names the node by a term of its archetype, a coded
+  goes to the slot. A name with a number behind it, as "X #2" beside "X", is another name and
+  is refused too. Where the template names the node by a term of its archetype, a coded
   name with that code is accepted in any words. A template with names in plain text admits
   those texts only, so an application that translates them needs a template in that language.
   Stored versions stay readable, and a new version of one is refused in the same words until
@@ -670,6 +671,9 @@ WHERE c/archetype_details/template_id/value = 'your template id'
   AND n/archetype_node_id = 'at0004'
   AND NOT n/name/value matches {'Street address', 'Landmark'}
 ```
+
+The query finds more than is refused: a node whose coded name states the right term of its
+archetype in other words is accepted, and so is an entry that stands in an open slot.
 
 An id is unique within one archetype only. Where the template uses several archetypes, name
 the one that holds the node: `CONTAINS CLUSTER a[openEHR-EHR-CLUSTER.example.v1] CONTAINS
