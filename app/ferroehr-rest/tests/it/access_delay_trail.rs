@@ -605,8 +605,8 @@ async fn found(app: &Router, user: &str, criterion: &str) -> usize {
 #[tokio::test]
 async fn the_persons_trail_is_not_searched_by_the_name_of_a_query() {
     let (_db, pool, app) = Box::pin(app()).await;
-    // A query that served two records or more writes their records under its own name. The
-    // deployment resolves every EHR to the patient.
+    // A query that served several EHRs writes one record, under its own name. The deployment
+    // resolves every EHR to the patient.
     for subject in [PATIENT, "patient-8"] {
         let ehr = ehr_of(&app, subject).await;
         commit(&app, &pool, &ehr).await;
@@ -623,10 +623,11 @@ async fn the_persons_trail_is_not_searched_by_the_name_of_a_query() {
     let name = urlencoding::encode(SCREENING);
     let by_name = format!("entity={name}");
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    while found(&app, "root", &by_name).await < 2 {
+    while found(&app, "root", &by_name).await != 1 {
         assert!(
             std::time::Instant::now() < deadline,
-            "the controller finds no record by the name"
+            "the controller finds the record by the name: {:?}",
+            about(&app, "root", "query_execute_stored_query").await
         );
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
@@ -634,7 +635,7 @@ async fn the_persons_trail_is_not_searched_by_the_name_of_a_query() {
         assert_eq!(found(&app, "portal", &criterion).await, 0, "{criterion}");
     }
     let shown = about(&app, "portal", "query_execute_stored_query").await;
-    assert_eq!(shown.len(), 2, "the accesses are shown: {shown:?}");
+    assert_eq!(shown.len(), 1, "the access is shown: {shown:?}");
     let named = about(&app, "portal", SCREENING).await;
     assert_eq!(named, Vec::<String>::new(), "no record names the query");
 }
