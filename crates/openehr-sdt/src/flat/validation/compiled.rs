@@ -212,6 +212,9 @@ pub(crate) struct Selector {
     /// The id-only retry when the primary filter selects nothing and the
     /// step's name is redundant ([`fallback_most`]).
     fallback: Option<Box<Filter>>,
+    /// Whether something beside it takes a node of its id too, so that the id alone does
+    /// not say the node is this one.
+    beside: bool,
     /// The names a same-id sibling claims, which this one leaves out.
     excluded: Box<[String]>,
 }
@@ -224,8 +227,8 @@ impl Selector {
         Self::with_fallback(seg, allow, Vec::new())
     }
 
-    /// The nodes `seg` takes, with the id-only retry when `allow`, without those
-    /// that carry a name of `excluded`.
+    /// The nodes `seg` takes, with the id-only retry of a named one when `allow`, without
+    /// those that carry a name of `excluded`.
     pub(super) fn with_fallback(seg: &PathSegment, allow: bool, excluded: Vec<String>) -> Self {
         let fallback = (allow && seg.predicate.name_value.is_some()).then(|| {
             let mut id_only = seg.predicate.clone();
@@ -236,6 +239,7 @@ impl Selector {
             attribute: seg.attribute.clone(),
             primary: Filter::new(&seg.predicate),
             fallback,
+            beside: allow,
             excluded: excluded.into_boxed_slice(),
         }
     }
@@ -250,15 +254,15 @@ impl Selector {
         self.primary.id.is_some()
     }
 
-    /// Whether the selector took `node` by its id only, under a name the template
-    /// does not give it, beside a slot that takes it as well.
+    /// Whether the selector took `node` by its id only, beside a slot that takes it as
+    /// well: under a name the template does not give it, or where it gives none.
     pub(crate) fn renamed<'i, I: Instance<'i>>(&self, node: I) -> bool {
-        self.fallback.is_some()
+        self.beside
             && self
                 .primary
                 .rest
                 .as_ref()
-                .is_some_and(|rest| !matches(rest, node))
+                .is_none_or(|rest| !matches(rest, node))
     }
 
     /// The values the selector takes from `members`, in document order.

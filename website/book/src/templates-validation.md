@@ -759,6 +759,11 @@ the named one renamed or a filler of the slot, and nothing in it says which:
 - **More than all allow together:** the composition is refused with `422`, also
   where "Seated" itself is there and only the slot is over its limit.
 
+Where the template gives the entry no name, the same holds for every entry of its
+archetype, whatever it is named. Of several slots that take an entry, none is
+preferred: the composition is refused only where no way to share the entries out
+keeps each slot within its occurrences.
+
 ### Date and time patterns
 
 A template can constrain which parts of a date, time or date-time value must be

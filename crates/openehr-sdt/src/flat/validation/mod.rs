@@ -23,6 +23,7 @@
 mod beside_slot;
 mod compiled;
 mod declared;
+mod fillers;
 pub(crate) mod leaf;
 mod name_type;
 pub(crate) mod node_ids;
@@ -644,7 +645,15 @@ impl Validator {
                 }
                 let mut counts = self.match_closed_children(*container, ca, closed);
                 let filled = beside_slot::share_out(*container, ca, closed, &mut counts);
+                let found = self.out.len();
                 self.check_slot_occurrences(ca, &closed.attribute, &counts, &filled);
+                // A slot takes the first entries it may, and another way may hold.
+                if ca.slots.len() > 1
+                    && self.out.len() > found
+                    && fillers::fit(*container, ca, closed, self.relax_lower_bounds)
+                {
+                    self.out.truncate(found);
+                }
             }
         }
     }
