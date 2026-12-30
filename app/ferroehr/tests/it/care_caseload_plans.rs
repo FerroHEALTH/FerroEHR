@@ -490,6 +490,7 @@ fn reads(node: &Value, out: &mut Vec<String>) {
 
 /// Every version of the caseload of `team` under a rule on what each states, beside
 /// another branch too, and of the one EHR of patient `n`, which costs no scan.
+#[expect(clippy::print_stderr, reason = "a test prints what each query took")]
 async fn under_a_rule(
     svc: &FerroEhrService,
     pool: &PgPool,
