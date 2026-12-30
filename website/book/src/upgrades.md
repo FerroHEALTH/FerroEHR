@@ -565,13 +565,16 @@ How to move a running deployment to a new release, and how long a release is sup
   `statement_timeout` and replicas that start holds for them too. Commits, archiving and
   erasing go on meanwhile. A store without archived records builds them at once. As an
   estimate, not a measurement, expect a few seconds per million archived versions and index
-  on local disks, so some 10 to 30 minutes for 100 million, which one server adds to its
+  on local disks, so some 20 to 60 minutes for 100 million, which one server adds to its
   start. The three take about 40 bytes for each archived version and as much for each
   attestation, computed as some 4 GB for 100 million versions.
 - **An erasure reads the change feed's outbox once.** It read it once for each `CONTRIBUTION` of
   the EHR. The clinical migration `0048` and the party migration `0044` put a trigger in the
-  place of a foreign key. They read no row, and commits wait for that moment. A replica on an
-  earlier release that erases an EHR meanwhile takes its events too.
+  place of a foreign key. They read no row, and commits and the readings of the feed and of
+  `CONTRIBUTION`s wait for that moment. A replica on an earlier release that erases an EHR
+  meanwhile takes its events too. **Lift no restriction or hold through a replica of
+  v6.0.0-rc20 or earlier while an EHR is erased:** it can write events of commits that are
+  gone, and the feed then serves them.
 - **Run no `pg_dump` while the server upgrades.** A dump holds a lock on every table
   until it ends, so a migration that alters one does not get its lock, and after five
   minutes the start ends with `75`. The clinical migrations `0020` and `0028` and the

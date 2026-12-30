@@ -654,3 +654,49 @@ async fn a_prune_beside_a_slow_reader_reads_none_of_its_backlog() {
         .await
         .expect("no statement was evicted from the count");
 }
+
+/// The statements that write an event of a CONTRIBUTION, by file.
+///
+/// No foreign key ties an event to its CONTRIBUTION (#8785). Each of these writes both in
+/// one transaction, holds the CONTRIBUTION, or takes the event from a row the erasure
+/// deletes. A statement joins the list once it does one of the three.
+#[test]
+fn every_statement_that_writes_an_event_of_a_contribution_is_known() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut found = Vec::new();
+    let mut folders = vec![root.clone()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).expect("the folder is readable") {
+            let path = entry.expect("the entry is readable").path();
+            if path.is_dir() {
+                folders.push(path);
+                continue;
+            }
+            if path.extension().is_none_or(|extension| extension != "rs") {
+                continue;
+            }
+            let source = std::fs::read_to_string(&path).expect("the source is readable");
+            let words: Vec<&str> = source.split_whitespace().filter(|w| *w != "\\").collect();
+            let text = words.join(" ");
+            for after in text.split("INTO event_outbox (").skip(1) {
+                let (columns, _) = after.split_once(')').expect("the column list is closed");
+                if columns.contains("contribution_id") {
+                    let file = path
+                        .strip_prefix(&root)
+                        .expect("the file is below the root");
+                    found.push(file.display().to_string());
+                }
+            }
+        }
+    }
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            "extensions/outbox/lifted.rs",
+            "extensions/outbox/withheld.rs",
+            "storage/version_repo/commit.rs",
+            "storage/version_repo/guarded/text.rs",
+        ]
+    );
+}

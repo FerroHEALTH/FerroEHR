@@ -29,6 +29,8 @@ LOCK TABLE contribution, event_outbox IN ACCESS EXCLUSIVE MODE;
 
 ALTER TABLE event_outbox DROP CONSTRAINT fk_event_outbox_contribution;
 
+COMMENT ON COLUMN event_outbox.contribution_id IS 'The announced commit; NULL on an erasure tombstone, whose party has no contribution left. No foreign key: a statement that writes an event writes its CONTRIBUTION in the same transaction or holds it (FOR KEY SHARE), so that an erasure leaves no event behind (#8785).';
+
 CREATE FUNCTION contribution_events_deleted() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path = party, pg_catalog
