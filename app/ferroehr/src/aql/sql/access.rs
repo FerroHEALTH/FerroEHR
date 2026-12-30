@@ -159,13 +159,27 @@ pub(super) fn on_ehr_id(condition: &AccessCondition, target: &Expr) -> Option<Ex
 /// EHRs starts from this one. No openEHR spec governs this: our own design.
 pub(super) fn bounding(condition: &AccessCondition, h: &str) -> Option<Expr> {
     let target = col(h, VoHead::EhrId);
+    let in_care = condition
+        .groups()
+        .and_then(|groups| caseload(groups, &target, |pair| pair.uncared.admitted()));
+    [confining(condition, h), in_care]
+        .into_iter()
+        .flatten()
+        .reduce(ExprTrait::and)
+}
+
+/// [`bounding`] without the caller's caseload, for a head row read for one row of the
+/// statement at a time: there the planner reads the whole caseload again each time
+/// (#8767), and [`verdict_on_head`] refuses the EHRs outside it anyway. No openEHR
+/// spec governs this: our own design.
+pub(super) fn confining(condition: &AccessCondition, h: &str) -> Option<Expr> {
+    let target = col(h, VoHead::EhrId);
     if let Some(pinned) = condition.pinned() {
         return Some(target.eq(Expr::val(pinned.ehr)));
     }
     let condition = condition.groups()?;
     [
         confined_to(condition, &target),
-        caseload(condition, &target, |pair| pair.uncared.admitted()),
         unconflicted(condition, &target),
     ]
     .into_iter()

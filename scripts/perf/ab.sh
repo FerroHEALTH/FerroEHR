@@ -16,6 +16,8 @@
 # this: our own design.
 #
 # Usage: scripts/perf/ab.sh <previous-tag> <candidate-image> <candidate-postgres-image> <out-dir>
+#        scripts/perf/ab.sh --self-test
+#   <previous-tag> is a release (vX.Y.Z) or a release candidate (vX.Y.Z-rcN).
 #   LOADTEST_BIN  the built load test binary (default target/release/loadtest)
 #   PERF_RUNS     runs per side, odd (default 3)
 #   Writes <out-dir>/{previous,candidate}/run-N.json and <out-dir>/summary.md.
@@ -25,14 +27,31 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 readonly ROOT_DIR
-readonly TAG_RE='^v[0-9]+\.[0-9]+\.[0-9]+$'
+readonly TAG_RE='^v[0-9]+\.[0-9]+\.[0-9]+(-rc[1-9][0-9]*)?$'
 readonly PROJECT=ferroehr-perf
 readonly BASE_URL="http://localhost:8080/ferroehr/rest/openehr/v1"
 
 usage() {
-  echo "usage: $0 <previous-tag> <candidate-image> <candidate-postgres-image> <out-dir>" >&2
+  echo "usage: $0 <previous-tag> <candidate-image> <candidate-postgres-image> <out-dir> | --self-test" >&2
   exit 2
 }
+
+# Holds which tags name a previous release: a release and a candidate, no other form.
+self_test() {
+  local tag
+  for tag in v5.7.0 v6.0.0-rc1 v6.0.0-rc20; do
+    [[ "$tag" =~ $TAG_RE ]] || { echo "::error::self-test: '$tag' is refused" >&2; exit 1; }
+  done
+  for tag in "" 6.0.0 v6.0 v6.0.0-rc v6.0.0-rc0 v6.0.0-rc20-1 v6.0.0-beta1 "v6.0.0 " main; do
+    [[ ! "$tag" =~ $TAG_RE ]] || { echo "::error::self-test: '$tag' is admitted" >&2; exit 1; }
+  done
+  echo "ab: self-test OK (a release or a release candidate names the previous side)"
+}
+
+if [[ "${1:-}" == "--self-test" ]]; then
+  self_test
+  exit 0
+fi
 
 [[ "$#" -eq 4 ]] || usage
 prev_tag="$1"
@@ -40,7 +59,7 @@ cand_image="$2"
 cand_pg_image="$3"
 out="$4"
 [[ "$prev_tag" =~ $TAG_RE ]] || {
-  echo "error: '$prev_tag' is not a vX.Y.Z release tag" >&2
+  echo "error: '$prev_tag' is not a vX.Y.Z or vX.Y.Z-rcN release tag" >&2
   exit 2
 }
 runs="${PERF_RUNS:-3}"
