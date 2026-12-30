@@ -1,1 +1,1 @@
-- On a phone, a press on a laboratory result of a record brings its value and chart into view, and **Back to the list** returns to it. They stood below the whole list, out of sight (#8762).
+- On a phone, a press on a laboratory result of a record brings its value and chart into view, and **Back to the list** returns to it. They stood below the whole list, out of sight. On a wide screen the result stays beside a long list while you scroll it (#8762).
