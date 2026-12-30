@@ -1580,46 +1580,54 @@ async fn a_move_waits_at_most_its_lock_timeout() {
     assert!(!moved, "the epoch moved");
 }
 
-/// The rows of the small statement of the per-row cost test (#7171).
-const SMALL: u32 = 2048;
-
-/// The rows of the large statement of the per-row cost test.
-const LARGE: u32 = 32768;
-
-/// The membership facts that each statement of the per-row cost test writes
-/// for its party `$1`: `$2` rows, all of the team `$3`.
+/// The memberships that each statement of the per-row work test (#7171)
+/// writes for its party `$1`: `$2` rows, all of the team `$3`.
 const MEMBERSHIPS: &str = "INSERT INTO binding_caller_fact \
      (holder_id, ordinal, kind, party_id, target_id, lifecycle_state, role_validity, validity) \
      SELECT $1, g, 'member_of', $1, $3, '532', '(,)', '(,)' FROM generate_series(1, $2) g";
 
-/// The fastest of three statements writing `rows` memberships of one party
-/// on `party`, each in a transaction rolled back.
-async fn fastest(party: &PgPool, rows: u32) -> Duration {
-    let mut best = Duration::MAX;
-    for _ in 0..3 {
-        let mut conn = ferroehr::db::acquire::acquire(party)
-            .await
-            .expect("a connection");
-        let mut tx = sqlx::Connection::begin(&mut *conn)
-            .await
-            .expect("a transaction");
-        let started = std::time::Instant::now();
-        sqlx::query(MEMBERSHIPS)
-            .bind(Uuid::now_v7())
-            .bind(i32::try_from(rows).expect("a count"))
-            .bind(Uuid::now_v7())
-            .execute(&mut *tx)
-            .await
-            .expect("the memberships are written");
-        best = best.min(started.elapsed());
-        tx.rollback().await.expect("rolled back");
-    }
-    best
+/// What the running transaction did to `access_fence_party` so far: the row
+/// versions it wrote, and the blocks of the table and its indexes it read.
+///
+/// The counters still hold what the session has not reported of its earlier
+/// transactions, so a caller takes the difference of two readings.
+const FENCE_WORK: &str = "SELECT \
+     pg_stat_get_xact_tuples_inserted(f.oid) + pg_stat_get_xact_tuples_updated(f.oid), \
+     pg_stat_get_xact_blocks_fetched(f.oid) + (SELECT sum(pg_stat_get_xact_blocks_fetched(i.indexrelid))::bigint \
+                                               FROM pg_index i WHERE i.indrelid = f.oid) \
+     FROM (VALUES ('party.access_fence_party'::regclass)) f (oid)";
+
+/// The row versions and the blocks of `access_fence_party` that one
+/// statement of `rows` memberships of a new party costs, rolled back.
+async fn fence_work(party: &PgPool, rows: i32) -> (i64, i64) {
+    let mut conn = ferroehr::db::acquire::acquire(party)
+        .await
+        .expect("a connection");
+    let mut tx = sqlx::Connection::begin(&mut *conn)
+        .await
+        .expect("a transaction");
+    let before: (i64, i64) = sqlx::query_as(FENCE_WORK)
+        .fetch_one(&mut *tx)
+        .await
+        .expect("the counters before the statement");
+    sqlx::query(MEMBERSHIPS)
+        .bind(Uuid::now_v7())
+        .bind(rows)
+        .bind(Uuid::now_v7())
+        .execute(&mut *tx)
+        .await
+        .expect("the memberships are written");
+    let after: (i64, i64) = sqlx::query_as(FENCE_WORK)
+        .fetch_one(&mut *tx)
+        .await
+        .expect("the counters after the statement");
+    tx.rollback().await.expect("rolled back");
+    (after.0 - before.0, after.1 - before.1)
 }
 
 /// A statement that writes many rows of one party raises that party's
-/// fence once, so it takes no more time per row at [`LARGE`] rows than at
-/// [`SMALL`] (#7171).
+/// fence once, and reads no more of the fence for each row when it writes
+/// sixteen times as many (#7171). Both are counted by the database (#8764).
 #[tokio::test]
 async fn a_statement_of_many_rows_of_one_party_raises_its_fence_once() {
     let db = testkit::db().await.expect("testkit database");
@@ -1639,13 +1647,17 @@ async fn a_statement_of_many_rows_of_one_party_raises_its_fence_once() {
             .await
             .expect("the party's fence");
     assert_eq!(revision, 1, "one statement raises the party's fence once");
-    let small = fastest(&party, SMALL).await;
-    let large = fastest(&party, LARGE).await;
-    let per_small = small.as_secs_f64() / f64::from(SMALL);
-    let per_large = large.as_secs_f64() / f64::from(LARGE);
+    let (small_versions, small_blocks) = fence_work(&party, 2048).await;
+    let (large_versions, large_blocks) = fence_work(&party, 32768).await;
+    assert_eq!(
+        (small_versions, large_versions),
+        (1, 1),
+        "row versions of the fence written by 2048 and by 32768 rows of one party"
+    );
+    assert!(small_blocks > 0, "the blocks of the fence are counted");
     assert!(
-        per_large <= 1.5 * per_small,
-        "per row: {per_large:.7} s at {LARGE} against {per_small:.7} s at {SMALL} \
-         ({large:?} and {small:?})"
+        2 * large_blocks <= 3 * 16 * small_blocks,
+        "a row reads at most 1.5 times the blocks of the fence: {large_blocks} for 32768 rows \
+         against {small_blocks} for 2048"
     );
 }
