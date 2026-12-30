@@ -27,8 +27,8 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use sqlx::{Executor as _, PgPool};
 
-use ferroehr::access_eval::care_tie::Cared;
-use ferroehr::access_eval::condition::care::{Care, ProjectedCare};
+use ferroehr::access_eval::care_tie::{Cared, Tie};
+use ferroehr::access_eval::condition::care::{Care, CaredEhr, ProjectedCare};
 use ferroehr::access_eval::condition::{Asking, InForce, RequestAccess, with_request_access};
 use ferroehr::access_eval::procedure::Caller;
 use ferroehr::access_eval::scope::CategoryIndex;
@@ -36,7 +36,10 @@ use ferroehr::party_binding::grants::caller::facts::CallerFacts;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::ehr::access_rule::SettingsCaller;
 use ferroehr::service::query::request::{AqlQueryRequest, QueryAccess};
-use openehr_rm::draft::access_control::terminology::{AccessDefault, CallerKind, OperationClass};
+use openehr_rm::draft::access_control::terminology::care::CarePath;
+use openehr_rm::draft::access_control::terminology::{
+    AccessDefault, CallerKind, ForeignCode, OperationClass,
+};
 
 use crate::fixtures::{composition, create_ehr, uv};
 
@@ -285,6 +288,22 @@ fn projected(team: uuid::Uuid) -> Care {
     })
 }
 
+/// The EHR `ehr` in the caller's care by its team, in the role the seed gives.
+fn cared_ehr(ehr: uuid::Uuid) -> CaredEhr {
+    CaredEhr {
+        ehr,
+        ties: vec![Tie {
+            path: CarePath::Team,
+            role: ForeignCode {
+                terminology: "HL7_ParticipationType".to_owned(),
+                code: "PART".to_owned(),
+            },
+            grant: None,
+        }]
+        .into(),
+    }
+}
+
 /// The policy that requires a care relationship.
 fn requiring_care() -> Value {
     json!({ "care_relationship_required": true })
@@ -348,14 +367,16 @@ async fn query(
     aql: &str,
     fetch: Option<i64>,
 ) -> Vec<Value> {
-    query_under(svc, caller, &requiring_care(), (aql, fetch)).await
+    let (team, left) = caller;
+    let care = projected(team);
+    query_under(svc, (team, care, left), &requiring_care(), (aql, fetch)).await
 }
 
 /// The rows `aql` answers a professional of `team` under `policy`, at most `fetch`,
-/// its care read from the projection.
+/// its care read as `care` says.
 async fn query_under(
     svc: &FerroEhrService,
-    (team, left): (uuid::Uuid, &Cared),
+    (team, care, left): (uuid::Uuid, Care, &Cared),
     policy: &Value,
     (aql, fetch): (&str, Option<i64>),
 ) -> Vec<Value> {
@@ -363,7 +384,7 @@ async fn query_under(
     let run = async {
         let classes = svc.ehr_access_classes().await.expect("the classes read");
         let request = AqlQueryRequest {
-            ehr_access: QueryAccess::Given(access.condition_as(&classes, projected(team), left)),
+            ehr_access: QueryAccess::Given(access.condition_as(&classes, care, left)),
             fetch,
             ..AqlQueryRequest::default()
         };
@@ -530,7 +551,7 @@ async fn under_a_rule(
         ("every version under a rule", EVERY_VERSION),
         ("every version or a folder under a rule", EVERY_VERSION_OR),
     ] {
-        let run = query_under(svc, (team, left), &policy, (aql, None));
+        let run = query_under(svc, (team, projected(team), left), &policy, (aql, None));
         let (scans, rows, took) = scans_of(pool, run).await;
         eprintln!("{what} over {patients} patients: {took:.2} ms, {scans:?}");
         assert_shape(what, patients, &scans);
@@ -548,7 +569,9 @@ async fn under_a_rule(
         .await
         .expect("the EHR of the patient");
     let one = EVERY_VERSION.replacen("EHR e", &format!("EHR e[ehr_id/value='{ehr}']"), 1);
-    let run = query_under(svc, (team, left), &policy, (&one, None));
+    // The service reads the care of an EHR the query names for that EHR, not from the caseload.
+    let care = Care::Ehrs(vec![cared_ehr(ehr)].into());
+    let run = query_under(svc, (team, care, left), &policy, (&one, None));
     let (scans, rows, took) = scans_of(pool, run).await;
     eprintln!("every version of one EHR of {patients} under a rule: {took:.2} ms");
     assert_eq!(
