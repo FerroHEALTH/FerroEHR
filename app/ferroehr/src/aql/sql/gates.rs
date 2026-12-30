@@ -84,6 +84,9 @@ pub(super) struct Gates<'a> {
     /// reads ([`super::Builder::named_table`]), so a pinned access condition
     /// states the EHR on the statement's `EHR` row alone (#7607).
     named: bool,
+    /// Whether the head rows are those of one branch of an `OR` or a `NOT CONTAINS`,
+    /// of an EHR the statement already reads.
+    branch: bool,
 }
 
 impl<'a> Gates<'a> {
@@ -116,6 +119,7 @@ impl<'a> Gates<'a> {
             care: None,
             composition_reads: None,
             named: false,
+            branch: false,
         }
     }
 
@@ -148,6 +152,16 @@ impl<'a> Gates<'a> {
     pub(super) fn of_named_rows(self) -> Self {
         Self {
             named: true,
+            ..self
+        }
+    }
+
+    /// These gates over the head rows of a branch of an `OR` or a `NOT CONTAINS`,
+    /// which reads the objects of an EHR the statement already reads.
+    #[must_use]
+    pub(super) fn of_branch(self) -> Self {
+        Self {
+            branch: true,
             ..self
         }
     }
@@ -191,28 +205,26 @@ impl<'a> Gates<'a> {
         }
         // NOTE: our own design (#5513), a row the access evaluator does not admit contributes none.
         if let Some(access) = self.access {
+            // NOTE: our own design (#6074, #7607), the EHRs the condition bounds stay a
+            // plain condition, which the planner finds the head rows by.
+            let by_content = access.reads_content();
+            let apart = self.branch || (by_content && !self.named && !matches!(read, Read::Latest));
+            if self.branch {
+                predicates.extend(super::access::confining(access, h));
+            } else if apart {
+                predicates.extend(super::access::bounding(access, h));
+            }
             let on_head = |h: &str| {
-                if self.named {
+                if apart {
+                    super::access::verdict_on_head(access, h)
+                } else if self.named {
                     super::access::on_named_head(access, h)
                 } else {
                     super::access::on_head(access, h)
                 }
             };
-            if access.reads_content() {
-                // NOTE: our own design (#6074, #7607), the EHRs the condition bounds stay a
-                // plain condition, which the planner finds the head rows by.
-                let apart = !self.named && !matches!(read, Read::Latest);
-                if apart {
-                    predicates.extend(super::access::bounding(access, h));
-                }
-                predicates.push(read.judged(h, &|h| {
-                    if apart {
-                        super::access::verdict_on_head(access, h)
-                    } else {
-                        on_head(h)
-                    }
-                    .unwrap_or_else(|| Expr::val(true))
-                }));
+            if by_content {
+                predicates.push(read.judged(h, &|h| on_head(h).unwrap_or_else(|| Expr::val(true))));
             } else {
                 predicates.extend(on_head(h));
             }
