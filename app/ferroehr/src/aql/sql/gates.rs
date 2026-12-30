@@ -42,7 +42,7 @@ use super::composition_reads::CompositionReads;
 use super::expr::col;
 use super::own_records::OwnRecords;
 use super::readers::{CareRelationships, EhrAccessReaders, PolicyParties};
-use super::stated::Read;
+use super::stated::{ContentRow, Read};
 use crate::access_eval::caseload::Caseload;
 use crate::access_eval::condition::AccessCondition;
 use crate::aql::ir::QueryDomain;
@@ -150,6 +150,17 @@ impl<'a> Gates<'a> {
             named: true,
             ..self
         }
+    }
+
+    /// The row of the content the predicates of [`Self::on_head`] read beside the
+    /// head row `h`, for the statement to bind; `None` when they read none.
+    pub(super) fn content_beside(self, h: &str, read: &Read) -> Option<ContentRow> {
+        let by_content = self.composition_reads.is_some_and(|reads| !reads.every())
+            || self.access.is_some_and(AccessCondition::reads_content)
+            || self
+                .caseload
+                .is_some_and(|caseload| caseload.within.is_some());
+        by_content.then(|| read.content(h)).flatten()
     }
 
     /// The predicates on the head row `h` of one versioned object, of which the

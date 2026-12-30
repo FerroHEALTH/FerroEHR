@@ -1,0 +1,1 @@
+- An AQL query over every version (`VERSION v[all_versions]`, or a version predicate) for a caller whose access policy both requires a care relationship and has a rule on content no longer reads the whole version table for a caseload of about 1 600 patients or more. It starts from the caseload, as it did for a smaller one.
