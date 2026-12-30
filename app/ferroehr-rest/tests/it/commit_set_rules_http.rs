@@ -133,7 +133,7 @@ pub(crate) fn deletion(preceding: &str) -> Value {
 }
 
 /// The version of `data` that brings back the deleted `preceding`.
-fn restoration(preceding: &str, data: &Value) -> Value {
+pub(crate) fn restoration(preceding: &str, data: &Value) -> Value {
     after(
         preceding,
         ("816", "restoration"),

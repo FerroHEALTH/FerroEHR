@@ -314,6 +314,49 @@ How to move a running deployment to a new release, and how long a release is sup
   delete the line, there is nothing to put in its place. `name`, `birth_date` and
   `sex` of the same section stay. `ferroehr config check` of the new release finds the
   key before you switch.
+- **A system that feeds practitioners and their roles needs the right to.** A `ROLE` whose
+  `name` is a code says which role its performer holds in the access policy. Its writer is
+  a SCIM client with a `scim_provision` grant that lists the role
+  ([SCIM roles](installation/config-scim.md#roles)), or a caller holding `admin_role`.
+  With `access_demographic` or the product scope alone the answer is `403`, whether the
+  `ROLE` is created, changed or deleted. Such a system still writes persons and roles
+  named in text. Before you upgrade, move a feed of coded roles to SCIM. `admin_role`
+  would do as well, but it gives far more than a feed needs.
+- **A feed of organisations meets `403` in four cases,** unless its login holds
+  `admin_role`. This is about FerroBRIDGE too, where it writes FHIR `Organization`s to
+  the demographic store. The feed registers organisations and keeps their names and
+  addresses current as before. An administrator does the following:
+  - register an `ORGANISATION` under an identifier another one is found by. That is the
+    first `DV_IDENTIFIER` in `details` that is no client identifier;
+  - change the coded type of a stored `ORGANISATION`, or add, change or remove one of its
+    identifiers, or put another one first. The order of those behind the first is no
+    change;
+  - delete an `ORGANISATION` with a coded type or an identifier;
+  - bring such a one back after it was deleted.
+- **A care relationship names a provider that one `ORGANISATION` is.** When two in your
+  store are found by its identifier, a new or changed care relationship is refused with
+  `422` at `/details`. Those that are stored go on, and an archive that holds them
+  loads. Look for such pairs before you
+  upgrade, with the second query below, and leave the identifier with one of them.
+- **Look once at who wrote the coded roles and the organisations.** Run both queries as an
+  administrator, since other callers do not see every party. They answer a row for each
+  version with who committed it. Expected
+  committers are your administrators and SCIM clients, and for organisations your feed.
+  Look at the rows of anybody else, and delete what nobody assigned. Nothing that is
+  stored changes by the upgrade.
+
+  ```sql
+  SELECT r/uid/value, r/name/value, r/performer/id/value,
+         v/commit_audit/committer, v/commit_audit/time_committed/value
+  FROM VERSION v[ALL_VERSIONS] CONTAINS ROLE r
+  WHERE EXISTS r/name/defining_code/code_string
+  ```
+
+  ```sql
+  SELECT o/uid/value, o/name/value, o/details,
+         v/commit_audit/committer, v/commit_audit/time_committed/value
+  FROM VERSION v[ALL_VERSIONS] CONTAINS ORGANISATION o
+  ```
 - **Two endpoints of the extensions are gone.** An application that calls `GET
   {extensions}/ehr/{ehr_id}/subject` reads the `EHR_STATUS` and asks AQL for the
   `PERSON` ([whom the record is

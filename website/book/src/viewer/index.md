@@ -205,9 +205,10 @@ The sign-in page, `/sign-in`, offers what the configuration turns on:
   It authenticates to the provider with a client secret or, with
   `oidc.private_key_file`, with `private_key_jwt`.
 - **A CDR account**, with `[sign_in] basic = true`: the user name and
-  password of a CDR Basic user. The viewer checks them by reading the CDR
-  with them, and keeps them in the server-side session for the CDR calls
-  that follow.
+  password of a CDR Basic user. The viewer checks them by reading the list
+  of templates of the CDR with them, so an account that may not read it, such
+  as a patient's representative, may not use the viewer. It
+  keeps them in the server-side session for the CDR calls that follow.
 
 A public demo can show the account to sign in with. Write it in
 `[sign_in.demo_account]`, and the sign-in page shows the user name and the
@@ -235,7 +236,8 @@ also over a CDR that runs the `sandbox` profile.
 A configuration that offers neither is refused at startup. The browser holds
 only the session cookie, an opaque id; a CDR credential or a token never
 reaches it. The routes are `/sign-in`, `/login` (the start of the OpenID
-Connect sign-in), `/auth/callback` and `/logout`.
+Connect sign-in, which leads to `/sign-in` where no provider is set up),
+`/auth/callback` and `/logout`.
 
 ![The page shown after you sign out](img/signed-out.png)
 
