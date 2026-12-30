@@ -76,22 +76,20 @@ How to move a running deployment to a new release, and how long a release is sup
     range starts at `P0D`, and `-P3M` is accepted where it starts at `-P1Y`. In ADL 2, the
     range and the pattern of a duration, and the range of a date or a time, had no effect
     (#8778).
+  - A date, a time or a duration is refused only where it is certainly outside. `P12M`
+    meets a range that starts at `P1Y`. Between months and days the length of a month is an
+    average, and a difference within its rounding is accepted: `P1461D` meets `<=P4Y`. A
+    date and time counts by its instant, so `2005-05-20T00:30:00+01:00` is the day before in
+    UTC. A partial date is accepted when some day in it lies in the range, and so is a time
+    in another zone than the limit, or with a zone where the limit has none. A part of a
+    second counts: `17:00:00.5` does not meet `<=17:00:00` (#8778).
+  - Where an ADL 1.4 template gives a date, a time or a duration several constraints, a
+    value has to meet one of them, its pattern and its range (#8778).
   - The precision of a proportion was not held to its range, and a proportion of whole
-    numbers (`is_integral`) took others (#8779).
-  - To find the records of one node, take the template id and the node id of the `ELEMENT`
-    from the template, and compare what this answers with what the template allows. For a
-    quantity:
-
-    ```sql
-    SELECT e/ehr_id/value, c/uid/value, n/value/magnitude, n/value/units, n/value/precision
-    FROM EHR e CONTAINS COMPOSITION c CONTAINS ELEMENT n
-    WHERE c/archetype_details/template_id/value = 'your template id'
-      AND n/archetype_node_id = 'at0004'
-    ORDER BY c/uid/value
-    ```
-
-    For a duration, a date or a time select `n/value/value`, and for a proportion
-    `n/value/numerator`, `n/value/denominator` and `n/value/precision`.
+    numbers (`is_integral`) took others. A template that sets `is_integral` to false refuses
+    nothing by it (#8779).
+  - [Find the templates and the records](#find-the-values-a-template-no-longer-admits)
+    before the upgrade.
 - **A second node under another name counts.** Where a template allows a node at most once
   and no sibling shares its node id, two of it are refused with `422` whatever their
   names, and the content of each is checked. A second one under another name was stored
@@ -713,6 +711,58 @@ demands the named one: then what stands alone there is still
 To find these versions, run the query with the class in the place of `EVENT`, for
 example `OBSERVATION` or `CLUSTER`, and the archetype id in the place of `at0002`.
 The `jq` line stays the same. The name the template gives is the one that came.
+
+### Find the values a template no longer admits
+
+From the release after 6.0.0-rc20 the server checks more constraints on a quantity, a
+proportion, a count, a date, a time and a duration. Run these on the clinical database before
+the upgrade. They answer the templates that can hold such a constraint, and more than those: a
+template they do not name changes nothing for you.
+
+<!-- upgrade-query: adl14-templates -->
+```sql
+SELECT template_id,
+       content ~ 'rm_attribute_name>units<' AS units,
+       content ~ 'rm_attribute_name>(magnitude|precision|is_integral)<' AS numbers,
+       content ~ '"[a-zA-Z0-9:]*C_(DURATION|DATE|TIME|DATE_TIME)"' AS times
+FROM clinical.template_store
+WHERE content ~ 'rm_attribute_name>(units|magnitude|precision|is_integral)<'
+   OR content ~ '"[a-zA-Z0-9:]*C_(DURATION|DATE|TIME|DATE_TIME)"'
+ORDER BY template_id;
+```
+
+<!-- upgrade-query: adl2-templates -->
+```sql
+SELECT hrid
+FROM clinical.adl2_artefact
+WHERE adl ~ 'DV_(QUANTITY|PROPORTION|DATE|TIME|DATE_TIME|DURATION)\['
+ORDER BY hrid;
+```
+
+In each template, look for the `ELEMENT` whose value has such a constraint. Take the template
+id and the node id of that `ELEMENT`, and compare what this answers with what the template
+allows:
+
+<!-- upgrade-query: values -->
+```sql
+SELECT e/ehr_id/value, c/uid/value, n/value/magnitude, n/value/units, n/value/precision
+FROM EHR e CONTAINS COMPOSITION c CONTAINS ELEMENT n
+WHERE c/archetype_details/template_id/value = 'your template id'
+  AND n/archetype_node_id = 'at0004'
+ORDER BY c/uid/value
+```
+
+This one is AQL. For another type of value, select these in place of the last three:
+
+| Value | Select |
+|---|---|
+| a date, a time or a duration | `n/value/value` |
+| a proportion | `n/value/numerator, n/value/denominator, n/value/precision` |
+| an interval of quantities or counts | `n/value/lower/magnitude, n/value/lower/units, n/value/upper/magnitude, n/value/upper/units` |
+| an interval of dates, times or durations | `n/value/lower/value, n/value/upper/value` |
+
+A record that does not meet the template stays readable. Correct it with the next version of
+the composition.
 
 ### Find the compositions a FLAT read will refuse
 
