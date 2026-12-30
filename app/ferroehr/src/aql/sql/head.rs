@@ -19,7 +19,7 @@
 //! the head always costs less. No openEHR spec governs storage access paths:
 //! our own design.
 
-use sea_query::{Expr, ExprTrait as _, JoinType, Query, SelectStatement};
+use sea_query::{Expr, ExprTrait as _, Func, IntoTableRef, JoinType, Query, SelectStatement};
 
 use crate::aql::compared::Compared;
 use crate::aql::error::AqlError;
@@ -31,7 +31,7 @@ use super::coerce::coerce_rhs;
 use super::expr::{binoper, col, iden};
 use super::pair::{At, compare_paths};
 use super::partner::by_class;
-use super::stated::Read;
+use super::stated::{ContentRow, Read};
 use super::{Builder, ValueMode};
 
 /// Where [`bind_head`] puts the head row.
@@ -75,20 +75,28 @@ pub(super) fn bind_head(
     placement: HeadPlacement,
 ) -> std::borrow::Cow<'static, str> {
     let h = head_alias(version_alias);
-    let cond = head_cond(&h, version_alias, read, gates);
+    let link = head_link(&h, version_alias, read);
+    let condition = head_gates(&h, read, gates);
+    let content = gates.content_beside(&h, read);
     match placement {
-        HeadPlacement::Join => {
-            q.join_as(JoinType::Join, VoHead::Table, iden(&h), cond);
-        }
+        HeadPlacement::Join => join_head(q, VoHead::Table, &h, (link, condition), content),
         HeadPlacement::From => {
             q.from_as(VoHead::Table, iden(&h));
-            q.and_where(cond);
+            if let Some((alias, content)) = content {
+                q.from_function(
+                    Func::cust(iden("LATERAL")).arg(Expr::from(content)),
+                    iden(&alias),
+                );
+            }
+            q.and_where(link.and(condition));
         }
-        HeadPlacement::Joined => {
-            q.and_where(cond);
-        }
-        HeadPlacement::Keyed => {
-            q.and_where(head_gates(&h, read, gates));
+        HeadPlacement::Joined | HeadPlacement::Keyed => {
+            join_content(q, content);
+            q.and_where(if placement == HeadPlacement::Keyed {
+                condition
+            } else {
+                link.and(condition)
+            });
         }
     }
     h
@@ -104,22 +112,46 @@ pub(super) fn bind_named_head(
     rows: &str,
 ) {
     let h = head_alias(version_alias);
-    let cond = head_cond(&h, version_alias, read, gates.of_named_rows());
-    q.join_as(JoinType::Join, iden(rows), iden(&h), cond);
+    let gates = gates.of_named_rows();
+    let on = (
+        head_link(&h, version_alias, read),
+        head_gates(&h, read, gates),
+    );
+    join_head(q, iden(rows), &h, on, gates.content_beside(&h, read));
 }
 
-/// The join condition of the head row `h` of the version row
-/// `version_alias` ([`bind_head`]).
-fn head_cond(h: &str, version_alias: &str, read: &Read, gates: super::gates::Gates<'_>) -> Expr {
-    let mut cond = col(h, VoHead::VoId)
-        .eq(col(version_alias, VersionRow::VoId))
-        .and(head_gates(h, read, gates));
-    if !matches!(read, Read::Version(_)) {
-        cond = cond.and(
-            col(version_alias, VersionRow::SysVersion).eq(col(h, VoHead::TrunkHeadSysVersion)),
-        );
+/// Joins the head row `h` of `table` by its link and its gates, `on`. Gates that
+/// read `content` hold in the WHERE clause, since it follows the head row.
+fn join_head(
+    q: &mut SelectStatement,
+    table: impl IntoTableRef,
+    h: &str,
+    (link, condition): (Expr, Expr),
+    content: Option<ContentRow>,
+) {
+    if content.is_some() {
+        q.join_as(JoinType::Join, table, iden(h), link);
+        join_content(q, content);
+        q.and_where(condition);
+    } else {
+        q.join_as(JoinType::Join, table, iden(h), link.and(condition));
     }
-    cond
+}
+
+/// Joins the content row the gates of a head row read, if they read one.
+fn join_content(q: &mut SelectStatement, content: Option<ContentRow>) {
+    if let Some((alias, content)) = content {
+        q.join_lateral(JoinType::Join, content, iden(&alias), Expr::val(true));
+    }
+}
+
+/// What joins the head row `h` to the version row `version_alias` ([`bind_head`]).
+fn head_link(h: &str, version_alias: &str, read: &Read) -> Expr {
+    let link = col(h, VoHead::VoId).eq(col(version_alias, VersionRow::VoId));
+    if matches!(read, Read::Version(_)) {
+        return link;
+    }
+    link.and(col(version_alias, VersionRow::SysVersion).eq(col(h, VoHead::TrunkHeadSysVersion)))
 }
 
 /// What the head row `h` has to meet for its object to be served: no restriction

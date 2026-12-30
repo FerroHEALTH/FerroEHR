@@ -1035,7 +1035,7 @@ impl Builder<'_> {
         deleted: bool,
     ) -> Result<(), AqlError> {
         let read = Read::of(scope, voa, deleted);
-        bind_head(sub, voa, &read, self.gates, HeadPlacement::From);
+        bind_head(sub, voa, &read, self.gates.of_branch(), HeadPlacement::From);
         if let VersionScope::Predicate(p) = scope {
             sub.and_where(self.version_cond(voa, p)?);
         }

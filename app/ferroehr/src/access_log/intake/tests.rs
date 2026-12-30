@@ -18,13 +18,15 @@ mod parties;
 mod restored;
 
 /// The access-log entry of alice's granted read of the EHR `ehr`, naming
-/// it as the read's object when `object` holds.
+/// it as the read's object when `object` holds, at a time of the microseconds the
+/// store keeps, as the drain cuts it.
 fn read_entry(ehr: &str, object: bool) -> AccessLogEntry {
     let mut event = AuditEvent::new(
         EventActionCode::Read,
         ObjectClass::Ehr,
         EventOutcome::Success,
     );
+    event.timestamp = crate::system_log::content_digest::to_microsecond(event.timestamp);
     event.user_id = "alice".to_owned();
     event.ehr_id = Some(ehr.to_owned());
     if object {

@@ -35,6 +35,12 @@ on:
     # `grep -rE '^ +- cron:' .github/workflows/`).
     - cron: "31 3 * * 3"
   workflow_dispatch:
+    inputs:
+      previous:
+        description: "Release or candidate tag to compare with (vX.Y.Z or vX.Y.Z-rcN); the latest published release when empty"
+        required: false
+        default: ""
+        type: string
 
 permissions: {}
 
@@ -87,8 +93,9 @@ jobs:
           echo "digest=$(docker inspect --format '{{index .RepoDigests 0}}' "${APP_IMAGE}:main")" >> "$GITHUB_OUTPUT"
       - name: Build the postgres image (amd64; COPY-only, seconds)
         run: docker build -t ferroehr-postgres:perf docker/postgres
-      - name: The latest published release
+      - name: The latest published release, when no tag is named
         id: previous
+        if: inputs.previous == ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -96,9 +103,9 @@ jobs:
           tag="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)"
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::the latest release tag '$tag' is not vX.Y.Z" >&2; exit 1; }
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-      - name: Main against the latest release
+      - name: Main against the previous release
         env:
-          PREVIOUS: ${{ steps.previous.outputs.tag }}
+          PREVIOUS: ${{ inputs.previous || steps.previous.outputs.tag }}
           CANDIDATE: ${{ steps.candidate.outputs.digest }}
           LOADTEST_BIN: target/release/loadtest
         run: bash scripts/perf/ab.sh "$PREVIOUS" "$CANDIDATE" ferroehr-postgres:perf perf-out

@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The login of a record's person: a user whose one `PERSON` carries no
-//! professional and no representative marker; and the login of a
-//! representative: a `RelatedPerson` bound to a representative's `PERSON`, or
-//! a user whose one `PERSON` carries the representative marker alone.
+//! professional and no representative marker, or a patient whose `PERSON`
+//! carries no professional one; and the login of a representative: a
+//! `RelatedPerson` bound to a representative's `PERSON`, or a user whose one
+//! `PERSON` carries the representative marker alone.
 //!
 //! The shared binding answers a user's login on such a `PERSON`
 //! `wrong_marker`, since a user other than a `Patient` or a `RelatedPerson`
@@ -23,7 +24,7 @@
 
 use ferrohealth_smart::kind::CallerKind;
 use ferrohealth_smart::openehr::smart_scopes::{Compartment, SmartScope};
-use ferrohealth_smart::party::{Marker, Outcome, PartyRef};
+use ferrohealth_smart::party::{Marker, Markers, Outcome, PartyRef};
 use ferrohealth_smart::resource::Caller;
 
 use super::super::AuthError;
@@ -41,28 +42,39 @@ pub(crate) const fn professional_login(kind: &CallerKind) -> bool {
     )
 }
 
-/// Whether `outcome`, the binding of `caller`, binds the person themself: a
-/// `Person` or untyped user, or the patient's own token
-/// ([`Caller::is_the_person`]), naming no actor, whose one live `PERSON`
-/// carries neither marker.
+/// The markers of the one live `PERSON` `outcome` binds a user's login to when
+/// it is no professional's; `None` for every other outcome.
+fn record_markers(outcome: &Outcome) -> Option<Markers> {
+    match outcome {
+        Outcome::WrongMarker {
+            party,
+            markers,
+            needed: Marker::Professional,
+        } if party.type_name() == "PERSON" && !markers.professional => Some(*markers),
+        _ => None,
+    }
+}
+
+/// Whether `outcome`, the binding of `caller`, binds the person themself on
+/// every request: the patient's own token ([`Caller::is_the_person`]), or a
+/// `Person` or untyped user naming no actor who represents nobody.
+///
+/// The patient's own token names their own record alone, so whom they also
+/// represent changes nothing for it (EHDS Art. 3, #8771). A `Person` or an
+/// untyped user who represents somebody is the person themself or a
+/// representative by the subject each request reaches
+/// ([`binds_a_representative`]).
 pub(in crate::extensions::access::authn) fn binds_the_person(
     caller: &Caller,
     outcome: &Outcome,
 ) -> bool {
-    let person = match caller.kind() {
+    record_markers(outcome).is_some_and(|markers| match caller.kind() {
         CallerKind::Patient => caller.is_the_person(),
-        CallerKind::Person | CallerKind::User => caller.actor().is_none(),
+        CallerKind::Person | CallerKind::User => {
+            caller.actor().is_none() && !markers.representative
+        }
         _ => false,
-    };
-    person
-        && matches!(
-            outcome,
-            Outcome::WrongMarker {
-                party,
-                markers,
-                needed: Marker::Professional,
-            } if party.type_name() == "PERSON" && !markers.professional && !markers.representative
-        )
+    })
 }
 
 /// Whether `outcome`, the binding of `caller`, binds a representative
@@ -82,14 +94,10 @@ pub(in crate::extensions::access::authn) fn binds_a_representative(
         CallerKind::RelatedPerson => {
             matches!(outcome, Outcome::Party(bound) if bound.party.type_name() == "PERSON")
         }
-        CallerKind::Person | CallerKind::User if caller.actor().is_none() => matches!(
-            outcome,
-            Outcome::WrongMarker {
-                party,
-                markers,
-                needed: Marker::Professional,
-            } if party.type_name() == "PERSON" && !markers.professional && markers.representative
-        ),
+        CallerKind::Person | CallerKind::User => {
+            caller.actor().is_none()
+                && record_markers(outcome).is_some_and(|markers| markers.representative)
+        }
         _ => false,
     }
 }
@@ -152,7 +160,7 @@ pub(in crate::extensions::access::authn) fn as_person(caller: &Caller) -> Caller
 ///
 /// # Errors
 /// [`AuthError::PartyRefused`] when the login binds no `PERSON`
-/// (`refused-unbound`, `refused-key-claim-missing`), one with a marker
+/// (`refused-unbound`, `refused-key-claim-missing`), a professional's
 /// (`refused-wrong-marker`) or one the binding refuses for its state, and
 /// [`AuthError::PartyUnavailable`] when the source could not answer.
 pub(super) async fn own_patient(
@@ -174,7 +182,7 @@ pub(super) async fn own_patient(
     if binds_the_person(caller, &outcome) {
         return Ok(Some(Caller::clone(caller).with_party(outcome)));
     }
-    // NOTE: our own design (#6080), a patient's token bound to a party with a marker, or one
+    // NOTE: our own design (#6080), a patient's token bound to a professional's party, or one
     // that is not the patient's own, binds a party of another kind than it claims.
     let refusal = match outcome {
         Outcome::Party(_) => wrong_marker(),
@@ -243,7 +251,6 @@ pub(in crate::extensions::access::authn) fn scopes(
 #[cfg(test)]
 mod tests {
     use ferrohealth_smart::kind::Actor;
-    use ferrohealth_smart::party::Markers;
 
     use super::*;
 
@@ -382,6 +389,12 @@ mod tests {
         );
         let outcome = wrong("PERSON", Markers::default(), Marker::Professional);
         assert!(binds_the_person(&own, &outcome));
+        let representing = wrong("PERSON", REP, Marker::Professional);
+        assert!(
+            binds_the_person(&own, &representing),
+            "who represents somebody"
+        );
+        assert!(!binds_a_representative(&own, &representing));
         assert!(!binds_the_person(
             &own,
             &wrong("PERSON", Markers::PROFESSIONAL, Marker::Professional)
