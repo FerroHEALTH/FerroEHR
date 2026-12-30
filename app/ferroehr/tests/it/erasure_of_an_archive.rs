@@ -8,14 +8,14 @@
 use ferroehr::db::acquire::acquire;
 use ferroehr::ids::EhrId;
 use ferroehr::storage::erasure;
-use sqlx::{Connection as _, PgPool};
+use sqlx::{Connection as _, PgConnection, PgPool};
 
 use crate::fixtures::{create_ehr, service};
 use crate::moved_document_erased::sent;
 use crate::stated_commit_texts::in_schema;
 
 /// Archives `versions` more versions of others, each attested and in a CONTRIBUTION of
-/// its own, and has the planner and the counts of [`archive_buffers`] know them.
+/// its own, and has the planner know them.
 pub(crate) async fn archive_of_others(pool: &PgPool, versions: u32) {
     let sql = format!(
         "ALTER TABLE version_cold SET (autovacuum_enabled = false); \
@@ -39,33 +39,33 @@ pub(crate) async fn archive_of_others(pool: &PgPool, versions: u32) {
         "ANALYZE clinical.contribution",
         "ANALYZE clinical.version",
         "ANALYZE clinical.vo_attestation",
-        "SELECT pg_stat_force_next_flush()",
     ] {
         sqlx::query(sql).execute(&mut *conn).await.expect(sql);
     }
 }
 
-/// The buffers read so far of the versions and attestations in the cold tier, and the
-/// pages these tables have.
-pub(crate) async fn archive_buffers(pool: &PgPool) -> (i64, i64) {
+/// The buffers this session has read of the versions and attestations in the cold tier with
+/// their indexes, and the pages these tables have. A session publishes what it counted
+/// between two transactions, so both ends of a measurement lie in one.
+pub(crate) async fn archive_buffers(tx: &mut PgConnection) -> (i64, i64) {
     sqlx::query_as(
-        "SELECT sum(coalesce(s.heap_blks_read, 0) + coalesce(s.heap_blks_hit, 0) \
-                    + coalesce(s.idx_blks_read, 0) + coalesce(s.idx_blks_hit, 0))::bigint, \
-                sum(pg_relation_size(s.relid) / 8192)::bigint \
-           FROM pg_statio_user_tables s WHERE s.schemaname = 'clinical' \
-            AND s.relname IN ('version_cold', 'vo_attestation_cold')",
+        "SELECT coalesce(sum(pg_stat_get_xact_blocks_fetched(c.oid)), 0)::bigint, \
+                sum(pg_relation_size(c.oid) / 8192) FILTER (WHERE c.relkind = 'r')::bigint \
+           FROM pg_class c LEFT JOIN pg_index i ON i.indexrelid = c.oid \
+          WHERE coalesce(i.indrelid, c.oid) IN ('clinical.version_cold'::regclass, \
+                                                'clinical.vo_attestation_cold'::regclass)",
     )
-    .fetch_one(pool)
+    .fetch_one(tx)
     .await
     .expect("the statistics read")
 }
 
-/// The buffers the statements of `admin_ehr_delete` for `ehr` read of the archive. They run
-/// on a connection of the case, which can publish its counts at once.
-async fn read_to_erase(pool: &PgPool, ehr: EhrId) -> i64 {
+/// The buffers the statements of `admin_ehr_delete` for `ehr` read of the archive, and its
+/// pages. They run in a transaction of the case, which can ask for its counts.
+async fn read_to_erase(pool: &PgPool, ehr: EhrId) -> (i64, i64) {
     let mut conn = acquire(pool).await.expect("a connection");
-    let (before, _) = archive_buffers(pool).await;
     let mut tx = conn.begin().await.expect("a transaction");
+    let (before, pages) = archive_buffers(&mut tx).await;
     erasure::lock_ehrs(&mut tx, &[ehr]).await.expect("locked");
     erasure::ehr_blob_uris(&mut tx, &[ehr])
         .await
@@ -78,19 +78,16 @@ async fn read_to_erase(pool: &PgPool, ehr: EhrId) -> i64 {
     erasure::delete_commit_audits(&mut tx, &audits)
         .await
         .expect("its audits go");
+    let (after, _) = archive_buffers(&mut tx).await;
     tx.commit().await.expect("the commit");
-    sqlx::query("SELECT pg_stat_force_next_flush()")
-        .execute(&mut *conn)
-        .await
-        .expect("the counts are published");
-    archive_buffers(pool).await.0 - before
+    (after - before, pages)
 }
 
 #[tokio::test]
 async fn an_erasure_costs_the_same_beside_a_larger_archive() {
     let (db, svc) = service().await;
     let pool = db.pool();
-    let mut read = Vec::new();
+    let (mut read, mut pages) = (Vec::new(), 0);
     for others in [10_000, 30_000] {
         archive_of_others(&pool, others).await;
         for archived in [false, true] {
@@ -101,20 +98,21 @@ async fn an_erasure_costs_the_same_beside_a_larger_archive() {
             if archived {
                 svc.archive_ehrs(&[ehr]).await.expect("archived");
             }
-            read.push(read_to_erase(&pool, ehr).await);
+            let (buffers, of) = read_to_erase(&pool, ehr).await;
+            read.push(buffers);
+            pages = of;
         }
     }
-    let (_, pages) = archive_buffers(&pool).await;
     let [hot, cold, hot_later, cold_later] = read[..] else {
         panic!("four erasures: {read:?}");
     };
     assert!(
-        cold > hot,
-        "the versions of an archived EHR lie there: {read:?}"
-    );
-    assert!(
         hot_later * 2 <= hot * 3 && cold_later * 2 <= cold * 3,
         "the archive grew fourfold to {pages} pages, the erasures read {read:?}"
+    );
+    assert!(
+        cold > hot,
+        "the versions of an archived EHR lie there: {read:?}"
     );
     assert!(
         cold_later * 4 < pages,
@@ -128,7 +126,10 @@ async fn an_erasure_costs_the_same_beside_a_larger_archive() {
     .fetch_one(&pool)
     .await
     .expect("the size of the indexes");
-    assert!(bytes <= 96, "{bytes} bytes for a version and its attestation");
+    assert!(
+        bytes <= 96,
+        "{bytes} bytes for a version and its attestation"
+    );
 }
 
 /// The guard of an audit that something else still names holds in the cold tier too.

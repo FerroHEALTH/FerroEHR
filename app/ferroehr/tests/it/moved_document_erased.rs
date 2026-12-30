@@ -12,7 +12,7 @@ use ferroehr::db::acquire::acquire;
 use ferroehr::ids::EhrId;
 use ferroehr::service::FerroEhrService;
 use serde_json::{Value, json};
-use sqlx::PgPool;
+use sqlx::{Connection as _, PgPool};
 use uuid::Uuid;
 
 use crate::erasure_of_an_archive::{archive_buffers, archive_of_others};
@@ -225,6 +225,14 @@ async fn erased_after_rc20(how: Erased) {
         .await
         .expect("the moves as they were left");
     }
+    if how == Erased::BesideRc19 {
+        in_schema(
+            &pool,
+            "clinical",
+            "ALTER TABLE undone_merge_decision ENABLE TRIGGER moved_document_erased",
+        )
+        .await;
+    }
     if how != Erased::Now {
         let left = committers(&pool, theirs[0]).await;
         assert!(left.contains(RELATIVE), "{how:?}: before it, {left:?}");
@@ -322,15 +330,17 @@ async fn an_erasure_reads_no_archive_of_others() {
     archive_of_others(&pool, 40_000).await;
 
     let mut conn = acquire(&pool).await.expect("a connection");
-    let (before, pages) = archive_buffers(&pool).await;
-    for sql in [
+    let mut tx = conn.begin().await.expect("a transaction");
+    let (before, pages) = archive_buffers(&mut tx).await;
+    sqlx::query(
         "UPDATE clinical.undone_merge_decision \
          SET decision = 'leave', to_ehr_id = NULL, moved_to = NULL",
-        "SELECT pg_stat_force_next_flush()",
-    ] {
-        sqlx::query(sql).execute(&mut *conn).await.expect(sql);
-    }
-    let read = archive_buffers(&pool).await.0 - before;
+    )
+    .execute(&mut *tx)
+    .await
+    .expect("the moves are settled");
+    let read = archive_buffers(&mut tx).await.0 - before;
+    tx.commit().await.expect("the commit");
     assert_eq!(
         committers(&pool, theirs[0]).await,
         names(&[ERASED]),
