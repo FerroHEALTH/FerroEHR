@@ -382,7 +382,7 @@ pub(super) fn compact(mut node: WebTemplateNode, depth: usize) -> Option<WebTemp
     node.card_all = hoisted.card_all;
     node.slots = hoisted.slots;
     node.closed_attributes = hoisted.closed_attributes;
-    keep_shared(&mut hoisted.shared_ids);
+    keep_shared(&mut hoisted.shared_ids, &node.closed_attributes);
     node.shared_ids = hoisted.shared_ids;
     node.structural_stubs = hoisted.structural_stubs;
     // Recurse into the (post-hoist) children.
