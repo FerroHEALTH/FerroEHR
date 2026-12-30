@@ -70,7 +70,7 @@ async fn a_statement_for_some_templates_serves_no_value_of_the_ehr_status() {
         format!("SELECT c/uid/value {from} WHERE {id} = 'synthetic-1'"),
         format!("SELECT c/uid/value {from} WHERE {id} LIKE 'synthetic*'"),
         format!("SELECT c/uid/value {from} WHERE e/ehr_status/is_queryable = true"),
-        format!("SELECT c/uid/value {from} ORDER BY {id}"),
+        format!("SELECT c/uid/value {from} ORDER BY e/ehr_status/subject/external_ref/namespace"),
     ] {
         assert_eq!(rows(&pool, &aql, some()).await, 0, "{aql}");
         assert_eq!(
