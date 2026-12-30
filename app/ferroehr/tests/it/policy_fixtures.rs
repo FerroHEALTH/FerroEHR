@@ -143,9 +143,17 @@ pub(crate) fn care_writer() -> Value {
 
 /// Commits, as an administrator, the provider `ORGANISATION` identified by
 /// `(issuer, id)`, such as [`CARE_PROVIDER`]; its container.
-pub(crate) async fn care_provider(svc: &FerroEhrService, (issuer, id): (&str, &str)) -> VoId {
+pub(crate) async fn care_provider(svc: &FerroEhrService, identifier: (&str, &str)) -> VoId {
+    create(svc, PartyKind::Organisation, &hospital(identifier))
+        .await
+        .expect("the provider commits")
+        .0
+}
+
+/// A hospital `ORGANISATION` that is a provider by the identifier `(issuer, id)`.
+pub(crate) fn hospital((issuer, id): (&str, &str)) -> Value {
     let archetype = "openEHR-DEMOGRAPHIC-ORGANISATION.hospital.v1";
-    let organisation = json!({
+    json!({
         "_type": "ORGANISATION", "archetype_node_id": archetype,
         "archetype_details": archetyped(archetype), "name": text("Hospital"),
         "details": { "_type": "ITEM_TREE", "archetype_node_id": "at0001", "name": text("details"),
@@ -153,11 +161,7 @@ pub(crate) async fn care_provider(svc: &FerroEhrService, (issuer, id): (&str, &s
                 "value": { "_type": "DV_IDENTIFIER", "issuer": issuer, "id": id,
                            "type": "healthcare-provider" } }] },
         "identities": identities("Hospital")
-    });
-    create(svc, PartyKind::Organisation, &organisation)
-        .await
-        .expect("the provider commits")
-        .0
+    })
 }
 
 /// Commits, as an administrator, the `GROUP` `body` belonging to the

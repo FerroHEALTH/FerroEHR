@@ -107,7 +107,10 @@ names the patient's `PERSON`, directly or through an identifier the `PERSON`
 declares, so a pseudonymous record still resolves to its party.
 
 Only a caller holding `admin_role` writes a policy party: an `AGENT`, a
-granting `ROLE` or an acts-for relationship. A care relationship needs the
+granting `ROLE` or an acts-for relationship. The same caller
+writes the coded name of a `ROLE`, beside the SCIM client that provisions its
+performer, and changes the coded type and the identifier of an `ORGANISATION`.
+A care relationship needs the
 `write_care_relationship` grant or `admin_role`. A patient may write a
 representation of their own record, which names their proxy. A SCIM client
 provisions the workforce only.

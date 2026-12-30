@@ -696,11 +696,11 @@ Arguments:
           The directory `ferroehr dump` wrote, on this machine. Its container and format are read from the archive
 
 Options:
-      --config <PATH>
-          The TOML configuration file; unset, the product's `_CONFIG` variable names it
-
       --bring-back <ID>
           Load this EHR, party or relationship though it was erased here; repeat it for each one. An erased record that is not named is left out
+
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
 
       --operator <NAME>
           The operator the audit record names, beside the operating-system account that ran the command
