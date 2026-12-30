@@ -15,6 +15,16 @@ test('the summary of a record', async ({ page }) => {
     await expect(page.getByText(/^5 active/)).toBeVisible();
     await expect(page.getByText('NEWS2 score 5', { exact: false })).toBeVisible();
     await expect(page.getByText('38.6', { exact: true })).toBeVisible();
+    // A doctor sees the allergies before anything else, without scrolling.
+    await expect(page.getByText('Penicillin G (benzylpenicillin)')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText('Latex', { exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('[data-slot="card-title"]')).toHaveText([
+        'Allergies and intolerances',
+        'Vital signs',
+        'Recent compositions',
+        'Problems',
+        'Medication',
+    ]);
     await expect(page.getByText('Your view is logged')).toBeVisible();
     await expect(page.getByText('About foetus (Foetus 1), not the patient')).toBeVisible();
     await expect(page.getByText('Naproxen 250 mg')).toBeHidden();
@@ -103,6 +113,28 @@ test('a laboratory result pointed at in the chart', async ({ page }) => {
     // A full page is captured in another size, which takes the pointed value away.
     await capture(page, 'record-results-pointed', { fullPage: false });
     await capture(page, 'record-results-potassium');
+});
+
+test('a picked laboratory result comes into view, and the list is one press away', async ({ page }, info) => {
+    await openResults(page);
+    const back = page.getByRole('button', { name: 'Back to the list' });
+    const ferritin = page.getByRole('button', { name: /Ferritin/ });
+    const heading = page.getByRole('heading', { level: 2, name: 'Ferritin' });
+    await ferritin.scrollIntoViewIfNeeded();
+    const before = await page.evaluate(() => window.scrollY);
+    await ferritin.click();
+    await expect(heading).toBeInViewport({ ratio: 1 });
+    if (info.project.name !== 'phone') {
+        await expect(back).toBeHidden();
+        await expect(ferritin).toBeFocused();
+        expect(await page.evaluate(() => window.scrollY), 'the page stands still').toBe(before);
+        return;
+    }
+    await expect(heading).toBeFocused();
+    await capture(page, 'record-results-picked', { fullPage: false });
+    await back.click();
+    await expect(ferritin).toBeFocused();
+    await expect(ferritin).toBeInViewport({ ratio: 1 });
 });
 
 test('laboratory results that are words or very small', async ({ page }) => {

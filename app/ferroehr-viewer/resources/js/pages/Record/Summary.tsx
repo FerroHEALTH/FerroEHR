@@ -191,8 +191,8 @@ function mapPart<T, U>(part: Part<T[]>, map: (rows: T[]) => U[]): Part<U[]> {
 }
 
 /**
- * A record's summary: its latest compositions beside the problems, the medication and the
- * allergies the record holds, each read by AQL over the archetype it names.
+ * A record's summary: its allergies first, then its latest compositions beside the problems and the
+ * medication the record holds, each read by AQL over the archetype it names.
  */
 export default function RecordSummary({
     ehrId,
@@ -304,8 +304,19 @@ export default function RecordSummary({
                 <RecordHeader ehrId={ehrId} record={record} active="summary" now={now} />
                 <ListLacks ehrId={ehrId} leftOut={leftOut} />
                 <OverFinished ehrId={ehrId} drafts={summary.drafts} more={summary.moreDrafts} />
-                <div className="grid gap-6 lg:grid-cols-3">
-                    <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">
+                {/* The allergies come first in the page, as on a phone, and head the rail beside the rest on a wide screen. */}
+                <div className="grid gap-6 lg:grid-cols-3 lg:grid-rows-[auto_1fr]">
+                    <div className="min-w-0 lg:col-start-3">
+                        <Rail
+                            title={t.allergies}
+                            record={record}
+                            part={allergies}
+                            none={pastAllergies.length > 0 ? t.noActiveAllergies : t.noAllergies}
+                            past={<PastAllergies rows={pastAllergies} />}
+                            cut={summary.cut.allergies ? summary.allergies : null}
+                        />
+                    </div>
+                    <div className="flex min-w-0 flex-col gap-6 lg:col-span-2 lg:col-start-1 lg:row-span-2 lg:row-start-1">
                         <VitalSigns ehrId={ehrId} record={record} vitals={summary.vitals} />
                         <Card className="min-w-0">
                             <CardHeader>
@@ -376,7 +387,7 @@ export default function RecordSummary({
                             </CardContent>
                         </Card>
                     </div>
-                    <aside className="flex min-w-0 flex-col gap-6">
+                    <aside className="flex min-w-0 flex-col gap-6 lg:col-start-3">
                         <Rail
                             title={t.problems}
                             record={record}
@@ -406,14 +417,6 @@ export default function RecordSummary({
                                     total(summary.medication, summary.cut.medication, t.allMedication) ??
                                     `${t.allPlain}: ${t.medication}`,
                             }}
-                        />
-                        <Rail
-                            title={t.allergies}
-                            record={record}
-                            part={allergies}
-                            none={pastAllergies.length > 0 ? t.noActiveAllergies : t.noAllergies}
-                            past={<PastAllergies rows={pastAllergies} />}
-                            cut={summary.cut.allergies ? summary.allergies : null}
                         />
                     </aside>
                 </div>

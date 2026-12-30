@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
+    Button,
     ChartCard,
     StatusBadge,
     Table,
@@ -16,7 +17,9 @@ import {
     type ChartPoint,
 } from '@ferrohealth/ui';
 import { Head, Link } from '@inertiajs/react';
-import { useState } from 'react';
+import { ArrowUpIcon } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 import { AboutNote } from '@/components/AboutNote';
 import { CutNote } from '@/components/CutNote';
@@ -180,7 +183,7 @@ function AnalyteResults({ ehrId, series }: Readonly<{ ehrId: string; series: Ser
         <section className="flex min-w-0 flex-col gap-4" aria-labelledby="analyte">
             <div className="flex flex-wrap items-start gap-3">
                 <div className="mr-auto flex min-w-0 flex-col gap-1">
-                    <h2 id="analyte" className="text-lg font-semibold">
+                    <h2 id="analyte" tabIndex={-1} className="text-lg font-semibold">
                         {series.name}
                     </h2>
                     <AboutNote about={series.about} />
@@ -295,6 +298,20 @@ export default function RecordResults({ ehrId, record, leftOut, cut, results, no
     const all = results.state === 'read' ? seriesOf(results.value, t.unnamed) : [];
     const [picked, setPicked] = useState<string | null>(null);
     const shown = all.find((series) => series.key === picked) ?? all[0];
+    const list = useRef<HTMLElement>(null);
+    const back = useRef<HTMLButtonElement>(null);
+    const pick = (key: string) => {
+        flushSync(() => setPicked(key));
+        // The way back is drawn only where the result stands below the list, out of sight.
+        if (!back.current?.offsetParent) return;
+        document.getElementById('analyte')?.focus({ preventScroll: true });
+        back.current.scrollIntoView({ block: 'start' });
+    };
+    const toList = () => {
+        const row = list.current?.querySelector<HTMLElement>('[aria-current]');
+        row?.focus({ preventScroll: true });
+        row?.scrollIntoView({ block: 'center' });
+    };
     return (
         <>
             <Head title={t.title} />
@@ -306,10 +323,14 @@ export default function RecordResults({ ehrId, record, leftOut, cut, results, no
                 ) : all.length === 0 || !shown ? (
                     <EmptyList record={record} none={t.none} />
                 ) : (
-                    <div className="flex flex-col gap-4">
+                    <div className="@container flex flex-col gap-4">
                         <CutNote cut={cut} count={results.value.length} />
-                        <div className="flex flex-wrap items-start gap-4">
-                            <nav aria-label={t.analytes} className="flex min-w-0 flex-[1_1_200px] flex-col gap-0.5">
+                        <div className="flex flex-col gap-4 @min-[776px]:flex-row @min-[776px]:items-start">
+                            <nav
+                                ref={list}
+                                aria-label={t.analytes}
+                                className="flex min-w-0 flex-col gap-0.5 @min-[776px]:flex-[1_1_200px]"
+                            >
                                 {all.map((series) => {
                                     const latest = series.rows[0];
                                     const written = latest ? resultText(latest, write, t) : '';
@@ -318,7 +339,7 @@ export default function RecordResults({ ehrId, record, leftOut, cut, results, no
                                             key={series.key}
                                             type="button"
                                             aria-current={series === shown ? 'true' : undefined}
-                                            onClick={() => setPicked(series.key)}
+                                            onClick={() => pick(series.key)}
                                             className={`hover:bg-muted flex items-center gap-2 rounded-md px-3 py-2.5 text-left ${series === shown ? 'bg-muted' : ''}`}
                                         >
                                             <span className="mr-auto flex min-w-0 flex-col gap-0.5">
@@ -340,7 +361,17 @@ export default function RecordResults({ ehrId, record, leftOut, cut, results, no
                                     );
                                 })}
                             </nav>
-                            <div className="min-w-0 flex-[4_1_560px]">
+                            <div className="flex min-w-0 flex-col gap-4 @min-[776px]:flex-[4_1_560px]">
+                                <Button
+                                    ref={back}
+                                    type="button"
+                                    variant="outline"
+                                    className="scroll-mt-20 self-start @min-[776px]:hidden"
+                                    onClick={toList}
+                                >
+                                    <ArrowUpIcon aria-hidden="true" data-icon="inline-start" />
+                                    {t.back}
+                                </Button>
                                 <AnalyteResults key={shown.key} ehrId={ehrId} series={shown} />
                             </div>
                         </div>

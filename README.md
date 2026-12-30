@@ -75,7 +75,7 @@ need structured, queryable clinical data.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="website/book/src/viewer/img/record-summary-dark.png">
-  <img src="website/book/src/viewer/img/record-summary.png" alt="The FerroEHR Viewer record summary of an invented patient: the latest vital signs with their NEWS2 score, the recent compositions, the problems, the medication and the allergies">
+  <img src="website/book/src/viewer/img/record-summary.png" alt="The FerroEHR Viewer record summary of an invented patient: the allergies, the latest vital signs with their NEWS2 score, the recent compositions, the problems and the medication">
 </picture>
 
 ## What it implements

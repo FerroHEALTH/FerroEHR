@@ -251,7 +251,8 @@ which then reads "Mean over 24 hours".
 
 The **Summary** shows the record's four latest compositions with their
 composer and start time, beside three lists read by AQL with the EHR id as
-the query's one parameter (ITS-REST 1.1.0, `POST /query/aql`):
+the query's one parameter (ITS-REST 1.1.0, `POST /query/aql`). The allergies stand
+first, so they are in sight when the record opens:
 
 - **Problems:** `openEHR-EHR-EVALUATION.problem_diagnosis.v1`, the name
   (`at0002`) and the onset (`at0077`).
@@ -274,7 +275,7 @@ draft** when it was given up. A draft over a finished version takes its place in
 every list, so the summary names such drafts at the top, each with a link to the
 latest finished version.
 
-![A record's summary: the latest vital signs with their NEWS2 score, the recent compositions, the problems, the medication and the allergies of an invented patient](img/record-summary.png)
+![A record's summary: the allergies, the latest vital signs with their NEWS2 score, the recent compositions, the problems and the medication of an invented patient](img/record-summary.png)
 
 [The same page in the dark theme](img/record-summary-dark.png)
 
@@ -425,7 +426,8 @@ a band between its two limits (a dashed line where it has one), and a table of e
 receiving laboratory. Units are written as on the Summary. The flag is the normal status the value carries or,
 when it carries none, its place against the normal range it carries
 (RM 1.2.0 `DV_ORDERED.normal_range`). Each result's time opens the
-composition that holds it.
+composition that holds it. On a phone the picked result comes into view, and **Back to
+the list** returns to the analytes.
 
 A result with a bound shows it, such as "< 5 ng/L", and is flagged from the
 normal range only when every value it can be lies outside it. The chart joins
