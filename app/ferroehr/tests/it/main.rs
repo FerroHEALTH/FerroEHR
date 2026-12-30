@@ -192,6 +192,7 @@ mod licence_stamp;
 mod load_of_the_erased;
 mod manufacturer;
 mod membership_relationships;
+mod moved_document_erased;
 mod moved_import_erased;
 mod multimedia_cloud;
 mod multimedia_collected;
