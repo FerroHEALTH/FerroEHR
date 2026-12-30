@@ -108,10 +108,12 @@ $$;
 COMMENT ON FUNCTION binding_changed() IS
     'When the statement changed at least one binding row (its transition table changed is not empty, or it is a TRUNCATE or a row trigger), stamps each change it made in binding_stamp with the transaction''s id: the parties of the rows, the number of the key of a key row it did not delete and the issuer of a group_external_id row; a statement that changed no row stamps nothing (#6284, #6875, #6974, #8686).';
 
--- The stamps that hold a key go, and one that names no row drops every held
--- lookup on every replica once.
-DELETE FROM binding_stamp WHERE change ? 'k';
-INSERT INTO binding_stamp AS t (change, stamped_xid) VALUES ('"*"'::jsonb, pg_current_xact_id())
+-- The stamps that hold a key go, and where one went, a stamp that names no row drops
+-- every held lookup on every replica once. A store without one gets no row, which each
+-- read that confirms the revisions would read.
+WITH gone AS (DELETE FROM binding_stamp WHERE change ? 'k' RETURNING 1)
+INSERT INTO binding_stamp AS t (change, stamped_xid)
+    SELECT '"*"'::jsonb, pg_current_xact_id() WHERE EXISTS (SELECT FROM gone)
     ON CONFLICT (change) DO UPDATE SET stamped_xid = EXCLUDED.stamped_xid;
 COMMENT ON COLUMN binding_stamp.change IS 'One change of a change set: {"p": party}, {"k": number of a login key}, {"g": issuer} or "*". Our own design.';
 
