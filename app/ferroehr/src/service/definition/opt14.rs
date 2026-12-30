@@ -280,8 +280,7 @@ impl FerroEhrService {
     ///
     /// NOTE: example generation is not spec-mandated; it is a convenience
     /// surface, produced from the template's cached [`WebTemplate`] by
-    /// [`example_instance`](openehr_sdt::flat::example::example_instance)
-    /// at the requested [`DetailLevel`], with a deterministic `uid` for the
+    /// [`example_instance`] at the requested [`DetailLevel`], with a deterministic `uid` for the
     /// `output` ([`ExampleType::Output`]) form.
     ///
     /// # Errors
