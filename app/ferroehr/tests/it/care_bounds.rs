@@ -17,7 +17,9 @@
 
 use serde_json::{Value, json};
 
-use crate::policy_fixtures::{CARE_PROVIDER, as_admin, care_provider, create, deaf, granting};
+use crate::policy_fixtures::{
+    CARE_PROVIDER, as_admin, care_provider, create, deaf, granting, hospital,
+};
 use crate::whole_repository::WholeRepository as _;
 use ferroehr::db::domain::{Domain, DomainPools};
 use ferroehr::error::ServiceError;
@@ -550,6 +552,66 @@ fn refused_unread<T: std::fmt::Debug>(result: Result<T, ServiceError>, why: &str
         detail.contains("covers_for") && detail.contains(why),
         "{why}: {detail}"
     );
+}
+
+/// Two `ORGANISATION`s of one identifier leave open who the provider is, so a
+/// relationship naming it is refused until one of them has it alone. The one
+/// that is stored goes on, and a load of the store's own archive lands it
+/// after the two organisations.
+#[tokio::test]
+async fn a_provider_two_organisations_are_named_by_is_refused() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = replica(&db.pool()).await;
+    svc.put_access_policy(&PolicyPrecondition::Create, &policy("P30D", &json!({})))
+        .await
+        .expect("the policy");
+    care_provider(&svc, CARE_PROVIDER).await;
+    let annexe = hospital((CARE_PROVIDER.0, "annexe"));
+    let (annexe, first) = create(&svc, PartyKind::Organisation, &annexe)
+        .await
+        .expect("another organisation");
+    let (patient, _) = create(&svc, PartyKind::Person, &party("PERSON", "Patient"))
+        .await
+        .expect("the patient");
+    let (team, _) = create(&svc, PartyKind::Group, &party("GROUP", "Cardiology"))
+        .await
+        .expect("the team");
+    let stay = care_of(
+        patient,
+        ("GROUP", &team.to_string()),
+        "ATND",
+        &interval("2026-11-01", Some("2026-11-20")),
+    );
+    let (stored, _) = relate(&svc, &stay).await.expect("one provider");
+    let mut write = WriteRequest::new(crate::typed_body::typed(&hospital(CARE_PROVIDER)));
+    write.lifecycle_state = Some("532".to_owned());
+    write.preceding = Some(first.parse().expect("an OBJECT_VERSION_ID"));
+    let held = crate::fixtures::if_match(&first);
+    as_admin(async {
+        Box::pin(svc.party_update(PartyKind::Organisation, annexe, held, write)).await
+    })
+    .await
+    .expect("the other organisation takes the identifier");
+    refused(relate(&svc, &stay).await, "/details");
+
+    let dir = crate::admin_fixture::archive_dir();
+    let spec = ferroehr::service::admin::types::ExportSpec::canonical_json(1);
+    let exported = svc.export_ehrs(dir.clone(), spec).await;
+    let exported = exported.expect("the export");
+    assert!(exported.iter().all(|r| r.dump_status), "{exported:?}");
+    let restored_db = testkit::db().await.expect("testkit database");
+    let restored = replica(&restored_db.pool()).await;
+    restored
+        .put_access_policy(&PolicyPrecondition::Create, &policy("P30D", &json!({})))
+        .await
+        .expect("the policy of the restored store");
+    let reports = restored.load_ehrs(dir.clone()).await.expect("the load");
+    assert!(reports.iter().all(|r| r.dump_status), "{reports:?}");
+    crate::fixtures::relationship_now(&restored, stored.to_string())
+        .await
+        .expect("the stored relationship is in the restored store");
+    refused(relate(&restored, &stay).await, "/details");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[tokio::test]

@@ -222,8 +222,31 @@ async fn write_provider(tx: &mut PgConnection, head: GrantHead<'_>) -> Result<bo
 /// The provider identifier the live `head` carries, `(issuer, id)`.
 fn provider_of(head: GrantHead<'_>) -> Option<(&str, &str)> {
     head.live()
-        .and_then(|facts| facts.grants.identifier.as_ref())
+        .and_then(|facts| facts.grants.identifier())
         .map(|(issuer, id)| (issuer.as_str(), id.as_str()))
+}
+
+/// Whether an `ORGANISATION` other than `party` is the provider `(issuer, id)`
+/// names: `$1` the issuer, `$2` the id, `$3` the party.
+pub const PROVIDER_HELD: &str = "SELECT EXISTS (SELECT 1 FROM binding_provider p \
+     WHERE p.issuer = $1 AND p.id = $2 AND p.party_id <> $3)";
+
+/// Whether an `ORGANISATION` other than `party` is the provider the identifier
+/// `(issuer, id)` names, in one key read on `tx`.
+///
+/// # Errors
+/// Returns [`StorageError::Database`] on a driver failure.
+pub(crate) async fn provider_held(
+    tx: &mut PgConnection,
+    (issuer, id): &(String, String),
+    party: Uuid,
+) -> Result<bool, StorageError> {
+    Ok(sqlx::query_scalar(PROVIDER_HELD)
+        .bind(issuer)
+        .bind(id)
+        .bind(party)
+        .fetch_one(&mut *tx)
+        .await?)
 }
 
 /// The step that deletes the provider row of `head` when it carries no
