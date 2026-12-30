@@ -135,7 +135,7 @@ pub(super) fn count_element(
 
 /// A Web Template with one event, whose items are the elements `texts` name,
 /// each under its `occurrences`.
-fn elements(rows: &[(&[&str], Intervalofinteger)]) -> WebTemplate {
+pub(super) fn elements(rows: &[(&[&str], Intervalofinteger)]) -> WebTemplate {
     repeated(|events| {
         events.children.truncate(1);
         let event = baseline(events);
@@ -183,7 +183,7 @@ fn set_elements(record: &mut Value, held: &[(&str, i64)]) {
 }
 
 /// The kinds of finding `wt` has on an example whose one event holds `held`.
-fn found(wt: &WebTemplate, held: &[(&str, i64)]) -> Vec<ValidationKind> {
+pub(super) fn found(wt: &WebTemplate, held: &[(&str, i64)]) -> Vec<ValidationKind> {
     let mut record = with_named_events(wt, &["Baseline"]);
     set_elements(&mut record, held);
     kinds(&record, wt)

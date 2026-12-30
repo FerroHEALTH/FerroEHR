@@ -1,0 +1,145 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! A node under the id of siblings that all have a fixed name, whose own name
+//! is none of theirs, is held to the template by each route that commits it
+//! (AOM 1.4 `c_attribute.adoc`, `any_allowed`).
+
+use axum::Router;
+use http::{StatusCode, header};
+use serde_json::{Value, json};
+
+use crate::common::{self, BASE, etag_uid, send};
+use crate::composition_validation_http::{item_narrowing_composition, item_narrowing_opt};
+
+/// The template every case commits under.
+const TEMPLATE: &str = "third_name.v1";
+
+/// The template with a "First" and a "Second" element of one id, each a count of
+/// zero to ten.
+fn template() -> String {
+    let once = "<lower_included>true</lower_included><upper_included>true</upper_included>\
+                <lower_unbounded>false</lower_unbounded><upper_unbounded>false</upper_unbounded>\
+                <lower>1</lower><upper>1</upper>";
+    let single = |attribute: &str, child: String| {
+        format!(
+            r#"<attributes xsi:type="C_SINGLE_ATTRIBUTE"><rm_attribute_name>{attribute}</rm_attribute_name><existence>{once}</existence>{child}</attributes>"#
+        )
+    };
+    let object = |rm_type: &str, inner: String| {
+        format!(
+            r#"<children xsi:type="C_COMPLEX_OBJECT"><rm_type_name>{rm_type}</rm_type_name><occurrences>{once}</occurrences><node_id />{inner}</children>"#
+        )
+    };
+    let primitive = |rm_type: &str, item: String| {
+        format!(
+            r#"<children xsi:type="C_PRIMITIVE_OBJECT"><rm_type_name>{rm_type}</rm_type_name><occurrences>{once}</occurrences><node_id />{item}</children>"#
+        )
+    };
+    let ten = once.replace(
+        "<lower>1</lower><upper>1</upper>",
+        "<lower>0</lower><upper>10</upper>",
+    );
+    let range = format!(r#"<item xsi:type="C_INTEGER"><range>{ten}</range></item>"#);
+    let count = object("DV_COUNT", single("magnitude", primitive("INTEGER", range)));
+    let constrained = |name: &str| {
+        let text = format!(r#"<item xsi:type="C_STRING"><list>{name}</list></item>"#);
+        let name = object("DV_TEXT", single("value", primitive("STRING", text)));
+        format!("{}{}", single("name", name), single("value", count.clone()))
+    };
+    let opt = item_narrowing_opt(TEMPLATE, "6f0b7a0e-3c1d-4a55-9d0e-51c2a7be8272", "ELEMENT");
+    let start = opt
+        .find(r#"<children xsi:type="C_COMPLEX_OBJECT"><rm_type_name>ELEMENT<"#)
+        .expect("the element");
+    let end = "<node_id>at0004</node_id></children>";
+    let (before, rest) = opt.split_at(start);
+    let (element, after) = rest.split_once(end).expect("the element's end");
+    let sibling = |name| {
+        format!(
+            "{element}<node_id>at0004</node_id>{}</children>",
+            constrained(name)
+        )
+    };
+    format!("{before}{}{}{after}", sibling("First"), sibling("Second"))
+}
+
+/// A COMPOSITION with one element named `name` that counts `magnitude`.
+fn composition(name: &str, magnitude: i64) -> Value {
+    item_narrowing_composition(
+        TEMPLATE,
+        &json!({
+            "_type": "ELEMENT",
+            "name": { "_type": "DV_TEXT", "value": name },
+            "archetype_node_id": "at0004",
+            "value": { "_type": "DV_COUNT", "magnitude": magnitude },
+        }),
+    )
+}
+
+/// A fresh EHR beside the uploaded template.
+async fn app() -> (testkit::TestDb, Router, String) {
+    let (pg, app) = common::test_router().await;
+    let (status, h, body) = send(&app, common::req("POST", format!("{BASE}/ehr")).build()).await;
+    assert_eq!(status, StatusCode::CREATED, "ehr create: {body}");
+    let upload = common::req("POST", format!("{BASE}/definition/template/adl1.4"))
+        .header(header::CONTENT_TYPE, "application/xml")
+        .body(template())
+        .build();
+    let (status, _h, body) = send(&app, upload).await;
+    assert_eq!(status, StatusCode::CREATED, "OPT upload: {body}");
+    (pg, app, etag_uid(&h))
+}
+
+#[tokio::test]
+async fn a_composition_with_a_node_under_a_third_name_is_checked() {
+    let (_pg, app, ehr) = app().await;
+    for (name, magnitude, expected) in [
+        ("Second", 5, StatusCode::CREATED),
+        ("Second", 99, StatusCode::UNPROCESSABLE_ENTITY),
+        ("Other", 99, StatusCode::UNPROCESSABLE_ENTITY),
+    ] {
+        let commit = common::req("POST", format!("{BASE}/ehr/{ehr}/composition"))
+            .json(composition(name, magnitude).to_string())
+            .build();
+        let (status, _h, body) = send(&app, commit).await;
+        assert_eq!(status, expected, "{name} {magnitude}: {body}");
+    }
+}
+
+#[tokio::test]
+async fn a_contribution_with_a_node_under_a_third_name_is_checked() {
+    let (_pg, app, ehr) = app().await;
+    let coded = |code: &str, value: &str| {
+        json!({
+            "_type": "DV_CODED_TEXT", "value": value,
+            "defining_code": {
+                "_type": "CODE_PHRASE",
+                "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" },
+                "code_string": code,
+            },
+        })
+    };
+    let audit = json!({
+        "change_type": coded("249", "creation"),
+        "committer": { "_type": "PARTY_IDENTIFIED", "name": "test" },
+    });
+    for (name, magnitude, expected) in [
+        ("Second", 5, StatusCode::CREATED),
+        ("Second", 99, StatusCode::UNPROCESSABLE_ENTITY),
+        ("Other", 99, StatusCode::UNPROCESSABLE_ENTITY),
+    ] {
+        let body = json!({
+            "versions": [{
+                "data": composition(name, magnitude),
+                "lifecycle_state": coded("532", "complete"),
+                "commit_audit": audit,
+            }],
+            "audit": audit,
+        });
+        let commit = common::req("POST", format!("{BASE}/ehr/{ehr}/contribution"))
+            .json(body.to_string())
+            .build();
+        let (status, _h, body) = send(&app, commit).await;
+        assert_eq!(status, expected, "{name} {magnitude}: {body}");
+    }
+}
