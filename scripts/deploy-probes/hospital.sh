@@ -1269,6 +1269,7 @@ probes_hospital() {
   hospital_viewer_extensions
   hospital_viewer_form
   hospital_viewer_states
+  hospital_viewer_allergies
   hospital_log
   hospital_pixm
 
@@ -2094,6 +2095,91 @@ hospital_viewer_sections() {
     | "\(.problems.state) \(.medication.state) \(.allergies.state)"')" "the lists of the summary with their sections"
   h_viewer_leave
   probe_done
+}
+
+# An allergy in either version of its archetype (#8794): one record holds version
+# 1, one version 2 and one both. Version 2 calls at0064 "Unconfirmed", where
+# version 1 says "Likely", keeps the manifestation in
+# CLUSTER.adverse_reaction_event.v1 and says in at0130 whether it is active.
+hospital_viewer_allergies() {
+  probe "P-HOSP-VIEWER-ALLERGIES" "$PROBE_WORKING" "server" "#8794" \
+    "the summary shows an allergy of version 1 and of version 2 of its archetype, each status as its version defines it"
+  local file record
+  # The published template of version 2 is a section, so the probe puts it in the
+  # minimal composition, without the value sets of a terminology server.
+  awk 'NR == FNR { if (/^  <definition>/) take = 1; else if (/^  <\/definition>/) take = 0; else if (take) section = section $0 "\n"; next }
+    /^      <children xsi:type="C_ARCHETYPE_ROOT">/ { print; printf "%s", section; skip = 1; next }
+    /^      <\/children>/ { skip = 0 } !skip' corpus/templates/ckm/full/ips-allergies-and-intolerances.opt corpus/fixtures/opt/valid/minimal_instruction.opt \
+    | sed -e 's/minimal_instruction\.en\.v1/ferroehr_probe_allergies.v1/' -e 's/C_CODE_REFERENCE/C_CODE_PHRASE/; /<referenceSetUri>/d' \
+    > "$PROBE_TMP/allergies.opt"
+  for file in corpus/templates/ckm/international-patient-summary.opt "$PROBE_TMP/allergies.opt"; do
+    h_call 1 admin POST /definition/template/adl1.4 "@$file" "" application/xml
+    [[ "$H_CODE" = 201 || "$H_CODE" = 409 ]] || h_fail_call "the template ${file##*/}"
+  done
+  h_allergy_first dutch Penicillin
+  h_allergy_second several Latex at0064 Unconfirmed at0131 Active
+  h_allergy_second several Kiwi at0065 Confirmed at0132 Inactive
+  h_allergy_second several Peanut at0066 Refuted at0131 Active
+  h_allergy_first objecting Penicillin
+  h_allergy_second objecting Latex at0065 Confirmed at0131 Active
+  if ! h_viewer_sign_in carla; then
+    probe_fail "Dr. Smit signed in to the viewer" "the sign-in stopped"
+    probe_done
+    return 0
+  fi
+  for record in "dutch:Penicillin likely Rash" \
+    "several:Kiwi resolved Hives, Latex unconfirmed Hives, Peanut refuted Hives" \
+    "objecting:Latex confirmed Hives, Penicillin likely Rash"; do
+    h_viewer_page "/patients/$(hv "ehr_${record%%:*}")"
+    assert_eq "200 read ${record#*:}" "$H_CODE $(h_viewer_prop '.props.summary.allergies | "\(.state) \([.value[]
+      | "\(.title) \(.certainty) \(.details | join("/"))"] | sort | join(", "))"')" "the allergies of the record ${record%%:*}"
+  done
+  h_viewer_leave
+  probe_done
+}
+
+# Commits an allergy to `substance`, likely and with a rash, into the record
+# `record` with version 1 of the archetype, in the patient summary of the corpus.
+h_allergy_first() {
+  local record="$1" substance="$2"
+  # shellcheck disable=SC2016 # $n belongs to jq, not this shell
+  h_commit_values "c_allergy_${record}_$substance" "$(hv "ehr_$record")" "$(jq -c --arg n "$substance" '
+    def allergy: .archetype_node_id == "openEHR-EHR-EVALUATION.adverse_reaction_risk.v1";
+    .content |= [.[] | if .name.value == "Allergies & Intolerances" then .items |= map(select(allergy))
+      elif .name.value | IN("Medication Summary", "Problem List")
+        then .items |= map(select(.archetype_node_id == "openEHR-EHR-EVALUATION.absence.v2"))
+      else empty end]
+    | (.content[].items[] | select(allergy) | .data.items[]) |= (
+        if .archetype_node_id == "at0002" then .value.value = $n
+        elif .archetype_node_id == "at0063" then .value.value = "Likely" | .value.defining_code.code_string = "at0064"
+        elif .archetype_node_id == "at0009" then (.items[] | select(.archetype_node_id == "at0011") | .value.value) = "Rash"
+        else . end)' corpus/templates/ckm/international-patient-summary.example.json)"
+}
+
+# Commits an allergy to `substance` with hives into the record `record` with
+# version 2 of the archetype: the code and the text of its verification status,
+# then those of its active or inactive status.
+h_allergy_second() {
+  local record="$1" substance="$2"
+  # shellcheck disable=SC2016 # the names belong to jq, not this shell
+  h_commit_values "c_allergy_${record}_$substance" "$(hv "ehr_$record")" "$(h_example ferroehr_probe_allergies.v1 \
+    | jq -c --arg n "$substance" --arg s "$3" --arg status "$4" --arg a "$5" --arg active "$6" '
+    def text: {_type:"DV_TEXT",value:.};
+    def coded($terminology; $code): {_type:"DV_CODED_TEXT",value:.,defining_code:{_type:"CODE_PHRASE",
+      terminology_id:{_type:"TERMINOLOGY_ID",value:$terminology},code_string:$code}};
+    def element($node; $name): {_type:"ELEMENT",archetype_node_id:$node,name:($name | text),value:.};
+    def root($type; $id; $name): {_type:$type,archetype_node_id:$id,name:($name | text),
+      archetype_details:{_type:"ARCHETYPED",archetype_id:{_type:"ARCHETYPE_ID",value:$id},rm_version:"1.2.0"}};
+    .content = [root("SECTION"; "openEHR-EHR-SECTION.adhoc.v1"; "IPS Allergies and Intolerances") + {items:[
+      root("EVALUATION"; "openEHR-EHR-EVALUATION.adverse_reaction_risk.v2"; "Adverse reaction risk") + {language,
+        encoding:{_type:"CODE_PHRASE",terminology_id:{_type:"TERMINOLOGY_ID",value:"IANA_character-sets"},code_string:"UTF-8"},
+        subject:{_type:"PARTY_SELF"},
+        data:{_type:"ITEM_TREE",archetype_node_id:"at0001",name:("Tree" | text),items:[
+          ($n | coded("probe"; "substance") | element("at0002"; "Substance")),
+          ($active | coded("local"; $a) | element("at0130"; "Active/inactive status")),
+          ($status | coded("local"; $s) | element("at0063"; "Verification status")),
+          root("CLUSTER"; "openEHR-EHR-CLUSTER.adverse_reaction_event.v1"; "Adverse reaction event")
+            + {items:["Hives" | coded("probe"; "hives") | element("at0006"; "Manifestation")]}]}}]}]')"
 }
 
 # The problems named `name` on the page h_viewer_page read: the headings of

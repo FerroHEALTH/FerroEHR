@@ -73,10 +73,13 @@ fn names(headings: Option<Vec<Heading>>) -> Option<Vec<String>> {
 }
 
 /// What an allergy's status says of it
-/// (`openEHR-EHR-EVALUATION.adverse_reaction_risk.v1`, `at0063`).
+/// (`openEHR-EHR-EVALUATION.adverse_reaction_risk` in either version, `at0063`,
+/// and `at0130` of version 2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Certainty {
+    /// Version 2 of the archetype: it has not been objectively verified.
+    Unconfirmed,
     /// A low level of certainty.
     Suspected,
     /// A reasonable level of certainty.
@@ -90,16 +93,20 @@ pub enum Certainty {
 }
 
 impl Certainty {
-    /// What the code `code` of the archetype says.
-    fn of(code: &str) -> Option<Self> {
-        Some(match code {
-            "at0127" => Self::Suspected,
-            "at0064" => Self::Likely,
-            "at0065" => Self::Confirmed,
-            "at0067" => Self::Resolved,
-            "at0066" => Self::Refuted,
-            _ => return None,
-        })
+    /// What the code `status` says in an entry of the archetype `id`, whose
+    /// versions give `at0064` another meaning, and `activity` beside it.
+    fn of(id: Option<&str>, status: Option<&str>, activity: Option<&str>) -> Option<Self> {
+        let second = id.and_then(|id| id.split('.').nth(2)) == Some("v2");
+        match status {
+            Some("at0066") => Some(Self::Refuted),
+            _ if activity == Some("at0132") => Some(Self::Resolved),
+            Some("at0127") => Some(Self::Suspected),
+            Some("at0064") if second => Some(Self::Unconfirmed),
+            Some("at0064") => Some(Self::Likely),
+            Some("at0065") => Some(Self::Confirmed),
+            Some("at0067") => Some(Self::Resolved),
+            _ => None,
+        }
     }
 }
 
@@ -136,16 +143,20 @@ impl From<Entry> for Item {
         let mut next = || cells.next().flatten();
         let (title, reaction) = (next(), next());
         let (code, status) = (next(), next());
-        let certainty = code.as_deref().and_then(Certainty::of);
+        let (event, id, activity) = (next(), next(), next());
+        let certainty = Certainty::of(id.as_deref(), code.as_deref(), activity.as_deref());
         Self {
             about: entry.subject.as_ref().and_then(About::other),
             composition: entry.composition,
             draft: entry.draft,
             title,
-            details: [reaction, status.filter(|_text| certainty.is_none())]
-                .into_iter()
-                .flatten()
-                .collect(),
+            details: [
+                reaction.or(event),
+                status.filter(|_text| certainty.is_none()),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
             certainty,
             sections: names(entry.headings),
         }

@@ -38,6 +38,7 @@ export const summary: typeof en.summary = {
     allMedication: 'Alle {count} medicatieopdrachten van dit dossier',
     problemLists: { open: '{count} open', history: '{count} in de voorgeschiedenis', ended: '{count} beëindigd' },
     certainties: {
+        unconfirmed: 'Niet bevestigd',
         suspected: 'Vermoed',
         likely: 'Waarschijnlijk',
     },

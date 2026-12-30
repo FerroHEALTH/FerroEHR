@@ -1,0 +1,1 @@
+- The viewer's summary shows an allergy recorded with version 2 of the allergy archetype (`openEHR-EHR-EVALUATION.adverse_reaction_risk.v2`). It read version 1 alone, so a record whose allergies are all of version 2 said that the CDR returned no allergy.

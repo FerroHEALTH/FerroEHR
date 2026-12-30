@@ -802,6 +802,56 @@ async fn every_list_of_a_record_marks_the_rows_of_a_draft() {
     }
 }
 
+/// Version 2 of the allergy archetype calls `at0064` "Unconfirmed" where version
+/// 1 says "Likely", keeps the manifestation in a cluster of its own and says
+/// "Inactive" in `at0130` (`corpus/archetypes/ckm/adl14`,
+/// `openEHR-EHR-EVALUATION.adverse_reaction_risk`).
+#[tokio::test]
+async fn an_allergy_is_read_as_its_version_of_the_archetype_defines_it() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let row = |substance: &str, status: &str, version: &str, reactions: [&str; 2], active: &str| {
+        let [first, second] = reactions;
+        format!(
+            r#"["{DRAFTED}::example.cdr::1","532",{{"_type":"PARTY_SELF"}},"{substance}",{first},"{status}","Status",
+            {second},"openEHR-EHR-EVALUATION.adverse_reaction_risk.{version}",{active}]"#
+        )
+    };
+    let (rash, hives) = ([r#""Rash""#, "null"], ["null", r#""Hives""#]);
+    let (active, inactive) = (r#""at0131""#, r#""at0132""#);
+    let rows = [
+        row("Latex", "at0064", "v1", rash, "null"),
+        row("Latex", "at0064", "v2", hives, active),
+        row("Kiwi", "at0065", "v2", hives, active),
+        row("Peanut", "at0065", "v2", hives, inactive),
+        row("Amoxicillin", "at0066", "v2", hives, inactive),
+    ];
+    answer_rows(&viewer, ALLERGIES, &rows.join(",")).await;
+    viewer.serve_record().await.expect("the record's reads");
+    let summary = viewer
+        .app
+        .get(format!("/patients/{EHR}"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    let summary = summary.assert_inertia();
+    for (index, (certainty, reaction)) in [
+        ("likely", "Rash"),
+        ("unconfirmed", "Hives"),
+        ("confirmed", "Hives"),
+        ("resolved", "Hives"),
+        ("refuted", "Hives"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let item = format!("summary.allergies.value.{index}");
+        summary
+            .equals(&format!("{item}.certainty"), certainty)
+            .equals(&format!("{item}.details.0"), reaction)
+            .has_count(&format!("{item}.details"), 1);
+    }
+}
+
 /// A row without a state could be a draft, so its list is not drawn as finished.
 #[tokio::test]
 async fn a_list_whose_rows_name_no_state_is_drawn_as_its_failure() {
