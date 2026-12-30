@@ -459,9 +459,22 @@ How to move a running deployment to a new release, and how long a release is sup
   version references.
   In a rolling upgrade, a replica on v6.0.0-rc20 that erases an EHR empties such a document
   too and leaves its images: run the sweep once the last old replica has stopped. One on
-  v6.0.0-rc19 or earlier leaves the content, so erase no EHR through it. Until it stops, an
-  old replica also stores a committer that a sender states in the shared table:
+  v6.0.0-rc19 or earlier leaves the content, so erase no EHR through it. If one was, run
+  this as the owner of the clinical database once the last old replica has stopped, and the
+  sweep after it. It changes nothing where no such document is left:
+
+  ```sql
+  UPDATE clinical.undone_merge_decision u SET decision = 'leave', to_ehr_id = NULL, moved_to = NULL
+   WHERE u.decision = 'move' AND u.done_at IS NOT NULL
+     AND NOT EXISTS (SELECT FROM clinical.ehr e WHERE e.id = u.to_ehr_id);
+  ```
+
+  Until it stops, an old replica also stores a committer that a sender states in the shared
+  table:
   [look there](operations-admin-apis.md#physical-deletion) after the next erasure.
+- **The erasure of an EHR no longer reads the archive of all others.** The clinical migration
+  `0045` builds three indexes on the cold tier and reads its versions and attestations for it.
+  Reads and commits go on meanwhile; archiving, restoring from the archive and erasing wait.
 - **Run no `pg_dump` while the server upgrades.** A dump holds a lock on every table
   until it ends, so a migration that alters one does not get its lock, and after five
   minutes the start ends with `75`. The clinical migrations `0020` and `0028` and the

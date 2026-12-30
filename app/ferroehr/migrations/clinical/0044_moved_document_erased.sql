@@ -103,6 +103,11 @@ BEGIN
      WHERE b.tier = stands_in AND b.vo_id = OLD.vo_id AND b.sys_version <= last_moved;
     DELETE FROM version_notice q WHERE q.vo_id = OLD.vo_id AND q.sys_version <= last_moved;
     DELETE FROM item_tag g WHERE g.ehr_id = OLD.ehr_id AND g.target_vo_id = OLD.vo_id;
+    -- Why it was held back from the person or restricted; that and when it was stays.
+    UPDATE access_delay a SET note = NULL
+     WHERE a.ehr_id = OLD.ehr_id AND a.vo_id = OLD.vo_id AND a.note IS NOT NULL;
+    UPDATE restriction r SET note = NULL
+     WHERE r.ehr_id = OLD.ehr_id AND r.vo_id = OLD.vo_id AND r.note IS NOT NULL;
     -- A version somebody committed here afterwards may hold the same content.
     DELETE FROM node n
      WHERE n.tier = stands_in AND n.vo_id = OLD.vo_id AND n.sys_version <= last_moved
@@ -143,12 +148,18 @@ BEGIN
 END;
 $$;
 REVOKE ALL ON FUNCTION moved_document_erased() FROM PUBLIC;
-COMMENT ON FUNCTION moved_document_erased() IS 'Empties the versions of a document that was moved into an EHR erased since, in the record it was written in, and says so in their audits. Our own design (#8693).';
+COMMENT ON FUNCTION moved_document_erased() IS 'Empties the versions of a document that was moved into an EHR erased since, and the notes on it, in the record it was written in, and says so in their audits. Our own design (#8693).';
 
 CREATE TRIGGER moved_document_erased AFTER UPDATE OF decision ON undone_merge_decision
     FOR EACH ROW
     WHEN (OLD.decision = 'move' AND OLD.done_at IS NOT NULL AND NEW.decision = 'leave')
     EXECUTE FUNCTION moved_document_erased();
+
+-- The journal of withdrawals does not hold the note of a restriction, so a change of it
+-- is no withdrawal: this file runs too while the journal cannot be written.
+DROP TRIGGER restriction_withdrawn ON restriction;
+CREATE TRIGGER restriction_withdrawn AFTER INSERT OR UPDATE OF lifted_at ON restriction
+    FOR EACH ROW EXECUTE FUNCTION withdrawal_noted('ehr_id');
 
 -- The erasure asks for the documents that went to its EHRs.
 CREATE INDEX ix_undone_merge_decision_to_ehr ON undone_merge_decision (to_ehr_id)

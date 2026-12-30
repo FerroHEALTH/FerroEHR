@@ -92,11 +92,13 @@ surviving version still references are removed from the object store.
 **A document that was moved into the EHR** after an undone merge of two patients is
 erased where it came from too. The other record keeps the place of each version as a
 deleted one, and its audit says when the content was erased. It names neither the
-erased record nor who wrote, sent or moved the document. An audit that also stands for a
+erased record nor who wrote, sent or moved the document. The signature and the
+attestations of these versions are removed, and so are the tags on the document. A hold or a
+restriction on it keeps its dates and loses its note. An audit that also stands for a
 document of the other patient stays as it is, with the committer and the description a
 sender stated: that of a CONTRIBUTION which brought documents of both, and the one audit an
 import has for all its versions. After an import, the deletion that follows the versions says
-that the content was erased.
+that the content was erased, and when.
 
 **A committer that a sender stated** is erased with the commit. FerroEHR 6.0.0-rc20
 and earlier candidates kept it in a table that many commits share when the server did not
@@ -143,6 +145,11 @@ Three more things stay after an erasure, and each can hold a name:
 The erasure does not find the first record in four cases: a backup from before the move was
 restored, the document was moved twice, its move stopped half way, or the repository was
 loaded from a dump. Look at the record a document was moved from by hand then.
+
+**An erasure answers `503` when the database cancels it.** It is one transaction, so nothing
+of the EHR is gone then, and the same request takes as long again. A very large record can need
+longer than the limits: raise `[server] request_timeout` and `[database] statement_timeout`
+both, restart the server, send the request again and set them back.
 
 Details that decide behaviour:
 
