@@ -616,6 +616,18 @@ A row where "Follow up" went and "Baseline" came is what to look for. A version 
 lost every event of the node id is not found this way. Look at each one, and put the
 name back as above.
 
+**An entry or a cluster beside an open slot.** Up to 6.0.0-rc20 the same happened
+where a template names an entry or a cluster and has an open slot beside it that
+takes the same archetype. A composition with only what fills the slot was shown
+under the path of the named one, and one that was written back has the name of the
+template. After 6.0.0-rc20 the read is answered with **406**, unless the template
+demands the named one: then what stands alone there is still
+[taken for it](using-the-api/content-negotiation.md).
+
+To find these versions, run the query with the class in the place of `EVENT`, for
+example `OBSERVATION` or `CLUSTER`, and the archetype id in the place of `at0002`.
+The `jq` line stays the same. The name the template gives is the one that came.
+
 ### Find the compositions a FLAT read will refuse
 
 From 6.0.0-rc17 on, a FLAT or STRUCTURED read is answered with **406** when the
@@ -652,8 +664,8 @@ the query, as `CONTAINS CLUSTER k[openEHR-EHR-CLUSTER.example.v1]`, and select
 `c/uid/value`.
 
 This finds the archetypes in slots. It does not find a value of a type the template
-does not offer, a node under a name of its own, or the workflow details of an
-action. After the upgrade, a FLAT read of the composition itself gives the answer
+does not offer, a node under a name of its own (after 6.0.0-rc20 also an entry or a cluster
+beside an open slot that takes its archetype), or the workflow details of an action. After the upgrade, a FLAT read of the composition itself gives the answer
 for all of them.
 
 ## How long the version you pinned is supported

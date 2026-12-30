@@ -38,6 +38,7 @@ mod list_families;
 mod mandatory_nodes;
 mod master05_tables;
 mod model_walkgen;
+mod named_beside_slot;
 mod nothing_passed_over;
 mod null_flavour;
 mod number_of_a_code;

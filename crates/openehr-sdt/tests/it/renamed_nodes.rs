@@ -11,7 +11,6 @@
 //! Name-based Predicate"). Each sibling has its own occurrences (AOM 1.4
 //! `master04-constraint_model_package.adoc` §occurrences).
 
-use openehr_its::opt14;
 use openehr_its::opt14::types::{
     ArchetypeSlot, CAttribute, CComplexObject, CInteger, CMultipleAttribute, CObject, CPrimitive,
     CPrimitiveObject, CSingleAttribute, Intervalofinteger,
@@ -21,17 +20,16 @@ use openehr_sdt::flat::convert::composition_to_flat;
 use openehr_sdt::flat::error::FlatError;
 use openehr_sdt::flat::navigate::Navigator;
 use openehr_sdt::flat::validation::validate_archetype_conformance;
-use openehr_sdt::flat::webtemplate::builder::build_web_template;
 use openehr_sdt::flat::webtemplate::model::WebTemplate;
 use openehr_sdt::rm_instance::ValidationKind;
 use serde_json::{Value, json};
 
 use super::allowed_instances::{
-    REPEATED, assert_rows, baseline, repeated, unnamed_baseline, with_named_events,
+    assert_rows, baseline, repeated, unnamed_baseline, with_named_events,
 };
 
 /// The interval `lower..upper`, `None` for no upper limit.
-fn bounds(lower: i32, upper: Option<i32>) -> Intervalofinteger {
+pub(super) fn bounds(lower: i32, upper: Option<i32>) -> Intervalofinteger {
     Intervalofinteger {
         lower_included: Some(true),
         upper_included: upper.map(|_| true),
@@ -43,7 +41,7 @@ fn bounds(lower: i32, upper: Option<i32>) -> Intervalofinteger {
 }
 
 /// The `name` constraint among `attributes`.
-fn name_of(attributes: &[CAttribute]) -> CAttribute {
+pub(super) fn name_of(attributes: &[CAttribute]) -> CAttribute {
     attributes
         .iter()
         .find(|a| matches!(a, CAttribute::CSingleAttribute(a) if a.rm_attribute_name == "name"))
@@ -53,7 +51,7 @@ fn name_of(attributes: &[CAttribute]) -> CAttribute {
 
 /// `name`, a constraint of the fixture on `LOCATABLE.name`, with `texts` as the
 /// texts it allows.
-fn naming(mut name: CAttribute, texts: &[&str]) -> CAttribute {
+pub(super) fn naming(mut name: CAttribute, texts: &[&str]) -> CAttribute {
     let list = match &mut name {
         CAttribute::CSingleAttribute(name) => match name.children.first_mut() {
             Some(CObject::CComplexObject(text)) => match text.attributes.first_mut() {
@@ -99,7 +97,7 @@ fn items(event: &mut CComplexObject) -> &mut CMultipleAttribute {
 
 /// `ELEMENT[at0004]` under `occurrences`, named one of `texts`, with a
 /// `DV_COUNT` of zero to ten.
-fn count_element(
+pub(super) fn count_element(
     name: &CAttribute,
     texts: &[&str],
     occurrences: Intervalofinteger,
@@ -191,7 +189,7 @@ fn found(wt: &WebTemplate, held: &[(&str, i64)]) -> Vec<ValidationKind> {
     kinds(&record, wt)
 }
 
-fn kinds(record: &Value, wt: &WebTemplate) -> Vec<ValidationKind> {
+pub(super) fn kinds(record: &Value, wt: &WebTemplate) -> Vec<ValidationKind> {
     validate_archetype_conformance(record, wt)
         .into_iter()
         .map(|m| m.kind)
@@ -277,49 +275,6 @@ fn a_renamed_element_is_found_at_each_of_two_places() {
             "{names:?}"
         );
     }
-}
-
-/// An open slot stays in the template beside the archetype that fills it (AOM
-/// 1.4 `c_attribute.adoc`), so a second one under another name fills the slot.
-#[test]
-fn a_renamed_second_entry_fills_the_slot_beside_the_named_one() {
-    let mut opt = opt14::from_xml(REPEATED).unwrap_or_else(|e| panic!("parse: {e}"));
-    let content = opt.definition.attributes.iter_mut().find_map(|a| match a {
-        CAttribute::CMultipleAttribute(a) if a.rm_attribute_name == "content" => Some(a),
-        _ => None,
-    });
-    let content = content.unwrap_or_else(|| panic!("the fixture constrains content"));
-    let Some(CObject::CArchetypeRoot(root)) = content.children.first_mut() else {
-        panic!("the fixture constrains an entry");
-    };
-    let event = match root.attributes.first() {
-        Some(CAttribute::CSingleAttribute(data)) => match data.children.first() {
-            Some(CObject::CComplexObject(history)) => history.attributes.first(),
-            _ => None,
-        },
-        _ => None,
-    };
-    let Some(CAttribute::CMultipleAttribute(events)) = event else {
-        panic!("the fixture constrains events");
-    };
-    let name = name_of(&baseline(&mut events.clone()).attributes);
-    root.attributes.push(naming(name, &["Seated"]));
-    root.occurrences = bounds(0, Some(1));
-    content.children.push(CObject::ArchetypeSlot(ArchetypeSlot {
-        rm_type_name: "OBSERVATION".to_owned(),
-        occurrences: bounds(0, None),
-        node_id: "at0009".to_owned(),
-        includes: Vec::new(),
-        excludes: Vec::new(),
-    }));
-    let wt = build_web_template(&opt).unwrap_or_else(|e| panic!("build: {e}"));
-    let mut record = with_named_events(&wt, &["Follow up"]);
-    let mut entry = record["content"][0].clone();
-    entry["name"]["value"] = json!("Seated");
-    let mut second = entry.clone();
-    second["name"]["value"] = json!("Standing");
-    record["content"] = json!([entry, second]);
-    assert_eq!(kinds(&record, &wt), []);
 }
 
 // ── siblings the Web Template cannot tell apart ─────────────────────────────
