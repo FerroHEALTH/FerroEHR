@@ -38,7 +38,13 @@ and which purposes it may declare are rules of the access policy too, never
 elements of a capability. A SCIM client writes these `ROLE`s from a User's
 `roles`, within the roles its grant admits
 ([SCIM roles](installation/config-scim.md#roles)), so your identity
-provider assigns roles and the access policy says what each may do.
+provider assigns roles and the access policy says what each may do. A
+`ROLE` with such a coded name, of any template, is written, changed and
+deleted by a caller holding `admin_role` or by that SCIM client. Any other
+writer of the demographic store, such as a client granted
+`access_demographic` or a caller with the product scope alone, is answered
+`403`, by the `ROLE`'s own route, in a CONTRIBUTION and in an extract; a
+`ROLE` named in text is theirs to write.
 
 **Organisation types.** An `ORGANISATION` whose `name` is a `DV_CODED_TEXT`
 of the terminology your jurisdiction names, such as a national care
@@ -47,7 +53,14 @@ acting for that provider acts for an organisation of that type, and a
 caller admitted under a federation agreement acts for one of each type its
 token attests in `provider.facility_type`. A [controller
 rule](access-policy.md#controller-rules) names them in an `applies_to` entry's
-`organisation_type`, compared by terminology and code.
+`organisation_type`, compared by terminology and code. Whoever writes the
+demographic store registers an `ORGANISATION` with its type and its
+identifiers, unless another one is found by the first of them, and keeps the
+rest of it current. A caller holding `admin_role` registers one in that case
+too, changes the coded type and the identifiers, adds them to an `ORGANISATION`
+stored without them, and deletes one that has them or brings it back. The first
+identifier stays the first, since clients act for the organisation by it; the
+order of the others is no change.
 
 **Memberships.** A `PARTY_RELATIONSHIP` whose `name` or `details` carry
 `member_of` of `openehr_access`, and whose `source` is a professional's
@@ -92,7 +105,7 @@ upper bound, and the relationship stays, so the evaluator can apply a grace
 period after it. A relationship without a `care_role` or a `provider`, with a
 role outside its value set, or with a target of another kind is refused
 `422`, as is one whose `provider` names no `ORGANISATION` of the store by
-the identifier it carries, or whose `covers_for` names no party of its
+the identifier it carries, or more than one, or whose `covers_for` names no party of its
 `type`, names the target, or lacks its issuer, container id or type. A care relationship held in a `PERSON`'s `relationships` on an update of
 that `PERSON` is stored as a relationship of its own in the same
 contribution, under the same checks and with the same effect. One carrying
