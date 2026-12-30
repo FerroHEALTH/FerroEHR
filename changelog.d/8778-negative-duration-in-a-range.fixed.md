@@ -1,1 +1,1 @@
-- A negative duration is held to the range a template gives, for ADL 1.4 and ADL 2. Its minus sign was dropped, so `-P1Y` was stored where the range starts at `P0D`, and `-P3M` refused where it starts at `-P1Y`.
+- A duration is held to the range a template gives with its minus sign, which was dropped: `-P1Y` was stored where the range starts at `P0D`. A year counts 365.24 and a month 30.42 days there, as in AQL. An ADL 2 template's ranges on a date, a time and a duration and its pattern on a duration had no effect and are checked now.
