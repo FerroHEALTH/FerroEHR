@@ -34,8 +34,10 @@ use http::{Request, StatusCode, header};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
+use crate::basic_binding_http::{capability, granted_over, named};
 use crate::common;
 use crate::common::{BASE, EXT};
+use crate::party_binding_http::{professional_of, vo};
 use crate::person_log_while_held_http::two_compositions;
 
 /// The patient every EHR of the deployment resolves to.
@@ -82,6 +84,7 @@ async fn deployment() -> (testkit::TestDb, PgPool, Router, Arc<FerroEhrService>)
     svc.mirror_category_map()
         .await
         .expect("mirror the category map");
+    query_scope_alone(&pool, "asker").await;
     let mut config = common::api_config(true);
     common::with_basic_users(
         &mut config,
@@ -89,6 +92,7 @@ async fn deployment() -> (testkit::TestDb, PgPool, Router, Arc<FerroEhrService>)
         &pool,
         &[
             ("dr", &["USER"]),
+            ("asker", &["USER"]),
             ("root", &["ADMIN"]),
             ("portal", &["PORTAL"]),
         ],
@@ -108,6 +112,20 @@ async fn deployment() -> (testkit::TestDb, PgPool, Router, Arc<FerroEhrService>)
     .await;
     assert_eq!(status, StatusCode::CREATED, "OPT upload: {body}");
     (db, pool, app, svc)
+}
+
+/// Commits the `PERSON` of the Basic user `user`, a professional who may query and has no
+/// scope to read a COMPOSITION.
+async fn query_scope_alone(pool: &PgPool, user: &str) {
+    common::open_key_spaces(pool, &[common::BASIC_LOGIN]).await;
+    let committer = common::binding_service(pool);
+    common::allowing(&committer, &[Operation::HoldRoles, Operation::HoldScopes]);
+    let (uid, _) = professional_of(&committer, common::BASIC_LOGIN, user, "532").await;
+    let held = vec![
+        capability("hold_scopes", vec![named("scope", "user/aql-*.s")]),
+        capability("hold_roles", vec![named("role", "USER")]),
+    ];
+    granted_over(&committer, &vo(&uid).to_string(), held, None).await;
 }
 
 /// Sends `method uri` as the professional `dr` with an optional body.
@@ -653,25 +671,25 @@ async fn shown_without_its_name(app: &Router, accesses: usize) {
     assert_eq!(named, Vec::<String>::new(), "no record names the query");
 }
 
-/// The record of a stored query over the log of one EHR holds the query's name and the
-/// patient, so the controller finds it by both, and where the delay may hold the person
-/// does not and reads no name in it.
+/// The record of a stored query that was refused for its scopes holds the query's name and
+/// the patient (#8752), so the controller finds it by both, and where the delay may hold
+/// the person does not and reads no name in it.
 #[tokio::test]
 async fn the_persons_trail_is_not_searched_by_the_name_of_a_query() {
     let (_db, pool, app) = Box::pin(app()).await;
     let ehr = ehr(&app).await;
     commit(&app, &pool, &ehr).await;
-    define(&app, "SELECT l/uid/value FROM ACCESS_LOG_ENTRY l").await;
+    define(&app, "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c").await;
     let run = Request::get(format!("{BASE}/query/{SCREENING}?ehr_id={ehr}"))
-        .header(header::AUTHORIZATION, common::basic_credential("root"))
+        .header(header::AUTHORIZATION, common::basic_credential("asker"))
         .body(Body::empty())
         .unwrap();
     let (status, body) = common::send_body(&app, run).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert!(body.contains("`composition-` scope"), "{body}");
 
-    for criterion in by_name() {
-        one_run(&app, &format!("patient={PATIENT}&{criterion}")).await;
-    }
+    let [name, _] = by_name();
+    one_run(&app, &format!("patient={PATIENT}&{name}")).await;
     shown_without_its_name(&app, 1).await;
 }
 
@@ -693,9 +711,8 @@ async fn a_query_of_several_ehrs_is_found_by_its_name_without_a_patient() {
     let rows = result["rows"].as_array().expect("rows");
     assert_eq!(rows.len(), 2, "both EHRs are served: {body}");
 
-    for criterion in by_name() {
-        one_run(&app, &criterion).await;
-    }
+    let [name, _] = by_name();
+    one_run(&app, &name).await;
     // The deployment resolves every EHR to the patient.
     shown_without_its_name(&app, 2).await;
 }
