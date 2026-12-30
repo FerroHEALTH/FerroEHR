@@ -255,6 +255,7 @@ mod privacy_leak;
 mod privacy_policy;
 mod privacy_rules;
 mod privacy_verbatim_replay;
+mod provider_plans;
 mod pseudonymisation_boundary;
 mod record_subject;
 #[cfg(feature = "fhir")]
