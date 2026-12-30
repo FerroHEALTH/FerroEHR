@@ -1226,7 +1226,7 @@ expression: wt
                             "validation": {
                               "range": {
                                 "minOp": ">=",
-                                "min": 0
+                                "min": 1
                               }
                             },
                             "defaultValue": "1"

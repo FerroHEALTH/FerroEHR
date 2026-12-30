@@ -87,7 +87,7 @@ corpus/templates/blood_pressure.opt: 12 6bcbad063c1d8a7e
 corpus/templates/ckm/bc-breast-cancer-report.example.json: 12 2dbf15dc025d329c
 corpus/templates/ckm/bc-breast-cancer-report.opt: 12 3caa1fe9819a4d54
 corpus/templates/ckm/ccta-report.example.json: 12 221d760ca26ed414
-corpus/templates/ckm/ccta-report.opt: 15 cf374734643f58da
+corpus/templates/ckm/ccta-report.opt: 15 a7528e3f01660859
 corpus/templates/ckm/congenital-syphilis-case-investigation.example.json: 12 6f997b0ec28a7a51
 corpus/templates/ckm/congenital-syphilis-case-investigation.opt: 12 aec6bf3571724b25
 corpus/templates/ckm/covid19-infection-report.example.json: 12 2dbf15dc025d329c
@@ -101,22 +101,22 @@ corpus/templates/ckm/ereferral.opt: 12 5e4f10e4a7bc8b48
 corpus/templates/ckm/full/2024-master-infectious-disease-case-investigation-form-jm.opt: 12 aec6bf3571724b25
 corpus/templates/ckm/full/2025-master-infectious-disease-case-investigation-form-jm.opt: 12 aec6bf3571724b25
 corpus/templates/ckm/full/aboriginal-and-torres-strait-islander-health-check-master.opt: 9 22ec18454649ae00
-corpus/templates/ckm/full/accidental-poisoning-case-investigation-form.opt: 15 b8e091391677b464
+corpus/templates/ckm/full/accidental-poisoning-case-investigation-form.opt: 15 dc42fb7ca40de054
 corpus/templates/ckm/full/amd-assessment.opt: 9 acc223aaf43b4880
 corpus/templates/ckm/full/amd-treatment.opt: 11 56974553727a03d4
 corpus/templates/ckm/full/au-covid-19-likelihood-assessment.opt: 12 8001ac753f837446
 corpus/templates/ckm/full/british-columbia-cancer-agency-breast-cancer-synoptic-report.opt: 12 3caa1fe9819a4d54
-corpus/templates/ckm/full/ccta-report.opt: 15 cf374734643f58da
-corpus/templates/ckm/full/cg-assessment.opt: 15 c3a57d09e982cae1
+corpus/templates/ckm/full/ccta-report.opt: 15 a7528e3f01660859
+corpus/templates/ckm/full/cg-assessment.opt: 15 fcd74267d070ad03
 corpus/templates/ckm/full/cholera-case-investigation-form-jm.opt: 12 aec6bf3571724b25
 corpus/templates/ckm/full/class-1-notification-form-jm.opt: 12 aec6bf3571724b25
 corpus/templates/ckm/full/congenital-syphilis-case-investigation-form.opt: 12 aec6bf3571724b25
 corpus/templates/ckm/full/consultation-for-amd-assessment.opt: 14 d64ec3e15677b3de
-corpus/templates/ckm/full/consultation-for-patient-admission-in-dr-screening.opt: 15 36c2869b904d5379
-corpus/templates/ckm/full/covid-19-pneumonia-diagnosis-and-treatment-7th-edition.opt: 12 9357f29351046b4c
-corpus/templates/ckm/full/demo-with-hide-on-form.opt: 15 65e763f3f9bb6b93
+corpus/templates/ckm/full/consultation-for-patient-admission-in-dr-screening.opt: 15 7496af79d2329ca3
+corpus/templates/ckm/full/covid-19-pneumonia-diagnosis-and-treatment-7th-edition.opt: 12 45f86959cc90339f
+corpus/templates/ckm/full/demo-with-hide-on-form.opt: 15 6b1fa07b3163f97e
 corpus/templates/ckm/full/diagnostic-tests-for-monitoring-the-treatment-of-wet-amd.opt: 117 b31ec0dd1b2aa0f8
-corpus/templates/ckm/full/diagnostic-tests-in-the-dr-screening-service.opt: 120 31e31a88872dbdac
+corpus/templates/ckm/full/diagnostic-tests-in-the-dr-screening-service.opt: 120 8e86430519a321ce
 corpus/templates/ckm/full/diagnostic-tests-in-the-follow-up-of-cg.opt: 117 b31ec0dd1b2aa0f8
 corpus/templates/ckm/full/diphtheria-case-investigation-form.opt: 12 aec6bf3571724b25
 corpus/templates/ckm/full/dr-assessment.opt: 12 3caa1fe9819a4d54
@@ -127,14 +127,14 @@ corpus/templates/ckm/full/ear-revision-hip-arthroplasty-report.opt: 12 9bb2c5092
 corpus/templates/ckm/full/eprescription-epsos-contsys.opt: 14 5c2a0bc7a317ee4b
 corpus/templates/ckm/full/eprescription-fhir.opt: 9 e1d390fa0b28d987
 corpus/templates/ckm/full/ereferral.opt: 12 5e4f10e4a7bc8b48
-corpus/templates/ckm/full/examination-archetypes.opt: 12 31e899a291b1d9b5
+corpus/templates/ckm/full/examination-archetypes.opt: 12 8ecfce26042449b9
 corpus/templates/ckm/full/follow-up-schedule-for-cg.opt: 9 194fa7a853f3d9d0
 corpus/templates/ckm/full/follow-up-schedule-for-patients-with-suspected-dr.opt: 9 194fa7a853f3d9d0
 corpus/templates/ckm/full/follow-up-schedule-for-the-treatment-of-wet-amd.opt: 9 194fa7a853f3d9d0
 corpus/templates/ckm/full/follow-up.opt: 12 b8b4b2f805e234cf
-corpus/templates/ckm/full/gecco-core.opt: 19 0b40a1f63725bb11
+corpus/templates/ckm/full/gecco-core.opt: 19 ea1434e580295893
 corpus/templates/ckm/full/generic-lab-test-result-example-simple.opt: 16 4ca6fd687d4a88a9
-corpus/templates/ckm/full/gp-data-set.opt: 12 57dad38f842f7f43
+corpus/templates/ckm/full/gp-data-set.opt: 12 ac2637f98599d8f1
 corpus/templates/ckm/full/hansen-s-disease-case-investigation-form-jm.opt: 12 aec6bf3571724b25
 corpus/templates/ckm/full/hepatitis-b-c-case-investigation-form-jm.opt: 12 aec6bf3571724b25
 corpus/templates/ckm/full/international-patient-summary.opt: 18 6b9cd9ba372b7924
@@ -147,49 +147,49 @@ corpus/templates/ckm/full/odl-report-issues.opt: 16 49e6333786eb3b82
 corpus/templates/ckm/full/odl-report-vital-signs.opt: 12 06fc8440fa1c1b17
 corpus/templates/ckm/full/openehr-confirmed-covid-19-infection-report-v0-2.opt: 12 5923b83411cae12f
 corpus/templates/ckm/full/openehr-confirmed-covid-19-infection-report-v0.opt: 12 5923b83411cae12f
-corpus/templates/ckm/full/openehr-suspected-covid-19-assessment-v0.opt: 15 be16f07919e5cf64
-corpus/templates/ckm/full/openehr-suspected-covid-19-risk-assessment-nephrology-v0.opt: 17 56ca4054520f4eb9
-corpus/templates/ckm/full/openehr-suspected-covid-19-risk-assessment-v0.opt: 15 890f43f7539add3c
+corpus/templates/ckm/full/openehr-suspected-covid-19-assessment-v0.opt: 15 2cca9792a5bcc605
+corpus/templates/ckm/full/openehr-suspected-covid-19-risk-assessment-nephrology-v0.opt: 17 1311c0f78447e16e
+corpus/templates/ckm/full/openehr-suspected-covid-19-risk-assessment-v0.opt: 15 00138c45615d8b5d
 corpus/templates/ckm/full/ophthalmia-neonatorum-case-investigation-form.opt: 12 aec6bf3571724b25
 corpus/templates/ckm/full/pathological-breast-tumour-size.opt: 16 4ca6fd687d4a88a9
-corpus/templates/ckm/full/patient-admission-into-the-dr-screening-service.opt: 15 08815e6c3da26d20
-corpus/templates/ckm/full/patient-admission-into-the-follow-up-service-for-cg.opt: 231 7bd555baf180532f
+corpus/templates/ckm/full/patient-admission-into-the-dr-screening-service.opt: 15 3abf014d3d2afdda
+corpus/templates/ckm/full/patient-admission-into-the-follow-up-service-for-cg.opt: 231 183fb35c686aa805
 corpus/templates/ckm/full/patient-admission-into-the-long-term-treatment-for-wet-amd.opt: 228 76aaafd677ec12b7
 corpus/templates/ckm/full/pertussis-case-investigation-form.opt: 12 aec6bf3571724b25
 corpus/templates/ckm/full/pregnancy-ecosystem-testing.opt: 12 4e2f6bc84d68060c
 corpus/templates/ckm/full/problem-diagnosis-list-item-r1.opt: 6 aec64411d0fc70cf
 corpus/templates/ckm/full/rcpa-breast-cancer-structured-report-1st-edition-2010.opt: 12 3caa1fe9819a4d54
 corpus/templates/ckm/full/rheumatic-fever-heart-disease-case-investigation-form.opt: 12 aec6bf3571724b25
-corpus/templates/ckm/full/sars-event-notification.opt: 14 fa4aa8c413f2aa36
+corpus/templates/ckm/full/sars-event-notification.opt: 14 1f6c4897fef91f00
 corpus/templates/ckm/full/season-s-greetings.opt: 14 0556988d92578346
-corpus/templates/ckm/full/slovenia-res-primary-hip-arthroplasty-report.opt: 15 0e0ab6a8b1abe8e9
-corpus/templates/ckm/full/slovenia-res-revision-hip-arthroplasty-report.opt: 15 c5adef2ba6aa3229
-corpus/templates/ckm/full/suspected-covid-19-assessment-v0-1.opt: 15 be16f07919e5cf64
+corpus/templates/ckm/full/slovenia-res-primary-hip-arthroplasty-report.opt: 15 569c83c9b9f85fe3
+corpus/templates/ckm/full/slovenia-res-revision-hip-arthroplasty-report.opt: 15 5e3f1530be86325f
+corpus/templates/ckm/full/suspected-covid-19-assessment-v0-1.opt: 15 2cca9792a5bcc605
 corpus/templates/ckm/full/tetanus-case-investigation-form-jm.opt: 12 aec6bf3571724b25
-corpus/templates/ckm/full/treat-registry-report.opt: 15 685e142e7d644e6a
+corpus/templates/ckm/full/treat-registry-report.opt: 15 8f2e78182320f49b
 corpus/templates/ckm/full/typhoid-case-investigation-form-jm.opt: 12 aec6bf3571724b25
 corpus/templates/ckm/full/vaccination-list-item-r1.opt: 6 aec64411d0fc70cf
-corpus/templates/ckm/full/vital-signs.opt: 17 b3b621e7e4380840
+corpus/templates/ckm/full/vital-signs.opt: 17 ea4bb0b56c7071d7
 corpus/templates/ckm/full/wound-assert-report.opt: 16 b260261849ad71b5
 corpus/templates/ckm/full/yellow-fever-case-investigation-form-jm.opt: 12 aec6bf3571724b25
 corpus/templates/ckm/generic-lab-test-result.example.json: 12 dcbc9e59aecabfe3
 corpus/templates/ckm/generic-lab-test-result.opt: 16 4ca6fd687d4a88a9
 corpus/templates/ckm/gp-data-set.example.json: 12 deb13cc86c80dbc8
-corpus/templates/ckm/gp-data-set.opt: 12 57dad38f842f7f43
+corpus/templates/ckm/gp-data-set.opt: 12 ac2637f98599d8f1
 corpus/templates/ckm/international-patient-summary.example.json: 16 c89e3dfc441edff3
 corpus/templates/ckm/international-patient-summary.opt: 18 6b9cd9ba372b7924
 corpus/templates/ckm/medicines-list.example.json: 5 e2f8853cd0b90d16
 corpus/templates/ckm/medicines-list.opt: 6 aec64411d0fc70cf
 corpus/templates/ckm/poisoning-case-investigation.example.json: 12 0a45c0f961bda718
-corpus/templates/ckm/poisoning-case-investigation.opt: 15 b8e091391677b464
+corpus/templates/ckm/poisoning-case-investigation.opt: 15 dc42fb7ca40de054
 corpus/templates/ckm/problem-list.example.json: 5 e2f8853cd0b90d16
 corpus/templates/ckm/problem-list.opt: 6 aec64411d0fc70cf
 corpus/templates/ckm/sars-event-notification.example.json: 12 a5d6d55baad7f021
-corpus/templates/ckm/sars-event-notification.opt: 14 fa4aa8c413f2aa36
+corpus/templates/ckm/sars-event-notification.opt: 14 1f6c4897fef91f00
 corpus/templates/ckm/treat-registry-report.example.json: 12 2dbf15dc025d329c
-corpus/templates/ckm/treat-registry-report.opt: 15 685e142e7d644e6a
+corpus/templates/ckm/treat-registry-report.opt: 15 8f2e78182320f49b
 corpus/templates/ckm/vital-signs.example.json: 12 e6a49c6134d1ea54
-corpus/templates/ckm/vital-signs.opt: 17 b3b621e7e4380840
+corpus/templates/ckm/vital-signs.opt: 17 ea4bb0b56c7071d7
 corpus/templates/cnf.tpl.ecc_composition_content_cardinality.opt: 34 cc4310adb10c53ff
 corpus/templates/cnf.tpl.ecc_composition_context_existence.opt: 12 1cb58a91b6099a7e
 corpus/templates/cnf.tpl.ecc_event_state_existence.opt: 12 1cb58a91b6099a7e
@@ -199,7 +199,7 @@ corpus/templates/cnf.tpl.ecc_history_summary_existence.opt: 28 914327976146eb5e
 corpus/templates/cnf.tpl.ecc_item_structure_type_narrowing.opt: 6 aec64411d0fc70cf
 corpus/templates/cnf.tpl.ecc_observation_state_protocol_existence.opt: 12 1cb58a91b6099a7e
 corpus/templates/cnf.tpl.sf_interval_event.opt: 12 1cb58a91b6099a7e
-corpus/templates/count_list.opt: 36 eb26b4f8cf83a674
+corpus/templates/count_list.opt: 36 f7937599c1a0f35c
 corpus/templates/count_open.opt: 12 1cb58a91b6099a7e
 corpus/templates/count_range.opt: 12 1cb58a91b6099a7e
 corpus/templates/dt_boolean_c_boolean.opt: 12 1cb58a91b6099a7e
@@ -213,7 +213,7 @@ corpus/templates/dt_date_time_c_date_time.opt: 12 1cb58a91b6099a7e
 corpus/templates/dt_duration_c_duration.opt: 12 1cb58a91b6099a7e
 corpus/templates/dt_ehr_uri_c_string.opt: 12 1cb58a91b6099a7e
 corpus/templates/dt_identifier_c_string.opt: 12 1cb58a91b6099a7e
-corpus/templates/dt_multimedia_constraints.opt: 36 a9e02b8f16f5945c
+corpus/templates/dt_multimedia_constraints.opt: 36 ad7ef7be96bd9634
 corpus/templates/dt_parsable_c_string.opt: 12 1cb58a91b6099a7e
 corpus/templates/dt_text_c_string.opt: 12 1cb58a91b6099a7e
 corpus/templates/dt_time_c_time.opt: 12 1cb58a91b6099a7e
@@ -222,7 +222,7 @@ corpus/templates/dv_boolean_only_false.opt: 12 1cb58a91b6099a7e
 corpus/templates/dv_boolean_open.opt: 12 1cb58a91b6099a7e
 corpus/templates/dv_date_open.opt: 12 1cb58a91b6099a7e
 corpus/templates/dv_date_time_open.opt: 12 1cb58a91b6099a7e
-corpus/templates/dv_ehr_uri_list.opt: 36 aeae31e2c83a5788
+corpus/templates/dv_ehr_uri_list.opt: 36 5a79e64488ecd1bc
 corpus/templates/dv_ehr_uri_open.opt: 12 1cb58a91b6099a7e
 corpus/templates/dv_text_list.opt: 12 1cb58a91b6099a7e
 corpus/templates/dv_time_open.opt: 12 1cb58a91b6099a7e
@@ -249,8 +249,8 @@ corpus/templates/interval_proportion_type_percent.opt: 12 1cb58a91b6099a7e
 corpus/templates/interval_proportion_type_ratio.opt: 12 1cb58a91b6099a7e
 corpus/templates/interval_proportion_type_unitary.opt: 12 1cb58a91b6099a7e
 corpus/templates/interval_quantity_open.opt: 12 1cb58a91b6099a7e
-corpus/templates/interval_quantity_temp.opt: 15 a18c0f1ba02c1f6b
-corpus/templates/interval_scale_list.opt: 60 1158febba68fc0b0
+corpus/templates/interval_quantity_temp.opt: 15 1b3fa3e8b50101c7
+corpus/templates/interval_scale_list.opt: 60 25a908359225f9a8
 corpus/templates/interval_scale_open.opt: 12 1cb58a91b6099a7e
 corpus/templates/interval_time_field_validity.opt: 12 1cb58a91b6099a7e
 corpus/templates/interval_time_open.opt: 12 1cb58a91b6099a7e
@@ -259,7 +259,7 @@ corpus/templates/minimal_action.opt: 12 9b6fa9a5688896b0
 corpus/templates/minimal_event.opt: 12 7f0bc40ac37cdda8
 corpus/templates/minimal_persistent.opt: 12 1cb58a91b6099a7e
 corpus/templates/openehr-sdk-go/testkit/corpus/templates/Referral Request.v1.opt: 42 ffb7b67e5fa7140b
-corpus/templates/openehr-sdk-go/testkit/corpus/templates/blood_pressure_strict_existence.opt: 87 88895bee103cd23a
+corpus/templates/openehr-sdk-go/testkit/corpus/templates/blood_pressure_strict_existence.opt: 87 0a6fe77c25d97af9
 corpus/templates/openehr-sdk-go/testkit/corpus/templates/clinical_content_validation.opt: 6 aec64411d0fc70cf
 corpus/templates/openehr-sdk-go/testkit/corpus/templates/cluster-slot.ehrbase.org.v0.opt: 12 3caa1fe9819a4d54
 corpus/templates/openehr-sdk-go/testkit/corpus/templates/sdk_crosscheck_structure.v1.opt: 18 fdc826fa140b6aad
@@ -277,8 +277,8 @@ corpus/templates/proportion_type_unitary.opt: 12 1cb58a91b6099a7e
 corpus/templates/quantity_open.opt: 12 1cb58a91b6099a7e
 corpus/templates/quantity_property.opt: 12 1cb58a91b6099a7e
 corpus/templates/quantity_property_units.opt: 12 1cb58a91b6099a7e
-corpus/templates/quantity_property_units_mag.opt: 15 d83b6f5c1d6f9211
-corpus/templates/scale_list.opt: 36 0241ac2d8413406c
+corpus/templates/quantity_property_units_mag.opt: 15 a86dc1628cba509a
+corpus/templates/scale_list.opt: 36 aa0c5ca609a4f6ac
 corpus/templates/scale_open.opt: 12 1cb58a91b6099a7e
 corpus/templates/vitals.opt: 12 5e1a28634bd3918e
 crates/openehr-its/tests/fixtures/twins/all_types_systematic_tests_feeder_audit.valid.json: 34 0baf051717990836
@@ -317,7 +317,7 @@ crates/openehr-its/tests/vendor/openehr_sdk/composition/canonical_json/gecco_per
 crates/openehr-its/tests/vendor/openehr_sdk/composition/canonical_json/informe_amb_1_arquetip_OBS.json: 9 a37bb3e5c677bf66
 crates/openehr-its/tests/vendor/openehr_sdk/composition/canonical_json/interval_partial_date.json: 6 54864be92d5f4c61
 crates/openehr-its/tests/vendor/openehr_sdk/composition/canonical_json/ips_canonical.json: 16 c89e3dfc441edff3
-crates/openehr-its/tests/vendor/openehr_sdk/composition/canonical_json/ips_invalid.json: 148 a6350c1512559e5c
+crates/openehr-its/tests/vendor/openehr_sdk/composition/canonical_json/ips_invalid.json: 148 9852f4fb4b652e77
 crates/openehr-its/tests/vendor/openehr_sdk/composition/canonical_json/minimal_action2_1.json: 14 82fdb59333251593
 crates/openehr-its/tests/vendor/openehr_sdk/composition/canonical_json/minimal_evaluation.json: 15 cdd885d235cd640b
 crates/openehr-its/tests/vendor/openehr_sdk/composition/canonical_json/minimal_instruction.json: 9 fcb581a16eacacce
@@ -359,7 +359,7 @@ crates/openehr-sdt/tests/fixtures/better/MSE - Medication Event Case Summary.opt
 crates/openehr-sdt/tests/fixtures/better/NSI_test_information.opt: 15 d91b2702d3276d89
 crates/openehr-sdt/tests/fixtures/better/TM - Simple Vital Functions.opt: 9 660d6a0d7a4a10b1
 crates/openehr-sdt/tests/fixtures/better/TMC - Clinical Notes Report.opt: 12 d71c2eb55bb3f524
-crates/openehr-sdt/tests/fixtures/better/TMC - ICU -Ventilator device Report.opt: 12 5fa5bb235a4b1623
+crates/openehr-sdt/tests/fixtures/better/TMC - ICU -Ventilator device Report.opt: 12 8ee5ac04084f0362
 crates/openehr-sdt/tests/fixtures/better/TMDS - Breast pre-operative conference report.opt: 12 20f7b1f8235362f3
 crates/openehr-sdt/tests/fixtures/better/Test constrained subject.opt: 12 9b24016d3ffcdead
 crates/openehr-sdt/tests/fixtures/better/Testing Template N.opt: 8 7183f2f4a2b3d733
@@ -367,12 +367,12 @@ crates/openehr-sdt/tests/fixtures/better/Testing Template N1.opt: 8 7183f2f4a2b3
 crates/openehr-sdt/tests/fixtures/better/Testing Template N5.opt: 8 7183f2f4a2b3d733
 crates/openehr-sdt/tests/fixtures/better/Testing Template N6.opt: 8 7183f2f4a2b3d733
 crates/openehr-sdt/tests/fixtures/better/Testing Template.opt: 16 f5631bbf086ac83e
-crates/openehr-sdt/tests/fixtures/better/Testing.opt: 15 9303671aae85ab75
+crates/openehr-sdt/tests/fixtures/better/Testing.opt: 15 8c0934300f1959d9
 crates/openehr-sdt/tests/fixtures/better/XDS Document.opt: 24 b8914c1f1055332e
 crates/openehr-sdt/tests/fixtures/better/ZN - Assessment Scales Encounter.opt: 9 660d6a0d7a4a10b1
 crates/openehr-sdt/tests/fixtures/better/ZN - Assessment Scales Encounter2.opt: 9 660d6a0d7a4a10b1
 crates/openehr-sdt/tests/fixtures/better/ZN - Restraint.opt: 9 660d6a0d7a4a10b1
-crates/openehr-sdt/tests/fixtures/better/ZN - Vital Functions Encounter.opt: 12 26fb0aa319071741
+crates/openehr-sdt/tests/fixtures/better/ZN - Vital Functions Encounter.opt: 12 dedd32c4c27f9995
 crates/openehr-sdt/tests/fixtures/better/action test.opt: 52 a980076f6add0e39
 crates/openehr-sdt/tests/fixtures/better/adverse3.opt: 16 fb6ae42c8f17e02d
 crates/openehr-sdt/tests/fixtures/better/any_element.opt: 12 107a4d78e24ea85f
@@ -381,18 +381,18 @@ crates/openehr-sdt/tests/fixtures/better/clinical-summary-events2.opt: 14 ef5bad
 crates/openehr-sdt/tests/fixtures/better/inference_engine_result_set3.opt: 9 abefc3c5d15a0b13
 crates/openehr-sdt/tests/fixtures/better/initial2.opt: 12 9b9c805ed33ee2fb
 crates/openehr-sdt/tests/fixtures/better/medication_list.opt: 88 bb931b6432fa3655
-crates/openehr-sdt/tests/fixtures/better/openEHR-EHR-COMPOSITION.prevaccinal_examination.opt: 25 fb0e95f94d45d1e5
+crates/openehr-sdt/tests/fixtures/better/openEHR-EHR-COMPOSITION.prevaccinal_examination.opt: 25 e53e4ca32044bd02
 crates/openehr-sdt/tests/fixtures/better/openEHR-EHR-COMPOSITION.t_allergist_examination_child_lanit.opt: 19 c91936840ae8c39c
-crates/openehr-sdt/tests/fixtures/better/openEHR-EHR-COMPOSITION.t_anamnesis_gynecologist.opt: 19 1526bac25ac09608
-crates/openehr-sdt/tests/fixtures/better/openEHR-EHR-COMPOSITION.t_endocrinologist_examination (0-12).opt: 25 7d2fe84d1562c940
-crates/openehr-sdt/tests/fixtures/better/openEHR-EHR-COMPOSITION.t_endocrinologist_examination (1-17).opt: 25 7d2fe84d1562c940
+crates/openehr-sdt/tests/fixtures/better/openEHR-EHR-COMPOSITION.t_anamnesis_gynecologist.opt: 19 6f0fb806dd6f10b5
+crates/openehr-sdt/tests/fixtures/better/openEHR-EHR-COMPOSITION.t_endocrinologist_examination (0-12).opt: 25 4e0e51825add194a
+crates/openehr-sdt/tests/fixtures/better/openEHR-EHR-COMPOSITION.t_endocrinologist_examination (1-17).opt: 25 4e0e51825add194a
 crates/openehr-sdt/tests/fixtures/better/openEHR-EHR-COMPOSITION.t_neurologist_examination(1-17)_lanit.v1-new.opt: 31 9fc6af482f1eddcc
 crates/openehr-sdt/tests/fixtures/better/openEHR-EHR-COMPOSITION.t_specialist_examination.opt: 24 d78c70cd0662b635
-crates/openehr-sdt/tests/fixtures/better/openEHR-EHR-COMPOSITION.t_therapist_examination.opt: 27 965f35e100dfbd6a
+crates/openehr-sdt/tests/fixtures/better/openEHR-EHR-COMPOSITION.t_therapist_examination.opt: 27 49c32255d5845900
 crates/openehr-sdt/tests/fixtures/better/openEHR-EHR-COMPOSITION.vaccination_card.opt: 11 66d9d74ac3a64cf5
-crates/openehr-sdt/tests/fixtures/better/persistent.opt: 15 5d81cc7543d0e9cb
+crates/openehr-sdt/tests/fixtures/better/persistent.opt: 15 b792ee363bbc45b9
 crates/openehr-sdt/tests/fixtures/better/test_statuses.opt: 12 fd538314a58862d1
-crates/openehr-sdt/tests/fixtures/demonstration/Demonstration.v1.opt: 15 52a10c20599d4768
+crates/openehr-sdt/tests/fixtures/demonstration/Demonstration.v1.opt: 15 c16d1fe37a8d9934
 crates/openehr-sdt/tests/fixtures/named_event/named_event.opt: 12 ae9f3b9fcf7ddad6
 crates/openehr-sdt/tests/fixtures/repeated_event_name/repeated_event_name.opt: 12 1c8546f61886caa0
 crates/openehr-sdt/tests/fixtures/slot_fill_twice/slot_fill_twice.opt: 12 61d7808d5f649ce8
