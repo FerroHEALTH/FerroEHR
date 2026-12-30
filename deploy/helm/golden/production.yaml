@@ -7,9 +7,9 @@ metadata:
   labels:
     app.kubernetes.io/name: ferropix
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "0.0.74"
+    app.kubernetes.io/version: "0.0.77"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: ferropix-0.6.12
+    helm.sh/chart: ferropix-0.6.16
 spec:
   podSelector:
     matchLabels:
@@ -50,7 +50,7 @@ metadata:
     kubernetes.io/description: >-
       Ingress for the CDR: only the API port (and the management port when enabled), and only from the networkPolicy.ingressFrom peers.
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc20
+    helm.sh/chart: ferroehr-45.0.0-rc21
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc20"
@@ -81,9 +81,9 @@ metadata:
   labels:
     app.kubernetes.io/name: ferropix
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "0.0.74"
+    app.kubernetes.io/version: "0.0.77"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: ferropix-0.6.12
+    helm.sh/chart: ferropix-0.6.16
 spec:
   maxUnavailable: 1
   unhealthyPodEvictionPolicy: AlwaysAllow
@@ -103,7 +103,7 @@ metadata:
     kubernetes.io/description: >-
       Keeps the CDR available during voluntary disruption (node drains, cluster upgrades). AlwaysAllow lets a drain evict already-unhealthy pods rather than waiting for them to recover.
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc20
+    helm.sh/chart: ferroehr-45.0.0-rc21
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc20"
@@ -126,9 +126,9 @@ metadata:
   labels:
     app.kubernetes.io/name: ferropix
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "0.0.74"
+    app.kubernetes.io/version: "0.0.77"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: ferropix-0.6.12
+    helm.sh/chart: ferropix-0.6.16
 automountServiceAccountToken: false
 
 ---
@@ -138,7 +138,7 @@ kind: ServiceAccount
 metadata:
   name: ferroehr
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc20
+    helm.sh/chart: ferroehr-45.0.0-rc21
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc20"
@@ -155,9 +155,9 @@ metadata:
   labels:
     app.kubernetes.io/name: ferropix
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "0.0.74"
+    app.kubernetes.io/version: "0.0.77"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: ferropix-0.6.12
+    helm.sh/chart: ferropix-0.6.16
 data:
   ferropix.toml: |
     profile = "production"
@@ -216,7 +216,7 @@ kind: ConfigMap
 metadata:
   name: ferroehr
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc20
+    helm.sh/chart: ferroehr-45.0.0-rc21
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc20"
@@ -326,9 +326,9 @@ metadata:
   labels:
     app.kubernetes.io/name: ferropix
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "0.0.74"
+    app.kubernetes.io/version: "0.0.77"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: ferropix-0.6.12
+    helm.sh/chart: ferropix-0.6.16
     app.kubernetes.io/component: server
 spec:
   type: ClusterIP
@@ -348,7 +348,7 @@ kind: Service
 metadata:
   name: ferroehr
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc20
+    helm.sh/chart: ferroehr-45.0.0-rc21
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc20"
@@ -377,9 +377,9 @@ metadata:
   labels:
     app.kubernetes.io/name: ferropix
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "0.0.74"
+    app.kubernetes.io/version: "0.0.77"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: ferropix-0.6.12
+    helm.sh/chart: ferropix-0.6.16
     app.kubernetes.io/component: server
 spec:
   replicas: 1
@@ -393,9 +393,9 @@ spec:
       labels:
         app.kubernetes.io/name: ferropix
         app.kubernetes.io/instance: ferroehr
-        app.kubernetes.io/version: "0.0.74"
+        app.kubernetes.io/version: "0.0.77"
         app.kubernetes.io/managed-by: Helm
-        helm.sh/chart: ferropix-0.6.12
+        helm.sh/chart: ferropix-0.6.16
         app.kubernetes.io/component: server
       annotations:
         checksum/config: eb71f2d7c69b8a77c6fb52dc2ad4e37c975bb231a3fe7744c351523e6536c670
@@ -412,9 +412,49 @@ spec:
           type: RuntimeDefault
       # Longer than the server's drain, [server] drain_delay and shutdown_timeout.
       terminationGracePeriodSeconds: 30
+      # The migrations and the refill of the scoring fields, which take as long as the store
+      # is large. No probe watches an init container, so neither is cut short by the startup
+      # probe below (Kubernetes documentation, Init Containers).
+      initContainers:
+        - name: migrate
+          image: "ghcr.io/ferrohealth/ferropix@sha256:5e8a2d96057a1d7d2be0a60760a4c682bf8da724a18a890064f3a2947b12d934"
+          imagePullPolicy: IfNotPresent
+          args: ["db", "migrate"]
+          env:
+            - name: FERROPIX_CONFIG
+              value: /etc/ferropix/ferropix.toml
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            limits:
+              ephemeral-storage: 256Mi
+              memory: 512Mi
+            requests:
+              cpu: 100m
+              ephemeral-storage: 64Mi
+              memory: 128Mi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/ferropix
+              readOnly: true
+            - name: secrets
+              mountPath: /run/secrets/ferropix
+              readOnly: true
+            - name: state
+              mountPath: /var/lib/ferropix
+            - name: tmp
+              mountPath: /tmp
       containers:
         - name: ferropix
-          image: "ghcr.io/ferrohealth/ferropix@sha256:7d66b5ae50e65f309ec7c676de4d786e844e414e388cd70e545d39daebe7a015"
+          image: "ghcr.io/ferrohealth/ferropix@sha256:5e8a2d96057a1d7d2be0a60760a4c682bf8da724a18a890064f3a2947b12d934"
           imagePullPolicy: IfNotPresent
           args: ["serve"]
           env:
@@ -501,7 +541,7 @@ metadata:
     kubernetes.io/description: >-
       The FerroEHR CDR itself: a stateless openEHR ITS-REST API server against an EXTERNAL PostgreSQL 18 or 19. It stores nothing locally, so a pod is disposable; readiness reports the database and its schema, liveness does not.
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc20
+    helm.sh/chart: ferroehr-45.0.0-rc21
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc20"
@@ -754,7 +794,7 @@ kind: Ingress
 metadata:
   name: ferroehr
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc20
+    helm.sh/chart: ferroehr-45.0.0-rc21
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc20"
@@ -813,7 +853,7 @@ kind: ServiceAccount
 metadata:
   name: ferroehr-migrate
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc20
+    helm.sh/chart: ferroehr-45.0.0-rc21
     app.kubernetes.io/name: ferroehr-migration
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc20"
@@ -832,7 +872,7 @@ kind: Job
 metadata:
   name: ferroehr-migrate
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc20
+    helm.sh/chart: ferroehr-45.0.0-rc21
     app.kubernetes.io/name: ferroehr-migration
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc20"
@@ -862,7 +902,7 @@ spec:
   template:
     metadata:
       labels:
-        helm.sh/chart: ferroehr-45.0.0-rc20
+        helm.sh/chart: ferroehr-45.0.0-rc21
         app.kubernetes.io/name: ferroehr-migration
         app.kubernetes.io/instance: ferroehr
         app.kubernetes.io/version: "6.0.0-rc20"
