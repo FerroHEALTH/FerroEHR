@@ -46,7 +46,10 @@ fn findings(source: &str, value: &Value) -> Vec<ValidationMessage> {
     let own = validate_archetype_conformance(&record, &wt);
     assert!(own.is_empty(), "the example is refused: {own:?}");
     let rm_type = value.get("_type").and_then(Value::as_str);
-    let held = rm_type.and_then(|rm_type| first(&mut record, rm_type));
+    let content = record.pointer_mut("/content");
+    let held = content
+        .zip(rm_type)
+        .and_then(|(content, rm_type)| first(content, rm_type));
     *held.unwrap_or_else(|| panic!("the example holds such a value")) = value.clone();
     validate_archetype_conformance(&record, &wt)
 }
@@ -299,4 +302,37 @@ fn a_duration_meets_one_whole_of_two_objects() {
         let record = json!({ "_type": "DV_DURATION", "value": value });
         assert_eq!(found(&source, &record), expected, "{value}");
     }
+}
+
+/// A closed list on the `value` of a coded text "constrains the runtime value" (ADL 1.4
+/// `master05-cadl.adoc`, List of Strings).
+#[test]
+fn a_coded_text_outside_the_list_of_its_value_is_refused() {
+    let units = attribute("units", "STRING", UNITS);
+    let source = |list_open: bool| {
+        let item = format!(
+            "<item xsi:type=\"C_STRING\"><list>Sitting</list><list>Lying</list>\
+             <list_open>{list_open}</list_open></item>"
+        );
+        let source = PRESSURE.replace(&units, &attribute("value", "STRING", &item));
+        source.replace(
+            "<rm_type_name>DV_QUANTITY</rm_type_name>",
+            "<rm_type_name>DV_CODED_TEXT</rm_type_name>",
+        )
+    };
+    let position = |value: &str| {
+        json!({
+            "_type": "DV_CODED_TEXT", "value": value,
+            "defining_code": {
+                "_type": "CODE_PHRASE", "code_string": "33586001",
+                "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "SNOMED-CT" }
+            }
+        })
+    };
+    assert_eq!(found(&source(false), &position("Lying")), []);
+    assert_eq!(
+        found(&source(false), &position("Standing")),
+        [ValidationKind::CodedValue]
+    );
+    assert_eq!(found(&source(true), &position("Standing")), []);
 }

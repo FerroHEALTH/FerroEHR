@@ -93,11 +93,11 @@ async fn the_upgrade_queries_find_a_value_the_template_refuses() {
         .expect("the template is closed");
 
     let adl14 = printed("adl14-templates");
-    let named: Vec<(String, bool, bool, bool)> = sqlx::query_as(sqlx::AssertSqlSafe(adl14))
+    let named: Vec<(String, bool, bool, bool, bool)> = sqlx::query_as(sqlx::AssertSqlSafe(adl14))
         .fetch_all(&db.pool())
         .await
         .expect("the ADL 1.4 query runs");
-    assert_eq!(named, [(TEMPLATE_ID.to_owned(), true, false, false)]);
+    assert_eq!(named, [(TEMPLATE_ID.to_owned(), true, false, false, true)]);
     let adl2 = printed("adl2-templates");
     let named: Vec<(String,)> = sqlx::query_as(sqlx::AssertSqlSafe(adl2))
         .fetch_all(&db.pool())

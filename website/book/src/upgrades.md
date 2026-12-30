@@ -70,6 +70,8 @@ How to move a running deployment to a new release, and how long a release is sup
   - An ADL 1.4 template that lists the units of a quantity as plain text, or gives its
     magnitude or precision a plain range, had no effect. Most tools write the other form,
     `C_DV_QUANTITY`, which was checked before (#8776).
+  - A closed list of texts that an ADL 1.4 template gives for the `value` of a coded text had
+    no effect (#8776).
   - A lower limit that an ADL 1.4 template leaves out of a range of whole numbers, as in
     `|>0..100|`, was accepted as a value itself (#8777).
   - A negative duration counted as a positive one in a range. `-P1Y` is refused where the
@@ -715,19 +717,21 @@ The `jq` line stays the same. The name the template gives is the one that came.
 ### Find the values a template no longer admits
 
 From the release after 6.0.0-rc20 the server checks more constraints on a quantity, a
-proportion, a count, a date, a time and a duration. Run these on the clinical database before
-the upgrade. They answer the templates that can hold such a constraint, and more than those: a
-template they do not name changes nothing for you.
+proportion, a count, a date, a time, a duration and a coded text. Run these on the clinical
+database before the upgrade. They answer the templates that can hold such a constraint, and
+more than those: a template they do not name changes nothing for you.
 
 <!-- upgrade-query: adl14-templates -->
 ```sql
 SELECT template_id,
        content ~ 'rm_attribute_name>units<' AS units,
        content ~ 'rm_attribute_name>(magnitude|precision|is_integral)<' AS numbers,
-       content ~ '"[a-zA-Z0-9:]*C_(DURATION|DATE|TIME|DATE_TIME)"' AS times
+       content ~ '"[a-zA-Z0-9:]*C_(DURATION|DATE|TIME|DATE_TIME)"' AS times,
+       content ~ '>DV_CODED_TEXT<' AND content ~ '"[a-zA-Z0-9:]*C_STRING"' AS texts
 FROM clinical.template_store
 WHERE content ~ 'rm_attribute_name>(units|magnitude|precision|is_integral)<'
    OR content ~ '"[a-zA-Z0-9:]*C_(DURATION|DATE|TIME|DATE_TIME)"'
+   OR (content ~ '>DV_CODED_TEXT<' AND content ~ '"[a-zA-Z0-9:]*C_STRING"')
 ORDER BY template_id;
 ```
 
@@ -756,7 +760,7 @@ This one is AQL. For another type of value, select these in place of the last th
 
 | Value | Select |
 |---|---|
-| a date, a time or a duration | `n/value/value` |
+| a date, a time, a duration or a coded text | `n/value/value` |
 | a proportion | `n/value/numerator, n/value/denominator, n/value/precision` |
 | an interval of quantities or counts | `n/value/lower/magnitude, n/value/lower/units, n/value/upper/magnitude, n/value/upper/units` |
 | an interval of dates, times or durations | `n/value/lower/value, n/value/upper/value` |
