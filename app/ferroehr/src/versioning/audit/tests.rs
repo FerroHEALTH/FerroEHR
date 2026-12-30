@@ -185,6 +185,7 @@ fn audit_input(system_id: &str, committer: &Value) -> AuditInput {
         change_type_text: None,
         description: None,
         server_description: false,
+        server_committer: false,
         committer: party_proxy(committer).expect("the fixture is a canonical PARTY_PROXY"),
         attestation: None,
     }

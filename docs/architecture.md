@@ -299,14 +299,16 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   one relation, so foreign keys hold across the tier and every read path and
   every future column reaches cold without a view rebuild; and AQL excludes
   cold by writing `tier = 'hot'` as a literal, which the planner prunes at plan
-  time. The cold partitions carry the primary key alone, because archived
-  content leaves the queryable store until it is restored.
+  time. The cold partitions carry their keys and the three indexes the erasure
+  of an EHR asks (#8775), because archived content leaves the queryable store
+  until it is restored.
 - **The commit audit** is stored as its facts (`commit_audit_facts`) beside a
   shared part (`commit_audit_shared`) and read whole through the
   `commit_audit` view (#6395). The shared part holds what no record subject
-  can be named by, once per distinct content: the system id, the committer of
-  a caller outside a patient context, and a description the server wrote. A
-  person's committer and a description the client wrote stay on the audit's
+  can be named by, once per distinct content: the system id, the committer
+  the server wrote for a caller outside a patient context, and a description
+  the server wrote. A person's committer, a committer the client stated for a
+  caller the server does not know (#8692) and a description the client wrote stay on the audit's
   own row, so an EHR erasure that deletes the row leaves none of them behind
   (GDPR Art. 17). Each replica keeps the ids of the parts it has seen, so a
   commit binds the id; a commit whose part it has not seen inserts it in the

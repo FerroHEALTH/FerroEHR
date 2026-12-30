@@ -527,6 +527,30 @@ How to move a running deployment to a new release, and how long a release is sup
 - **An upload that replaces an ADL 1.4 archetype asks for `u`.** A token with
   `template-*.c` stores a new archetype and gets `403` for one whose id is stored
   already. A script that loads its archetypes again at each start needs `template-*.cu`.
+- **Run `ferroehr db sweep-blobs --apply` once after the upgrade where you offload
+  multimedia and undid a merge of two patients.** The upgrade erases what a deleted EHR
+  left of a document that had been moved into it, in the record the document came from.
+  It takes the references to its images and cannot reach the bucket: the
+  [sweep](beyond-core/s3-multimedia.md#blobs-nothing-references) deletes the images no
+  version references.
+  In a rolling upgrade, a replica on v6.0.0-rc20 that erases an EHR empties such a document
+  too and leaves its images: run the sweep once the last old replica has stopped. One on
+  v6.0.0-rc19 or earlier leaves the content, so erase no EHR through it. If one was, run
+  this as the owner of the clinical database once the last old replica has stopped, and the
+  sweep after it. It changes nothing where no such document is left:
+
+  ```sql
+  UPDATE clinical.undone_merge_decision u SET decision = 'leave', to_ehr_id = NULL, moved_to = NULL
+   WHERE u.decision = 'move' AND u.done_at IS NOT NULL
+     AND NOT EXISTS (SELECT FROM clinical.ehr e WHERE e.id = u.to_ehr_id);
+  ```
+
+  Until it stops, an old replica also stores a committer that a sender states in the shared
+  table:
+  [look there](operations-admin-apis.md#physical-deletion) after the next erasure.
+- **The erasure of an EHR no longer reads the archive of all others.** The clinical migration
+  `0045` builds three indexes on the cold tier and reads its versions and attestations for it.
+  Reads and commits go on meanwhile; archiving, restoring from the archive and erasing wait.
 - **Run no `pg_dump` while the server upgrades.** A dump holds a lock on every table
   until it ends, so a migration that alters one does not get its lock, and after five
   minutes the start ends with `75`. The clinical migrations `0020` and `0028` and the

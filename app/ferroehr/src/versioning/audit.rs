@@ -33,6 +33,7 @@ use openehr_term::bundle::openehr;
 use serde_json::Value;
 
 use crate::error::{ServiceError, Violation};
+use crate::storage::version_repo::audit_shared::{AuditShares, SharedPart};
 use crate::storage::version_repo::stated::Stated;
 use crate::versioning::attestation::AttestationParts;
 use crate::versioning::coded::CHANGE_TYPE;
@@ -196,6 +197,8 @@ pub(crate) struct AuditInput {
     pub(crate) server_description: bool,
     /// The committer (`AUDIT_DETAILS.committer`, 1..1).
     pub(crate) committer: PartyProxy,
+    /// Whether the server wrote it; one a client states can be the record subject (#8692).
+    pub(crate) server_committer: bool,
     /// The `ATTESTATION`-declared attributes
     /// ([`crate::versioning::attestation::AttestationParts`]) when this commit
     /// audit is an `ATTESTATION`, else `None`. `ATTESTATION` is the only
@@ -246,7 +249,7 @@ impl AuditInput {
             .clone()
             .unwrap_or_else(|| fallback_system_id.to_owned());
         validate_system_id(&system_id)?;
-        let committer = check_committer(&base.committer)?;
+        let (committer, server_committer) = check_committer(&base.committer)?;
         let stated = base
             .description
             .as_ref()
@@ -264,6 +267,7 @@ impl AuditInput {
             // `defining_code`.
             description: Some(stated.unwrap_or_else(|| dv_text(default_description))),
             committer,
+            server_committer,
             attestation: None,
         })
     }
@@ -297,6 +301,7 @@ impl AuditInput {
             description: update.description.clone(),
             server_description: false,
             committer: update.committer.clone(),
+            server_committer: false,
             attestation: None,
         }
     }
@@ -330,14 +335,12 @@ impl AuditInput {
     }
 
     /// The storage row this audit persists as, the jsonb members encoded
-    /// once here: the system id, a server-written description and the
-    /// committer of a caller outside a patient context go to the shared part,
-    /// which names no record subject; a client's description and a person's
-    /// committer stay on the audit's own row, which an erasure deletes (#6395,
-    /// GDPR Art. 17).
+    /// once here. What names no record subject goes to the shared part; what a client
+    /// states and a person's committer stay on the audit's own row, which an erasure
+    /// deletes (#6395, #8692, GDPR Art. 17).
     pub(crate) fn row<'a>(
         &'a self,
-        shares: &'a crate::storage::version_repo::audit_shared::AuditShares,
+        shares: &'a AuditShares,
     ) -> crate::storage::version_repo::commit::AuditRow<'a> {
         let description = self
             .description
@@ -349,7 +352,8 @@ impl AuditInput {
         } else {
             (None, description)
         };
-        let shared_committer = matches!(self.committer, PartyProxy::PartyIdentified(_))
+        let shared_committer = self.server_committer
+            && matches!(self.committer, PartyProxy::PartyIdentified(_))
             && !crate::versioning::committer::inserts_for_the_person();
         let (shared_committer, committer) = if shared_committer {
             (Some(committer), None)
@@ -358,11 +362,7 @@ impl AuditInput {
         };
         crate::storage::version_repo::commit::AuditRow {
             shares,
-            shared: crate::storage::version_repo::audit_shared::SharedPart::new(
-                &self.system_id,
-                shared_committer,
-                shared_description,
-            ),
+            shared: SharedPart::new(&self.system_id, shared_committer, shared_description),
             change_type: &self.change_type,
             change_type_text: self.change_type_text.as_ref(),
             description,
@@ -467,6 +467,7 @@ fn decoded(
         description: description.map(decode_description).transpose()?,
         server_description: false,
         committer: party_proxy(committer)?,
+        server_committer: false,
         attestation: attestation
             .map(AttestationParts::decode)
             .transpose()?
@@ -639,7 +640,7 @@ pub(crate) fn validate_commit_audit(audit: &mut AuditInput) -> Result<(), Servic
     if let Some(description) = &audit.description {
         refuse_invalid(description, "DV_TEXT", "AUDIT_DETAILS.description")?;
     }
-    audit.committer = check_committer(&audit.committer)?;
+    (audit.committer, audit.server_committer) = check_committer(&audit.committer)?;
     Ok(())
 }
 
@@ -651,7 +652,7 @@ pub(crate) fn validate_commit_audit(audit: &mut AuditInput) -> Result<(), Servic
 /// [`ServiceError::Unprocessable`] for a committer that breaks its invariants;
 /// [`ServiceError::Restricted`] (`403`) for one the server can show is not
 /// the caller.
-pub(crate) fn check_committer(committer: &PartyProxy) -> Result<PartyProxy, ServiceError> {
+pub(crate) fn check_committer(committer: &PartyProxy) -> Result<(PartyProxy, bool), ServiceError> {
     validate_committer(committer)?;
     crate::versioning::committer::resolve(committer)
 }

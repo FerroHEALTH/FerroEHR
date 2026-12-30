@@ -149,8 +149,18 @@ fn leading_48_bits(id: Uuid) -> u64 {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
+
+    /// Whether `key` takes the identifiers of `minter` for its own, asked of one in each of
+    /// four milliseconds: another key accepts one stamp of sixteen bits by chance once in
+    /// 65536, and all four once in 2^64. Those of one millisecond have one stamp.
+    pub(in crate::licence) fn recognises(key: &StampKey, minter: &StampKey) -> bool {
+        (1..=4_u128).all(|ms| {
+            let id = Uuid::from_u128((ms << 80) | (7 << 76) | (2 << 62));
+            key.carries(minter.stamp(id).unwrap())
+        })
+    }
 
     #[test]
     fn a_minted_id_is_v7_and_carries_its_key() {
@@ -176,8 +186,8 @@ mod tests {
         let licensed = StampKey::for_licence(Uuid::now_v7());
         let id = licensed.mint();
         assert!(licensed.carries(id));
-        // One chance in 65536; a flake here is a real defect, not noise.
-        assert!(!fail_safe.carries(id));
+        assert!(recognises(&licensed, &licensed));
+        assert!(!recognises(&fail_safe, &licensed));
     }
 
     #[test]

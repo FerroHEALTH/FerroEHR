@@ -277,6 +277,7 @@ impl FerroEhrService {
                     identifiers: None,
                 },
             )),
+            server_committer: true,
             attestation: None,
         }
     }

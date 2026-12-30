@@ -8,9 +8,11 @@
 //! build with no embedded token and under a licence's key once one is in
 //! force.
 
+use std::collections::BTreeMap;
+
 use ferroehr::ids::EhrId;
 use ferroehr::licence::document::{Licence, Use};
-use ferroehr::licence::stamp::StampKey;
+use ferroehr::licence::stamp::{StampKey, timestamp_ms};
 use ferroehr::licence::state::{LicenceState, Source};
 use ferroehr::licence::verify::Verified;
 use ferroehr::service::FerroEhrService;
@@ -97,11 +99,26 @@ async fn every_server_minted_identifier_carries_the_stamp_in_force() {
     let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&db.pool()))
         .with_licence(licensed(licence_id));
     assert!(svc.licence().is_licensed());
-    let ehr_id = crate::fixtures::create_ehr(&svc).await;
-    assert!(key.carries(ehr_id.0), "EHR id {ehr_id:?}");
-    assert!(!fail_safe.carries(ehr_id.0));
-    let (vo, contribution) = commit_one(&svc, ehr_id).await;
-    assert!(key.carries(vo), "versioned-object id {vo}");
-    assert!(key.carries(contribution), "contribution id {contribution}");
-    assert!(!fail_safe.carries(vo) && !fail_safe.carries(contribution));
+    // One stamp of sixteen bits matches another key once in 65536, and the identifiers of one
+    // millisecond have one stamp, so each kind is asked in four: once in 2^64.
+    let mut minted: [BTreeMap<Option<u64>, Uuid>; 3] = Default::default();
+    while minted.iter().any(|kind| kind.len() < 4) {
+        let ehr_id = crate::fixtures::create_ehr(&svc).await;
+        assert!(key.carries(ehr_id.0), "EHR id {ehr_id:?}");
+        let (vo, contribution) = commit_one(&svc, ehr_id).await;
+        assert!(key.carries(vo), "versioned-object id {vo}");
+        assert!(key.carries(contribution), "contribution id {contribution}");
+        for (kind, id) in minted.iter_mut().zip([ehr_id.0, vo, contribution]) {
+            kind.insert(timestamp_ms(id), id);
+        }
+    }
+    for (kind, name) in minted
+        .iter()
+        .zip(["EHR", "versioned-object", "contribution"])
+    {
+        assert!(
+            !kind.values().all(|id| fail_safe.carries(*id)),
+            "the fail-safe key takes the {name} ids for its own: {kind:?}"
+        );
+    }
 }

@@ -19,6 +19,10 @@ const RC16: i64 = 23;
 ///
 /// Without its door the store is the one a dump of the candidate restores.
 const ADDED_SINCE: &[&[&str]] = &[
+    &[
+        "DROP INDEX clinical.idx_version_cold_ehr, clinical.idx_version_cold_commit_audit, \
+       clinical.idx_vo_attestation_cold_contribution",
+    ],
     &["DROP INDEX clinical.idx_node_hot_value_time"],
     &["DROP STATISTICS clinical.st_node_hot_value_time"],
     &["CREATE INDEX idx_event_outbox_committed ON clinical.event_outbox (committed_at)"],
@@ -76,6 +80,7 @@ const ADDED_SINCE: &[&[&str]] = &[
         "ALTER TABLE clinical.event_outbox DROP COLUMN reader",
     ],
     &["DROP TABLE clinical.undone_merge_decision"],
+    &["DROP FUNCTION clinical.moved_document_erased()"],
     &["DROP SCHEMA clinical_door CASCADE"],
     &["DROP TABLE clinical.version_notice"],
 ];

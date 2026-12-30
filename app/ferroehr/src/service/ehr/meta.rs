@@ -363,6 +363,7 @@ impl FerroEhrService {
             description: Some(crate::versioning::audit::dv_text(description)),
             server_description: true,
             committer: crate::versioning::committer::request_committer(&self.system_id),
+            server_committer: true,
             attestation: None,
         }
     }

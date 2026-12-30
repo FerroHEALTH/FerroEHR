@@ -427,8 +427,8 @@ The consequences are deliberate and visible:
   until it is restored;
 - a write to an archived object thaws it back to the hot tier first, so a
   versioned object is never split across tiers;
-- the cold partitions carry the primary key alone, because nothing queries
-  them, and can sit on a cheaper tablespace.
+- the cold partitions carry their keys and the three indexes the erasure of an EHR
+  asks, because nothing else queries them, and can sit on a cheaper tablespace.
 
 ```mermaid
 flowchart LR

@@ -134,6 +134,7 @@ fn audit() -> AuditInput {
             .unwrap(),
         ),
         server_description: false,
+        server_committer: false,
         committer: crate::versioning::audit::party_proxy(&json!({
             "_type": "PARTY_IDENTIFIED",
             "name": "Dr. Ærø",

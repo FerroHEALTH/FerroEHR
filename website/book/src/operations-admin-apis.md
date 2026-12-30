@@ -89,6 +89,29 @@ transaction, so a consumer that derived anything from the EHR is told to
 delete it (GDPR Art. 19). The externalized multimedia blobs no
 surviving version still references are removed from the object store.
 
+**A document that was moved into the EHR** after an undone merge of two patients is
+erased where it came from too. The other record keeps the place of each version as a
+deleted one, and its audit says when the content was erased. It names neither the
+erased record nor who wrote, sent or moved the document. The signature and the
+attestations of these versions are removed, and so are the tags on the document. A hold or a
+restriction on it keeps its dates and loses its note. An audit that also stands for a
+document of the other patient stays as it is, with the committer and the description a
+sender stated: that of a CONTRIBUTION which brought documents of both, and the one audit an
+import has for all its versions. After an import, the deletion that follows the versions says
+that the content was erased, and when.
+
+**A committer that a sender stated** is erased with the commit. FerroEHR 6.0.0-rc20
+and earlier candidates kept it in a table that many commits share when the server did not
+know the caller: an integration engine or a Basic account that names a patient or a
+relative. An erasure takes the commits that point there and leaves the row. If you have such
+a sender, look after an erasure for names that no commit uses any more, and delete those
+rows while the servers are stopped:
+
+```sql
+SELECT s.id, s.committer FROM clinical.commit_audit_shared s
+WHERE NOT EXISTS (SELECT FROM clinical.commit_audit_facts f WHERE f.shared = s.id);
+```
+
 **A party delete announces itself the same way.** `ferroehr party delete`
 deletes a party physically. The released Admin API defines deletion for EHRs
 only, so the command is our own design. It writes one
@@ -107,6 +130,26 @@ withholds erasure where processing is necessary for compliance with a legal
 obligation, and the national access-logging periods are that obligation. Data
 outside the running database (backups, replicas, exports) is reached by your
 own rotation, not by this call.
+
+Three more things stay after an erasure, and each can hold a name:
+
+- **The decision to move a document** after an undone merge stays with the other record: the
+  reason a person typed, who decided and when. The review of that merge shows it. Write no
+  name in such a reason.
+- **A professional who wrote in a record stays its author** when their own `PERSON` is
+  deleted. The record of care has to say who wrote it, and Art. 17(3)(b) and (c) withhold
+  erasure where a legal obligation or public health needs the data.
+- **An audit that also stands for a document of another patient**, as above: the committer
+  and the description a sender stated for the whole CONTRIBUTION or import.
+
+The erasure does not find the first record in four cases: a backup from before the move was
+restored, the document was moved twice, its move stopped half way, or the repository was
+loaded from a dump. Look at the record a document was moved from by hand then.
+
+**An erasure answers `503` when the database cancels it.** It is one transaction, so nothing
+of the EHR is gone then, and the same request takes as long again. A very large record can need
+longer than the limits: raise `[server] request_timeout` and `[database] statement_timeout`
+both, restart the server, send the request again and set them back.
 
 Details that decide behaviour:
 

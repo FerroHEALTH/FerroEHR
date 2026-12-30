@@ -39,6 +39,7 @@ pub(crate) fn stored_audit(
             .map(decode_description)
             .transpose()?,
         server_description: false,
+        server_committer: false,
         committer: party_proxy(&audit.committer)?,
         attestation: audit
             .attestation

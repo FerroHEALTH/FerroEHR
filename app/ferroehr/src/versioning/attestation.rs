@@ -446,7 +446,7 @@ impl AttestationInput {
             ));
         }
         crate::versioning::committer::refuse_attesting()?;
-        let committer = check_committer(&update.committer)?;
+        let (committer, _) = check_committer(&update.committer)?;
         Ok(Self {
             parts: AttestationParts {
                 attested_view: update.attested_view.clone(),

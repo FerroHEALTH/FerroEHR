@@ -136,7 +136,8 @@ pub fn inserts_for_the_person() -> bool {
     }) == Some(true)
 }
 
-/// The committer a commit records for the committer the client `stated`.
+/// The committer a commit records for the committer the client `stated`, and whether
+/// the server wrote it.
 ///
 /// For a caller the server knows ([`bound::server_committer`]) the server's
 /// committer is recorded, once `stated` passes [`bound::judge`]; for any
@@ -145,21 +146,21 @@ pub fn inserts_for_the_person() -> bool {
 /// # Errors
 /// [`ServiceError::Forbidden`] (`403`) for a stated committer that is not the
 /// caller.
-pub fn resolve(stated: &PartyProxy) -> Result<PartyProxy, ServiceError> {
+pub fn resolve(stated: &PartyProxy) -> Result<(PartyProxy, bool), ServiceError> {
     let Some(identity) = current_committer() else {
-        return Ok(stated.clone());
+        return Ok((stated.clone(), false));
     };
     if let Some(ExternalCaller::Person { professional, .. }) = &identity.external {
         let server = external::committer(&identity, professional)?;
         bound::judge(stated, &server, &identity)?;
-        return Ok(server);
+        return Ok((server, true));
     }
     if let Some(server) = bound::server_committer(&identity) {
         bound::judge(stated, &server, &identity)?;
-        return Ok(server);
+        return Ok((server, true));
     }
     refuse_impersonation(stated)?;
-    Ok(stated.clone())
+    Ok((stated.clone(), false))
 }
 
 /// Refuses an attestation by a caller who is no bound health professional.
