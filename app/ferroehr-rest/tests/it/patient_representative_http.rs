@@ -279,12 +279,13 @@ async fn the_access_log_names_a_mother_as_herself() {
     assert_eq!(answer, StatusCode::OK, "{body}");
     let of_her_own = stored(&fx.pool, 1, |entry| {
         entry["ehr_id"]["value"] == json!(own)
-            && entry["accessor"]["kind"]["value"] == json!("datasubject")
+            && entry["accessor"]["kind"]["defining_code"]["code_string"] == json!("datasubject")
     })
     .await;
     assert_eq!(of_her_own.len(), 1, "{of_her_own:?}");
     let recorded: Vec<(Option<String>, Option<String>, bool)> = sqlx::query_as(
-        "SELECT binding, party ->> 'id', representation IS NULL FROM audit.access_trail \
+        "SELECT binding, party ->> 'id', representation ->> 'represented' IS NULL \
+         FROM audit.access_trail \
          WHERE ehr_id::text = $1 AND principal = $2",
     )
     .bind(&own)
