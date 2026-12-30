@@ -207,8 +207,8 @@ The sign-in page, `/sign-in`, offers what the configuration turns on:
 - **A CDR account**, with `[sign_in] basic = true`: the user name and
   password of a CDR Basic user. The viewer checks them by reading the list
   of templates of the CDR with them, so an account that may not read it, such
-  as a patient's representative, may not use the viewer. It keeps them in the server-side session for the CDR calls
-  that follow.
+  as a patient's representative, may not use the viewer. It
+  keeps them in the server-side session for the CDR calls that follow.
 
 A public demo can show the account to sign in with. Write it in
 `[sign_in.demo_account]`, and the sign-in page shows the user name and the
