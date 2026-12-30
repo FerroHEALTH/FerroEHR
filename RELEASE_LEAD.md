@@ -17,7 +17,8 @@ What is new since 6.0.0-rc20:
 - **For operators: what was erased stays erased.** An older dump and an extract no longer bring an erased record or person back (#8695, #8719), and the register of the identity feed no longer names an erased person (#8686).
 - **For operators: the erasure of a record reads as much beside a large archive as beside a small one.** It could answer `503` each time (#8775, #8785).
 - **For operators: a result is not held back from the patient for longer than your longest time,** however often it is held (#8714).
-- **For doctors and nurses: the viewer** shows allergies first, also those recorded with version 2 of the allergy archetype. Before, a record that held only such allergies was shown as if the CDR had returned none (#8794). It says which value or which of several changes was refused, and keeps a picked result in sight (#8760, #8761, #8279, #8762).
+- **For doctors and nurses: the viewer shows allergies first,** also those recorded with version 2 of the allergy archetype. Before, a record that held only such allergies was shown as if the CDR had returned none (#8794).
+- **For doctors and nurses: the viewer says which value was refused,** or which of several changes, and it keeps a picked result in sight (#8760, #8761, #8279, #8762).
 - **For who builds on the API: records that fit their template are no longer refused** where an open slot stands beside a named entry, or where a template gives alternatives for one value (#8738, #8747, #8748, #8769). The example of a template now holds the empty SECTIONs the template demands; they were left out (#8800).
 - **For who builds on the API: some queries read far less.** They are a count or a list by a measured value (#8473), an equality on a text that can be read as a time (#8510), and a query under a policy that asks for a care relationship (#8755, #8767).
 

@@ -2190,7 +2190,7 @@ Read on the release branch of the FerroEHR release candidate 6.0.0-rc20.
 - The public sandbox serves 6.0.0-rc19 until this candidate is rolled onto it by hand after its release (`deploy/hosted/README.md`, #6717).
 - The performance verdict of a release candidate is advisory.
 
-## The review of 2026-12-30, for 6.0.0-rc21
+## The review of 2026-12-31, for 6.0.0-rc21
 
 **Extent:** partial. Not every text in scope was read for this release.
 
@@ -2200,15 +2200,15 @@ Read on the release branch of the FerroEHR release candidate 6.0.0-rc20.
 
 Read on the release branch of the FerroEHR release candidate 6.0.0-rc21.
 
-### Changed on 2026-12-30, for 6.0.0-rc21
+### Changed on 2026-12-31, for 6.0.0-rc21
 
 - **The installation pins:** the [Kubernetes installation](../installation/kubernetes.md), [upgrades](../upgrades.md), the chart README and [verifying releases](../verifying-releases.md) name image 6.0.0-rc21.
 
-### Read and kept on 2026-12-30, for 6.0.0-rc21
+### Read and kept on 2026-12-31, for 6.0.0-rc21
 
 - What the page on upgrades says of the time the builds of the indexes take: the one over the times of the day was measured with the store in memory, and the rest stands there as an estimate.
 
-### Left open on 2026-12-30, for 6.0.0-rc21
+### Left open on 2026-12-31, for 6.0.0-rc21
 
 - The [control matrix](control-matrix.md) lists access logging for reads and queries as shipped (#3156), without the limit of the access log, since its rows are made from the tracker.
 - The texts named above as not read, and the pages of the FerroHEALTH book about the EHR system.
