@@ -43,15 +43,26 @@ async fn high_indexes_over_the_limit_are_400() {
         "change_type": coded("249", "creation"),
         "committer": { "_type": "PARTY_IDENTIFIED", "name": "A Tester" },
     });
-    // Each version is within the limit, and both together are not.
-    let version = json!({
-        "commit_audit": &audit,
-        "lifecycle_state": coded("532", "complete"),
-        "data": flat(2),
-    });
+    // Each version is within the limit, and both together are not. The first one builds, since
+    // the versions are read and built one after the other.
+    let first =
+        openehr_sdt::flat::convert::composition_to_flat(&canonical_composition(), &web_template())
+            .unwrap();
+    let mut second = flat(3);
+    second["r/a3:53380"] = json!("synthetic");
+    for document in [&first, second.as_object().unwrap()] {
+        openehr_sdt::flat::sim::flat::parse_flat(document).expect("within the limit alone");
+    }
+    let version = |data: Value| {
+        json!({
+            "commit_audit": &audit,
+            "lifecycle_state": coded("532", "complete"),
+            "data": data,
+        })
+    };
     let contribution = json!({
         "_type": "CONTRIBUTION",
-        "versions": [&version, &version],
+        "versions": [version(Value::Object(first)), version(second)],
         "audit": &audit,
     });
     for (path, mime, body) in [

@@ -135,11 +135,16 @@ async fn send(
 
 /// Creates an EHR of [`PATIENT`] as `dr`; returns its id.
 async fn ehr(app: &Router) -> String {
+    ehr_of(app, PATIENT).await
+}
+
+/// Creates an EHR of `subject` as `dr`; returns its id.
+async fn ehr_of(app: &Router, subject: &str) -> String {
     let (status, body) = send(
         app,
         "POST",
         &format!("{BASE}/ehr"),
-        Some(("application/json", common::subject_status(PATIENT))),
+        Some(("application/json", common::subject_status(subject))),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "EHR create: {body}");
@@ -600,9 +605,10 @@ async fn found(app: &Router, user: &str, criterion: &str) -> usize {
 #[tokio::test]
 async fn the_persons_trail_is_not_searched_by_the_name_of_a_query() {
     let (_db, pool, app) = Box::pin(app()).await;
-    // A query that served two records or more writes their records under its own name.
-    for _ in 0..2 {
-        let ehr = ehr(&app).await;
+    // A query that served two records or more writes their records under its own name. The
+    // deployment resolves every EHR to the patient.
+    for subject in [PATIENT, "patient-8"] {
+        let ehr = ehr_of(&app, subject).await;
         commit(&app, &pool, &ehr).await;
     }
     let aql = "SELECT e/ehr_id/value, c/uid/value FROM EHR e CONTAINS COMPOSITION c";
@@ -678,6 +684,13 @@ async fn emergencies_told(app: &Router, operations: &[(&str, bool)]) -> Vec<Valu
         assert!(!text.contains(SCREENING), "{operation}: {record}");
         told.push(record.clone());
     }
+    let with_words = records.iter().map(Value::to_string);
+    let with_words = with_words.filter(|text| text.contains(REASON.1)).count();
+    let named = operations.iter().filter(|(_, named)| *named).count();
+    assert_eq!(
+        with_words, named,
+        "no other record says the words: {records:?}"
+    );
     told
 }
 
@@ -716,7 +729,8 @@ async fn the_persons_trail_shows_the_grounds_of_a_named_document_alone() {
     let operations = [
         ("composition_get", true),
         ("contribution_get", false),
-        ("message_export_ehrs", false),
+        // The record of what an export served, which the service writes, names its class.
+        ("Export", false),
         ("query_execute_stored_query", false),
     ];
     for uri in [
