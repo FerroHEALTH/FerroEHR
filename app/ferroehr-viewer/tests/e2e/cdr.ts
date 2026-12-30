@@ -27,7 +27,7 @@ const CLOSED = '/closed/';
 /** The query endpoint, below the root. */
 const AQL = 'openehr/v1/query/aql';
 
-/** The sign-in check of a CDR account, which every account passes. */
+/** The sign-in check of a CDR account, which every account but `synthetic-representative` passes. */
 const SIGN_IN_CHECK = 'GET openehr/v1/definition/template/adl1.4';
 
 /** The expansion a terminology server answers, which stands on this listener beside the CDR (FHIR R4B). */
@@ -42,9 +42,10 @@ for (const file of readdirSync(pages).filter((name) => name.endsWith('.cdr.ts'))
 }
 
 /**
- * The CDR account a Basic request names, or none. Three invented accounts draw other states:
+ * The CDR account a Basic request names, or none. Four invented accounts draw other states:
  * `synthetic-empty` reads a CDR that holds nothing, `synthetic-refused` has every read but the
- * sign-in check refused, and `synthetic-no-role` lacks the site's admin role.
+ * sign-in check refused, `synthetic-no-role` lacks the site's admin role, and
+ * `synthetic-representative` may not read the templates, so it does not sign in.
  */
 function account(request: IncomingMessage): string | null {
     const header = request.headers.authorization ?? '';
@@ -98,6 +99,14 @@ const ADMIN_READS = new Set(['extensions/v1/admin/retention/policy']);
 function accountReply(who: string | null, one: Asked): Reply | null {
     // The sandbox band stands on every page of either account, and counts from this document.
     if (one.below === '/management/status') return null;
+    if (who === 'synthetic-representative') {
+        return problem({
+            type: 'about:blank',
+            title: 'Forbidden',
+            status: 403,
+            detail: 'the credential does not permit this request',
+        });
+    }
     if (`${one.method} ${one.below}` === SIGN_IN_CHECK) return null;
     if (who === 'synthetic-refused') return json({ message: 'the stub CDR refuses this account' }, 503);
     if (who === 'synthetic-no-role' && ADMIN_READS.has(one.below)) {

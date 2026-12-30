@@ -19,9 +19,21 @@
 -- inserted for a later version than the first follows an earlier version, or it is
 -- refused. A commit that updates a head runs none of this.
 --
+-- A commit of an older replica beside this file would leave a stamp in the old form,
+-- so writes of the heads and the identifiers wait from the start. A commit writes the
+-- head first. The identity feed holds its register and asks for a head next, so no
+-- order is safe beside every write: the heads are locked with nothing else held, and
+-- every later lock is waited for 150 ms, less than the one second of PostgreSQL's
+-- deadlock_timeout. A refusal ends the attempt and gives the heads back, and the server
+-- tries the file again (PostgreSQL 18, §13.3.4 Deadlocks).
+--
 -- No openEHR spec governs the stamps, the register or an erasure: our own design.
 --
 -- Runs with search_path = party, ext, public.
+
+LOCK TABLE vo_head IN SHARE ROW EXCLUSIVE MODE;
+SET LOCAL lock_timeout = '150ms';
+LOCK TABLE binding_identifier IN SHARE ROW EXCLUSIVE MODE;
 
 CREATE FUNCTION binding_key_number(p_issuer text, p_type text, p_value text) RETURNS integer
     LANGUAGE sql STABLE PARALLEL SAFE

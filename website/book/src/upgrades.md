@@ -146,6 +146,12 @@ How to move a running deployment to a new release, and how long a release is sup
   hour. A replica on the new release removes the same events meanwhile. Nothing is lost
   and no commit waits. Lift marks on a replica of the new release: on an old one the lift
   can run into the same limit, it then fails, and the mark stays.
+- **A start waits for the commits to parties under way after v6.0.0-rc20.** The party
+  migration `0040` changes how the store notes a new login key, and removes the notes
+  that held a login. It starts once the commits to parties under way have ended. New
+  commits to parties wait until it is done, and reads go on. When another transaction,
+  such as one of the identity feed, holds the next table it needs, it steps back at once
+  and tries again as described above.
 - **The server reports ITS-REST `1.2.0` after v6.0.0-rc19.** `OPTIONS /`, the
   status, the OpenAPI document and `_schema_version` of a query's result said
   `1.1.0`. It is the development text, which openEHR has not released; no request

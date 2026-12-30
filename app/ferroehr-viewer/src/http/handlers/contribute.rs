@@ -15,7 +15,7 @@
 //! `version` or `cdr`; the page keeps every staged change. No value of a
 //! change reaches a log line.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use axum::Extension;
 use axum::extract::{Path, Query};
@@ -23,8 +23,9 @@ use ferrohealth_session::record::Held;
 use http::StatusCode;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
-use laravel::validation::invalid;
-use openehr_its::rest::generated::ehr::Versionable;
+use laravel::validation::{InvalidInput, invalid};
+use openehr_its::json::to_canonical_value;
+use openehr_its::rest::generated::ehr::{NewContribution, Versionable};
 use openehr_rm::v1_2::common::generic::party_identified::PartyIdentifiedData;
 use openehr_term::codes::{AuditChangeType, VersionLifecycleState};
 use serde::{Deserialize, Serialize};
@@ -53,6 +54,7 @@ use crate::views::edited::EditedComposition;
 use crate::views::form::Form;
 use crate::views::lifecycle::States;
 use crate::views::part::Part;
+use crate::views::refused_part::nearest;
 use crate::views::status::Status;
 use crate::views::user::{Signed, User};
 
@@ -329,17 +331,18 @@ struct Desk<'a> {
 }
 
 impl Desk<'_> {
-    /// The version the staged change `staged` commits.
+    /// The version the staged change `staged` commits, with the keys
+    /// [`Self::version`] answers.
     ///
     /// # Errors
     /// Returns [`Unstaged::Fields`] for a kind the page does not stage or a
     /// field its form refuses, and [`Unstaged::Cdr`] for a read the CDR
     /// refused or failed.
-    async fn change(&self, staged: Staged) -> Result<Change, Unstaged> {
+    async fn change(&self, staged: Staged) -> Result<(Change, Vec<String>), Unstaged> {
         match staged.kind.as_str() {
-            CREATION => self.creation(staged).await,
+            CREATION => Ok((self.creation(staged).await?, Vec::new())),
             "version" => self.version(staged).await,
-            "status" => self.status(staged).await,
+            "status" => Ok((self.status(staged).await?, Vec::new())),
             _ => Err(field("kind", "kind")),
         }
     }
@@ -367,8 +370,10 @@ impl Desk<'_> {
         })
     }
 
-    /// The version after the one a composition's form was drawn from.
-    async fn version(&self, staged: Staged) -> Result<Change, Unstaged> {
+    /// The version after the one a composition's form was drawn from,
+    /// with the key of each stored value its template does not allow that the person
+    /// left as it is.
+    async fn version(&self, staged: Staged) -> Result<(Change, Vec<String>), Unstaged> {
         let uid = replaced(&staged)?;
         let kind = CHANGE_TYPES
             .into_iter()
@@ -386,16 +391,18 @@ impl Desk<'_> {
         let wt = self.cdr.web_template(self.credential, &template).await?;
         let edited = EditedComposition::open(&stored, &wt, &self.now.to_string(), self.locale)
             .map_err(|_unopened| field("values", "unopened"))?;
+        let edited = edited.with_draft(state == VersionLifecycleState::Incomplete);
         let next = edited
-            .with_draft(state == VersionLifecycleState::Incomplete)
             .next_or_refusals(&staged.values, &wt)
             .map_err(|all| all.into_iter().map(Refused::from).collect::<Vec<_>>())?;
-        Ok(Change {
+        let change = Change {
             kind,
             replaces: Some(uid),
             state,
             data: Some(Versionable::Composition(next)),
-        })
+        };
+        let kept = edited.unlisted(&staged.values).into_iter();
+        Ok((change, kept.map(str::to_owned).collect()))
     }
 
     /// The version after the one the status's form was drawn from.
@@ -439,8 +446,9 @@ fn replaced(staged: &Staged) -> Result<VersionUid, Unstaged> {
 /// Fails validation with `changes` for a post of none or too many,
 /// `changeType` for a change type the form does not offer, `committer` for a
 /// session that names no user, `changes.{index}.{field}` for a change its
-/// form refuses, `version` when a version one of them replaces is no longer
-/// the latest, and `cdr` for any other refusal or failure of the CDR.
+/// form refuses, `changes.{index}.values.{key}` or `changes.{index}.refused` for
+/// one the CDR refuses, `version` when a version one of them replaces is no
+/// longer the latest, and `cdr` for any other refusal or failure of the CDR.
 pub async fn commit(
     cdr: Inject<Cdr>,
     site: Inject<Site>,
@@ -481,10 +489,14 @@ pub async fn commit(
         locale,
     };
     let mut changes = Vec::with_capacity(input.changes.len());
+    let mut kept = Vec::with_capacity(input.changes.len());
     let mut refusals = Vec::new();
     for (index, staged) in input.changes.into_iter().enumerate() {
         match desk.change(staged).await {
-            Ok(change) => changes.push(change),
+            Ok((change, unlisted)) => {
+                changes.push(change);
+                kept.push(unlisted);
+            }
             Err(Unstaged::Fields(refused)) => {
                 refusals.extend(refused.into_iter().map(|one| Refused {
                     field: format!("changes.{index}.{}", one.field),
@@ -511,9 +523,56 @@ pub async fn commit(
     {
         Ok(()) => Ok(Redirect::to(format!("/patients/{ehr_id}/contributions"))
             .with(NOTICE, "contributionCommitted")),
-        Err(error) => failed(&error),
+        Err(error) => match told(&error, &contribution, &kept) {
+            Some(errors) => Err(errors.into()),
+            None => failed(&error),
+        },
     }
 }
+
+/// The form errors of the one version of `contribution` that `error` refuses,
+/// `None` for a refusal of no one version.
+///
+/// They stand at each input whose stored value the template does not allow, by
+/// `kept`, and at the whole change, with the names of the nodes the CDR refused:
+/// it can refuse another value than a kept one.
+///
+/// NOTE: our own design (#8279); a contribution is committed whole (RM common, change control),
+/// so the person has to know which of its versions stops the others.
+fn told(
+    error: &CdrError,
+    contribution: &NewContribution,
+    kept: &[Vec<String>],
+) -> Option<InvalidInput> {
+    if error.refused() == Some(StatusCode::PRECONDITION_FAILED) {
+        return None;
+    }
+    let (index, paths) = error.refused_member()?;
+    let mut errors = InvalidInput::new();
+    let kept = kept.get(index)?;
+    for key in kept {
+        errors.add(format!("changes.{index}.values.{key}"), "unlisted");
+    }
+    let data = contribution.versions.get(index)?.data.as_ref()?;
+    let tree = to_canonical_value(data);
+    let named = paths
+        .iter()
+        .map(|path| nearest(&tree, path).names.join(" › "));
+    let places: BTreeSet<String> = named.filter(|place| !place.is_empty()).collect();
+    if !places.is_empty() {
+        let places: Vec<String> = places.into_iter().take(PLACES).collect();
+        errors.add(format!("changes.{index}.refused"), places.join("; "));
+    } else if kept.is_empty() {
+        errors.add(format!("changes.{index}.refused"), UNPLACED);
+    }
+    Some(errors)
+}
+
+/// The code of a refused change whose place has no name.
+const UNPLACED: &str = "unplaced";
+
+/// The most refused places one change names.
+const PLACES: usize = 5;
 
 /// The form error of a commit the CDR refused or failed: a `412` is a newer
 /// version saved since a change was staged, anything else the failure's code.

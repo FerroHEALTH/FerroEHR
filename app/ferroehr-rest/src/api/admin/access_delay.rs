@@ -48,9 +48,11 @@ guarded_handler! {
         post, path = "/admin/access-delay", tag = "admin-marks",
         request_body(content = serde_json::Value,
                      description = "`{ \"ehr_id\": …, \"vo_id\": …, \"until\": …?, \
-                                    \"note\": …? }`. `until` is an RFC 3339 instant \
-                                    no later than `access_delay.hours` from now, the \
-                                    limit by default (EHDS Art. 3(3)).",
+                                    \"note\": … }`. `note` states the reason. `until` \
+                                    is an RFC 3339 instant no later than the \
+                                    access-delay register's `max_delay` after the first \
+                                    hold of the composition's latest version, the limit \
+                                    by default (EHDS Art. 3(3)).",
                      example = json!({
                          "ehr_id": "7d44b88c-4199-4bad-97dc-d78268e01398",
                          "vo_id": "8849182c-82ad-4088-a07f-48ead4180515",
@@ -63,7 +65,8 @@ guarded_handler! {
                                           `until`; a professional reads it as \
                                           before."),
             (status = 400, description = "The body is not the object above, \
-                                          `access_delay` is not enabled, `until` is \
+                                          `note` is blank, the access-delay register \
+                                          is off, the limit has passed, `until` is \
                                           not in the future or past the limit, or \
                                           the object is not a COMPOSITION."),
             (status = 404, description = "No such EHR, or no such object in it; \
