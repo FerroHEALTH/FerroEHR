@@ -231,6 +231,8 @@ impl FerroEhrService {
         let mut conn = acquire(&self.pool).await?;
         let mut tx = sqlx::Connection::begin(&mut *conn).await?;
         let uris = self.want_blobs(&mut tx, &uris).await?;
+        // NOTE: our own design (#5762), a load is no request; this notes digests of images alone,
+        // and the record of the load covers it.
         tx.commit().await?;
         drop(conn);
         self.gc_unreferenced_blobs(uris).await;

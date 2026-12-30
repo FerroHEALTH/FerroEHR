@@ -104,9 +104,9 @@ impl FerroEhrService {
     /// # Errors
     /// - `file_not_writable` — `file_sys_loc` holds no archive container, or
     ///   the server's filesystem refuses a read of it.
-    /// - [`ServiceError::BadRequest`] of [`Malformed::Archive`] (`400`) — the
-    ///   container or the manifest is truncated or does not parse, or it
-    ///   declares a logical format that names no `EXPORT_FORMAT` member.
+    /// - [`ServiceError::BadRequest`] of [`Malformed::Archive`](crate::error::refusal::Malformed::Archive)
+    ///   (`400`) — the container or the manifest is truncated or does not parse,
+    ///   or it declares a logical format that names no `EXPORT_FORMAT` member.
     /// - `precondition_violation` (`400`) — the archive is of a version before
     ///   6 (an `archive_version` below the floor this server reads).
     pub fn prepare_load(file_sys_loc: &str) -> Result<PreparedLoad, ServiceError> {
