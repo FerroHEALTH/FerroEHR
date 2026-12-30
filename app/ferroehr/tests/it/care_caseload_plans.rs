@@ -67,6 +67,10 @@ const POPULATION: &str = "SELECT COUNT(c/uid/value) FROM EHR e CONTAINS COMPOSIT
 /// A population query over every version of the caseload's compositions.
 const EVERY_VERSION: &str = "SELECT COUNT(c/uid/value) FROM EHR e \
      CONTAINS VERSION v[all_versions] CONTAINS COMPOSITION c";
+/// [`EVERY_VERSION`] beside another branch, so each version is bound in a subquery of
+/// its own.
+const EVERY_VERSION_OR: &str = "SELECT COUNT(c/uid/value) FROM EHR e \
+     CONTAINS ((VERSION v[all_versions] CONTAINS COMPOSITION c) OR FOLDER f)";
 
 /// The relations whose sequential scans the queries are held to.
 const SCANNED: &str = "SELECT relname, seq_scan FROM pg_stat_user_tables \
@@ -484,6 +488,54 @@ fn reads(node: &Value, out: &mut Vec<String>) {
     }
 }
 
+/// Every version of the caseload of `team` under a rule on what each states, beside
+/// another branch too, and of the one EHR of patient `n`, which costs no scan.
+async fn under_a_rule(
+    svc: &FerroEhrService,
+    pool: &PgPool,
+    (team, patients): (uuid::Uuid, i64),
+    n: i64,
+) {
+    let policy = refusing_a_template();
+    let left = &Cared::Left;
+    for (what, aql) in [
+        ("every version under a rule", EVERY_VERSION),
+        ("every version or a folder under a rule", EVERY_VERSION_OR),
+    ] {
+        let run = query_under(svc, (team, left), &policy, (aql, None));
+        let (scans, rows, took) = scans_of(pool, run).await;
+        eprintln!("{what} over {patients} patients: {took:.2} ms");
+        assert_shape(what, patients, &scans);
+        assert_eq!(
+            rows.first().and_then(|row| row[0].as_i64()),
+            Some(patients * COMPOSITIONS),
+            "{what} counts every version of the caseload's compositions"
+        );
+    }
+
+    let ehr: uuid::Uuid = sqlx::query_scalar("SELECT md5('ehr-' || $1)::uuid")
+        .bind(n)
+        .fetch_one(pool)
+        .await
+        .expect("the EHR of the patient");
+    let one = EVERY_VERSION.replacen("EHR e", &format!("EHR e[ehr_id/value='{ehr}']"), 1);
+    let run = query_under(svc, (team, left), &policy, (&one, None));
+    let (scans, rows, took) = scans_of(pool, run).await;
+    eprintln!("every version of one EHR of {patients} under a rule: {took:.2} ms");
+    assert_eq!(
+        rows.first().and_then(|row| row[0].as_i64()),
+        Some(COMPOSITIONS),
+        "every version of one EHR of {patients}"
+    );
+    for relation in ["access_care", "ehr", "vo_head", "version_hot", "node_hot"] {
+        assert_eq!(
+            scans.get(relation),
+            Some(&0),
+            "every version of one EHR of {patients} scans {relation} whole: {scans:?}"
+        );
+    }
+}
+
 /// The check of one EHR, the caseload page and the population query hold
 /// their plans at 100, 1 600, 3 200 and 50 000 patients per principal set, and
 /// answer exactly the caseload.
@@ -548,17 +600,13 @@ async fn the_caseload_plans_hold_at_practice_scale() {
             Some(patients * COMPOSITIONS),
             "the population query counts the caseload's compositions"
         );
-
-        let policy = refusing_a_template();
-        let run = query_under(&svc, (team, left), &policy, (EVERY_VERSION, None));
-        let (scans, rows, took) = scans_of(&pool, run).await;
-        eprintln!("every version under a rule over {patients} patients: {took:.2} ms");
-        assert_shape("every version under a rule", patients, &scans);
-        assert_eq!(
-            rows.first().and_then(|row| row[0].as_i64()),
-            Some(patients * COMPOSITIONS),
-            "the query counts every version of the caseload's compositions"
-        );
+        Box::pin(under_a_rule(
+            &svc,
+            &pool,
+            (team, patients),
+            first - patients,
+        ))
+        .await;
     }
     scoped_to_an_episode(&pool).await;
     for (team, patients) in SCALES {
