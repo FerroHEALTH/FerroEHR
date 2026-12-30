@@ -1,8 +1,3 @@
-  h_call 1 admin POST /definition/template/adl2 "@$source" "" text/plain
-  h_assert_code 201 "an ADL 2 archetype is uploaded"
-  curl -s -o "$PROBE_TMP/archetype.adls" -H "Authorization: $(h_auth admin)" -H 'Accept: text/plain' \
-    "$(h_base 1)$HB/definition/template/adl2/$archetype"
-  assert_eq yes "$(cmp -s "$source" "$PROBE_TMP/archetype.adls" && echo yes || echo no)" "the CDR answers the archetype as it was sent"
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: Cadasto B.V.
 # SPDX-License-Identifier: BUSL-1.1
@@ -2733,6 +2728,11 @@ hospital_viewer_extensions() {
   [[ "$H_CODE" = 201 ]] || h_fail_call "the template the operator deletes"
   h_call 1 admin PUT "/definition/query/$query/1.0.0" "SELECT e/ehr_id/value FROM EHR e" "" text/plain
   [[ "$H_CODE" = 200 ]] || h_fail_call "the stored query the operator deletes"
+  h_call 1 admin POST /definition/template/adl2 "@$source" "" text/plain
+  h_assert_code 201 "an ADL 2 archetype is uploaded"
+  curl -s -o "$PROBE_TMP/archetype.adls" -H "Authorization: $(h_auth admin)" -H 'Accept: text/plain' \
+    "$(h_base 1)$HB/definition/template/adl2/$archetype"
+  assert_eq yes "$(cmp -s "$source" "$PROBE_TMP/archetype.adls" && echo yes || echo no)" "the CDR answers the archetype as it was sent"
   if ! h_viewer_sign_in hans; then
     probe_fail "the administrator signed in to the viewer" "the sign-in stopped"
     probe_done
