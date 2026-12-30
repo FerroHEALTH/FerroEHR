@@ -352,7 +352,7 @@ impl FerroEhrService {
         kind: ExampleType,
     ) -> Result<Example, ServiceError> {
         let wt = self.web_template_adl2(template_id).await?;
-        let mut example = super::opt14::example_or_refusal(&wt, level)?;
+        let mut example = super::opt14::example_or_refusal(Arc::clone(&wt), level).await?;
         if kind == ExampleType::Output {
             example
                 .apply_output_uid(&wt.template_id)

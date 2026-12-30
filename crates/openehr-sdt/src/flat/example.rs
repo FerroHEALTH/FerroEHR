@@ -22,8 +22,9 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use openehr_rm::v1_2::access::RmObject;
 use openehr_rm::v1_2::paths::{PathSegment, RmPath};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
+use self::draft::{Draft, Visit};
 use crate::flat::build::{BuildOptions, composition_tree, structural_from};
 use crate::flat::error::FlatError;
 use crate::flat::instance::matches;
@@ -38,6 +39,7 @@ use crate::flat::webtemplate::model::{
     WebTemplate, WebTemplateInput, WebTemplateInputType, WebTemplateNode, WebTemplateRange,
 };
 
+mod draft;
 mod interval;
 mod party;
 pub mod sections;
@@ -136,9 +138,7 @@ pub fn example_composition_tree(
     // The FLAT document and its tree are dropped before the fills, so the
     // example's peak holds only the built tree.
     let mut tree = {
-        let flat = example_composition_flat(wt, level);
-        let doc = crate::flat::sim::flat::parse_flat(&flat)?;
-        drop(flat);
+        let doc = composition_draft(wt, level).into_document()?;
         composition_tree(&doc, wt, EXAMPLE_DATE_TIME, &options)?
     };
     for fill in mandatory_fills(&wt.tree)? {
@@ -189,8 +189,20 @@ impl ExampleComposition {
 }
 
 /// The FLAT document [`example_composition`] builds its example from.
-pub(crate) fn example_composition_flat(wt: &WebTemplate, level: DetailLevel) -> Map<String, Value> {
-    let mut flat: Map<String, Value> = Map::new();
+///
+/// # Errors
+/// [`FlatError::ExampleTooLarge`] for one over the limits of an example.
+#[cfg(test)]
+pub(crate) fn example_composition_flat(
+    wt: &WebTemplate,
+    level: DetailLevel,
+) -> Result<serde_json::Map<String, Value>, FlatError> {
+    composition_draft(wt, level).into_flat()
+}
+
+/// The entries [`example_composition`] builds its example from.
+fn composition_draft(wt: &WebTemplate, level: DetailLevel) -> Draft {
+    let mut flat = Draft::new();
 
     // The context the tree does not carry as leaves.
     flat.insert("ctx/language".to_owned(), json!(wt.default_language));
@@ -234,9 +246,9 @@ pub fn example_root_instance(wt: &WebTemplate, level: DetailLevel) -> Result<Val
             "a COMPOSITION-rooted template's example is example_composition".to_owned(),
         ));
     }
-    let mut flat: Map<String, Value> = Map::new();
+    let mut flat = Draft::new();
     walk(&wt.tree, &wt.tree.id, 0, level, false, &mut flat);
-    let doc = crate::flat::sim::flat::parse_flat(&flat)?;
+    let doc = flat.into_document()?;
     let mut value = crate::flat::build::build_root(&doc, wt, &BuildOptions::for_template(wt))?;
     fill_mandatory_structures(&mut value, &wt.tree)?;
     Ok(value)
@@ -257,7 +269,7 @@ pub fn example_party(wt: &WebTemplate, level: DetailLevel) -> Result<Value, Flat
         party::party_class(&wt.tree.rm_type).ok_or_else(|| FlatError::NotAPartyTemplate {
             root: wt.tree.rm_type.clone(),
         })?;
-    let mut flat: Map<String, Value> = Map::new();
+    let mut flat = Draft::new();
     walk(&wt.tree, &wt.tree.id, 0, level, false, &mut flat);
     party::satisfy_party_identities(&wt.tree, class, level, &mut flat)?;
     if class == "ROLE" {
@@ -269,7 +281,7 @@ pub fn example_party(wt: &WebTemplate, level: DetailLevel) -> Result<Value, Flat
         flat.insert(format!("{root}/performer|namespace"), json!("demographic"));
         flat.insert(format!("{root}/performer|type"), json!("PERSON"));
     }
-    let doc = crate::flat::sim::flat::parse_flat(&flat)?;
+    let doc = flat.into_document()?;
     let mut value = crate::flat::build::build_root(&doc, wt, &BuildOptions::for_template(wt))?;
     fill_mandatory_structures(&mut value, &wt.tree)?;
     crate::flat::build::check_party_decodes(&value, class)?;
@@ -357,7 +369,27 @@ fn walk(
     opt_depth: usize,
     level: DetailLevel,
     force: bool,
-    out: &mut Map<String, Value>,
+    out: &mut Draft,
+) -> bool {
+    let visit = Visit::of(node, opt_depth, force);
+    if out.gives_nothing(&visit) {
+        return false;
+    }
+    let emitted = walk_node(node, prefix, opt_depth, level, force, out);
+    if !emitted {
+        out.gave_nothing(visit);
+    }
+    emitted
+}
+
+/// [`walk`] of a node that is not known to give nothing.
+fn walk_node(
+    node: &WebTemplateNode,
+    prefix: &str,
+    opt_depth: usize,
+    level: DetailLevel,
+    force: bool,
+    out: &mut Draft,
 ) -> bool {
     if node.has_input() {
         return emit_leaf(node, prefix, out);
@@ -373,6 +405,7 @@ fn walk(
         return true;
     }
 
+    let before = out.written();
     let groups = child_groups(node);
     let cx = WalkCtx {
         prefix,
@@ -395,7 +428,7 @@ fn walk(
 
     if !node.null_constraints.is_empty()
         && (emitted || force)
-        && !value_emitted(&groups, prefix, out)
+        && !value_emitted(&groups, prefix, before, out)
     {
         emitted |= walk_null_flavour(&node.null_constraints, &cx, out);
     }
@@ -403,7 +436,9 @@ fn walk(
     let performer = format!("{prefix}/performer");
     if node.rm_type == "PARTICIPATION"
         && emitted
-        && !out.keys().any(|key| key.starts_with(&performer))
+        && !out
+            .keys_since(before)
+            .any(|key| key.starts_with(&performer))
     {
         put(out, &performer, "name", json!("Example participant"));
     }
@@ -424,7 +459,7 @@ fn walk_children<'a>(
     node: &'a WebTemplateNode,
     groups: &[&'a WebTemplateNode],
     cx: &WalkCtx<'_>,
-    out: &mut Map<String, Value>,
+    out: &mut Draft,
 ) -> (bool, Vec<&'a str>) {
     let mut emitted = false;
     let mut included: Vec<&str> = Vec::new();
@@ -516,7 +551,7 @@ fn walk_child(
     child: &WebTemplateNode,
     cx: &WalkCtx<'_>,
     card_counts: &mut [usize],
-    out: &mut Map<String, Value>,
+    out: &mut Draft,
 ) -> bool {
     let ci = cardinality_index(node, child);
     let child_opt = cx.opt_depth + usize::from(is_optional(child));
@@ -551,7 +586,7 @@ fn satisfy_cardinalities<'a>(
     groups: &[&'a WebTemplateNode],
     included: &mut Vec<&'a str>,
     cx: &WalkCtx<'_>,
-    out: &mut Map<String, Value>,
+    out: &mut Draft,
 ) -> bool {
     let mut emitted = false;
     for card in &node.cardinalities {
@@ -583,7 +618,7 @@ fn satisfy_existence<'a>(
     groups: &[&'a WebTemplateNode],
     included: &mut Vec<&'a str>,
     cx: &WalkCtx<'_>,
-    out: &mut Map<String, Value>,
+    out: &mut Draft,
 ) -> bool {
     let mut emitted = false;
     for ex in &node.existence {
@@ -616,13 +651,17 @@ fn tail_attribute(aql_path: &str) -> &str {
     tail.split('[').next().unwrap_or(tail)
 }
 
-/// Whether a `value` child of `groups` emitted a flat entry under `prefix`.
-fn value_emitted(groups: &[&WebTemplateNode], prefix: &str, out: &Map<String, Value>) -> bool {
+/// Whether a `value` child of `groups` emitted a flat entry under `prefix`, after the
+/// first `before` entries.
+fn value_emitted(groups: &[&WebTemplateNode], prefix: &str, before: usize, out: &Draft) -> bool {
     groups.iter().any(|c| {
         if tail_attribute(&c.aql_path) != "value" {
             return false;
         }
-        party::emitted_under(&format!("{prefix}/{}", c.flat_segment()), out)
+        party::emitted_under(
+            &format!("{prefix}/{}", c.flat_segment()),
+            out.keys_since(before),
+        )
     })
 }
 
@@ -631,7 +670,7 @@ fn value_emitted(groups: &[&WebTemplateNode], prefix: &str, out: &Map<String, Va
 fn walk_null_flavour(
     null_constraints: &[WebTemplateNode],
     cx: &WalkCtx<'_>,
-    out: &mut Map<String, Value>,
+    out: &mut Draft,
 ) -> bool {
     null_constraints
         .iter()
@@ -814,7 +853,7 @@ fn rm_declares(aql_path: &str) -> bool {
 
 /// Emit the flat `path|suffix` entries for one leaf value at `base`. Returns
 /// whether anything was emitted.
-fn emit_leaf(node: &WebTemplateNode, base: &str, out: &mut Map<String, Value>) -> bool {
+fn emit_leaf(node: &WebTemplateNode, base: &str, out: &mut Draft) -> bool {
     let rm = node.rm_type.split('<').next().unwrap_or(&node.rm_type);
     match rm {
         "DV_TEXT" | "DV_PARAGRAPH" => {
@@ -949,7 +988,7 @@ fn emit_leaf(node: &WebTemplateNode, base: &str, out: &mut Map<String, Value>) -
 }
 
 /// Insert a flat entry at `base` (bare) or `base|suffix`.
-fn put(out: &mut Map<String, Value>, base: &str, suffix: &str, value: Value) {
+fn put(out: &mut Draft, base: &str, suffix: &str, value: Value) {
     let key = if suffix.is_empty() {
         base.to_owned()
     } else {
@@ -1074,7 +1113,7 @@ fn is_unsatisfiable_leaf(node: &WebTemplateNode) -> bool {
     value_pattern(node).is_some_and(|p| !matches_pattern(p, &ehr_uri_example(node)))
 }
 
-fn emit_coded_text(node: &WebTemplateNode, base: &str, out: &mut Map<String, Value>) {
+fn emit_coded_text(node: &WebTemplateNode, base: &str, out: &mut Draft) {
     let input = input_with_suffix(node, "code").or_else(|| first_input(node));
     let (code, value, terminology) = coded_example(input);
     // A template that lists the texts too: the code whose text is in the list, where there is one.
@@ -1095,7 +1134,7 @@ fn emit_coded_text(node: &WebTemplateNode, base: &str, out: &mut Map<String, Val
     put(out, base, "terminology", json!(terminology));
 }
 
-fn emit_code_phrase(node: &WebTemplateNode, base: &str, out: &mut Map<String, Value>) {
+fn emit_code_phrase(node: &WebTemplateNode, base: &str, out: &mut Draft) {
     let input = input_with_suffix(node, "code").or_else(|| first_input(node));
     let (code, _value, terminology) = coded_example(input);
     put(out, base, "code", json!(code));
@@ -1158,7 +1197,7 @@ fn number_range<'a>(node: &'a WebTemplateNode, attr: &str) -> Option<&'a WebTemp
     })
 }
 
-fn emit_quantity(node: &WebTemplateNode, base: &str, out: &mut Map<String, Value>) {
+fn emit_quantity(node: &WebTemplateNode, base: &str, out: &mut Draft) {
     let unit_input = input_with_suffix(node, "unit");
     let unit = unit_input
         .and_then(|i| i.list.first())
@@ -1192,7 +1231,7 @@ fn emit_quantity(node: &WebTemplateNode, base: &str, out: &mut Map<String, Value
     put(out, base, "units", json!(unit));
 }
 
-fn emit_proportion(node: &WebTemplateNode, base: &str, out: &mut Map<String, Value>) {
+fn emit_proportion(node: &WebTemplateNode, base: &str, out: &mut Draft) {
     // Choose values satisfying the DV_PROPORTION invariants for the first
     // allowed kind AND the archetype's numerator/denominator ranges (RM
     // data_types `dv_proportion.adoc`: `Unitary_validity` denominator = 1,
@@ -1245,7 +1284,7 @@ fn pick_proportion_part(range: Option<&WebTemplateRange>, integral: bool, avoid_
     v
 }
 
-fn emit_ordinal(node: &WebTemplateNode, base: &str, out: &mut Map<String, Value>, scale: bool) {
+fn emit_ordinal(node: &WebTemplateNode, base: &str, out: &mut Draft, scale: bool) {
     let numeric_suffix = if scale { "scale" } else { "ordinal" };
     if let Some(cv) = first_input(node).and_then(|i| i.list.first()) {
         let numeric = if scale {

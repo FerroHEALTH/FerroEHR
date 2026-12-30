@@ -36,7 +36,7 @@
 use std::sync::Arc;
 
 use openehr_its::opt14::types::OperationalTemplate;
-use openehr_sdt::flat::example::{DetailLevel, Example, ExampleType};
+use openehr_sdt::flat::example::{DetailLevel, Example, ExampleType, example_instance};
 use openehr_sdt::flat::webtemplate::model::WebTemplate;
 use serde_json::{Value, json};
 
@@ -46,6 +46,8 @@ use crate::service::FerroEhrService;
 use crate::service::definition::copies::Generation;
 use crate::storage::template_repo::{self, NewTemplate, TemplateRow};
 use crate::templates::identity;
+
+use super::adl2_engine::on_engine_stack;
 
 impl FerroEhrService {
     /// Store an OPT 1.4 operational template from its canonical XML, returning
@@ -323,7 +325,7 @@ impl FerroEhrService {
             build_cached_web_template(&generation, &key, template_id, &xml, self.spec_profile.rm())
                 .await?
         };
-        let mut example = example_or_refusal(&wt, level)?;
+        let mut example = example_or_refusal(wt, level).await?;
         if kind == ExampleType::Output {
             example
                 .apply_output_uid(template_id)
@@ -439,13 +441,15 @@ fn note_cache_event(event: &'static str) {
 /// [`ServiceError::BadRequest`] (`400`) naming the root for a template rooted
 /// at neither a COMPOSITION nor a party class, or naming the class of a party
 /// template that constrains no identity; [`ServiceError::Unprocessable`] (`422`)
-/// for an example over the server's limit; [`ServiceError::Internal`] (`500`)
+/// for an example over a limit of the server; [`ServiceError::Internal`] (`500`)
 /// when the generated document does not build.
-pub(super) fn example_or_refusal(
-    wt: &WebTemplate,
+///
+/// The example is made in a turn of the template engine, off the runtime.
+pub(super) async fn example_or_refusal(
+    wt: Arc<WebTemplate>,
     level: DetailLevel,
 ) -> Result<Example, ServiceError> {
-    match openehr_sdt::flat::example::example_instance(wt, level) {
+    match on_engine_stack(move || example_instance(&wt, level)).await? {
         Ok(instance) => Ok(instance),
         Err(
             e @ (openehr_sdt::flat::error::FlatError::NoExampleForRoot { .. }

@@ -148,6 +148,7 @@ A template has a largest size once it is compiled, whatever the size of its sour
 | What one ADL 2 template copies: each `use_node` reference, each archetype that fills a node and each second redefinition of a node, as canonical JSON, with the path of each node and of each removed attribute | 32 MiB | **400** at the upload of a template, **422** at the upload of an archetype and at each use of a stored template that a newer archetype made too large |
 | The Web Template of any template: its nodes, with the paths, ids and texts they repeat | 128 MiB | **400** at the upload of a template, **422** at the upload of an ADL 2 archetype and where a stored template is used |
 | Empty SECTIONs in the generated example | 1,000 | **422** |
+| The generated example as a FLAT document | 64 MiB, 250,000 nodes and 128 segments in one key | **422** |
 | The FLAT or STRUCTURED form of a stored composition, or of all the compositions of one CONTRIBUTION together | 64 MiB | **406**; canonical JSON and XML have no such limit and still serve it |
 
 By our estimate a composition with names of a usual length reaches the last limit where its

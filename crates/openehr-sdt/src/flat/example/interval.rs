@@ -12,8 +12,9 @@
               (#1694)"
 )]
 
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
+use super::draft::Draft;
 use super::{input_with_suffix, pick_decimal, put};
 use crate::flat::webtemplate::model::{WebTemplateNode, WebTemplateRange};
 
@@ -39,7 +40,7 @@ pub(super) fn emit_shared_limit(
     node: &WebTemplateNode,
     child: &WebTemplateNode,
     prefix: &str,
-    out: &mut Map<String, Value>,
+    out: &mut Draft,
 ) -> bool {
     let Some((magnitude, unit)) = shared_limit(node).filter(|_| child.rm_type == "DV_QUANTITY")
     else {

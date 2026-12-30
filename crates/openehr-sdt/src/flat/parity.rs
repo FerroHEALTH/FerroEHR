@@ -203,7 +203,13 @@ fn the_typed_build_and_flatten_agree_with_the_canonical_json_forms() {
             DetailLevel::Complete,
         ] {
             let label = format!("{} example {level:?}", wt.template_id);
-            let example = example_composition_flat(wt, level);
+            let example = match example_composition_flat(wt, level) {
+                Ok(example) => example,
+                Err(e) => {
+                    tally.failures.push(format!("{label}: no example: {e}"));
+                    continue;
+                }
+            };
             let text = serde_json::to_vec(&example).unwrap_or_default();
             if flat::parse_flat_text(&text).ok().and_then(Result::ok)
                 != flat::parse_flat(&example).ok()

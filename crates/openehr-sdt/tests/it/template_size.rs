@@ -350,6 +350,77 @@ fn the_deepest_template_is_served_on_the_stack_of_a_server_thread() {
     });
 }
 
+/// A COMPOSITION of `levels` nested SECTIONs, each with the occurrences `occurrences` gives
+/// its level, around the entry `entry`.
+fn nested_sections(
+    levels: usize,
+    occurrences: impl Fn(usize) -> &'static str,
+    entry: &str,
+) -> WebTemplate {
+    let mut content = String::new();
+    for level in 0..levels {
+        let (id, occurs) = (level + 2, occurrences(level));
+        write!(
+            content,
+            "SECTION[id{id}] occurrences matches {{{occurs}}} matches {{ items matches {{ "
+        )
+        .expect("a String write");
+    }
+    content.push_str(entry);
+    content.push(' ');
+    content.push_str(&"} } ".repeat(levels));
+    let opt = operational(&content, "Root");
+    build_web_template_v2_4(
+        &opt.template,
+        &opt.prohibited_attributes,
+        MAX_TEMPLATE_BYTES,
+    )
+    .expect("the web template builds")
+}
+
+/// Nodes that hold no value give an example none, at every detail level and however
+/// optional and mandatory ones alternate.
+#[test]
+fn nested_nodes_without_a_value_have_an_example() {
+    on_a_stack(256, || {
+        for (even, odd) in [("1..1", "1..1"), ("0..1", "1..1"), ("0..1", "0..1")] {
+            let occurs = move |level: usize| if level.is_multiple_of(2) { even } else { odd };
+            let wt = nested_sections(100, occurs, "EVALUATION[id9000]");
+            for level in [
+                DetailLevel::Required,
+                DetailLevel::Medium,
+                DetailLevel::Complete,
+            ] {
+                let example = example_composition(&wt, level).expect("the example builds");
+                assert_eq!(example["_type"], "COMPOSITION", "{even} {odd} {level:?}");
+            }
+        }
+    });
+}
+
+/// A `Complete` example holds each repeating node twice, so nested ones go over what one
+/// example holds: it is refused, and the other levels are served.
+#[test]
+fn the_example_of_nested_repeating_nodes_is_limited() {
+    const ENTRY: &str = "EVALUATION[id9000] matches { data matches { ITEM_TREE[id9001] matches { \
+                         items matches { ELEMENT[id9002] matches { value matches { \
+                         DV_TEXT[id9003] } } } } } }";
+    on_a_stack(256, || {
+        let wt = nested_sections(60, |_| "0..*", ENTRY);
+        for level in [DetailLevel::Required, DetailLevel::Medium] {
+            example_composition(&wt, level).expect("the example builds");
+        }
+        let refused = example_composition(&wt, DetailLevel::Complete);
+        assert!(
+            matches!(
+                &refused,
+                Err(FlatError::ExampleTooLarge { of: "bytes", .. })
+            ),
+            "{refused:?}"
+        );
+    });
+}
+
 /// The most memory this process held so far, in KiB; `None` where the system has no
 /// `/proc/self/status`.
 fn peak_kib() -> Option<usize> {

@@ -243,14 +243,16 @@ pub enum FlatError {
         class: String,
     },
 
-    /// The example of a template takes more empty SECTIONs than one example holds
+    /// The example of a template takes more than one example holds
     /// (no openEHR spec governs this: our own resource bound).
-    #[error("the example takes more than {limit} empty SECTIONs, the last of them at {path}")]
+    #[error("the example takes more than {limit} {of}, the last of them at {path}")]
     ExampleTooLarge {
-        /// The archetype path of the SECTION that goes over the limit.
+        /// The archetype path of the SECTION or the FLAT key that goes over the limit.
         path: String,
-        /// The most empty SECTIONs one example holds.
+        /// The most of them one example holds.
         limit: usize,
+        /// What is limited: its bytes, its nodes, the segments of a key or its empty SECTIONs.
+        of: &'static str,
     },
 
     /// A Web Template or a simplified document takes more than one may, the paths, ids

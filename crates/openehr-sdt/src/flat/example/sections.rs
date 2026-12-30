@@ -84,6 +84,7 @@ fn insert_missing_occurrences(
             return Err(FlatError::ExampleTooLarge {
                 path: node.aql_path.clone(),
                 limit: MAX_EMPTY_SECTIONS,
+                of: "empty SECTIONs",
             });
         }
         for _ in present..min {
