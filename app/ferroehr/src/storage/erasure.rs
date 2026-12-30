@@ -82,10 +82,9 @@ pub async fn lock_objects(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), 
 /// a feed reader by their EHR. The attestations go in it too: the cascade reaches the
 /// CONTRIBUTIONs before the versions, and an attestation holds its CONTRIBUTION. The
 /// decisions on an undone merge have no foreign key into `ehr`, whose cascade is one
-/// more statement for every EHR; one that moves a document names two. A move that was
-/// finished into an erased EHR stays decided in the other one, without naming it, which
-/// takes the content of its document out of there (`moved_document_erased`), and
-/// one under way is decided on again, since its document still stands. It records each
+/// more statement for every EHR. A move finished into an erased EHR stays decided in the
+/// other one, unnamed, which empties its document there (`moved_document_erased`); one
+/// under way is decided on again, since its document still stands. It records each
 /// deleted EHR in the deletion register in the same statement, whose new row is also
 /// the note for the journal of withdrawals, and reads whether that can be written. It
 /// answers the commit audits of each EHR, which name none.
