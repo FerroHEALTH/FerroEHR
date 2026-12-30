@@ -76,6 +76,9 @@ How to move a running deployment to a new release, and how long a release is sup
   meet the rules of the named entry, whatever they are called. Nobody checked either
   before where the named entry was there. Stored versions stay readable, and a new version
   of one has to meet the template (#8738).
+  Where the template lets the named entry repeat, a filler of the slot that meets its rules may
+  be either, so a code in it that only a terminology server can judge is now listed in the
+  notices of the version with the reason `may-fill-slot`. Nothing was listed for it before.
   In a rolling upgrade, a replica of v6.0.0-rc20 or earlier answers the
   [notices](using-the-api/resources.md#codes-nobody-could-check) of a version with an error
   where a code in them has the new reason `may-fill-slot`, and a `ferroehr dump` of that

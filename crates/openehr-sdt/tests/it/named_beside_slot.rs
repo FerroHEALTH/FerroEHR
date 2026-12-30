@@ -287,6 +287,24 @@ fn an_entry_in_a_slot_beside_one_without_a_name_is_read_as_that_one() {
 
 const SECTION: &str = "openEHR-EHR-SECTION.adhoc.v1";
 
+/// Puts what `content` holds into a SECTION named "Vital signs", as often as the
+/// template allows its named entry, beside an open slot for `slotted` more.
+pub(super) fn into_section(content: &mut CMultipleAttribute, slotted: Bounds) {
+    let mut section = entry_of(content).clone();
+    section.rm_type_name = "SECTION".to_owned();
+    SECTION.clone_into(&mut section.archetype_id.value);
+    let name = section.attributes.last().cloned();
+    let name = name.unwrap_or_else(|| panic!("the entry has a name"));
+    let mut items = content.clone();
+    items.rm_attribute_name = "items".to_owned();
+    section.attributes = vec![
+        CAttribute::CMultipleAttribute(items),
+        naming(name, &["Vital signs"]),
+    ];
+    content.children = vec![CObject::CArchetypeRoot(section)];
+    push_slots(content, "SECTION", &[slotted]);
+}
+
 /// Each container counts for itself: a renamed SECTION the template demands is read
 /// with the renamed entry it demands, both beside a slot, and one more in either
 /// refuses the read.
@@ -294,18 +312,7 @@ const SECTION: &str = "openEHR-EHR-SECTION.adhoc.v1";
 fn a_slot_within_a_renamed_section_is_judged_on_its_own() {
     let wt = content_changed(|content| {
         seat(content, 1, Some(1));
-        let mut section = entry_of(content).clone();
-        section.rm_type_name = "SECTION".to_owned();
-        SECTION.clone_into(&mut section.archetype_id.value);
-        let name = section.attributes.last().cloned();
-        let name = name.unwrap_or_else(|| panic!("the entry has a name"));
-        let mut items = content.clone();
-        items.rm_attribute_name = "items".to_owned();
-        section.attributes = vec![
-            CAttribute::CMultipleAttribute(items),
-            naming(name, &["Vital signs"]),
-        ];
-        content.children = vec![CObject::CArchetypeRoot(section), open_slot("SECTION")];
+        into_section(content, (0, None));
     });
     let record = |sections: &[&str], entries: &[&str]| {
         let mut record = example_composition(&wt, DetailLevel::Complete)
