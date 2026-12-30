@@ -16,8 +16,12 @@ use openehr_rm::prelude::Composition;
 use openehr_rm::v1_2::access::as_rm_object;
 use serde_json::Value;
 
-use crate::flat::example::{DetailLevel, example_composition_flat};
+use crate::flat::build::{BuildOptions, composition_tree};
+use crate::flat::error::FlatError;
+use crate::flat::example::draft::MAX_STEPS;
+use crate::flat::example::{DetailLevel, EXAMPLE_DATE_TIME, composition_draft};
 use crate::flat::flatten::flatten_instance;
+use crate::flat::room::{MAX_REPEATED_BYTES, Room};
 use crate::flat::sim::{SimDocument, flat};
 use crate::flat::typed::view;
 use crate::flat::webtemplate::model::WebTemplate;
@@ -66,6 +70,42 @@ fn web_templates() -> Vec<WebTemplate> {
     .collect()
 }
 
+/// The steps of the walk and the bytes of repeated texts the example of `wt` takes, as far
+/// as it builds: some templates of the corpus have no example the RM takes.
+fn example_takes(wt: &WebTemplate, level: DetailLevel) -> Result<(usize, usize), FlatError> {
+    let draft = composition_draft(wt, level);
+    let (walked, names) = (draft.walked(), Room::of(MAX_REPEATED_BYTES));
+    let options = BuildOptions::for_template(wt);
+    let doc = draft.into_document()?;
+    match composition_tree(&doc, wt, EXAMPLE_DATE_TIME, &options, &names) {
+        Err(refused @ FlatError::TooLarge { .. }) => Err(refused),
+        _ => Ok((walked, names.taken())),
+    }
+}
+
+/// The walk and the repeated texts of every example of the corpus take at most a quarter of
+/// what one example may.
+#[test]
+fn the_examples_of_the_corpus_leave_three_quarters_free() {
+    let (mut steps, mut texts) = ((0, String::new()), (0, String::new()));
+    let wts = web_templates();
+    for wt in wts.iter().filter(|wt| wt.tree.rm_type == "COMPOSITION") {
+        for level in [
+            DetailLevel::Required,
+            DetailLevel::Medium,
+            DetailLevel::Complete,
+        ] {
+            let label = format!("{} {level:?}", wt.template_id);
+            let (walked, repeated) =
+                example_takes(wt, level).expect("the example is within its limits");
+            steps = steps.max((walked, label.clone()));
+            texts = texts.max((repeated, label));
+        }
+    }
+    assert!(4 * steps.0 <= MAX_STEPS, "{steps:?}");
+    assert!(4 * texts.0 <= MAX_REPEATED_BYTES, "{texts:?}");
+}
+
 fn compositions() -> Vec<(PathBuf, Value)> {
     files(
         &[
@@ -96,11 +136,12 @@ struct Tally {
 /// A build's typed outcome against the strict reading of its unchecked
 /// projection, each as canonical JSON or the refusal.
 fn compare_build(label: &str, doc: &SimDocument, wt: &WebTemplate, tally: &mut Tally) {
-    let options = crate::flat::build::BuildOptions::for_template(wt);
+    let options = BuildOptions::for_template(wt);
+    let names = Room::of(usize::MAX);
     let typed = crate::flat::build::build_composition_with(doc, wt, NOW, &options)
         .map(|c| to_canonical_value(&c))
         .map_err(|e| e.to_string());
-    let projected = crate::flat::build::composition_tree(doc, wt, NOW, &options)
+    let projected = composition_tree(doc, wt, NOW, &options, &names)
         .map_err(|e| e.to_string())
         .and_then(|tree| {
             from_canonical_value::<Composition>(&crate::flat::typed::render(&*tree))
@@ -130,16 +171,29 @@ fn compare_build(label: &str, doc: &SimDocument, wt: &WebTemplate, tally: &mut T
 /// The two flattens of one corpus COMPOSITION, the streamed FLAT text, and
 /// the build of the FLAT it flattens to.
 fn compare_composition(label: &str, value: &Value, wt: &WebTemplate, tally: &mut Tally) {
+    let room = Room::of(usize::MAX);
     if !value.is_object() {
         return;
     }
     // The walk itself, so a document that leaves content out is compared too.
-    let (from_value, left_out) = flatten_instance(value, wt);
+    let Ok((from_value, left_out)) = flatten_instance(value, wt, &room) else {
+        tally
+            .failures
+            .push(format!("{label}: too large to flatten"));
+        return;
+    };
     tally.flattened += 1;
     if let Ok(typed) = from_canonical_value::<Composition>(value) {
         let canonical = to_canonical_value(&typed);
-        let (from_canonical, canonical_left_out) = flatten_instance(&canonical, wt);
-        let (new, typed_left_out) = flatten_instance(view(as_rm_object(&typed)), wt);
+        let (Ok((from_canonical, canonical_left_out)), Ok((new, typed_left_out))) = (
+            flatten_instance(&canonical, wt, &room),
+            flatten_instance(view(as_rm_object(&typed)), wt, &room),
+        ) else {
+            tally
+                .failures
+                .push(format!("{label}: too large to flatten"));
+            return;
+        };
         if canonical_left_out != typed_left_out || left_out.is_empty() != typed_left_out.is_empty()
         {
             tally.failures.push(format!(
@@ -154,7 +208,7 @@ fn compare_composition(label: &str, value: &Value, wt: &WebTemplate, tally: &mut
                 flat::emit_flat(&new)
             ));
         }
-        let text = flat::write_flat(&new).ok();
+        let text = serde_json::to_string(&flat::FlatText(&new)).ok();
         if text != serde_json::to_string(&flat::emit_flat(&new)).ok() {
             tally
                 .failures
@@ -189,7 +243,13 @@ fn the_typed_build_and_flatten_agree_with_the_canonical_json_forms() {
             DetailLevel::Complete,
         ] {
             let label = format!("{} example {level:?}", wt.template_id);
-            let example = example_composition_flat(wt, level);
+            let example = match composition_draft(wt, level).into_flat() {
+                Ok(example) => example,
+                Err(e) => {
+                    tally.failures.push(format!("{label}: no example: {e}"));
+                    continue;
+                }
+            };
             let text = serde_json::to_vec(&example).unwrap_or_default();
             if flat::parse_flat_text(&text).ok().and_then(Result::ok)
                 != flat::parse_flat(&example).ok()

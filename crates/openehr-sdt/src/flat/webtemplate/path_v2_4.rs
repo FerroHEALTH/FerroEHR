@@ -4,6 +4,8 @@
 //! The data path of a `v2_4` Web Template node, with the name predicate that
 //! tells same-archetype siblings apart.
 
+use std::collections::HashMap;
+
 use openehr_am::v2_4::aom2::constraint_model::c_object::CObject;
 
 use super::builder_v2_4::attr_children;
@@ -58,13 +60,23 @@ pub(super) fn object_path(attr_path: &str, node_id: &str) -> String {
     }
 }
 
-/// The names of the attributes `prohibited` lists directly under the object at
-/// OPT path `owner`.
-pub(super) fn prohibited_under(prohibited: &[String], owner: &str) -> Vec<String> {
-    prohibited
-        .iter()
-        .filter_map(|path| path.strip_prefix(owner)?.strip_prefix('/'))
-        .filter(|name| !name.contains(['/', '[']))
-        .map(str::to_owned)
-        .collect()
+/// The attributes an operational template removed, by the OPT path of their owner.
+pub(super) struct Prohibited<'a>(HashMap<&'a str, Vec<&'a str>>);
+
+impl<'a> Prohibited<'a> {
+    /// The attributes at `paths`, each the OPT path of its owner and its own name.
+    pub(super) fn of(paths: &'a [String]) -> Self {
+        let mut by_owner: HashMap<&str, Vec<&str>> = HashMap::new();
+        for (owner, name) in paths.iter().filter_map(|path| path.rsplit_once('/')) {
+            if !name.contains('[') {
+                by_owner.entry(owner).or_default().push(name);
+            }
+        }
+        Self(by_owner)
+    }
+
+    /// The names of those directly under the object at OPT path `owner`.
+    pub(super) fn under(&self, owner: &str) -> &[&'a str] {
+        self.0.get(owner).map_or(&[], Vec::as_slice)
+    }
 }

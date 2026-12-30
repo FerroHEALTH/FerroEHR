@@ -13,36 +13,35 @@
 
 use std::sync::Arc;
 
-use openehr_adl::artefact::ArchetypeRepository;
 use openehr_adl::assemble::parse_artefact;
 use openehr_adl::hrid::raw_id_concept;
 use openehr_adl::meta::{ArtefactSummary, summarize};
-use openehr_adl::opt::{OptError, RawOpt, create_opt, unresolved_constituents};
+use openehr_adl::opt::RawOpt;
 use openehr_adl::parse::Dialect;
 use openehr_adl::validate::catalogue::Severity;
 use openehr_adl::validate::resource_meta::check_base_description;
 use openehr_adl::validate::rm::production_model_governs;
 use openehr_adl::validate::{validate_source, validate_source_integrity};
 use openehr_am::v2_4::aom2::archetype::archetype::Archetype;
-use openehr_am::v2_4::aom2::archetype::authored_archetype::AuthoredArchetype;
 use openehr_base::validate::InvariantViolation;
 use openehr_sdt::flat::example::{DetailLevel, Example, ExampleType};
+use openehr_sdt::flat::room::MAX_TEMPLATE_BYTES;
 use openehr_sdt::flat::webtemplate::builder_v2_4::build_web_template_v2_4;
 
-use crate::db::acquire::acquire;
+use crate::db::acquire::{acquire, awaiting};
 use crate::draft_model::RM_WITH_DRAFTS;
 use openehr_sdt::flat::webtemplate::model::WebTemplate;
 use serde_json::Value;
 use sqlx::PgConnection;
 
 use crate::error::refusal::Missing;
-use crate::error::{ErrorChain, ServiceError, Violation};
+use crate::error::{ServiceError, Violation};
 use crate::service::FerroEhrService;
 use crate::service::list::Page;
 use crate::storage::adl2_repo::{self, NewArtefact, is_template_kind};
 use crate::storage::template_repo;
 
-use super::adl2_engine::{missing_constituents, not_compiled, on_engine_stack};
+use super::adl2_engine::{compiled, join_syntax_errors, not_built, on_engine_stack, within_limits};
 use super::adl2_resolution::{parse_stored, repository_of, resolve_stored, wire_reference};
 use super::page_bounds;
 use super::types::Adl2Stored;
@@ -57,29 +56,15 @@ use super::version_selector::check_version_selector;
 /// cache — our own design/extension.
 const ADL2_CACHE_NS: &str = "adl2\u{1f}";
 
+/// Held by the one request that compiles a stored template, over its read of the store: those
+/// that wait hold no source and no connection, and find in the cache what it made. It is not
+/// the turn of the engine, for an upload waits for that one with a connection in its hand (our
+/// own design).
+static COMPILING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 // ── domain logic (the ServiceError layer under the catalog) ──────────────────
 
 impl FerroEhrService {
-    /// Build the [`ArchetypeRepository`] of every stored ADL2 artefact, so the
-    /// `openehr-adl` engine can resolve specialisation parents +
-    /// `use_archetype` fillers when validating an upload or projecting an OPT:
-    /// the engine resolves each reference to its stored release.
-    ///
-    /// NOTE: the repository is re-parsed on every call, this path being reached
-    /// only for an ADL2 upload or an OPT projection, so a memoized copy would
-    /// cost invalidation on every ADL2 write for no clinical-path gain. No
-    /// openEHR spec governs this — our own design/extension.
-    async fn adl2_repository(
-        &self,
-        conn: &mut PgConnection,
-    ) -> Result<ArchetypeRepository, ServiceError> {
-        let sources = adl2_repo::sources(conn).await?;
-        on_engine_stack(move || {
-            repository_of(sources.iter().map(String::as_str).filter_map(parse_stored))
-        })
-        .await
-    }
-
     /// Validates one uploaded ADL2 source with the `openehr-adl` engine and
     /// stores it, returning its `ARCHETYPE_HRID` and the term bindings nobody could
     /// verify (`POST /definition/template/adl2`).
@@ -98,6 +83,7 @@ impl FerroEhrService {
     /// - Unparseable source (S-codes) → `BadRequest` (`400`, `responses/400.yaml`).
     /// - AOM2-invalid source (V-codes) → `ValidationFailed` with the rule codes,
     ///   answered `400` (`operations/definition_template_adl2_upload.yaml`).
+    /// - Its operational template copies too much → `Unprocessable`, answered `400`.
     /// - An artefact with the same HRID already stored → `Conflict` (`409`).
     /// - A database failure (`500`).
     pub async fn template_adl2_upload(&self, source: &str) -> Result<Adl2Stored, ServiceError> {
@@ -154,6 +140,7 @@ impl FerroEhrService {
     /// # Errors
     ///
     /// - AOM2-invalid source (V-codes) → `ValidationFailed` with the rule codes.
+    /// - Its operational template copies too much → `Unprocessable`.
     /// - An artefact with the same HRID already stored → `Conflict` (`409`).
     /// - A database failure (`500`).
     pub(super) async fn adl2_validate_and_store(
@@ -176,14 +163,21 @@ impl FerroEhrService {
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await?;
         adl2_repo::write_lock(&mut tx).await?;
-        let repo = self.adl2_repository(&mut tx).await?;
+        let sources = adl2_repo::sources(&mut tx).await?;
         let owned = source.to_owned();
-        let mut issues = on_engine_stack(move || match resolver {
-            Some(resolver) => validate_source(&owned, Some(&repo), &RM_WITH_DRAFTS, &resolver),
-            None => validate_source_integrity(&owned, Dialect::Adl2, Some(&repo)),
+        let parsed = archetype.clone();
+        let (issues, limits) = on_engine_stack(move || {
+            // The repository is parsed on every call: a memoized one would cost its
+            // invalidation on every ADL2 write (our own design).
+            let repo = repository_of(sources.iter().filter_map(|source| parse_stored(source)));
+            let issues = match resolver {
+                Some(resolver) => validate_source(&owned, Some(&repo), &RM_WITH_DRAFTS, &resolver),
+                None => validate_source_integrity(&owned, Dialect::Adl2, Some(&repo)),
+            };
+            (issues, within_limits(&parsed, &repo))
         })
-        .await?
-        .map_err(|errs| syntax_bad_request(&errs))?;
+        .await?;
+        let mut issues = issues.map_err(|errs| syntax_bad_request(&errs))?;
         issues.extend(check_base_description(archetype, self.spec_profile.base()));
 
         let errors: Vec<InvariantViolation> = issues
@@ -204,6 +198,7 @@ impl FerroEhrService {
         if !errors.is_empty() {
             return Err(ServiceError::ValidationFailed(errors));
         }
+        limits?;
         let summary = summarize(archetype);
         Self::adl2_persist(&mut tx, &summary, source).await?;
         let revision = template_repo::definition_revision(&mut tx).await?;
@@ -314,8 +309,11 @@ impl FerroEhrService {
     ///   one `VARXR` violation per missing archetype id).
     /// - The OPT cannot be compiled otherwise → `Unprocessable` (`422`).
     pub(super) async fn adl2_opt_json(&self, source: &str) -> Result<String, ServiceError> {
-        let opt = self.adl2_operational_template(source).await?;
-        Ok(openehr_its::json::to_canonical_json(&opt.template))
+        let _alone = awaiting(COMPILING.lock()).await;
+        self.adl2_compiled(source, |opt| {
+            Ok(openehr_its::json::to_canonical_json(&opt.template))
+        })
+        .await
     }
 
     /// Generate an example COMPOSITION for a stored ADL2 template
@@ -354,7 +352,7 @@ impl FerroEhrService {
         kind: ExampleType,
     ) -> Result<Example, ServiceError> {
         let wt = self.web_template_adl2(template_id).await?;
-        let mut example = super::opt14::example_or_refusal(&wt, level)?;
+        let mut example = super::opt14::example_or_refusal(Arc::clone(&wt), level).await?;
         if kind == ExampleType::Output {
             example
                 .apply_output_uid(&wt.template_id)
@@ -363,30 +361,20 @@ impl FerroEhrService {
         Ok(example)
     }
 
-    /// The [`WebTemplate`] of a stored ADL2 template: resolve `template_id` →
-    /// HRID, fetch the source, compile it to its operational template, and build
-    /// the Web Template with the `v2_4` front end
-    /// ([`build_web_template_v2_4`]).
-    /// The ADL2 twin of [`web_template`](Self::web_template) (which reads the
-    /// ADL 1.4 OPT store), used by the example endpoint's FLAT/STRUCTURED
-    /// negotiation.
+    /// The [`WebTemplate`] of the stored ADL2 template `template_id` resolves to, for the
+    /// example endpoint: as a commit reads it, with an unknown template answered as a
+    /// missing resource.
     ///
     /// # Errors
     ///
     /// - [`ServiceError::NotFound`] (`404`) — no stored template matches.
-    /// - [`ServiceError::Internal`] (`500`) — the stored source does not parse.
-    /// - [`ServiceError::Unprocessable`] (`422`) — the OPT cannot be compiled or
-    ///   built into a `WebTemplate`.
-    pub async fn web_template_adl2(&self, template_id: &str) -> Result<WebTemplate, ServiceError> {
-        let opt = self.adl2_operational_template_for(template_id).await?;
-        build_web_template_v2_4(&opt.template, &opt.prohibited_attributes).map_err(|e| {
-            ServiceError::content_invalid(
-                Violation::new(format!(
-                    "ADL2 template {template_id} could not be built into a WebTemplate: {e}"
-                ))
-                .with_source(e),
-            )
-        })
+    /// - Every other error the read of a stored template gives.
+    pub async fn web_template_adl2(
+        &self,
+        template_id: &str,
+    ) -> Result<Arc<WebTemplate>, ServiceError> {
+        self.adl2_resolve(template_id, None).await?;
+        self.web_template_adl2_cached(template_id).await
     }
 
     /// The cached [`WebTemplate`] of a stored ADL2/OPT2 template for a FLAT or
@@ -420,106 +408,58 @@ impl FerroEhrService {
         if let Some(wt) = generation.web_templates.get(&key).await {
             return Ok(wt);
         }
-        // Compile the stored ADL2 source to its OPT2 (async) before the sync WT
-        // build, mapping an unknown ADL2 template to the commit-path 422 the OPT
-        // 1.4 side uses (`web_template`).
-        let opt = match self.adl2_operational_template_for(template_id).await {
-            Ok(opt) => opt,
+        let _alone = awaiting(COMPILING.lock()).await;
+        // Another request may have built it while this one waited.
+        if let Some(wt) = generation.web_templates.get(&key).await {
+            return Ok(wt);
+        }
+        // An unknown template is the commit-path 422 of the OPT 1.4 side (`web_template`).
+        let hrid = match self.adl2_resolve(template_id, None).await {
             Err(ServiceError::NotFound(_)) => {
                 return Err(ServiceError::content_invalid(Violation::new(format!(
                     "operational template not known: {template_id}"
                 ))));
             }
-            Err(e) => return Err(e),
+            resolved => resolved?,
         };
+        let source = self.adl2_get(&hrid).await?;
+        let id = template_id.to_owned();
+        let built = self.adl2_compiled(&source, move |opt| {
+            build_web_template_v2_4(
+                &opt.template,
+                &opt.prohibited_attributes,
+                MAX_TEMPLATE_BYTES,
+            )
+            .map(Box::new)
+            .map_err(|e| not_built(&id, e))
+        });
+        let built = Box::pin(built).await?;
         generation
             .web_templates
-            .get_or_build(&key, || {
-                build_web_template_v2_4(&opt.template, &opt.prohibited_attributes)
-            })
+            .get_or_build(&key, || Ok(*built))
             .await
-            .map_err(|e| {
-                ServiceError::content_invalid(
-                    Violation::new(format!(
-                        "ADL2 template {template_id} could not be built into a WebTemplate: {}",
-                        ErrorChain::new(&*e)
-                    ))
-                    .with_source(e),
-                )
-            })
+            .map_err(|e| ServiceError::internal("keep a Web Template", e))
     }
 
-    /// Resolve a `template_id` to its stored ADL2 source and compile it to its
-    /// operational template (OPT2). Shared by the example
-    /// ([`web_template_adl2`](Self::web_template_adl2)) and commit
-    /// ([`web_template_adl2_cached`](Self::web_template_adl2_cached)) paths.
+    /// What `make` makes of the operational template that stored ADL2 `source` compiles
+    /// to ([`compiled`]). All of it is one turn on the engine stack, so nothing that large
+    /// waits for another turn, and the store is read before it. The caller holds
+    /// [`COMPILING`].
     ///
     /// # Errors
     ///
-    /// - [`ServiceError::NotFound`] (`404`) — no stored ADL2 template matches.
-    /// - [`ServiceError::Internal`] (`500`) — the stored source does not parse.
-    /// - [`ServiceError::Unprocessable`] (`422`) — the OPT cannot be compiled.
-    async fn adl2_operational_template_for(
+    /// - The errors of [`compiled`] and of `make`.
+    /// - A database failure (`500`).
+    async fn adl2_compiled<T: Send + 'static>(
         &self,
-        template_id: &str,
-    ) -> Result<RawOpt, ServiceError> {
-        let hrid = self.adl2_resolve(template_id, None).await?;
-        let source = self.adl2_get(&hrid).await?;
-        self.adl2_operational_template(&source).await
+        source: &str,
+        make: impl FnOnce(&RawOpt) -> Result<T, ServiceError> + Send + 'static,
+    ) -> Result<T, ServiceError> {
+        let sources = adl2_repo::sources(&mut *acquire(&self.pool).await?).await?;
+        let source = source.to_owned();
+        on_engine_stack(move || make(&compiled(&source, &sources)?)).await?
     }
 
-    /// Compile stored ADL2 `source` to its operational template: a stored
-    /// `operational_template` is parsed as-is, with no prohibited attributes
-    /// beside it; any other kind is flattened + compiled via `create_opt`
-    /// (OPT2 master03), which names the attributes it removed for `existence
-    /// {0}`. Both steps run on the engine stack ([`on_engine_stack`]).
-    ///
-    /// # Errors
-    ///
-    /// - The stored source does not parse → `Internal` (`500`; a stored source
-    ///   was engine-valid at upload, so this is a server fault).
-    /// - A constituent archetype the template needs is not stored →
-    ///   `ValidationFailed` (`422`), one `VARXR` violation per missing
-    ///   archetype id ([`missing_constituents`]).
-    /// - The OPT cannot be compiled otherwise (a cyclic constituent reference,
-    ///   a lineage or nesting past the engine bound) → `Unprocessable`
-    ///   (`422`).
-    async fn adl2_operational_template(&self, source: &str) -> Result<RawOpt, ServiceError> {
-        let owned = source.to_owned();
-        let archetype = on_engine_stack(move || parse_artefact(&owned, Dialect::Adl2))
-            .await?
-            .map_err(|errs| {
-                ServiceError::exception(format!(
-                    "stored ADL2 source no longer parses: {}",
-                    join_syntax_errors(&errs)
-                ))
-            })?;
-        if let Archetype::AuthoredArchetype(a) = &archetype
-            && let AuthoredArchetype::OperationalTemplate(opt) = a.as_ref()
-        {
-            return Ok(RawOpt {
-                template: opt.as_ref().clone(),
-                prohibited_attributes: Vec::new(),
-            });
-        }
-        let repo = self
-            .adl2_repository(&mut *acquire(&self.pool).await?)
-            .await?;
-        on_engine_stack(move || {
-            create_opt(&archetype, &repo).map_err(|e| match e {
-                OptError::UnresolvedReference(_) => {
-                    let missing = unresolved_constituents(&archetype, &repo);
-                    if missing.is_empty() {
-                        not_compiled(e)
-                    } else {
-                        missing_constituents(&missing)
-                    }
-                }
-                other => not_compiled(other),
-            })
-        })
-        .await?
-    }
     /// The ADL2 source of the artefact with `ARCHETYPE_HRID` `an_id`; absent
     /// → `artefact_does_not_exist` (`404`).
     pub(super) async fn adl2_get(&self, an_id: &str) -> Result<String, ServiceError> {
@@ -613,15 +553,6 @@ impl FerroEhrService {
 
 // ── stateless helpers ─────────────────────────────────────────────────────────
 
-/// Join a parse failure's typed [`openehr_adl::error::SyntaxError`]s (S-codes)
-/// into one detail string, each rendered `CODE at line L, column C: message`.
-fn join_syntax_errors(errs: &[openehr_adl::error::SyntaxError]) -> String {
-    errs.iter()
-        .map(ToString::to_string)
-        .collect::<Vec<_>>()
-        .join("; ")
-}
-
 /// Map an ADL2 parse failure to a [`ServiceError::BadRequest`] carrying the
 /// joined S-code details — an unparseable source is *syntactically invalid
 /// content*, the released `400` branch declared on the upload
@@ -653,7 +584,47 @@ fn store_kind(kind: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use openehr_adl::hrid::{raw_id_lookup_key, raw_id_version};
+
+    use super::{ADL2_CACHE_NS, COMPILING};
+    use crate::db::domain::DomainPools;
+    use crate::service::FerroEhrService;
+
+    /// A request that waited for another's compile takes what that one kept and does not
+    /// ask the store, which this service has none of.
+    #[tokio::test]
+    async fn a_request_that_waited_finds_the_template_in_the_cache() {
+        let pool = sqlx::PgPool::connect_lazy("postgres://localhost/unused").expect("a lazy pool");
+        let service = FerroEhrService::new(&DomainPools::from_shared(&pool));
+        let id = "openEHR-EHR-COMPOSITION.waited.v1.0.0";
+        let compiling = COMPILING.lock().await;
+        let mut waiting = Box::pin(service.web_template_adl2_cached(id));
+        assert!(futures::poll!(&mut waiting).is_pending());
+        let key = format!(
+            "{ADL2_CACHE_NS}{}",
+            crate::templates::identity::canonical_key(id)
+        );
+        let xml = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../crates/openehr-its/tests/fixtures/sdk/ips.v0.opt"
+        ))
+        .expect("a readable template");
+        let opt = openehr_its::opt14::from_xml(&xml).expect("the template parses");
+        let generation = service.definitions.current();
+        let kept = generation
+            .web_templates
+            .get_or_build(&key, || {
+                openehr_sdt::flat::webtemplate::builder::build_web_template(&opt)
+            })
+            .await
+            .expect("the web template builds");
+        drop(compiling);
+        let found = waiting.await.expect("no store is asked");
+        assert!(Arc::ptr_eq(&found, &kept));
+        assert_eq!(pool.size(), 0, "no connection was opened");
+    }
 
     use super::*;
 

@@ -112,6 +112,11 @@ impl Display for FlatKey {
 /// own resource bound).
 pub const MAX_INSTANCE_INDEX: u32 = 65_535;
 
+/// The most segments one key names (no openEHR spec governs this: our own
+/// resource bound). A STRUCTURED document, whose JSON nests 128 levels at most,
+/// states about half as many.
+pub const MAX_SEGMENTS: usize = 128;
+
 /// The segment path of `key`, and its suffix chain when it has one.
 pub(crate) fn halves(key: &str) -> (&str, Option<&str>) {
     match key.split_once('|') {
@@ -131,7 +136,15 @@ pub(crate) fn segments<'a>(key: &str, path: &'a str) -> impl Iterator<Item = Par
     } else {
         "empty path segment"
     };
-    path.split('/').map(move |raw| split_index(raw, key, empty))
+    path.split('/').enumerate().map(move |(at, raw)| {
+        if at >= MAX_SEGMENTS {
+            return Err(FlatError::MalformedPath {
+                path: format!("{}...", key.chars().take(MAX_SEGMENTS).collect::<String>()),
+                reason: format!("it names more than {MAX_SEGMENTS} segments"),
+            });
+        }
+        split_index(raw, key, empty)
+    })
 }
 
 /// The suffixes of `chain`, the suffix chain of `key`, as [`segments`].
@@ -254,5 +267,15 @@ mod tests {
                 "expected malformed: {bad}"
             );
         }
+    }
+
+    #[test]
+    fn a_key_names_a_limited_number_of_segments() {
+        let most = vec!["a"; MAX_SEGMENTS].join("/");
+        assert_eq!(FlatKey::parse(&most).unwrap().segments.len(), MAX_SEGMENTS);
+        assert!(matches!(
+            FlatKey::parse(&format!("{most}/a")),
+            Err(FlatError::MalformedPath { .. })
+        ));
     }
 }

@@ -20,6 +20,7 @@ use openehr_adl::parse::Dialect;
 use openehr_its::opt14;
 use openehr_its::opt14::types::{CAttribute, CObject};
 use openehr_sdt::flat::example::{DetailLevel, example_composition};
+use openehr_sdt::flat::room::MAX_TEMPLATE_BYTES;
 use openehr_sdt::flat::validation::validate_archetype_conformance;
 use openehr_sdt::flat::webtemplate::builder::build_web_template;
 use openehr_sdt::flat::webtemplate::builder_v2_4::build_web_template_v2_4;
@@ -100,8 +101,12 @@ fn order_template(converted: bool) -> WebTemplate {
     let template =
         parse_artefact(ORDER_TEMPLATE, Dialect::Adl2).unwrap_or_else(|e| panic!("parse: {e:?}"));
     let opt = create_opt(&template, &repo).unwrap_or_else(|e| panic!("create_opt: {e}"));
-    build_web_template_v2_4(&opt.template, &opt.prohibited_attributes)
-        .unwrap_or_else(|e| panic!("web template: {e}"))
+    build_web_template_v2_4(
+        &opt.template,
+        &opt.prohibited_attributes,
+        MAX_TEMPLATE_BYTES,
+    )
+    .unwrap_or_else(|e| panic!("web template: {e}"))
 }
 
 /// Takes every object at `node_id` out of the containers of `value`, and

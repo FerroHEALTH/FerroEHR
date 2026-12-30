@@ -29,7 +29,7 @@ use crate::aql::cell::Cell;
 use crate::system_log::retention::LogRetention;
 
 /// The paths the cells are compared on.
-const PATHS: [&str; 30] = [
+const PATHS: [&str; 31] = [
     "l",
     "l/uid",
     "l/uid/value",
@@ -56,6 +56,7 @@ const PATHS: [&str; 30] = [
     "l/channel/request_id",
     "l/query",
     "l/query/text_digest",
+    "l/query/stored_query",
     "l/query/rows",
     "l/outcome/delivered",
     "l/retention/retain_until/value",

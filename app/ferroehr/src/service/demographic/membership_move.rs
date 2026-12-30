@@ -286,7 +286,7 @@ async fn heads(conn: &mut sqlx::PgConnection, after: Uuid) -> Result<Vec<Head>, 
             kind,
             lifecycle_state,
             tree: TreeId::from_columns(trunk, branch, branch_version),
-            body: serde_json::from_str(&body).map_err(StorageError::BodyDecode)?,
+            body: serde_json::from_str(&body).map_err(StorageError::body_decode)?,
         });
     }
     Ok(heads)

@@ -29,6 +29,7 @@ mod canonical_json_keyed;
 mod ckm_adl2_generated;
 mod ckm_archetype_packs;
 mod ckm_conversion_breadth;
+mod copied_nodes;
 mod corpus_coverage;
 mod corpus_definition_parse;
 mod corpus_definition_structure;

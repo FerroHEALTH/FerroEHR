@@ -22,6 +22,7 @@ use openehr_sdt::flat::convert::{
     composition_to_structured,
 };
 use openehr_sdt::flat::error::FlatError;
+use openehr_sdt::flat::room::MAX_TEMPLATE_BYTES;
 use openehr_sdt::flat::validation::validate_archetype_conformance;
 use openehr_sdt::flat::webtemplate::builder_v2_4::build_web_template_v2_4;
 use openehr_sdt::flat::webtemplate::model::{WebTemplate, WebTemplateNode};
@@ -130,8 +131,12 @@ fn filled(slot: &str) -> WebTemplate {
     .replacen("archetype (", "template (", 1);
     let template = parse_artefact(&template, Dialect::Adl2).expect("the template parses");
     let opt = create_opt(&template, &repo).expect("the operational template builds");
-    build_web_template_v2_4(&opt.template, &opt.prohibited_attributes)
-        .expect("the web template builds")
+    build_web_template_v2_4(
+        &opt.template,
+        &opt.prohibited_attributes,
+        MAX_TEMPLATE_BYTES,
+    )
+    .expect("the web template builds")
 }
 
 /// Builds the web template of the archetype `source` alone.
@@ -139,8 +144,12 @@ fn alone(source: &str) -> WebTemplate {
     let archetype = parse_artefact(source, Dialect::Adl2).expect("the archetype parses");
     let opt = create_opt(&archetype, &ArchetypeRepository::default())
         .expect("the operational template builds");
-    build_web_template_v2_4(&opt.template, &opt.prohibited_attributes)
-        .expect("the web template builds")
+    build_web_template_v2_4(
+        &opt.template,
+        &opt.prohibited_attributes,
+        MAX_TEMPLATE_BYTES,
+    )
+    .expect("the web template builds")
 }
 
 /// The first node whose archetype path holds `part`.

@@ -102,7 +102,7 @@ const BACKGROUND: [&str; 17] = [
     "SET search_path ",
     "SET statement_timeout ",
     "SET idle_in_transaction_session_timeout ",
-    "SET client_connection_check_interval ",
+    "SELECT set_config('client_connection_check_interval'",
     "SELECT last_id, window_no, encode(digest, 'hex') FROM audit.",
     "INSERT INTO audit.audit_event_seal ",
     "INSERT INTO audit.access_log_seal ",

@@ -25,6 +25,8 @@
               step per route, consumed by the typed decode"
 )]
 
+use std::sync::Arc;
+
 use axum::response::Response;
 use bytes::Bytes;
 use http::{HeaderMap, StatusCode};
@@ -33,6 +35,13 @@ use serde_json::Value;
 use openehr_its::rest::generated::ehr::NewContribution;
 use openehr_its::rest::runtime::ApiError;
 use openehr_rm::prelude::Composition;
+use openehr_sdt::flat::error::FlatError;
+use openehr_sdt::flat::flatten::flatten_composition;
+use openehr_sdt::flat::room::{MAX_ANSWER_BYTES, MAX_REPEATED_BYTES, Room};
+use openehr_sdt::flat::sim::flat::{FlatText, parse_flat_within};
+use openehr_sdt::flat::sim::structured::{StructuredText, parse_structured_within};
+use openehr_sdt::flat::sim::{MAX_NODES, SimDocument};
+use openehr_sdt::flat::webtemplate::model::WebTemplate;
 
 use ferroehr::config::profile::SpecProfile;
 use ferroehr::service::content::Content;
@@ -108,11 +117,10 @@ fn missing_template_id() -> RestError {
 /// but does not conform to the target template's simplified-data-template shape
 /// — well-formed-but-semantically-invalid client content → `422`
 /// (`Requests_and_responses.md §HTTP status codes`, row `422`).
-fn flat_input_err(e: &openehr_sdt::flat::error::FlatError) -> RestError {
+fn flat_input_err(e: &FlatError) -> RestError {
     // NOTE: TEMPLATE-INDEPENDENT FLAT violations are the 400 row, everything
     // template-/RM-mediated the 422 row ("could be converted to a resource",
     // `responses/{400,422}.yaml`) — no released text splits the two.
-    use openehr_sdt::flat::error::FlatError;
     let syntactic = matches!(
         e,
         FlatError::MalformedPath { .. }
@@ -120,6 +128,7 @@ fn flat_input_err(e: &openehr_sdt::flat::error::FlatError) -> RestError {
             | FlatError::OtherSuffixConflict(_)
             | FlatError::GivenTwice { .. }
             | FlatError::RawWithoutType { .. }
+            | FlatError::TooLarge { .. }
     );
     let msg = format!(
         "Simplified-Format conversion failed: {}",
@@ -137,12 +146,15 @@ fn flat_input_err(e: &openehr_sdt::flat::error::FlatError) -> RestError {
 /// form.
 ///
 /// A composition holding content without a simplified path cannot be served in
-/// the asked format at all → `406`, never a document without that content.
+/// the asked format at all → `406`, never a document without that content, and neither
+/// can one that takes more than one answer may.
 /// Anything else is a server fault → `500` (`Requests_and_responses.md §HTTP
 /// status codes`, rows `406` and `500`).
-fn flat_output_err(e: &openehr_sdt::flat::error::FlatError) -> RestError {
-    use openehr_sdt::flat::error::FlatError;
-    if matches!(e, FlatError::ContentWithoutPath { .. }) {
+fn flat_output_err(e: &FlatError) -> RestError {
+    if matches!(
+        e,
+        FlatError::ContentWithoutPath { .. } | FlatError::TooLarge { .. }
+    ) {
         return RestError::from(ApiError::NotAcceptable(e.to_string()));
     }
     internal(ferroehr::error::ErrorChain::new(e))
@@ -152,7 +164,7 @@ fn flat_output_err(e: &openehr_sdt::flat::error::FlatError) -> RestError {
 pub(crate) async fn web_template(
     state: &AppState,
     template_id: &str,
-) -> Result<std::sync::Arc<openehr_sdt::flat::webtemplate::model::WebTemplate>, RestError> {
+) -> Result<Arc<WebTemplate>, RestError> {
     Ok(state.backend().web_template(template_id).await?)
 }
 
@@ -179,32 +191,36 @@ pub(crate) async fn composition_from_simplified(
         ("flat_to_rm", "FLAT")
     };
     ferroehr::telemetry::conversion::record(conversion);
+    // The document is read after its template is known, so a name nobody stored costs no read.
+    let wt = web_template(state, &template_id).await?;
     let tree = if structured {
         parse_structured_text(body)
     } else {
         parse_flat_text(body)
     }
     .map_err(|e| RestError::from(ApiError::BadRequest(format!("invalid {form} JSON: {e}"))))?;
-    let wt = web_template(state, &template_id).await?;
     let tree = tree
         .inspect(warn_deprecated_suffixes)
         .map_err(|e| flat_input_err(&e))?;
     let now = now();
     let profile = state.config().spec_profile;
+    let names = Room::of(MAX_REPEATED_BYTES);
     match submitted_rm_from_tree(&tree, &wt, &now) {
         Ok(built) => Ok(Content::Read(built)),
         Err(_) if crate::overview::committal::may_lack_values(headers) => {
-            canonical_from_tree(&tree, &wt, &now, profile)
+            canonical_from_tree(&tree, &wt, &now, profile, &names)
                 .map(Content::Lacking)
                 .map_err(|e| flat_input_err(&e))
         }
-        Err(e) if profile == SpecProfile::Stable => submitted_released_from_tree(&tree, &wt, &now)
-            .ok()
-            .and_then(|value| {
-                openehr_its::json::from_canonical_value::<ReleasedComposition>(&value).ok()
-            })
-            .map(|rm| Content::Released(openehr_its::json::to_canonical_value(&rm)))
-            .ok_or_else(|| flat_input_err(&e)),
+        Err(e) if profile == SpecProfile::Stable => {
+            submitted_released_from_tree(&tree, &wt, &now, &names)
+                .ok()
+                .and_then(|value| {
+                    openehr_its::json::from_canonical_value::<ReleasedComposition>(&value).ok()
+                })
+                .map(|rm| Content::Released(openehr_its::json::to_canonical_value(&rm)))
+                .ok_or_else(|| flat_input_err(&e))
+        }
         Err(e) => Err(flat_input_err(&e)),
     }
 }
@@ -216,16 +232,17 @@ pub(crate) async fn composition_from_simplified(
 /// # Errors
 /// The refusal of the current release's build.
 fn canonical_from_tree(
-    tree: &openehr_sdt::flat::sim::SimDocument,
-    wt: &openehr_sdt::flat::webtemplate::model::WebTemplate,
+    tree: &SimDocument,
+    wt: &WebTemplate,
     now: &str,
     profile: SpecProfile,
-) -> Result<Value, openehr_sdt::flat::error::FlatError> {
+    names: &Room,
+) -> Result<Value, FlatError> {
     use openehr_sdt::flat::convert::{
         submitted_composition_from_tree, submitted_released_from_tree,
     };
-    submitted_composition_from_tree(tree, wt, now).or_else(|refused| match profile {
-        SpecProfile::Stable => submitted_released_from_tree(tree, wt, now).or(Err(refused)),
+    submitted_composition_from_tree(tree, wt, now, names).or_else(|refused| match profile {
+        SpecProfile::Stable => submitted_released_from_tree(tree, wt, now, names).or(Err(refused)),
         SpecProfile::Development => Err(refused),
     })
 }
@@ -233,7 +250,7 @@ fn canonical_from_tree(
 /// Logs each datum of a simplified body under the deprecated `|unit` suffix
 /// with the preferred `|units`, by its key alone, never its value (ITS-REST
 /// master05 §`DV_QUANTITY`: accepted on input, deprecated).
-fn warn_deprecated_suffixes(tree: &openehr_sdt::flat::sim::SimDocument) {
+fn warn_deprecated_suffixes(tree: &SimDocument) {
     for key in openehr_sdt::flat::sim::flat::deprecated_suffix_keys(tree) {
         tracing::warn!(
             key = %key,
@@ -264,36 +281,81 @@ fn composition_template_id(comp: &Value) -> Result<String, RestError> {
         .ok_or_else(names_no_template)
 }
 
-/// Render a canonical-JSON COMPOSITION as a FLAT
-/// `application/openehr.wt.flat+json` response.
-pub(crate) async fn composition_flat_response(
+/// Render a canonical-JSON COMPOSITION in the Simplified Format `format`.
+pub(crate) async fn composition_simplified_response(
     state: &AppState,
     status: StatusCode,
     comp: &Value,
+    format: WireFormat,
 ) -> Result<Response, RestError> {
     let wt = web_template(state, &composition_template_id(comp)?).await?;
-    composition_flat_response_with(status, comp, &wt)
+    composition_simplified_response_with(status, comp, &wt, format)
 }
 
-/// Render a COMPOSITION as a FLAT response using an **already-resolved**
-/// `WebTemplate` — the seam for surfaces whose template is not in the ADL 1.4
-/// store (e.g. an ADL2 example, whose Web Template the `v2_4` front end built).
-pub(crate) fn composition_flat_response_with(
+/// [`composition_simplified_response`] with an **already-resolved** `WebTemplate`: the
+/// seam for surfaces whose template is not in the ADL 1.4 store (e.g. an ADL2 example,
+/// whose Web Template the `v2_4` front end built).
+pub(crate) fn composition_simplified_response_with(
     status: StatusCode,
     comp: &Value,
-    wt: &openehr_sdt::flat::webtemplate::model::WebTemplate,
+    wt: &WebTemplate,
+    format: WireFormat,
 ) -> Result<Response, RestError> {
-    ferroehr::telemetry::conversion::record("value_to_flat");
-    let flat = openehr_sdt::flat::convert::composition_to_flat(comp, wt)
+    ferroehr::telemetry::conversion::record(if format == WireFormat::Structured {
+        "value_to_structured"
+    } else {
+        "value_to_flat"
+    });
+    let room = Room::of(MAX_ANSWER_BYTES);
+    let text = flatten_composition(comp, wt, &room)
+        .and_then(|tree| room.json(&Part::simplified(&tree, format)))
         .map_err(|e| flat_output_err(&e))?;
-    ferroehr::telemetry::conversion::record("flat_to_text");
-    let json =
-        serde_json::to_string(&flat).map_err(|e| internal(format!("FLAT serialization: {e}")))?;
     Ok(negotiate::body::body(
         status,
-        negotiate::APPLICATION_WT_FLAT_JSON,
-        json,
+        simplified_media(format),
+        text,
     ))
+}
+
+/// The media type of the Simplified Format `format`.
+const fn simplified_media(format: WireFormat) -> &'static str {
+    match format {
+        WireFormat::Structured => negotiate::APPLICATION_WT_STRUCTURED_JSON,
+        _ => negotiate::APPLICATION_WT_FLAT_JSON,
+    }
+}
+
+/// A part of an answer that holds simplified COMPOSITIONs, written with no JSON document
+/// of them in between.
+#[derive(serde::Serialize)]
+#[serde(untagged)]
+enum Part<'a> {
+    Value(&'a Value),
+    Object(indexmap::IndexMap<&'a str, Self>),
+    Array(Vec<Self>),
+    Flat(FlatText<'a>),
+    Structured(StructuredText<'a>),
+}
+
+impl<'a> Part<'a> {
+    fn simplified(tree: &'a SimDocument, format: WireFormat) -> Self {
+        match format {
+            WireFormat::Structured => Self::Structured(StructuredText(tree)),
+            _ => Self::Flat(FlatText(tree)),
+        }
+    }
+
+    /// The members of `value`, with `part` in the place of the member `name`.
+    fn with(value: &'a Value, name: &str, mut part: Option<Self>) -> Self {
+        let Some(members) = value.as_object() else {
+            return Self::Value(value);
+        };
+        let member = |(key, value): (&'a String, &'a Value)| {
+            let part = if key == name { part.take() } else { None };
+            (key.as_str(), part.unwrap_or(Self::Value(value)))
+        };
+        Self::Object(members.iter().map(member).collect())
+    }
 }
 
 /// Render a stored COMPOSITION read in a Simplified Format: the stored
@@ -320,10 +382,7 @@ pub(crate) async fn composition_simplified_read(
         }
         ReadBody::Value(value) => value,
     };
-    match format {
-        WireFormat::Structured => composition_structured_response(state, status, &value).await,
-        _ => composition_flat_response(state, status, &value).await,
-    }
+    composition_simplified_response(state, status, &value, format).await
 }
 
 /// Render a typed COMPOSITION as a FLAT or STRUCTURED response, flattened
@@ -353,51 +412,18 @@ pub(crate) fn composition_typed_template_id(comp: &Composition) -> Result<&str, 
 /// the text's media type.
 pub(crate) fn simplified_text(
     comp: &Composition,
-    wt: &openehr_sdt::flat::webtemplate::model::WebTemplate,
+    wt: &WebTemplate,
     format: WireFormat,
 ) -> Result<(String, &'static str), RestError> {
-    if format == WireFormat::Structured {
+    let written = if format == WireFormat::Structured {
         ferroehr::telemetry::conversion::record("rm_to_structured_text");
-        let json = openehr_sdt::flat::convert::rm_to_structured_text(comp, wt)
-            .map_err(|e| flat_output_err(&e))?;
-        Ok((json, negotiate::APPLICATION_WT_STRUCTURED_JSON))
+        openehr_sdt::flat::convert::rm_to_structured_text(comp, wt)
     } else {
         ferroehr::telemetry::conversion::record("rm_to_flat_text");
-        let json = openehr_sdt::flat::convert::rm_to_flat_text(comp, wt)
-            .map_err(|e| flat_output_err(&e))?;
-        Ok((json, negotiate::APPLICATION_WT_FLAT_JSON))
-    }
-}
-
-/// Render a canonical-JSON COMPOSITION as a STRUCTURED
-/// `application/openehr.wt.structured+json` response.
-pub(crate) async fn composition_structured_response(
-    state: &AppState,
-    status: StatusCode,
-    comp: &Value,
-) -> Result<Response, RestError> {
-    let wt = web_template(state, &composition_template_id(comp)?).await?;
-    composition_structured_response_with(status, comp, &wt)
-}
-
-/// Render a COMPOSITION as a STRUCTURED response using an **already-resolved**
-/// `WebTemplate` (the ADL2-example seam; see [`composition_flat_response_with`]).
-pub(crate) fn composition_structured_response_with(
-    status: StatusCode,
-    comp: &Value,
-    wt: &openehr_sdt::flat::webtemplate::model::WebTemplate,
-) -> Result<Response, RestError> {
-    ferroehr::telemetry::conversion::record("value_to_structured");
-    ferroehr::telemetry::conversion::record("structured_to_text");
-    let structured = openehr_sdt::flat::convert::composition_to_structured(comp, wt)
-        .map_err(|e| flat_output_err(&e))?;
-    let json = serde_json::to_string(&structured)
-        .map_err(|e| internal(format!("STRUCTURED serialization: {e}")))?;
-    Ok(negotiate::body::body(
-        status,
-        negotiate::APPLICATION_WT_STRUCTURED_JSON,
-        json,
-    ))
+        openehr_sdt::flat::convert::rm_to_flat_text(comp, wt)
+    };
+    let text = written.map_err(|e| flat_output_err(&e))?;
+    Ok((text, simplified_media(format)))
 }
 
 // ── CONTRIBUTION: envelope canonical, inner payload simplified ─────────────
@@ -428,10 +454,9 @@ pub(crate) async fn contribution_from_simplified(
     })?;
     let wt = web_template(state, &template_id).await?;
     let now = now();
-    for version in &mut envelope.versions {
-        let Some(data) = version.data.as_mut() else {
-            continue;
-        };
+    let profile = state.config().spec_profile;
+    let (nodes, names) = (Room::of(MAX_NODES), Room::of(MAX_REPEATED_BYTES));
+    for data in envelope.versions.iter_mut().filter_map(|v| v.data.as_mut()) {
         let tree = match format {
             WireFormat::Flat => {
                 let map = data.as_object().ok_or_else(|| {
@@ -439,23 +464,18 @@ pub(crate) async fn contribution_from_simplified(
                         "a FLAT CONTRIBUTION versions[].data must be a JSON object".to_owned(),
                     ))
                 })?;
-                openehr_sdt::flat::sim::flat::parse_flat(map)
+                parse_flat_within(map, &nodes)
             }
-            WireFormat::Structured => openehr_sdt::flat::sim::structured::parse_structured(&*data),
-            _ => {
-                return Err(internal(
-                    "non-simplified format routed to CONTRIBUTION converter",
-                ));
-            }
+            WireFormat::Structured => parse_structured_within(&*data, &nodes),
+            _ => return Err(internal("a canonical format in the CONTRIBUTION converter")),
         };
         *data = tree
-            .and_then(|tree| canonical_from_tree(&tree, &wt, &now, state.config().spec_profile))
+            .and_then(|tree| canonical_from_tree(&tree, &wt, &now, profile, &names))
             .map_err(|e| flat_input_err(&e))?;
     }
-    serde_json::to_value(&envelope).map_err(|e| {
-        internal(format!(
-            "the canonical CONTRIBUTION envelope does not encode: {e}"
-        ))
+    crate::formats::envelope::encoded(envelope).map_err(|e| {
+        let context = "encode the envelope of a CONTRIBUTION";
+        RestError::from(crate::overview::error::internal_fault_caused(context, &e))
     })
 }
 
@@ -469,51 +489,60 @@ pub(crate) async fn contribution_to_simplified(
     body: &Value,
     format: WireFormat,
 ) -> Result<Response, RestError> {
-    let mut envelope = body.clone();
-    if let Some(versions) = envelope.get_mut("versions").and_then(Value::as_array_mut) {
-        for version in versions.iter_mut() {
-            let Some(obj) = version.as_object_mut() else {
-                continue;
-            };
-            // Clone the inner payload so no borrow of `obj` is held across the
-            // async WebTemplate resolution or the final re-insert.
-            let Some(data) = obj.get("data").cloned() else {
-                continue; // an OBJECT_REF version (unresolved) has no inner payload
-            };
-            let kind = data.pointer("/_type").and_then(Value::as_str);
-            if kind != Some("COMPOSITION") {
-                return Err(RestError::from(ApiError::NotAcceptable(
-                    "only COMPOSITION version payloads can be serialized in a Simplified \
-                     Format; request application/json for this CONTRIBUTION"
-                        .to_owned(),
-                )));
-            }
-            let wt = web_template(state, &composition_template_id(&data)?).await?;
-            let simplified = match format {
-                WireFormat::Flat => {
-                    openehr_sdt::flat::convert::composition_to_flat(&data, &wt).map(Value::Object)
-                }
-                WireFormat::Structured => {
-                    openehr_sdt::flat::convert::composition_to_structured(&data, &wt)
-                }
-                _ => {
-                    return Err(internal(
-                        "non-simplified format routed to CONTRIBUTION renderer",
-                    ));
-                }
-            }
-            .map_err(|e| flat_output_err(&e))?;
-            obj.insert("data".to_owned(), simplified);
+    let mut templates = Vec::new();
+    for version in versions_of(body) {
+        // An OBJECT_REF version (unresolved) has no inner payload.
+        let Some(data) = version.get("data") else {
+            templates.push(None);
+            continue;
+        };
+        if data.pointer("/_type").and_then(Value::as_str) != Some("COMPOSITION") {
+            return Err(RestError::from(ApiError::NotAcceptable(
+                "only COMPOSITION version payloads can be serialized in a Simplified \
+                 Format; request application/json for this CONTRIBUTION"
+                    .to_owned(),
+            )));
         }
+        templates.push(Some(
+            web_template(state, &composition_template_id(data)?).await?,
+        ));
     }
-    let json = serde_json::to_string(&envelope)
-        .map_err(|e| internal(format!("CONTRIBUTION serialization: {e}")))?;
-    Ok(match format {
-        WireFormat::Structured => {
-            negotiate::body::body(status, negotiate::APPLICATION_WT_STRUCTURED_JSON, json)
-        }
-        _ => negotiate::body::body(status, negotiate::APPLICATION_WT_FLAT_JSON, json),
-    })
+    let text = contribution_text(body, &templates, format, &Room::of(MAX_ANSWER_BYTES))
+        .map_err(|e| flat_output_err(&e))?;
+    Ok(negotiate::body::body(
+        status,
+        simplified_media(format),
+        text,
+    ))
+}
+
+/// The versions the CONTRIBUTION `body` lists.
+fn versions_of(body: &Value) -> &[Value] {
+    let versions = body.get("versions").and_then(Value::as_array);
+    versions.map_or_default(Vec::as_slice)
+}
+
+/// The text of the CONTRIBUTION `body` with the data of each version that has one of
+/// `templates` in the simplified `format`. All of them share `room`.
+fn contribution_text(
+    body: &Value,
+    templates: &[Option<Arc<WebTemplate>>],
+    format: WireFormat,
+    room: &Room,
+) -> Result<String, FlatError> {
+    let flattened = |(version, wt): (&Value, &Option<Arc<WebTemplate>>)| {
+        let data = version.get("data").zip(wt.as_deref());
+        data.map(|(data, wt)| flatten_composition(data, wt, room))
+            .transpose()
+    };
+    let trees = versions_of(body).iter().zip(templates).map(flattened);
+    let trees = trees.collect::<Result<Vec<_>, _>>()?;
+    let versions = versions_of(body).iter().zip(&trees).map(|(version, tree)| {
+        let data = tree.as_ref().map(|tree| Part::simplified(tree, format));
+        Part::with(version, "data", data)
+    });
+    let versions = Part::Array(versions.collect());
+    room.json(&Part::with(body, "versions", Some(versions)))
 }
 
 // ── Non-templated resources: uniform reject ────────────────────────────────
@@ -557,7 +586,17 @@ mod tests {
     use axum::response::IntoResponse;
     use http::{HeaderMap, HeaderValue, StatusCode, header};
 
-    use super::{flat_input_err, flat_output_err, guard_non_templated, header_template_id};
+    use std::sync::Arc;
+
+    use openehr_sdt::flat::convert::{composition_to_flat, composition_to_structured};
+    use openehr_sdt::flat::error::FlatError;
+    use openehr_sdt::flat::room::Room;
+    use serde_json::json;
+
+    use super::{
+        contribution_text, flat_input_err, flat_output_err, guard_non_templated, header_template_id,
+    };
+    use crate::negotiate::WireFormat;
 
     fn headers(pairs: &[(&str, &str)]) -> HeaderMap {
         let mut h = HeaderMap::new();
@@ -570,11 +609,61 @@ mod tests {
         h
     }
 
+    /// The versions of one CONTRIBUTION share one limit, and the rest of the envelope is
+    /// written as it is stored.
+    #[test]
+    fn the_versions_of_a_contribution_share_one_limit() {
+        let xml = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../crates/openehr-its/tests/fixtures/sdk/ips.v0.opt"
+        ))
+        .unwrap();
+        let opt = openehr_its::opt14::from_xml(&xml).unwrap();
+        let wt =
+            Arc::new(openehr_sdt::flat::webtemplate::builder::build_web_template(&opt).unwrap());
+        let link = json!({
+            "_type": "LINK",
+            "meaning": {"_type": "DV_TEXT", "value": "m"},
+            "type": {"_type": "DV_TEXT", "value": "t"},
+            "target": {"_type": "DV_EHR_URI", "value": "ehr:/x"},
+        });
+        let data = json!({"_type": "COMPOSITION", "links": vec![link; 40]});
+        let version = json!({"lifecycle_state": "s", "data": data, "last": 1});
+        let reference = json!({"_type": "OBJECT_REF", "type": "VERSION"});
+        let body = json!({
+            "uid": {"value": "u"},
+            "versions": [&version, &reference, &version, &version],
+            "audit": {"system_id": "s"},
+        });
+        let templates = [Some(Arc::clone(&wt)), None, Some(Arc::clone(&wt)), Some(wt)];
+        for format in [WireFormat::Flat, WireFormat::Structured] {
+            let text = |limit| contribution_text(&body, &templates, format, &Room::of(limit));
+            let whole = text(usize::MAX).unwrap();
+            let read: serde_json::Value = serde_json::from_str(&whole).unwrap();
+            let form = |wt| match format {
+                WireFormat::Flat => composition_to_flat(&data, wt).map(serde_json::Value::Object),
+                _ => composition_to_structured(&data, wt),
+            };
+            let mut expected = body.clone();
+            for at in [0, 2, 3] {
+                expected["versions"][at]["data"] = form(templates[0].as_ref().unwrap()).unwrap();
+            }
+            assert_eq!(read, expected);
+            // One version fits in half of it, and three do not.
+            let refused = text(usize::midpoint(0, whole.len()));
+            assert!(matches!(refused, Err(FlatError::TooLarge { .. })));
+            let status = flat_output_err(&refused.unwrap_err())
+                .into_response()
+                .status();
+            assert_eq!(status, StatusCode::NOT_ACCEPTABLE);
+        }
+    }
+
     /// An input conversion failure is client data → `422` (`Requests_and_responses`
     /// §HTTP status codes).
     #[test]
     fn input_conversion_failure_maps_to_422() {
-        let e = openehr_sdt::flat::error::FlatError::Conversion("bad leaf".to_owned());
+        let e = FlatError::Conversion("bad leaf".to_owned());
         let status = flat_input_err(&e).into_response().status();
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     }
@@ -583,7 +672,7 @@ mod tests {
     /// and the problem names the key and the alternatives (#5768).
     #[test]
     fn value_without_input_maps_to_422_naming_the_alternatives() {
-        let e = openehr_sdt::flat::error::FlatError::ValueWithoutInput {
+        let e = FlatError::ValueWithoutInput {
             path: "encounter/demonstration:0/any_event/heading1:0/choice:0".to_owned(),
             rm_type: "ELEMENT".to_owned(),
             alternatives: vec!["quantity_value".to_owned(), "coded_text_value".to_owned()],
@@ -601,7 +690,7 @@ mod tests {
     /// An output conversion failure (rendering stored server data) stays `500`.
     #[test]
     fn output_conversion_failure_stays_500() {
-        let e = openehr_sdt::flat::error::FlatError::Conversion("bad leaf".to_owned());
+        let e = FlatError::Conversion("bad leaf".to_owned());
         let status = flat_output_err(&e).into_response().status();
         assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
     }
@@ -611,7 +700,7 @@ mod tests {
     /// codes); the problem says where the content stands.
     #[test]
     fn content_without_a_path_maps_to_406() {
-        let e = openehr_sdt::flat::error::FlatError::ContentWithoutPath {
+        let e = FlatError::ContentWithoutPath {
             paths: vec!["/context/other_context/items[3]".to_owned()],
             template_id: "Report".to_owned(),
         };

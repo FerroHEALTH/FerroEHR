@@ -489,6 +489,7 @@ fn wt_of(tree: WebTemplateNode) -> WebTemplate {
         tree,
         other_details: IndexMap::new(),
         archetype_refs: None,
+        memory_bytes: 0,
     }
 }
 

@@ -123,6 +123,13 @@ impl Validator {
         named: &[String],
         (code, terminology): (&str, &str),
     ) {
+        let length = named.iter().map(String::len).sum::<usize>();
+        if !self
+            .held
+            .take(path.len() + terminology.len() + code.len() + length)
+        {
+            return;
+        }
         self.unchecked.push(UncheckedCode {
             path: path.to_owned(),
             terminology: terminology.to_owned(),

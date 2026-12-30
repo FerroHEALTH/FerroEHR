@@ -40,6 +40,7 @@ pub mod path;
 mod places;
 mod refs;
 pub(crate) mod rmpath;
+pub mod room;
 pub mod sim;
 mod stated;
 mod stubbed;

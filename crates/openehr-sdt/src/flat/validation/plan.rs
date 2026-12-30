@@ -9,6 +9,7 @@ use openehr_rm::v1_2::paths::PathSegment;
 use super::compiled::{Compiled, Compiler};
 use super::siblings::{Siblings, shared};
 use crate::flat::rmpath;
+use crate::flat::room::Room;
 use crate::flat::webtemplate::model::WebTemplateNode;
 
 /// A pre-parsed walk plan for one [`WebTemplateNode`].
@@ -165,12 +166,13 @@ impl SlotGroup<'_> {
 
 impl NodeWalk {
     /// Build the walk plan for `node` from its (final, post-compaction) constraint
-    /// vectors and children. Parses each constraint path once.
+    /// vectors and children. Parses each constraint path once, and takes the names
+    /// siblings repeat from `room`.
     #[expect(
         clippy::indexing_slicing,
         reason = "`gi` is either an index already recorded in the `child_idx` map or `next == len` immediately after the matching `push`, so `child_groups[gi]` is in bounds by construction"
     )]
-    pub(crate) fn build(node: &WebTemplateNode) -> Self {
+    pub(crate) fn build(node: &WebTemplateNode, room: &Room) -> Self {
         let aql = node.aql_path.as_str();
 
         // Child groups: iterate children in order, grouping by `aqlPath`.
@@ -215,6 +217,7 @@ impl NodeWalk {
         let siblings = Siblings {
             paths,
             shared: &shared,
+            room,
             closed: node
                 .closed_attributes
                 .iter()
@@ -259,8 +262,8 @@ impl NodeWalk {
             .iter()
             .map(|c| rmpath::relative(aql, &c.aql_path))
             .collect();
-        let claimed_names =
-            rmpath::claimed_names(&child_segments, shared.iter().map(|object| &object.path));
+        let beside = shared.iter().map(|object| &object.path);
+        let claimed_names = rmpath::claimed_names(&child_segments, beside, room);
         Self {
             claimed_names,
             name_fallback,
@@ -303,25 +306,38 @@ fn slot_groups(node: &WebTemplateNode) -> Vec<SlotGroup<'_>> {
     groups.into_values().collect()
 }
 
-/// Populate the walk plan on `node` and every descendant.
-pub(crate) fn prepare_walk(node: &mut WebTemplateNode) {
+/// Populate the walk plan on `node` and every descendant. The wrappers each child repeats
+/// are taken from `room`, and the walk ends where it has no more.
+pub(crate) fn prepare_walk(node: &mut WebTemplateNode, room: &Room) {
     let mut slots = Vec::new();
     crate::flat::build::collect_slot_types(node, &mut slots);
     let fingerprint = slots_fingerprint(node);
-    prepare(node, &slots, fingerprint);
+    prepare(node, &slots, fingerprint, room);
 }
 
 /// [`prepare_walk`] under the template's hoisted wrappers `slots`, whose
 /// [`slots_fingerprint`] is `fingerprint`.
-fn prepare(node: &mut WebTemplateNode, slots: &[crate::flat::build::SlotType], fingerprint: u64) {
-    let mut plan = NodeWalk::build(node);
+fn prepare(
+    node: &mut WebTemplateNode,
+    slots: &[crate::flat::build::SlotType],
+    fingerprint: u64,
+    room: &Room,
+) {
+    let mut plan = NodeWalk::build(node, room);
     plan.slots_fingerprint = fingerprint;
     plan.child_wrappers = node
         .children
         .iter()
         .zip(&plan.child_segments)
         .map(|(child, rel)| crate::flat::build::wrapper_types(&child.aql_path, rel.len(), slots))
+        .take_while(|wrappers| {
+            let facts = size_of::<crate::flat::build::WrapperFacts>();
+            room.take(wrappers.iter().map(|w| facts + w.length()).sum())
+        })
         .collect();
+    if room.check().is_err() {
+        return;
+    }
     node.walk = Some(Box::new(plan));
     for child in node
         .children
@@ -329,6 +345,6 @@ fn prepare(node: &mut WebTemplateNode, slots: &[crate::flat::build::SlotType], f
         .chain(node.alternatives.iter_mut())
         .chain(node.null_constraints.iter_mut())
     {
-        prepare(child, slots, fingerprint);
+        prepare(child, slots, fingerprint, room);
     }
 }

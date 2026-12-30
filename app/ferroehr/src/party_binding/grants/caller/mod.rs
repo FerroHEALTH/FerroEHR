@@ -300,7 +300,7 @@ fn care_kind<'a, T: Tree<'a>>(relationship: T) -> Option<CareRelationship> {
 /// [`StorageError::BodyDecode`] when a stored body is no JSON.
 pub(crate) fn only_care_differs(before: &str, after: &str) -> Result<bool, StorageError> {
     let without_care = |body: &str| -> Result<Value, StorageError> {
-        let mut value: Value = serde_json::from_str(body).map_err(StorageError::BodyDecode)?;
+        let mut value: Value = serde_json::from_str(body).map_err(StorageError::body_decode)?;
         if let Some(object) = value.as_object_mut() {
             object.remove("uid");
             if let Some(Value::Array(relationships)) = object.get_mut("relationships") {

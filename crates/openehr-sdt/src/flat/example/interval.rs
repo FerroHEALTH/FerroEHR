@@ -12,8 +12,11 @@
               (#1694)"
 )]
 
-use serde_json::{Map, Value, json};
+use std::collections::HashSet;
 
+use serde_json::{Value, json};
+
+use super::draft::Draft;
 use super::{input_with_suffix, pick_decimal, put};
 use crate::flat::webtemplate::model::{WebTemplateNode, WebTemplateRange};
 
@@ -39,7 +42,7 @@ pub(super) fn emit_shared_limit(
     node: &WebTemplateNode,
     child: &WebTemplateNode,
     prefix: &str,
-    out: &mut Map<String, Value>,
+    out: &mut Draft,
 ) -> bool {
     let Some((magnitude, unit)) = shared_limit(node).filter(|_| child.rm_type == "DV_QUANTITY")
     else {
@@ -64,23 +67,22 @@ fn shared_limit(node: &WebTemplateNode) -> Option<(f64, String)> {
     let constrained: Vec<&WebTemplateNode> = limits
         .iter()
         .copied()
-        .filter(|l| !units_of(l).is_empty())
+        .filter(|l| units_of(l).next().is_some())
         .collect();
     let first = constrained.first()?;
-    let unit = units_of(first)
-        .into_iter()
-        .find(|u| constrained.iter().all(|l| units_of(l).contains(u)))?;
+    let listed: Vec<HashSet<&str>> = constrained.iter().map(|l| units_of(l).collect()).collect();
+    let unit = units_of(first).find(|unit| listed.iter().all(|units| units.contains(unit)))?;
     let ranges: Vec<&WebTemplateRange> = constrained
         .iter()
-        .filter_map(|l| range_for(l, &unit))
+        .filter_map(|l| range_for(l, unit))
         .collect();
-    Some((pick_decimal(intersect(&ranges).as_ref()), unit))
+    Some((pick_decimal(intersect(&ranges).as_ref()), unit.to_owned()))
 }
 
 /// The units a limit's constraint lists.
-fn units_of(limit: &WebTemplateNode) -> Vec<String> {
-    input_with_suffix(limit, "unit")
-        .map_or_default(|i| i.list.iter().map(|cv| cv.value.clone()).collect())
+fn units_of(limit: &WebTemplateNode) -> impl Iterator<Item = &str> {
+    let units = input_with_suffix(limit, "unit").map(|input| input.list.iter());
+    units.into_iter().flatten().map(|unit| unit.value.as_str())
 }
 
 /// The magnitude range a limit's constraint gives `unit`.

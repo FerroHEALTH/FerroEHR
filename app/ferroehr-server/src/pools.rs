@@ -61,6 +61,7 @@ pub(crate) async fn connect(
     );
     if opening == Opening::Serving {
         warn_over_server_slots(&database, &pools).await;
+        warn_detailed_logs(&pools).await;
     }
     for domain in Domain::ALL {
         if config.database.is_separated(domain) {
@@ -99,4 +100,45 @@ async fn warn_over_server_slots(database: &db::DbConfig, pools: &DomainPools) {
             "PostgreSQL's connection limit could not be read"
         ),
     }
+}
+
+/// Warns when the log of a `PostgreSQL` this instance uses takes the values of
+/// a refused key: the login may not set `log_error_verbosity` and the server's
+/// configuration leaves it above `terse`, or the server writes a CSV or JSON
+/// log, which holds them at every setting. A warning, never a refusal: the
+/// settings are the database operator's. No openEHR spec governs this: our own
+/// design.
+async fn warn_detailed_logs(pools: &DomainPools) {
+    match db::pool::detailed_logs(pools).await {
+        Ok(detailed) => {
+            if !detailed.verbose.is_empty() {
+                tracing::warn!(
+                    domains = %named(&detailed.verbose),
+                    "PostgreSQL writes the values of a refused key into its own log, which can be \
+                     a patient's identifier; set log_error_verbosity = terse on it and reload it"
+                );
+            }
+            if !detailed.structured.is_empty() {
+                tracing::warn!(
+                    domains = %named(&detailed.structured),
+                    "PostgreSQL writes a csvlog or a jsonlog, which holds the values of a refused \
+                     key whatever log_error_verbosity says, and one can be a patient's identifier; \
+                     log to stderr or syslog instead, or keep that log as patient data"
+                );
+            }
+        }
+        Err(error) => tracing::warn!(
+            error = %ferroehr::error::ErrorChain::new(&error),
+            "PostgreSQL's log settings could not be read"
+        ),
+    }
+}
+
+/// The names of `domains` for a log line.
+fn named(domains: &[Domain]) -> String {
+    domains
+        .iter()
+        .map(|domain| domain.as_str())
+        .collect::<Vec<_>>()
+        .join(", ")
 }

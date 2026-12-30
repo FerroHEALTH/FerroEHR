@@ -4,8 +4,9 @@
 //! The template constraints a Web Template node captures beside its document,
 //! read by the validation walk and the composition builder; none is serialized.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
+use indexmap::IndexMap;
 use openehr_its::adl14_slot::{self, AssertionMatch};
 
 use crate::flat::validation::subtype;
@@ -208,8 +209,11 @@ pub(super) fn shared_ids(
     objects: Vec<ContainedObject>,
     least: fn(i32, i32) -> i32,
 ) -> Vec<WebTemplateSharedId> {
-    let ids: Vec<String> = objects.iter().map(|object| object.id.clone()).collect();
-    let mut out: Vec<WebTemplateSharedId> = Vec::new();
+    let mut times: HashMap<String, usize> = HashMap::new();
+    for object in &objects {
+        *times.entry(object.id.clone()).or_default() += 1;
+    }
+    let mut out: IndexMap<String, WebTemplateSharedId> = IndexMap::new();
     for object in objects.into_iter().filter(|object| !object.id.is_empty()) {
         let ContainedObject {
             id,
@@ -218,7 +222,7 @@ pub(super) fn shared_ids(
             place,
             name,
         } = object;
-        if let Some(held) = out.iter_mut().find(|held| held.path == path) {
+        if let Some(held) = out.get_mut(&path) {
             let (own, other) = (held.occurrences, occurrences);
             let most = if own.1 == -1 || other.1 == -1 {
                 -1
@@ -228,30 +232,31 @@ pub(super) fn shared_ids(
             held.occurrences = (least(own.0, other.0), most);
             held.several = place == Place::Container;
         } else {
-            let beside = ids.iter().filter(|other| **other == id).count() > 1;
-            out.push(WebTemplateSharedId {
+            let beside = times.get(&id).is_some_and(|times| *times > 1);
+            let shared = WebTemplateSharedId {
                 id,
-                path,
+                path: path.clone(),
                 occurrences,
                 several: false,
                 place,
                 beside,
                 name,
-            });
+            };
+            out.insert(path, shared);
         }
     }
-    let codes: Vec<(String, Option<String>)> = out
-        .iter()
-        .filter_map(|object| Some((object.id.clone(), object.name.as_ref()?.code.clone())))
-        .collect();
+    let mut named: HashMap<(String, Option<String>), usize> = HashMap::new();
+    for object in out.values() {
+        if let Some(name) = &object.name {
+            let named = named.entry((object.id.clone(), name.code.clone()));
+            *named.or_default() += 1;
+        }
+    }
+    let mut out: Vec<_> = out.into_values().collect();
     for object in &mut out {
-        let Some(name) = object.name.as_mut() else {
-            continue;
-        };
-        let same = codes
-            .iter()
-            .filter(|(id, code)| *id == object.id && *code == name.code);
-        if same.count() > 1 {
+        if let Some(name) = object.name.as_mut()
+            && named.get(&(object.id.clone(), name.code.clone())) > Some(&1)
+        {
             name.code = None;
         }
     }
@@ -491,6 +496,11 @@ impl WebTemplateArchetypeSlot {
     /// the validator does not evaluate.
     #[must_use]
     pub fn defect(&self) -> Option<SlotDefect> {
+        self.defect_beside(&mut BTreeSet::new())
+    }
+
+    /// [`Self::defect`] where the patterns of `read` are known to compile; adds its own.
+    fn defect_beside<'a>(&'a self, read: &mut BTreeSet<&'a str>) -> Option<SlotDefect> {
         if !rm_type_is_known(&self.rm_type) {
             return Some(SlotDefect::UnknownRmType(self.rm_type.clone()));
         }
@@ -498,7 +508,7 @@ impl WebTemplateArchetypeSlot {
             .iter()
             .chain(&self.excludes)
             .find_map(|assertion| match assertion {
-                SlotAssertion::Pattern(pattern) if compile(pattern).is_none() => {
+                SlotAssertion::Pattern(pattern) if !reads(pattern, read) => {
                     Some(SlotDefect::UnreadablePattern(pattern.clone()))
                 }
                 SlotAssertion::Unsupported(text) => {
@@ -531,12 +541,13 @@ pub(crate) fn check_evaluable(
     tree: &super::model::WebTemplateNode,
 ) -> Result<(), crate::flat::error::FlatError> {
     let mut stack = vec![tree];
+    let mut read = BTreeSet::new();
     while let Some(node) = stack.pop() {
         for attribute in &node.closed_attributes {
             if let Some(defect) = attribute
                 .slots
                 .iter()
-                .find_map(WebTemplateArchetypeSlot::defect)
+                .find_map(|slot| slot.defect_beside(&mut read))
             {
                 return Err(crate::flat::error::FlatError::UnevaluableSlot {
                     path: attribute.path.clone(),
@@ -552,7 +563,7 @@ pub(crate) fn check_evaluable(
                 matches!(input.input_type, Text | CodedText)
             })
             .filter_map(|input| input.validation.as_ref()?.pattern.as_ref())
-            .find(|pattern| compile(pattern).is_none());
+            .find(|pattern| !reads(pattern, &mut read));
         if let Some(pattern) = unreadable {
             return Err(crate::flat::error::FlatError::UnevaluablePattern {
                 path: node.aql_path.clone(),
@@ -577,6 +588,11 @@ enum Compiled {
     Fancy(fancy_regex::Regex),
 }
 
+/// Whether `pattern` compiles, tried once for all it is met at: `read` holds those that do.
+fn reads<'a>(pattern: &'a str, read: &mut BTreeSet<&'a str>) -> bool {
+    read.contains(pattern) || (compile(pattern).is_some() && read.insert(pattern))
+}
+
 /// The regex of `pattern` without the delimiters around it, slashes or carets (ADL 1.4
 /// `master05-cadl.adoc` §Regular Expression).
 pub(crate) fn pattern_body(pattern: &str) -> &str {
@@ -593,6 +609,17 @@ fn compile(pattern: &str) -> Option<Compiled> {
             // NOTE: ADL 1.4 `master05-cadl.adoc` §Regular Expression: a Perl pattern `regex` refuses goes to PCRE.
             fancy_regex::Regex::new(&anchored).map(Compiled::Fancy).ok()
         })
+}
+
+/// Whether `pattern` matches the whole of a value, for many values: compiled once. A pattern
+/// that cannot be evaluated matches none.
+pub(crate) fn matcher(pattern: &str) -> impl Fn(&str) -> bool {
+    let compiled = compile(pattern);
+    move |value| match &compiled {
+        Some(Compiled::Plain(re)) => re.is_match(value),
+        Some(Compiled::Fancy(re)) => re.is_match(value).unwrap_or(false),
+        None => false,
+    }
 }
 
 /// Whether `pattern` matches the whole of `value`; `None` when the pattern

@@ -30,6 +30,7 @@ use openehr_sdt::flat::convert::{
     composition_to_structured,
 };
 use openehr_sdt::flat::example::{DetailLevel, example_composition};
+use openehr_sdt::flat::room::MAX_TEMPLATE_BYTES;
 use openehr_sdt::flat::validation::validate_archetype_conformance;
 use openehr_sdt::flat::webtemplate::builder::build_web_template;
 use openehr_sdt::flat::webtemplate::builder_v2_4::build_web_template_v2_4;
@@ -91,7 +92,8 @@ fn web_template(id: &str, source: &str) -> WebTemplate {
     let AuthoredArchetype::OperationalTemplate(opt) = *authored else {
         panic!("{id} is not an operational template");
     };
-    build_web_template_v2_4(&opt, &[]).unwrap_or_else(|e| panic!("build {id}: {e}"))
+    build_web_template_v2_4(&opt, &[], MAX_TEMPLATE_BYTES)
+        .unwrap_or_else(|e| panic!("build {id}: {e}"))
 }
 
 /// Every setup template, built into its Web Template and keyed by the upload

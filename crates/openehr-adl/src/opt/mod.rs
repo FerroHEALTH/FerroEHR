@@ -16,6 +16,7 @@
 //! for an OPT, and the normative checklist wins over master10's listing.
 
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use openehr_am::v2_4::aom2::archetype::archetype::Archetype;
 use openehr_am::v2_4::aom2::archetype::authored_archetype::AuthoredArchetype;
@@ -40,7 +41,8 @@ use crate::aom::access::{
 };
 use crate::aom::build::complex_object;
 use crate::artefact::{ArchetypeRepository, view};
-use crate::flatten::{FlattenError, flat_form, overlay_node};
+use crate::copies::{Copies, TooManyCopies};
+use crate::flatten::{FlattenError, flat_form, flat_form_within, overlay_node};
 use crate::paths::{child_path, parse_path};
 use openehr_lang::nesting::Nesting;
 
@@ -53,7 +55,7 @@ pub enum OptError {
     /// Flattening the template's (or a constituent's) specialisation lineage
     /// failed.
     #[error("flattening failed while building the OPT")]
-    Flatten(#[from] FlattenError),
+    Flatten(#[source] FlattenError),
     /// A `use_archetype` slot-filler / external reference did not resolve in the
     /// repository (OPT2 master03 §Archetype References — every reference must be
     /// resolvable to a full archetype id).
@@ -85,12 +87,25 @@ pub enum OptError {
         /// The bound that was crossed.
         limit: usize,
     },
+    /// The fillers, the `use_node` references and the redefinitions copy more than one
+    /// operational template may, an implementation limit and no rule of the specification.
+    #[error("the operational template is too large")]
+    TooManyCopies(#[from] TooManyCopies),
     /// The root is a template with no `specialize` parent. AOM2 `TEMPLATE`
     /// holds `Inv_is_specialised` and `OPERATIONAL_TEMPLATE` holds
     /// `Specialisation_validity: is_specialised` (AOM2 §3.6.6), so no OPT is
     /// built from it. Carries the template's identifier.
     #[error("template {0} specialises no parent archetype (AOM2 TEMPLATE Inv_is_specialised)")]
     UnspecialisedTemplate(String),
+}
+
+impl From<FlattenError> for OptError {
+    fn from(error: FlattenError) -> Self {
+        match error {
+            FlattenError::TooManyCopies(copies) => Self::TooManyCopies(copies),
+            other => Self::Flatten(other),
+        }
+    }
 }
 
 /// The `other_meta_data` key under which [`create_opt`] records each inlined
@@ -127,7 +142,8 @@ pub struct RawOpt {
 /// [`OptError::UnresolvedReference`] if a filler / external reference is absent
 /// from `repo`, [`OptError::CyclicReference`] if the fillers reference each
 /// other in a cycle, [`OptError::NestingTooDeep`] if inlining composes a tree
-/// past the engine bound, [`OptError::UnspecialisedTemplate`] if `root` is a
+/// past the engine bound, [`OptError::TooManyCopies`] if it copies more than `repo`
+/// allows, [`OptError::UnspecialisedTemplate`] if `root` is a
 /// template that specialises no parent.
 pub fn create_opt(root: &Archetype, repo: &ArchetypeRepository) -> Result<RawOpt, OptError> {
     let root_view = view(root);
@@ -159,7 +175,8 @@ pub fn create_opt(root: &Archetype, repo: &ArchetypeRepository) -> Result<RawOpt
     // Flatten the root's own specialisation lineage (against its `specialize`
     // parent) to the plain flat form (OPT2 master03 §Flattening builds on the
     // standard flattening).
-    let flat_root = flat_form(root, &work)?;
+    let mut copies = work.copies();
+    let flat_root = flat_form_within(root, &work, &mut copies)?;
     let root_id = view(&flat_root).archetype_id.to_string();
     let mut parts = RootParts::of(&flat_root);
     rewrite_as_authored(&mut parts.definition, &mut parts.terminology);
@@ -173,6 +190,8 @@ pub fn create_opt(root: &Archetype, repo: &ArchetypeRepository) -> Result<RawOpt
         root_id: &root_id,
         inlining: vec![root_id.clone()],
         prohibited: Vec::new(),
+        copies,
+        fillers: BTreeMap::new(),
     };
     let opt_def = transform.complex(parts.definition.clone(), Nesting::ROOT, "")?;
     let components = transform.components;
@@ -297,6 +316,15 @@ struct Transform<'a> {
     inlining: Vec<String>,
     /// The path of every attribute removed for `existence matches {0}`.
     prohibited: Vec<String>,
+    copies: Copies,
+    /// Each archetype that fills a node, by its full id.
+    fillers: BTreeMap<String, Rc<Filler>>,
+}
+
+/// The flat form of an archetype that fills a node.
+struct Filler {
+    definition: CComplexObject,
+    terminology: ArchetypeTerminology,
 }
 
 impl Transform<'_> {
@@ -360,6 +388,7 @@ impl Transform<'_> {
                 .as_ref()
                 .is_some_and(MultiplicityInterval::is_prohibited)
             {
+                self.copies.take(attr_path.len())?;
                 self.prohibited.push(attr_path);
                 continue;
             }
@@ -393,6 +422,7 @@ impl Transform<'_> {
         if child_occurrences(&obj).is_some_and(MultiplicityInterval::is_prohibited) {
             return Ok(None);
         }
+        self.copies.take(attr_path.len())?;
         match obj {
             // A `closed` slot is removed; an open slot is a valid runtime extension
             // point and is kept (master03 §Flattening: "all `closed` slots are
@@ -408,6 +438,7 @@ impl Transform<'_> {
             // inline copy of the target structure"; the depth bound stops a self-cycle.
             CObject::CComplexObjectProxy(p) => {
                 let inlined = inline_proxy(&p, proxy_root)?;
+                self.copies.count(&inlined)?;
                 let deeper = level
                     .descend()
                     .map_err(|e| OptError::NestingTooDeep { limit: e.limit })?;
@@ -437,6 +468,25 @@ impl Transform<'_> {
                 Ok(Some(other))
             }
         }
+    }
+
+    /// The flat form of `constituent`, built where it fills its first node.
+    fn filler(&mut self, constituent: &Archetype, full_id: &str) -> Result<Rc<Filler>, OptError> {
+        if let Some(filler) = self.fillers.get(full_id) {
+            return Ok(Rc::clone(filler));
+        }
+        let flat = flat_form_within(constituent, self.work, &mut self.copies)?;
+        let flat = view(&flat);
+        self.copies.count(flat.terminology)?;
+        let mut definition = flat.definition.clone();
+        let mut terminology = flat.terminology.clone();
+        rewrite_as_authored(&mut definition, &mut terminology);
+        let filler = Rc::new(Filler {
+            definition,
+            terminology,
+        });
+        self.fillers.insert(full_id.to_owned(), Rc::clone(&filler));
+        Ok(filler)
     }
 
     /// Inline a `C_ARCHETYPE_ROOT` filler with its constituent's flattened structure
@@ -470,11 +520,9 @@ impl Transform<'_> {
                 );
             self.overlay_parents.insert(full_id.clone(), parent_id);
         }
-        let flat = flat_form(constituent, self.work)?;
-        let flat_view = view(&flat);
-        let mut definition = flat_view.definition.clone();
-        let mut terminology = flat_view.terminology.clone();
-        rewrite_as_authored(&mut definition, &mut terminology);
+        let filler = self.filler(constituent, &full_id)?;
+        self.copies.count(&filler.definition)?;
+        let mut definition = filler.definition.clone();
         // NOTE: a `use_archetype` body redefines the referenced archetype at this node
         // (`ADL2/master10-templates.adoc` OPT2 example), so it overlays the flat form.
         if let CComplexObject::CComplexObject(base) = &definition
@@ -489,17 +537,18 @@ impl Transform<'_> {
                 None,
             );
             let base = CObject::CComplexObject(definition.clone());
-            if let CObject::CComplexObject(overlaid) = overlay_node(&base, &body)? {
+            if let CObject::CComplexObject(overlaid) = overlay_node(&base, &body, &mut self.copies)?
+            {
                 definition = overlaid;
             }
         }
 
         // Every constituent's flat terminology but the root's (master03 §Terminology),
         // without `concept_code` (master10).
-        if full_id != self.root_id {
-            let mut component = terminology;
+        if full_id != self.root_id && !self.components.contains_key(&full_id) {
+            let mut component = filler.terminology.clone();
             component.concept_code = String::new();
-            self.components.entry(full_id.clone()).or_insert(component);
+            self.components.insert(full_id.clone(), component);
         }
 
         // The filler's structure (recursively OPT-transformed, so nested fillers /

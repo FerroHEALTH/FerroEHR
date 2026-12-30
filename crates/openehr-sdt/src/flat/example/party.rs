@@ -5,8 +5,7 @@
 //! class, and the identity RM demographic §PARTY requires of every party
 //! (`UML/classes/org.openehr.rm.demographic.party.adoc`).
 
-use serde_json::{Map, Value};
-
+use super::draft::Draft;
 use super::{DetailLevel, child_groups, tail_attribute, walk};
 use crate::flat::error::FlatError;
 use crate::flat::webtemplate::model::WebTemplateNode;
@@ -20,8 +19,8 @@ pub(super) fn party_class(rm_type: &str) -> Option<&'static str> {
 
 /// Whether `out` holds a flat entry at `base` or under it: the node at `base`
 /// itself, one of its attributes (`|`), a child (`/`) or an occurrence (`:`).
-pub(super) fn emitted_under(base: &str, out: &Map<String, Value>) -> bool {
-    out.keys().any(|k| {
+pub(super) fn emitted_under<'a>(base: &str, mut keys: impl Iterator<Item = &'a str>) -> bool {
+    keys.any(|k| {
         k.strip_prefix(base)
             .is_some_and(|rest| rest.is_empty() || rest.starts_with(['|', '/', ':']))
     })
@@ -38,7 +37,7 @@ pub(super) fn satisfy_party_identities(
     tree: &WebTemplateNode,
     class: &str,
     level: DetailLevel,
-    out: &mut Map<String, Value>,
+    out: &mut Draft,
 ) -> Result<(), FlatError> {
     let root = &tree.id;
     let identities: Vec<&WebTemplateNode> = child_groups(tree)
@@ -47,7 +46,7 @@ pub(super) fn satisfy_party_identities(
         .collect();
     if identities
         .iter()
-        .any(|c| emitted_under(&format!("{root}/{}", c.id), out))
+        .any(|c| emitted_under(&format!("{root}/{}", c.id), out.keys_since(0)))
     {
         return Ok(());
     }

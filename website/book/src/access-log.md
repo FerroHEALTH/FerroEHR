@@ -109,7 +109,9 @@ the entry says why, to a reviewer. The person sees
 that an access was refused, to whom and when, and no reason; a representative does not
 read of a refusal that names no object. A justified access and an emergency name their
 justification with the reason, so the person sees them in their access log
-(EHDS Art. 9 and 11(5)). The EHDS record
+(EHDS Art. 9 and 11(5)); while [the access-delay
+register](access-control.md#delayed-access-by-the-person-ehds-art-33) is on, only in an
+entry that names its document. The EHDS record
 writes the versions the grounds name after the data permit at
 `agent[user].policy`, "the policy or plan that authorized the activity being
 recorded" (FHIR R4 `AuditEvent.agent.policy`), read from the entry's grounds
@@ -364,22 +366,28 @@ entry, so a reviewer who does not know the EHR cannot find it.
   a contribution once every document in it is held. A read of the register of holds is an
   act on the register and stands in the reviewer's view alone. While [the access-delay
   register](access-control.md#delayed-access-by-the-person-ehds-art-33) is on, an entry
-  that names its document shows the categories of it. An entry that covers several
-  documents, such as that of a query, an export or a contribution, shows who accessed,
-  when and for which purpose, and no categories, origins or retention date; that of a
-  contribution names it, and a read of the contribution answers the documents in it. No entry then shows how many rows or objects an access answered, whether or
-  not a composition is held at the time. A query scoped to any
+  that names its document shows the categories of it, the `authorisations` and the
+  clinician's stated reason. An entry that names no single document, such as that of a
+  query, an export or a contribution, shows who accessed,
+  when and for which purpose, an emergency included, and no categories, origins,
+  retention date, `authorisations` or stated reason, and no condition finds an entry by
+  its `authorisations`; that of a
+  contribution names it, and a read of the contribution answers the documents in it. No entry then shows how many rows or objects an access answered, or the name of
+  the stored query it ran, whether or not a composition is held at the time: such an entry reads as a query, with who asked,
+  when and for which purpose. The reviewer reads all of every entry. A person who wants to know which
+  query it was, or what reason was stated, asks the healthcare provider. A query scoped to any
   other EHR is refused, as every read of it is.
 - A **representative** reads the subject view under the directives of the record,
   as they read the record itself. The log leaves out, in every query and on every
   page: an entry that names an object or a contribution the directives keep from
   them, or one the store no longer holds; an entry about the `EHR_ACCESS`; and an
   access that was not granted and names no object. No entry shows them its
-  `authorisations`, the number of rows or objects an access answered, or the categories and
+  `authorisations`, the number of rows or objects an access answered, the name of a stored
+  query, or the categories and
   origins of an item that names no single object, such as a query's: each could
   tell that the record holds more than they may read. They do read who accessed
   what, when and for which purpose, an emergency access included (EHDS Art. 9(1)
-  and (2)). The stated reason is in the person's own log, which holds all of it.
+  and (2)). The stated reason is in the person's own log, as described above.
   The server reads the log for them from the newest entry asked for until the page
   is full, so a page deep in the log costs more than the first.
 - The **full view**, each record in its ITS-JSON form, goes to

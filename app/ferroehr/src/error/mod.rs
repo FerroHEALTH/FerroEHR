@@ -16,6 +16,7 @@ use openehr_base::validate::InvariantViolation;
 use openehr_its::json::{JsonParseError, SchemaRoot};
 
 pub mod refusal;
+pub mod unread;
 
 use crate::error::refusal::{Clash, Curated, Invalid, Malformed, Missing, Refusal};
 use crate::storage::error::{classify_acquire, classify_sqlx, classify_storage};

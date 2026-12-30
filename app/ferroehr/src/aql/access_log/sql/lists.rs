@@ -164,7 +164,10 @@ fn names_objects() -> Expr {
     );
     let document = Part::of(Some("items")).sql();
     Expr::cust_with_values(
-        format!("NOT jsonb_path_exists({document}, ($1)::jsonpath)"),
-        [summed],
+        format!(
+            "(jsonb_path_exists({document}, ($1)::jsonpath) \
+             AND NOT jsonb_path_exists({document}, ($2)::jsonpath))"
+        ),
+        ["$.items[*]".to_owned(), summed],
     )
 }

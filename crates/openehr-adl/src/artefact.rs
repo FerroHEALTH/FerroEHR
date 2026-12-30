@@ -25,6 +25,7 @@ use openehr_am::v2_4::aom2::terminology::archetype_terminology::ArchetypeTermino
 use openehr_am::v2_4::resource::resource_description::ResourceDescription;
 use openehr_base::prelude::{ResourceAnnotations, TerminologyCode, VersionStatus};
 
+use crate::copies::{Copies, MAX_COPIED_BYTES};
 use crate::hrid::{hrid_lookup_key, parse_hrid, raw_id_lookup_key, raw_id_version};
 use crate::source::ArtefactKind;
 
@@ -38,9 +39,19 @@ use crate::source::ArtefactKind;
 /// namespace is "never a wildcard". Every release of one key is kept, and a
 /// reference resolves within its key by [`ArchetypeRepository::resolve`]. A clone
 /// shares the artefacts, so a working copy costs their keys alone.
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Clone)]
 pub struct ArchetypeRepository {
     by_key: BTreeMap<ArtefactKey, Vec<Arc<Archetype>>>,
+    max_copied_bytes: usize,
+}
+
+impl Default for ArchetypeRepository {
+    fn default() -> Self {
+        Self {
+            by_key: BTreeMap::new(),
+            max_copied_bytes: MAX_COPIED_BYTES,
+        }
+    }
 }
 
 /// The identity a reference matches before its version is read: namespace,
@@ -75,6 +86,19 @@ fn major_key(major: &str) -> String {
 }
 
 impl ArchetypeRepository {
+    /// This repository with `limit` as the most bytes one operational template or flat form
+    /// built from it may copy, in place of [`MAX_COPIED_BYTES`].
+    #[must_use]
+    pub const fn with_max_copied_bytes(mut self, limit: usize) -> Self {
+        self.max_copied_bytes = limit;
+        self
+    }
+
+    /// What one result built from this repository may copy.
+    pub(crate) const fn copies(&self) -> Copies {
+        Copies::up_to(self.max_copied_bytes)
+    }
+
     /// Register a parsed archetype under its namespace, family and major
     /// version, replacing an artefact of the same full version.
     ///

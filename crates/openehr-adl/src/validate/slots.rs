@@ -8,6 +8,8 @@
 //! templates (`master03`; `OPT2/master03` §Terminology) and VARXR (`master08`
 //! §Phase 2), over the flattened artefact.
 
+use std::collections::BTreeMap;
+
 use openehr_am::v2_4::aom2::archetype::archetype::Archetype;
 use openehr_am::v2_4::aom2::constraint_model::archetype_slot::ArchetypeSlot;
 use openehr_am::v2_4::aom2::constraint_model::c_archetype_root::CArchetypeRoot;
@@ -298,6 +300,7 @@ pub fn validate_fillers(archetype: &Archetype, repo: &ArchetypeRepository) -> Ve
         &seeded
     };
     let mut issues = Vec::new();
+    let mut lacking = BTreeMap::new();
     let Ok(flat) = flat_form(archetype, repo) else {
         return issues;
     };
@@ -307,7 +310,14 @@ pub fn validate_fillers(archetype: &Archetype, repo: &ArchetypeRepository) -> Ve
         ArtefactKind::Template | ArtefactKind::TemplateOverlay
     );
     let root_language = template_language(&v);
-    check_fillers_of(&v, repo, is_template, root_language.as_deref(), &mut issues);
+    check_fillers_of(
+        &v,
+        repo,
+        is_template,
+        root_language.as_deref(),
+        &mut lacking,
+        &mut issues,
+    );
     for overlay in overlays {
         let overlay = Archetype::TemplateOverlay(Box::new(overlay));
         if let Ok(flat_overlay) = flat_form(&overlay, repo) {
@@ -316,6 +326,7 @@ pub fn validate_fillers(archetype: &Archetype, repo: &ArchetypeRepository) -> Ve
                 repo,
                 is_template,
                 root_language.as_deref(),
+                &mut lacking,
                 &mut issues,
             );
         }
@@ -329,13 +340,22 @@ fn check_fillers_of(
     repo: &ArchetypeRepository,
     is_template: bool,
     root_language: Option<&str>,
+    lacking: &mut BTreeMap<String, bool>,
     issues: &mut Vec<ValidationIssue>,
 ) {
     let mut roots = Vec::new();
     collect_roots(v.definition, &mut roots);
     for root in roots {
         let namespace = v.archetype_id.namespace.as_deref();
-        check_filler(root, repo, namespace, is_template, root_language, issues);
+        check_filler(
+            root,
+            repo,
+            namespace,
+            is_template,
+            root_language,
+            lacking,
+            issues,
+        );
     }
 }
 
@@ -350,13 +370,15 @@ fn template_language(v: &ArchetypeView<'_>) -> Option<String> {
 }
 
 /// Check one filler root: VARXR if it does not resolve; VTPL (templates only) if
-/// the resolved filler's flat languages do not include `root_language`.
+/// the resolved filler's flat languages do not include `root_language`, which
+/// `lacking` keeps by full id, so that each filler is flattened once.
 fn check_filler(
     root: &CArchetypeRoot,
     repo: &ArchetypeRepository,
     referrer_namespace: Option<&str>,
     is_template: bool,
     root_language: Option<&str>,
+    lacking: &mut BTreeMap<String, bool>,
     issues: &mut Vec<ValidationIssue>,
 ) {
     if root.archetype_ref.is_empty() {
@@ -383,10 +405,13 @@ fn check_filler(
     };
     // The filler must support the template's language in its flat terminology
     // (VTPL). Flatten the filler so inherited translations are counted.
-    let Ok(flat_filler) = flat_form(constituent, repo) else {
-        return;
-    };
-    if !filler_supports_language(&view(&flat_filler), lang) {
+    let lacks = lacking
+        .entry(view(constituent).archetype_id.to_string())
+        .or_insert_with(|| {
+            flat_form(constituent, repo)
+                .is_ok_and(|filler| !filler_supports_language(&view(&filler), lang))
+        });
+    if *lacks {
         issues.push(
             ValidationIssue::new(
                 ValidationCode::Vtpl,

@@ -29,7 +29,7 @@ use http::{HeaderValue, Method, StatusCode};
 use openehr_its::rest::client::{
     CallOptions, Client, ClientError, Credentials, CredentialsError, CredentialsProvider,
     DpopProofRequest, DpopProver, InvalidCredentials, Request, ReqwestTransport, RetryPolicy,
-    TransportError,
+    Transport, TransportError,
 };
 use openehr_its::rest::generated::ehr;
 use stub_server::MockServer;
@@ -1003,5 +1003,121 @@ async fn a_chunked_body_is_cut_off_at_the_limit() -> TestResult {
         .await?;
     assert_eq!(answer.status(), StatusCode::OK);
     assert_eq!(answer.body(), "z".repeat(4096).as_bytes());
+    Ok(())
+}
+
+/// The invented subject the requests below name in their address.
+const SUBJECT_IN_ADDRESS: &str = "SUBJECT-IN-ADDRESS-7";
+
+/// Sends a `GET /ehr` for [`SUBJECT_IN_ADDRESS`] to `base` over `engine` and
+/// asserts that the failure holds neither the subject nor the address in its
+/// text, its causes or its `Debug`.
+async fn failure_without_its_address(
+    engine: &ReqwestTransport,
+    base: &str,
+) -> Result<TransportError, Box<dyn Error>> {
+    let request = http::Request::get(format!(
+        "{base}/ehr?subject_id={SUBJECT_IN_ADDRESS}&subject_namespace=mrn"
+    ))
+    .body(bytes::Bytes::new())?;
+    let Err(failure) = engine.send(request).await else {
+        return Err("the call completed".into());
+    };
+    let mut told = format!("{failure:?}");
+    let mut cause: Option<&dyn Error> = Some(&failure);
+    while let Some(error) = cause {
+        told = format!("{told}\n{error}");
+        cause = error.source();
+    }
+    assert!(!told.contains(SUBJECT_IN_ADDRESS), "{told}");
+    assert!(!told.contains("subject_namespace"), "{told}");
+    Ok(failure)
+}
+
+/// A server that reads one request, answers with `answer` and hangs up.
+async fn answering_and_hanging_up(answer: &'static [u8]) -> Result<String, Box<dyn Error>> {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let base = format!("http://{}", listener.local_addr()?);
+    tokio::spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            let mut buf = [0_u8; 4096];
+            let _read = socket.read(&mut buf).await;
+            let _sent = socket.write_all(answer).await;
+        }
+    });
+    Ok(base)
+}
+
+#[tokio::test]
+async fn a_refused_connection_does_not_tell_the_address() -> TestResult {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let base = format!("http://{}", listener.local_addr()?);
+    drop(listener);
+    let engine = ReqwestTransport::with_timeout(Duration::from_secs(30))?;
+    let failure = failure_without_its_address(&engine, &base).await?;
+    let TransportError::Send { source } = failure else {
+        panic!("a refused connection is no timeout: {failure:?}");
+    };
+    assert!(
+        source
+            .downcast_ref::<reqwest::Error>()
+            .is_some_and(reqwest::Error::is_connect),
+        "a consumer still tells a refused connection from another failure"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_timeout_does_not_tell_the_address() -> TestResult {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_delay(Duration::from_secs(30)))
+        .mount(&server)
+        .await;
+    let engine = ReqwestTransport::with_timeout(Duration::from_millis(50))?;
+    let failure = failure_without_its_address(&engine, &server.uri()).await?;
+    assert!(
+        matches!(failure, TransportError::Timeout { .. }),
+        "{failure:?}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_answer_that_is_no_http_does_not_tell_the_address() -> TestResult {
+    let base = answering_and_hanging_up(b"no http\r\n\r\n").await?;
+    let engine = ReqwestTransport::with_timeout(Duration::from_secs(30))?;
+    let failure = failure_without_its_address(&engine, &base).await?;
+    assert!(
+        matches!(failure, TransportError::Send { .. }),
+        "{failure:?}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_answer_that_breaks_off_does_not_tell_the_address() -> TestResult {
+    let base = answering_and_hanging_up(b"HTTP/1.1 200 OK\r\ncontent-length: 64\r\n\r\n{").await?;
+    let whole = ReqwestTransport::with_timeout(Duration::from_secs(30))?;
+    let bounded = whole.clone().with_max_body(1024);
+    for engine in [whole, bounded] {
+        let failure = failure_without_its_address(&engine, &base).await?;
+        assert!(
+            matches!(failure, TransportError::Send { .. }),
+            "{failure:?}"
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_address_the_engine_cannot_use_is_not_told() -> TestResult {
+    let engine = ReqwestTransport::with_timeout(Duration::from_secs(30))?;
+    let failure = failure_without_its_address(&engine, "nohttp://127.0.0.1").await?;
+    assert!(
+        matches!(failure, TransportError::Send { .. }),
+        "{failure:?}"
+    );
     Ok(())
 }

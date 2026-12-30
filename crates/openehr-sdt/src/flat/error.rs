@@ -243,6 +243,28 @@ pub enum FlatError {
         class: String,
     },
 
+    /// The example of a template takes more than one example holds
+    /// (no openEHR spec governs this: our own resource bound).
+    #[error("the example takes more than {limit} {of}, the last of them at {path}")]
+    ExampleTooLarge {
+        /// The archetype path of the SECTION or the FLAT key that goes over the limit, cut
+        /// where it is long.
+        path: String,
+        /// The most of them one example holds.
+        limit: usize,
+        /// What is limited: its bytes, its nodes, the segments of a key, the steps of its
+        /// walk, the texts it repeats or its empty SECTIONs.
+        of: &'static str,
+    },
+
+    /// A Web Template or a simplified document takes more than one may, the paths, ids
+    /// and texts it repeats included (no openEHR spec governs this: our own resource bound).
+    #[error("it takes more than {limit} bytes with the paths, ids and texts it repeats")]
+    TooLarge {
+        /// The most bytes it may take.
+        limit: usize,
+    },
+
     /// A party build was asked of a template whose root is not a party class
     /// (`PERSON`, `ORGANISATION`, `GROUP`, `AGENT` or `ROLE`).
     #[error("the template root {root} is not a PARTY class, so no party builds from it")]

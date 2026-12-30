@@ -382,7 +382,8 @@ impl FerroEhrService {
         };
         let mut dropped = Vec::new();
         for held in self.memberships_held(id, mapping.membership).await? {
-            let body: Value = serde_json::from_str(&held.body).map_err(StorageError::BodyDecode)?;
+            let body: Value =
+                serde_json::from_str(&held.body).map_err(StorageError::body_decode)?;
             if !is_care(&body) {
                 dropped.push(Change::delete(
                     held.relationship,

@@ -76,6 +76,9 @@ services:
     # pg_hba.conf (docker-compose.yml, the db-tls-sh config).
     command:
       - postgres
+      # A refused key is logged without its values.
+      - -c
+      - log_error_verbosity=terse
       - -c
       - ssl=on
       - -c

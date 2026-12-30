@@ -106,7 +106,7 @@ use crate::system_log::sender::AuditSender;
 #[cfg(feature = "fhir")]
 pub mod syslog;
 #[cfg(feature = "fhir")]
-mod withheld;
+pub(crate) mod withheld;
 
 use event::AuditEvent;
 

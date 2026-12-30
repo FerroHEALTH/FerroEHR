@@ -76,7 +76,7 @@ pub(crate) async fn retired(
     let Some(body) = body_before(tx, (committed.vo_id, committed.sys_version), prior).await? else {
         return Ok(false);
     };
-    let sourced: Sourced = serde_json::from_str(&body).map_err(StorageError::BodyDecode)?;
+    let sourced: Sourced = serde_json::from_str(&body).map_err(StorageError::body_decode)?;
     Ok(sourced
         .source
         .and_then(|reference| container(&reference.id.value))

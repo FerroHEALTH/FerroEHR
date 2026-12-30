@@ -15,6 +15,7 @@ use openehr_rm::v1_2::paths::PathSegment;
 use super::compiled::Selector;
 use crate::flat::instance::{Instance, at};
 use crate::flat::rmpath;
+use crate::flat::room::Room;
 use crate::flat::webtemplate::constraint::{OWN_TERMS, Place, WebTemplateClosedAttribute};
 use crate::flat::webtemplate::model::WebTemplateNode;
 
@@ -90,13 +91,15 @@ pub(crate) struct Siblings<'a> {
     pub(super) shared: &'a [Shared],
     /// The closed attributes, each with its relative path.
     pub(super) closed: Vec<(&'a WebTemplateClosedAttribute, &'a [PathSegment])>,
+    /// What the names that siblings repeat are taken from.
+    pub(super) room: &'a Room,
 }
 
 impl Siblings<'_> {
     /// The names the siblings of `seg` in the container `before` carry, `seg`
     /// its own among them; `None` when no other one shares its id, or when
     /// their names do not differ.
-    fn names(&self, before: &[PathSegment], seg: &PathSegment) -> Option<Vec<String>> {
+    fn names(&self, before: &[PathSegment], seg: &PathSegment) -> Option<Vec<&String>> {
         let id = seg.predicate.archetype_node_id.as_ref()?;
         let mut names: Vec<Option<&String>> = Vec::new();
         for path in &self.paths {
@@ -112,7 +115,7 @@ impl Siblings<'_> {
                 names.push(name);
             }
         }
-        (names.len() > 1).then(|| names.into_iter().flatten().cloned().collect())
+        (names.len() > 1).then(|| names.into_iter().flatten().collect())
     }
 
     /// Whether an open slot beside `seg` in the container `before` takes an
@@ -138,7 +141,11 @@ impl Siblings<'_> {
             Some(_) if seg.predicate.name_value.is_some() => {
                 Selector::with_fallback(seg, false, Vec::new())
             }
-            Some(claimed) => Selector::with_fallback(seg, false, claimed),
+            Some(claimed) => {
+                let fits = |name: &&String| self.room.take(size_of::<String>() + name.len());
+                let claimed = claimed.into_iter().filter(fits).cloned().collect();
+                Selector::with_fallback(seg, false, claimed)
+            }
             None if self.slot_takes(before, seg) => Selector::with_fallback(seg, true, Vec::new()),
             None => {
                 let mut own = seg.clone();
@@ -152,6 +159,7 @@ impl Siblings<'_> {
     /// The archetype's own terms the template names `seg` and its siblings in the
     /// container `before` by; `None` when it names none of them so.
     pub(super) fn terms(&self, before: &[PathSegment], seg: &PathSegment) -> Option<Terms> {
+        self.shared.iter().find(|object| object.code.is_some())?;
         let mut terms = Terms::default();
         for object in self.shared {
             let Some((last, container)) = object.path.split_last() else {
@@ -163,6 +171,11 @@ impl Siblings<'_> {
                 || of.archetype_node_id != own.archetype_node_id
             {
                 continue;
+            }
+            let repeated = [&of.name_value, &object.code].into_iter().flatten();
+            let length = repeated.map(|text| 2 * size_of::<String>() + text.len());
+            if !self.room.take(length.sum()) {
+                return None;
             }
             terms.texts.extend(of.name_value.clone());
             if let Some(code) = &object.code {

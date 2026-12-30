@@ -81,6 +81,7 @@ use crate::db::domain::Domain;
 use crate::db::parent_statistics;
 use crate::error::ServiceError;
 use crate::error::refusal::{ArchiveDefect, Clash, Malformed, Refusal};
+use crate::error::unread::{UnreadBody, UnreadJson};
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::service::admin::dump_load::prepared_load::{
@@ -304,6 +305,12 @@ fn archive_refusal(
         )
         .with_source(cause),
     )
+}
+
+/// The `400` refusing the caller's archive because the JSON of `entry` does
+/// not read, by its place alone: the error of the reader quotes a value.
+fn unread_entry(path: &Path, entry: &str, err: serde_json::Error) -> ServiceError {
+    archive_refusal(path, entry, UnreadJson::from(err))
 }
 
 /// The `400` refusing a manifest whose `format` member names no export format.
@@ -813,7 +820,7 @@ fn version_document_of<T: DeserializeOwned + ToXml>(
     envelope: &Value,
 ) -> Result<String, ServiceError> {
     let typed: T = openehr_its::json::from_canonical_value(envelope)
-        .map_err(|e| ServiceError::internal("typing the ORIGINAL_VERSION", e))?;
+        .map_err(|e| ServiceError::internal("typing the ORIGINAL_VERSION", UnreadBody::from(e)))?;
     openehr_its::xml::runtime::to_xml_declared(
         &typed,
         VERSION_ROOT_TAG,
@@ -1273,9 +1280,10 @@ impl FerroEhrService {
     ///
     /// # Errors
     /// [`ServiceError::Conflict`] when the record's subject is already held by
-    /// another EHR in this repository — possible only on a PARTIAL load into a
+    /// an EHR in this repository — possible only on a PARTIAL load into a
     /// non-empty repository, since a self-consistent dump cannot clash with
-    /// itself (one EHR per subject — RM ehr master04 §EHR Status). The caller
+    /// itself (one EHR per subject — RM ehr master04 §EHR Status), or when a
+    /// second load running at once has just written this very EHR. The caller
     /// reports that per record instead of aborting the load. An archive with two
     /// versions of one lineage two CONTRIBUTIONs committed at one instant is
     /// [`ServiceError::Unprocessable`]; a storage failure is
@@ -1301,8 +1309,8 @@ impl FerroEhrService {
                     ServiceError::Conflict(Refusal::new(
                         Clash::EhrForSubject,
                         format!(
-                            "EHR {ehr_id} names subject {subject}@{namespace}, which another EHR \
-                             in this repository already holds (one EHR per subject)"
+                            "EHR {ehr_id} names subject {subject}@{namespace}, which an EHR in \
+                             this repository already holds (one EHR per subject)"
                         ),
                     ))
                 }

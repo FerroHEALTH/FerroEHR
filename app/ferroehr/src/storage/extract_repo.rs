@@ -136,7 +136,8 @@ pub async fn ehr_access_excluded(pool: &PgPool, ehr_id: EhrId) -> Result<bool, S
         let Some(text) = body_of(row, "body")? else {
             continue;
         };
-        let body: AccessSettings = serde_json::from_str(&text).map_err(StorageError::BodyDecode)?;
+        let body: AccessSettings =
+            serde_json::from_str(&text).map_err(StorageError::body_decode)?;
         if body
             .settings
             .is_some_and(|settings| settings.exclusions.is_some())

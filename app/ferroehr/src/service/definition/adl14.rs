@@ -45,6 +45,8 @@ use crate::service::FerroEhrService;
 use crate::service::ehr::scope::{ScopeJudge, refused};
 use crate::storage::archetype_repo;
 
+use super::adl2_engine::on_engine_stack;
+
 // ── the native ADL 1.4 definition calls ─────────────────────────────────────
 
 impl FerroEhrService {
@@ -79,7 +81,10 @@ impl FerroEhrService {
     ) -> Result<String, ServiceError> {
         // NOTE: no specification names this status token: our own design for a
         // semantically invalid archetype.
-        archetype_validate(&adl).map_err(invalid_archetype)?;
+        let source = adl.clone();
+        on_engine_stack(move || archetype_validate(&source))
+            .await?
+            .map_err(invalid_archetype)?;
         let id = extract_archetype_id(&adl).ok_or_else(|| ServiceError::Unprocessable {
             kind: Invalid::Archetype,
             violation: Violation::new(
@@ -128,46 +133,14 @@ impl FerroEhrService {
         an_id: String,
     ) -> Result<OptConversion, ServiceError> {
         let source = self.get_archetype(&an_id).await?;
-        let archetype = parse_artefact(&source, Dialect::Adl14)
+        let archetype = on_engine_stack(move || parse_artefact(&source, Dialect::Adl14))
+            .await?
             .map_err(|errs| conversion_refused(ConvertError::Parse(errs)))?;
         let parent = self.stored_parent(&archetype).await?;
-        let mut log = ConversionLog::default();
-        let mut converted =
-            convert(&archetype, &ConvertConfig::default(), &mut log).map_err(conversion_refused)?;
-        if let Some(parent) = parent {
-            let flat_parent = convert(
-                &parent,
-                &ConvertConfig::default(),
-                &mut ConversionLog::default(),
-            )
-            .map_err(conversion_refused)?;
-            differentiate(&mut converted, &flat_parent);
-        }
-        let adl2 = openehr_adl::print::print(&converted).map_err(|e| {
-            ServiceError::content_invalid(
-                Violation::new(format!("1.4 → 2 conversion produced unprintable ADL2: {e}"))
-                    .with_source(e),
-            )
-        })?;
-        let conversion_details = if let Archetype::AuthoredArchetype(authored) = &converted
-            && let AuthoredArchetype::AuthoredArchetype(data) = authored.as_ref()
-        {
-            data.description
-                .as_ref()
-                .and_then(|d| d.conversion_details.clone())
-                .unwrap_or_default()
-        } else {
-            BTreeMap::new()
-        };
-        Ok(OptConversion {
-            roots: vec![ConvertedRoot {
-                archetype_id: an_id,
-                adl2,
-                log,
-                conversion_details,
-            }],
-            structure: Vec::new(),
-        })
+        Box::pin(on_engine_stack(move || {
+            converted(an_id, &archetype, parent)
+        }))
+        .await?
     }
 
     /// The stored 1.4 parent of a specialised archetype, `None` for a
@@ -195,11 +168,61 @@ impl FerroEhrService {
                      stored, so the specialised archetype's differential form cannot be derived"
                 )))
             })?;
-        let parent = parse_artefact(&parent_source, Dialect::Adl14)
+        let parent = on_engine_stack(move || parse_artefact(&parent_source, Dialect::Adl14))
+            .await?
             .map_err(|errs| conversion_refused(ConvertError::Parse(errs)))?;
         check_introduced_codes(archetype, &parent).map_err(conversion_refused)?;
         Ok(Some(parent))
     }
+}
+
+/// The ADL 2 form of `archetype`, stored as `an_id`: differential against `parent` where
+/// it specialises one.
+///
+/// # Errors
+/// [`conversion_refused`], or `content_invalid` (`422`) for a result with no ADL 2 syntax.
+fn converted(
+    an_id: String,
+    archetype: &Archetype,
+    parent: Option<Archetype>,
+) -> Result<OptConversion, ServiceError> {
+    let mut log = ConversionLog::default();
+    let mut converted =
+        convert(archetype, &ConvertConfig::default(), &mut log).map_err(conversion_refused)?;
+    if let Some(parent) = parent {
+        let flat_parent = convert(
+            &parent,
+            &ConvertConfig::default(),
+            &mut ConversionLog::default(),
+        )
+        .map_err(conversion_refused)?;
+        differentiate(&mut converted, &flat_parent);
+    }
+    let adl2 = openehr_adl::print::print(&converted).map_err(|e| {
+        ServiceError::content_invalid(
+            Violation::new(format!("1.4 → 2 conversion produced unprintable ADL2: {e}"))
+                .with_source(e),
+        )
+    })?;
+    let conversion_details = if let Archetype::AuthoredArchetype(authored) = &converted
+        && let AuthoredArchetype::AuthoredArchetype(data) = authored.as_ref()
+    {
+        data.description
+            .as_ref()
+            .and_then(|d| d.conversion_details.clone())
+            .unwrap_or_default()
+    } else {
+        BTreeMap::new()
+    };
+    Ok(OptConversion {
+        roots: vec![ConvertedRoot {
+            archetype_id: an_id,
+            adl2,
+            log,
+            conversion_details,
+        }],
+        structure: Vec::new(),
+    })
 }
 
 // ── the archetype store ──────────────────────────────────────────────────────
@@ -341,7 +364,48 @@ fn conversion_refused(e: ConvertError) -> ServiceError {
 
 #[cfg(test)]
 mod tests {
+    use std::fmt::Write as _;
+
     use super::*;
+
+    /// An archetype near the most levels the parser reads is validated and converted on the
+    /// engine's stack. An overflow of the stack would end the process.
+    #[tokio::test]
+    async fn the_deepest_archetype_stays_on_the_engine_stack() {
+        let levels = 500;
+        let mut below = "SECTION[at9999] matches {*}".to_owned();
+        let mut terms = "[\"at9999\"] = <text = <\"t\"> description = <\"d\">> ".to_owned();
+        for level in (0..levels).rev() {
+            below = format!("SECTION[at{level:04}] matches {{ items matches {{ {below} }} }}");
+            write!(
+                terms,
+                "[\"at{level:04}\"] = <text = <\"t\"> description = <\"d\">> "
+            )
+            .expect("a String write");
+        }
+        let source = format!(
+            "archetype (adl_version=1.4)\n\topenEHR-EHR-SECTION.deep.v1\n\n\
+             concept\n\t[at0000]\n\n\
+             language\n\toriginal_language = <[ISO_639-1::en]>\n\n\
+             description\n\toriginal_author = <[\"name\"] = <\"n\">>\n\t\
+             details = <[\"en\"] = <language = <[ISO_639-1::en]> purpose = <\"p\">>>\n\t\
+             lifecycle_state = <\"AuthorDraft\">\n\n\
+             definition\n\t{below}\n\n\
+             ontology\n\tterm_definitions = <[\"en\"] = <items = < {terms} >>>\n"
+        );
+        let archetype = on_engine_stack(move || {
+            // Whether it is valid is not the question: the walk ends.
+            drop(archetype_validate(&source));
+            parse_artefact(&source, Dialect::Adl14)
+        })
+        .await
+        .expect("the engine thread ends")
+        .expect("the parser takes that many levels");
+        let id = "openEHR-EHR-SECTION.deep.v1".to_owned();
+        on_engine_stack(move || drop(converted(id, &archetype, None)))
+            .await
+            .expect("the engine thread ends");
+    }
 
     #[test]
     fn archetype_id_extraction() {

@@ -521,7 +521,7 @@ impl FerroEhrService {
         };
         let mut event = AuditEvent::new(EventActionCode::Execute, ObjectClass::Query, outcome);
         event.domain = AccessDomain::Linkage;
-        event.object_id = Some(format!("cohort:{hash}"));
+        event.object_id = Some(format!("{COHORT}{hash}"));
         event.result_count = Some(served);
         super::stamp_requester(&mut event);
         event.purpose = purpose;
@@ -532,6 +532,10 @@ impl FerroEhrService {
             .map_err(CohortError::Unrecorded)
     }
 }
+
+/// What the access record of a cohort query writes before the digest of its
+/// definition, as the id of what ran.
+pub(crate) const COHORT: &str = "cohort:";
 
 /// The hex SHA-256 of the canonical predicate list: sorted by name, each
 /// rendered `name=value`, joined by newlines, then one `subjects@<namespace>`

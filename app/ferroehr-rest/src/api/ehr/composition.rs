@@ -409,17 +409,11 @@ async fn render_read(
     // "The `ETag` value is independent of its resource serialization format
     // (JSON/XML)" (§"ETag and Last-Modified"), so the simplified
     // representations carry the version-identity headers too.
-    match accept {
-        Some(WireFormat::Flat) => {
-            let out = crate::formats::dispatch::composition_flat_response(state, ok, &body).await?;
-            return Ok(versioned(out, meta.as_ref()));
-        }
-        Some(WireFormat::Structured) => {
-            let out =
-                crate::formats::dispatch::composition_structured_response(state, ok, &body).await?;
-            return Ok(versioned(out, meta.as_ref()));
-        }
-        _ => {}
+    if let Some(format @ (WireFormat::Flat | WireFormat::Structured)) = accept {
+        let out =
+            crate::formats::dispatch::composition_simplified_response(state, ok, &body, format)
+                .await?;
+        return Ok(versioned(out, meta.as_ref()));
     }
     // `ETag` and `Last-Modified` both SHOULD accompany a resource with a
     // unique state identifier (§"ETag and Last-Modified").

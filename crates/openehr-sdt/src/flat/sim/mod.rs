@@ -32,6 +32,11 @@ use serde_json::Value;
 use serde_json::value::RawValue;
 
 use crate::flat::error::FlatError;
+use crate::flat::room::Room;
+
+/// The most nodes one document that is read makes, the empty places below a high
+/// index among them (no openEHR spec governs this: our own resource bound).
+pub const MAX_NODES: usize = 250_000;
 
 /// The occurrences of one child segment.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -57,6 +62,26 @@ impl SimChild {
             self.occurrences.push(SimNode::default());
         }
         &mut self.occurrences[i]
+    }
+
+    /// `place` for the `key` of a document that is being read, which
+    /// takes each node it makes from `nodes` first.
+    ///
+    /// # Errors
+    /// [`FlatError::MalformedPath`] when `nodes` has too few left.
+    fn place_within(&mut self, i: u32, nodes: &Room, key: &str) -> Result<&mut SimNode, FlatError> {
+        let needed = usize::try_from(i).unwrap_or(usize::MAX).saturating_add(1);
+        if !nodes.take(needed.saturating_sub(self.occurrences.len())) {
+            return Err(FlatError::MalformedPath {
+                path: key.to_owned(),
+                reason: format!(
+                    "the document has more than {} nodes, the empty places below an instance \
+                     index included",
+                    nodes.limit()
+                ),
+            });
+        }
+        Ok(self.place(i))
     }
 }
 
@@ -238,6 +263,22 @@ impl SimNode {
             child.indexed = true;
         }
         child.place(index.unwrap_or(0))
+    }
+
+    /// [`Self::occurrence_mut`] as [`SimChild::place_within`] makes it.
+    ///
+    /// # Errors
+    /// As [`SimChild::place_within`].
+    fn occurrence_within(
+        &mut self,
+        name: &str,
+        index: Option<u32>,
+        nodes: &Room,
+        key: &str,
+    ) -> Result<&mut SimNode, FlatError> {
+        let child = self.child_mut(name);
+        child.indexed |= index.is_some();
+        child.place_within(index.unwrap_or(0), nodes, key)
     }
 
     /// The child `name`, created empty if absent.

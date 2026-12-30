@@ -34,6 +34,7 @@ use crate::flat::instance::{Instance, at};
 use crate::flat::left_out::{Extent, Reached};
 use crate::flat::map;
 use crate::flat::rmpath;
+use crate::flat::room::Room;
 use crate::flat::sim::{SimDocument, SimNode};
 use crate::flat::typed::view;
 use crate::flat::validation::node_ids::Mapped;
@@ -41,20 +42,23 @@ use crate::flat::webtemplate::model::{WebTemplate, WebTemplateNode};
 
 /// Flatten a canonical-JSON composition into the simplified tree, driven by
 /// `wt`. The result serializes to either wire variant via [`crate::flat::sim`].
+/// What the tree repeats of `wt` is taken from `room`.
 ///
 /// # Errors
+/// [`FlatError::TooLarge`],
 /// [`FlatError::Conversion`] if `composition` is not a JSON object, and
 /// [`FlatError::ContentWithoutPath`] for content no path of `wt` reaches.
 pub fn flatten_composition(
     composition: &Value,
     wt: &WebTemplate,
+    room: &Room,
 ) -> Result<SimDocument, FlatError> {
     if !composition.is_object() {
         return Err(FlatError::Conversion(
             "composition must be a JSON object".to_owned(),
         ));
     }
-    whole(flatten_instance(composition, wt), wt)
+    whole(flatten_instance(composition, wt, room), wt)
 }
 
 /// Flatten a typed composition into the simplified tree, driven by `wt`,
@@ -62,12 +66,17 @@ pub fn flatten_composition(
 /// value in between (#6003).
 ///
 /// # Errors
+/// [`FlatError::TooLarge`], and
 /// [`FlatError::ContentWithoutPath`] for content no path of `wt` reaches.
 pub fn flatten_typed(
     composition: &Composition,
     wt: &WebTemplate,
+    room: &Room,
 ) -> Result<SimDocument, FlatError> {
-    whole(flatten_instance(view(as_rm_object(composition)), wt), wt)
+    whole(
+        flatten_instance(view(as_rm_object(composition)), wt, room),
+        wt,
+    )
 }
 
 /// What a walk made of a composition: the document, and the RM path of each
@@ -78,7 +87,11 @@ pub(crate) type Flattened = (SimDocument, Vec<String>);
 ///
 /// # Errors
 /// [`FlatError::ContentWithoutPath`] naming what it left out.
-fn whole((doc, left_out): Flattened, wt: &WebTemplate) -> Result<SimDocument, FlatError> {
+fn whole(
+    flattened: Result<Flattened, FlatError>,
+    wt: &WebTemplate,
+) -> Result<SimDocument, FlatError> {
+    let (doc, left_out) = flattened?;
     if left_out.is_empty() {
         return Ok(doc);
     }
@@ -89,18 +102,25 @@ fn whole((doc, left_out): Flattened, wt: &WebTemplate) -> Result<SimDocument, Fl
 }
 
 /// The walk both flatteners share.
+///
+/// # Errors
+/// [`FlatError::TooLarge`].
 pub(crate) fn flatten_instance<'a, I: Instance<'a>>(
     composition: I,
     wt: &'a WebTemplate,
-) -> Flattened {
+    room: &'a Room,
+) -> Result<Flattened, FlatError> {
     let mut doc = SimNode::default();
-    let mut reached = Reached::default();
+    let mut reached = Reached::within(room);
     match &wt.archetype_refs {
         Some(refs) => fill(Mapped::Node(composition, refs), wt, &mut doc, &mut reached),
         None => fill(composition, wt, &mut doc, &mut reached),
     }
+    room.check()?;
     doc.prune_empty();
-    (doc, reached.left_out(composition))
+    let left_out = reached.left_out(composition);
+    room.check()?;
+    Ok((doc, left_out))
 }
 
 /// Emit the `ctx/` keys and the template walk of `composition` into `doc`.
@@ -335,7 +355,8 @@ fn claimed_names(node: &WebTemplateNode) -> Cow<'_, [rmpath::ClaimedNames]> {
         .map(|c| relative(&c.aql_path))
         .collect();
     let beside: Vec<_> = node.shared_ids.iter().map(|o| relative(&o.path)).collect();
-    Cow::Owned(rmpath::claimed_names(&paths, beside.iter()))
+    let room = Room::of(usize::MAX);
+    Cow::Owned(rmpath::claimed_names(&paths, beside.iter(), &room))
 }
 
 /// The name rules of one child's path: the id-only fallback of its parent,
@@ -376,6 +397,9 @@ fn walk_child<'a, I: Instance<'a>>(
             .is_some_and(|v| is_default_entry_context(child, v))
         {
             continue;
+        }
+        if !reached.room.take(child.id.len()) {
+            return;
         }
         let slot = out.place_mut(&child.id, u32::try_from(i).unwrap_or(u32::MAX));
         if let Some(value) = occurrence.value {

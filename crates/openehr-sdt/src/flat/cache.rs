@@ -12,6 +12,10 @@ use crate::flat::webtemplate::model::WebTemplate;
 /// The templates a cache holds by default.
 pub const TEMPLATES: u64 = 256;
 
+/// The memory one place of a cache stands for: a larger template takes the place of
+/// several, so that a full cache holds at most this much for each place.
+const PLACE: u64 = 1024 * 1024;
+
 /// What a `moka` cache spends on each entry beyond its key and value,
 /// measured with moka 0.12.16 at about 220 to 250 bytes.
 const CACHE_ENTRY: u64 = 256;
@@ -20,37 +24,24 @@ const CACHE_ENTRY: u64 = 256;
 #[derive(Debug, Clone)]
 struct Kept {
     template: Arc<WebTemplate>,
-    /// The length of the template's JSON text, which stands for its bytes.
+    /// What the template takes in memory, as its builder counted it.
     bytes: u64,
 }
 
 impl Kept {
-    /// `template` weighed by its JSON text.
+    /// The places this template takes.
+    fn places(&self) -> u32 {
+        u32::try_from(self.bytes.div_ceil(PLACE))
+            .unwrap_or(u32::MAX)
+            .max(1)
+    }
+
+    /// `template` weighed by what its builder counted.
     fn of(template: WebTemplate) -> Self {
-        let mut counted = Counted(0);
-        let bytes = match serde_json::to_writer(&mut counted, &template) {
-            // NOTE: our own design, a template that does not serialize weighs what was written of it.
-            Ok(()) | Err(_) => counted.0,
-        };
         Self {
+            bytes: u64::try_from(template.memory_bytes).unwrap_or(u64::MAX),
             template: Arc::new(template),
-            bytes,
         }
-    }
-}
-
-/// A writer that counts the bytes written to it.
-struct Counted(u64);
-
-impl std::io::Write for Counted {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        let written = u64::try_from(buf.len()).unwrap_or(u64::MAX);
-        self.0 = self.0.saturating_add(written);
-        Ok(buf.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
     }
 }
 
@@ -61,11 +52,14 @@ pub struct WebTemplateCache {
 }
 
 impl WebTemplateCache {
-    /// Create a cache holding up to `capacity` templates.
+    /// Create a cache holding up to `capacity` templates, fewer when some are large.
     #[must_use]
     pub fn new(capacity: u64) -> Self {
         Self {
-            inner: Cache::builder().max_capacity(capacity).build(),
+            inner: Cache::builder()
+                .weigher(|_, kept: &Kept| kept.places())
+                .max_capacity(capacity)
+                .build(),
         }
     }
 
@@ -148,6 +142,7 @@ mod tests {
             tree,
             other_details: indexmap::IndexMap::new(),
             archetype_refs: None,
+            memory_bytes: 0,
         }
     }
 
@@ -203,6 +198,37 @@ mod tests {
         );
     }
 
+    /// A template takes one place, and a large one a place for each MiB it takes.
+    #[test]
+    fn a_large_template_takes_several_places() {
+        let of = |memory_bytes| {
+            super::Kept::of(WebTemplate {
+                memory_bytes,
+                ..stub_template("t")
+            })
+        };
+        assert_eq!(of(0).places(), 1);
+        assert_eq!(of(1024 * 1024).places(), 1);
+        assert_eq!(of(1024 * 1024 + 1).places(), 2);
+    }
+
+    /// Two large templates do not stand together in a cache with places for one of them.
+    #[tokio::test]
+    async fn large_templates_leave_room_for_fewer() {
+        let cache = super::WebTemplateCache::new(4);
+        for id in ["t1", "t2"] {
+            let built = cache.get_or_build(id, || {
+                Ok(WebTemplate {
+                    memory_bytes: 3 * 1024 * 1024,
+                    ..stub_template(id)
+                })
+            });
+            built.await.expect("the build succeeds");
+        }
+        cache.inner.run_pending_tasks().await;
+        assert_eq!(cache.held().0, 1, "one of the two is held");
+    }
+
     /// The cache holds at most its capacity, and a template the cap evicted
     /// is built again with the same answer.
     #[tokio::test]
@@ -225,7 +251,7 @@ mod tests {
             cache.inner.run_pending_tasks().await;
             let (entries, bytes) = cache.held();
             assert!(entries <= cap, "{entries} within {cap}");
-            assert!(bytes > 0, "the held templates weigh their text");
+            assert!(bytes > 0, "each held template counts");
         }
         assert!(
             builds.load(Ordering::SeqCst) > ids.len(),

@@ -13,6 +13,7 @@ use openehr_adl::artefact::ArchetypeRepository;
 use openehr_adl::assemble::parse_artefact;
 use openehr_adl::opt::create_opt;
 use openehr_adl::parse::Dialect;
+use openehr_sdt::flat::room::MAX_TEMPLATE_BYTES;
 use openehr_sdt::flat::webtemplate::builder_v2_4::build_web_template_v2_4;
 use openehr_sdt::flat::webtemplate::model::{WebTemplate, WebTemplateNode};
 
@@ -75,8 +76,12 @@ fn web_template() -> WebTemplate {
     }
     let template = parse_artefact(TEMPLATE, Dialect::Adl2).expect("the template parses");
     let opt = create_opt(&template, &repo).expect("the operational template builds");
-    build_web_template_v2_4(&opt.template, &opt.prohibited_attributes)
-        .expect("the web template builds")
+    build_web_template_v2_4(
+        &opt.template,
+        &opt.prohibited_attributes,
+        MAX_TEMPLATE_BYTES,
+    )
+    .expect("the web template builds")
 }
 
 /// Every node under `node`, itself included, whose AQL path is `aql_path`.

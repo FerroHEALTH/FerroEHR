@@ -50,6 +50,9 @@ and [the threat model](../threat-model.md#what-each-database-credential-can-reac
 
 - [ ] Four domain roles exist, each `NOINHERIT` and a member of no other.
 - [ ] Each login role is a member of exactly one domain role.
+- [ ] PostgreSQL runs with
+  [`log_error_verbosity = terse`](../installation/config-server.md#keeping-values-out-of-postgresqls-log)
+  and logs to `stderr` or `syslog`. A `csvlog` or `jsonlog` is kept as patient data.
 - [ ] `ferroehr db verify` exits 0.
 
 ## 2. The deployment profile is `production`, and the server boots

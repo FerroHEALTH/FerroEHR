@@ -16,6 +16,7 @@ use openehr_adl::opt::create_opt;
 use openehr_adl::parse::Dialect;
 use openehr_rm::v1_2::paths::RmPath;
 use openehr_sdt::flat::navigate::Navigator;
+use openehr_sdt::flat::room::MAX_TEMPLATE_BYTES;
 use openehr_sdt::flat::validation::validate_archetype_conformance;
 use openehr_sdt::flat::webtemplate::builder_v2_4::build_web_template_v2_4;
 use openehr_sdt::flat::webtemplate::model::{WebTemplate, WebTemplateNode};
@@ -184,8 +185,12 @@ fn built(composition: &str, template: &str) -> WebTemplate {
     repo.insert(parse_artefact(composition, Dialect::Adl2).expect("the composition parses"));
     let template = parse_artefact(template, Dialect::Adl2).expect("the template parses");
     let opt = create_opt(&template, &repo).expect("the operational template builds");
-    build_web_template_v2_4(&opt.template, &opt.prohibited_attributes)
-        .expect("the web template builds")
+    build_web_template_v2_4(
+        &opt.template,
+        &opt.prohibited_attributes,
+        MAX_TEMPLATE_BYTES,
+    )
+    .expect("the web template builds")
 }
 
 fn sections(node: &WebTemplateNode, out: &mut Vec<String>) {

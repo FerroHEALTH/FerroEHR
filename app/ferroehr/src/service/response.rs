@@ -213,7 +213,7 @@ impl ReadBody {
             ReadBody::Value(v) => Ok(v),
             ReadBody::RawJson(text) => {
                 crate::telemetry::conversion::record("stored_text_to_value");
-                serde_json::from_slice(text.bytes()?).map_err(StorageError::BodyDecode)
+                serde_json::from_slice(text.bytes()?).map_err(StorageError::body_decode)
             }
         }
     }

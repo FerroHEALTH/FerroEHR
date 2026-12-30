@@ -428,7 +428,7 @@ pub(crate) fn decode_member_text(kind: Kind, text: &str) -> Option<Body> {
 }
 
 /// A canonical-JSON document the strict reader takes: its text or its value.
-trait Canonical {
+pub(crate) trait Canonical {
     /// The document read as `T`.
     fn read<T: serde::de::DeserializeOwned>(&self) -> Result<T, JsonParseError>;
 }
@@ -446,7 +446,13 @@ impl Canonical for str {
 }
 
 /// `data` read strictly as the RM class of `kind`.
-fn read_member<S: Canonical + ?Sized>(kind: Kind, data: &S) -> Result<Body, JsonParseError> {
+///
+/// # Errors
+/// The reader's own error, which can quote a value of `data`.
+pub(crate) fn read_member<S: Canonical + ?Sized>(
+    kind: Kind,
+    data: &S,
+) -> Result<Body, JsonParseError> {
     fn party<T, S>(data: &S) -> Result<Body, JsonParseError>
     where
         T: serde::de::DeserializeOwned,
