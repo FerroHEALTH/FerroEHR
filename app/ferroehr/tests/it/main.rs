@@ -165,6 +165,7 @@ mod ehr_create_race;
 mod ehr_index_ihe;
 mod episode_placement;
 mod erasure_beside_commit;
+mod erasure_of_an_archive;
 mod erasure_reach;
 mod ext_functions;
 mod external_callers;

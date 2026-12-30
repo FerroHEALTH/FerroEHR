@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::erasure_of_an_archive::{archive_buffers, archive_of_others};
 use crate::fixtures::{commit_audit, composition, lifecycle};
 use crate::pmir_no_holder::announced;
 use crate::pmir_refusals::consumer;
@@ -27,10 +28,14 @@ const RELATIVE: &str = "Mother Of The Other";
 const ENGINE: &str = "Ward Engine";
 /// The committer of an audit whose content was erased.
 const ERASED: &str = "erased";
+/// Why a document of the erased person was withheld.
+const THEIR_NOTE: &str = "tell her the biopsy result first";
+/// Why a document of the other patient was withheld.
+const OWN_NOTE: &str = "explain the scan first";
 
 /// Commits one CONTRIBUTION of `names` to `ehr`, all of it stated by `committer`; its
 /// documents.
-async fn sent(
+pub(crate) async fn sent(
     svc: &FerroEhrService,
     pool: &PgPool,
     ehr: EhrId,
@@ -124,6 +129,26 @@ async fn unused(pool: &PgPool) -> BTreeSet<String> {
     .collect()
 }
 
+/// Notes on `document` why it was held back from the person and why it was restricted
+/// once: `access_delay` and `restriction` keep a row for each document.
+async fn withheld(pool: &PgPool, document: Uuid, note: &str) {
+    for sql in [
+        "INSERT INTO clinical.access_delay (ehr_id, vo_id, basis, withheld_until, note) \
+         SELECT ehr_id, vo_id, 'professional', now() + interval '1 day', $2 \
+         FROM clinical.vo_head WHERE vo_id = $1",
+        "INSERT INTO clinical.restriction (ehr_id, vo_id, ground, lifted_at, note) \
+         SELECT ehr_id, vo_id, 'gdpr-18-1-a', now(), $2 \
+         FROM clinical.vo_head WHERE vo_id = $1",
+    ] {
+        let written = sqlx::query(sql)
+            .bind(document)
+            .bind(note)
+            .execute(pool)
+            .await;
+        assert_eq!(written.expect(sql).rows_affected(), 1, "{sql}");
+    }
+}
+
 /// Who erased the EHR the documents were moved to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Erased {
@@ -133,6 +158,25 @@ enum Erased {
     ByRc20,
     /// An earlier candidate, which left the move naming the erased EHR.
     ByRc19,
+    /// The same beside this release, after which the operator runs what the book says.
+    BesideRc19,
+}
+
+/// What empties the documents an earlier candidate left: the migration, also while the
+/// journal of withdrawals cannot be written, or what the book has the operator run.
+fn repair(how: Erased) -> &'static str {
+    if how == Erased::BesideRc19 {
+        let book = include_str!("../../../../website/book/src/upgrades.md");
+        let from = book
+            .find("UPDATE clinical.undone_merge_decision")
+            .expect("the statement stands in the book");
+        let end = book[from..].find(';').expect("it ends");
+        return &book[from..from + end];
+    }
+    concat!(
+        "UPDATE withdrawal_head SET kept = true, refusing = true;",
+        include_str!("../../migrations/clinical/0044_moved_document_erased.sql")
+    )
 }
 
 /// Two senders wrote for a patient while two were merged, one of them for the other one
@@ -147,11 +191,20 @@ async fn erased_after_rc20(how: Erased) {
     let mut theirs = sent(&svc, &pool, b.ehr, RELATIVE, &["From Home"]).await;
     theirs.extend(sent(&svc, &pool, b.ehr, ENGINE, &["From The Ward"]).await);
     let own = sent(&svc, &pool, b.ehr, ENGINE, &["Of This Patient"]).await;
+    withheld(&pool, theirs[0], THEIR_NOTE).await;
+    withheld(&pool, own[0], OWN_NOTE).await;
     as_rc20_stored_them(&pool).await;
     undo(&svc, &both).await;
     let open = review(&svc).await;
     relocate(&svc, &open, &theirs, false).await.expect("moved");
-    if how != Erased::Now {
+    if how == Erased::BesideRc19 {
+        in_schema(
+            &pool,
+            "clinical",
+            "ALTER TABLE undone_merge_decision DISABLE TRIGGER moved_document_erased",
+        )
+        .await;
+    } else if how != Erased::Now {
         in_schema(
             &pool,
             "clinical",
@@ -161,7 +214,7 @@ async fn erased_after_rc20(how: Erased) {
         .await;
     }
     svc.admin_ehr_delete(a.ehr).await.expect("erased");
-    if how == Erased::ByRc19 {
+    if matches!(how, Erased::ByRc19 | Erased::BesideRc19) {
         sqlx::query(
             "UPDATE clinical.undone_merge_decision \
              SET decision = 'move', to_ehr_id = $1, moved_to = moved_from \
@@ -175,8 +228,7 @@ async fn erased_after_rc20(how: Erased) {
     if how != Erased::Now {
         let left = committers(&pool, theirs[0]).await;
         assert!(left.contains(RELATIVE), "{how:?}: before it, {left:?}");
-        let migration = include_str!("../../migrations/clinical/0044_moved_document_erased.sql");
-        in_schema(&pool, "clinical", migration).await;
+        in_schema(&pool, "clinical", repair(how)).await;
     }
 
     for document in &theirs {
@@ -190,6 +242,13 @@ async fn erased_after_rc20(how: Erased) {
         committers(&pool, own[0]).await,
         names(&[ENGINE]),
         "{how:?}: this patient's own document"
+    );
+    let noted = crate::erasure_reach::naming(&pool, "clinical", &[THEIR_NOTE.to_owned()]).await;
+    assert!(noted.is_empty(), "{how:?}: the note is left in {noted:?}");
+    assert_eq!(
+        crate::erasure_reach::naming(&pool, "clinical", &[OWN_NOTE.to_owned()]).await,
+        names(&["access_delay", "restriction"]),
+        "{how:?}: the notes on this patient's own document"
     );
     let unused = unused(&pool).await;
     assert!(unused.contains(RELATIVE), "{how:?}: found in {unused:?}");
@@ -205,6 +264,11 @@ async fn a_committer_rc20_shared_is_not_read_after_the_erasure() {
 async fn a_committer_rc20_shared_is_not_read_after_the_upgrade() {
     Box::pin(erased_after_rc20(Erased::ByRc20)).await;
     Box::pin(erased_after_rc20(Erased::ByRc19)).await;
+}
+
+#[tokio::test]
+async fn an_erasure_beside_rc19_is_completed_by_the_statement_of_the_book() {
+    Box::pin(erased_after_rc20(Erased::BesideRc19)).await;
 }
 
 /// RM common master06 §Contributions: one CONTRIBUTION has one audit for all it brings,
@@ -241,23 +305,7 @@ async fn documents_that_came_together_keep_no_audit_for_each_other() {
     assert_eq!(committers(&pool, *own).await, names(&[ENGINE]));
 }
 
-/// The buffers read so far of the versions and attestations in the cold tier, and the
-/// pages these tables have.
-async fn archive_buffers(pool: &PgPool) -> (i64, i64) {
-    sqlx::query_as(
-        "SELECT sum(coalesce(s.heap_blks_read, 0) + coalesce(s.heap_blks_hit, 0) \
-                    + coalesce(s.idx_blks_read, 0) + coalesce(s.idx_blks_hit, 0))::bigint, \
-                sum(pg_relation_size(s.relid) / 8192)::bigint \
-           FROM pg_statio_user_tables s WHERE s.schemaname = 'clinical' \
-            AND s.relname IN ('version_cold', 'vo_attestation_cold')",
-    )
-    .fetch_one(pool)
-    .await
-    .expect("the statistics read")
-}
-
-/// Both tables have no index on the CONTRIBUTION in the cold tier, so a look for it there
-/// reads them whole.
+/// The look for what else a CONTRIBUTION brought goes by the documents of its EHR.
 #[tokio::test]
 async fn an_erasure_reads_no_archive_of_others() {
     let db = testkit::db().await.expect("testkit database");
@@ -271,33 +319,9 @@ async fn an_erasure_reads_no_archive_of_others() {
     let open = review(&svc).await;
     relocate(&svc, &open, &theirs, false).await.expect("moved");
     svc.archive_ehrs(&[both[1].ehr]).await.expect("archived");
-    in_schema(
-        &pool,
-        "clinical",
-        "ALTER TABLE version_cold SET (autovacuum_enabled = false); \
-         ALTER TABLE vo_attestation_cold SET (autovacuum_enabled = false); \
-         CREATE TEMPORARY TABLE other ON COMMIT DROP AS \
-           SELECT gen_random_uuid() AS vo_id, c.id AS contribution_id, c.commit_audit_id \
-             FROM (SELECT id, commit_audit_id FROM contribution LIMIT 1) c, \
-                  generate_series(1, 40000); \
-         INSERT INTO version (tier, vo_id, kind, sys_version, trunk_version, \
-                creating_system_id, contribution_id, commit_audit_id, committed_at) \
-           SELECT 'cold', vo_id, 'COMPOSITION', 1, 1, 'other.example', contribution_id, \
-                  commit_audit_id, now() FROM other; \
-         INSERT INTO vo_attestation (tier, vo_id, sys_version, contribution_id, \
-                at_committal, data) \
-           SELECT 'cold', vo_id, 1, contribution_id, false, '{}' FROM other",
-    )
-    .await;
+    archive_of_others(&pool, 40_000).await;
 
     let mut conn = acquire(&pool).await.expect("a connection");
-    for sql in [
-        "ANALYZE clinical.version",
-        "ANALYZE clinical.vo_attestation",
-        "SELECT pg_stat_force_next_flush()",
-    ] {
-        sqlx::query(sql).execute(&mut *conn).await.expect(sql);
-    }
     let (before, pages) = archive_buffers(&pool).await;
     for sql in [
         "UPDATE clinical.undone_merge_decision \
