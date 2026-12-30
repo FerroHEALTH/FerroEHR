@@ -46,6 +46,7 @@ import { useViewerMessages } from '@/lang';
 import {
     changeCode,
     changeErrors,
+    isRefused,
     decimalMark,
     flatLines,
     postedChange,
@@ -344,6 +345,15 @@ function Shown({ change, title }: Readonly<{ change: StagedChange; title: string
     );
 }
 
+/** That a change is refused: where, when the CDR refused it and its form has no field for that. */
+function ChangeError({ errors }: Readonly<{ errors: Partial<Record<string, string>> }>) {
+    const t = useViewerMessages().newContribution;
+    const { refused } = errors;
+    if (refused !== undefined)
+        return <FieldError>{refused === 'unplaced' ? t.refused : fill(t.refusedAt, { where: refused })}</FieldError>;
+    return Object.keys(errors).length > 0 ? <FieldError>{t.check}</FieldError> : null;
+}
+
 /** The staged changes, each with its kind, its name, Edit and Remove. */
 function StagedList({
     staged,
@@ -388,9 +398,7 @@ function StagedList({
                             >
                                 {detail}
                             </span>
-                            {Object.keys(changeErrors(errors, index)).length > 0 ? (
-                                <FieldError>{t.check}</FieldError>
-                            ) : null}
+                            <ChangeError errors={changeErrors(errors, index)} />
                         </div>
                         <Button
                             type="button"
@@ -598,6 +606,9 @@ export default function NewContribution(props: Readonly<Props>) {
                         <CardContent>
                             <form onSubmit={submit} noValidate className="flex flex-col gap-4">
                                 <RefusalAlert code={errors.cdr} explain={t.refusals} />
+                                {staged.some((_, index) => isRefused(changeErrors(errors, index))) ? (
+                                    <FieldError>{t.oneRefused}</FieldError>
+                                ) : null}
                                 {errors.version ? (
                                     <Alert variant="destructive">
                                         <AlertDescription>{t.stale}</AlertDescription>

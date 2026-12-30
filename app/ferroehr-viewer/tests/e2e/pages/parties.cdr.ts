@@ -72,10 +72,14 @@ function partyPage(aql: string, parameters: Record<string, string>) {
 /** The ends of an invented relationship stored on its own. */
 type Apart = { source: { id: { value: string } }; target: { id: { value: string } } };
 
+/** The invented role that holds a code its template refuses. */
+const REFUSED_ROLE = '1f00aa00-0000-4000-8000-000000000071';
+
 /** The invented party `uid` of `kind`: a role, a party of the list or a carer, or none. */
 function demographicParty(kind: string, uid: string): unknown {
     const login = read<Record<string, unknown>>('login-parties.json')[uid];
     if (login) return login;
+    if (uid === REFUSED_ROLE) return read<Party>('role-refused.json');
     if (kind === 'role') return read<Record<string, unknown>>('roles.json')[uid];
     const party = read<{ rows: [Party][] }>('parties.json')
         .rows.map(([row]) => row)

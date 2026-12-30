@@ -733,10 +733,18 @@ default, so the person's access stays immediate.
   controller releases with
   `POST /ferroehr/rest/extensions/v1/admin/access-delay/release`, and holds
   one by hand with `POST /ferroehr/rest/extensions/v1/admin/access-delay`, for
-  at most the access-delay register's `max_delay`
+  at most the access-delay register's `max_delay`, with the reason in `note`
   ([the routes](operations-admin-apis.md#legal-marks-restriction-objection-and-retention)).
 - **The limit.** Every hold ends by itself when its period passes, released or
   not, because Art. 3(3) allows a delay "for a limited period of time" only.
+  `max_delay` counts from the first hold of the composition's latest version,
+  so holding it again, during a hold or after one, moves its end no further.
+  Then the person reads the composition and every record about it. An amended
+  version is new information that a professional may have to explain first, so
+  it may be held for a period of its own, counted from its commit when the
+  composition is held then. A version the person has already read may be held
+  too. Art. 3(3) names no figure, so the register has no default; that the
+  period counts from the first hold is our own design.
 - **The record.** Placing a hold, releasing it and its expiry are each an
   access record: the release names the professional who made it, and the
   server writes the expiry record within a minute of the limit passing.

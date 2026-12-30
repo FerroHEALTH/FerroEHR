@@ -40,6 +40,10 @@ export const newContribution = {
     namespaceTo: 'Subject namespace: {value}',
     subjectNew: 'A new subject id',
     stale: 'A newer version of one of these was saved since you staged it. Nothing was committed and your changes are kept: remove that change and stage it again.',
+    // A contribution the CDR refused for one of its changes.
+    oneRefused: 'The CDR refused one of the changes, so it committed none of them.',
+    refused: 'The CDR refuses this change: its template or the reference model does not allow it.',
+    refusedAt: 'The CDR refuses this change. What is not allowed stands at: {where}.',
     errors: {
         description: 'Say why the record changes.',
         descriptionLength: 'Keep the description under 500 characters.',

@@ -102,6 +102,8 @@ mod party;
 #[cfg(test)]
 mod party_form;
 #[cfg(test)]
+mod party_refused;
+#[cfg(test)]
 mod party_relationship;
 #[cfg(test)]
 mod patients;

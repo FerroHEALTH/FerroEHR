@@ -276,7 +276,8 @@ pub fn composition(
 
 impl Cdr {
     /// Commits `contribution` to the EHR `ehr_id`
-    /// (`POST {api}ehr/{ehr_id}/contribution`).
+    /// (`POST {api}ehr/{ehr_id}/contribution`, `Prefer: return=representation`,
+    /// without which a refusal does not say which version it is of).
     ///
     /// # Errors
     /// Returns [`CdrError::Status`] for any answer but `201`, among them the
@@ -291,7 +292,7 @@ impl Cdr {
     ) -> Result<(), CdrError> {
         let mut request = Request::new(Method::POST, format!("/ehr/{ehr_id}/contribution"));
         request
-            .header("Prefer", "return=minimal")
+            .header("Prefer", "return=representation")
             .and_then(|()| request.json_body(contribution, None))
             .map_err(|source: ClientError| CdrError::Call { source })?;
         self.answer(&self.api, request, credential, StatusCode::CREATED)
