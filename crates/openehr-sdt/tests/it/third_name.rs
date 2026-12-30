@@ -112,7 +112,7 @@ fn a_name_that_states_a_term_is_judged_by_its_code() {
 fn seated_and_standing(slot: bool) -> WebTemplate {
     content_changed(|content| {
         seat(content, 0, Some(1));
-        let CObject::CArchetypeRoot(mut second) = content.children[0].clone() else {
+        let Some(CObject::CArchetypeRoot(mut second)) = content.children.first().cloned() else {
             panic!("the fixture constrains an entry");
         };
         let name = name_of(&second.attributes);
@@ -239,8 +239,10 @@ fn containers_under_one_path_give_each_name_once() {
     let mut record = with_named_events(&wt, &["Baseline"]);
     set_elements(&mut record, &[("Z", 1)]);
     let refused = validate_archetype_conformance(&record, &wt);
-    assert!(!refused.is_empty());
-    for finding in refused {
+    let [first, others @ ..] = &*refused else {
+        panic!("the element is refused");
+    };
+    for finding in others.iter().chain([first]) {
         assert!(finding.message.ends_with(": 'X', 'Y'"), "{finding:?}");
     }
 }
