@@ -57,6 +57,23 @@ How to move a running deployment to a new release, and how long a release is sup
   be absent. FLAT and STRUCTURED input works as before: the server makes the event. A
   stored version stays readable and exportable, an import keeps what it received, and a
   new version of it has to meet the template (#8677).
+- **An order that names no medicine can be stored.** A commit asks for a template's
+  mandatory nodes only where the container that holds them is there. Where the template
+  lets the container be absent (existence `0..1`), as most do for `ITEM_TREE.items` and
+  `INSTRUCTION.activities`, a composition without it was refused with `422` and is stored
+  from now on. An order with only its narrative is one case. An order whose description
+  has no items at all is another, also where the template makes the medicine mandatory; a
+  description that holds another item and no medicine is still refused. If you relied on
+  the refusal, check it in the application that sends the orders. A template whose
+  existence for the container is `1..1` has the server refuse it. The same holds for a
+  party of a mapped template: a `PERSON` whose identity details hold no item is
+  `complete` now, also over SCIM, unless the template states that `items` has to be
+  there (`items existence matches {1..1}` in ADL 2) (#8687).
+- **A second node under another name counts.** Where a template allows a node at most once
+  and no sibling shares its node id, two of it are refused with `422` whatever their
+  names, and the content of each is checked. A second one under another name was stored
+  unchecked before. Stored versions stay readable, and a new version of one has to meet
+  the template (#8688).
 - **The viewer of v6.0.0-rc16 takes no `[cdr] timeout` of 30 seconds or more.** An
   earlier viewer had 30 seconds as its own default, so a file may name
   `timeout = "30s"`. Lower it or take the line out, or the viewer does not
@@ -124,6 +141,16 @@ How to move a running deployment to a new release, and how long a release is sup
   bring one small table each. In a rolling upgrade, erase no EHR and delete no party until the
   last old replica has stopped, and stop every scheduled `sweep-blobs --apply` until it
   runs the new image: an old one still deletes without looking.
+- **The change feed's outbox loses an index after v6.0.0-rc19.** The clinical migration
+  `0041` and the party migration `0038` drop the index on the commit time, which takes a
+  moment once the commits under way have ended. In a rolling upgrade a replica on
+  v6.0.0-rc19 or earlier then reads the whole outbox each time it looks for events past
+  their retention, by default once an hour, and each time a legal mark is lifted there.
+  Where the feed keeps many events, the look for old ones can run into the
+  `statement_timeout`: it then removes nothing, logs a warning and tries again the next
+  hour. A replica on the new release removes the same events meanwhile. Nothing is lost
+  and no commit waits. Lift marks on a replica of the new release: on an old one the lift
+  can run into the same limit, it then fails, and the mark stays.
 - **The server reports ITS-REST `1.2.0` after v6.0.0-rc19.** `OPTIONS /`, the
   status, the OpenAPI document and `_schema_version` of a query's result said
   `1.1.0`. It is the development text, which openEHR has not released; no request
@@ -596,6 +623,55 @@ facility and the participations given on the first were not stored. They stand i
 no version and no query finds them; only the system that sent the document can
 have them.
 
+### An event that changed its name
+
+A template can give one of two events of a node id no content, for example a
+"Follow up" that only names its time beside a "Baseline" with values. The Web
+Template then has no node for that event. Up to 6.0.0-rc19, a FLAT or STRUCTURED
+read showed a record that holds only the follow-up under the path of the baseline.
+What was stored was right, and canonical JSON and XML showed it.
+
+A client that read such a record as FLAT or STRUCTURED, changed something and wrote
+it back sent the follow-up as "Baseline". The version before still has the right
+name.
+
+After 6.0.0-rc19 the read of such a record is answered with **406**, as the one
+of a record with a third event name beside these two is. A client reads canonical
+JSON or XML for it.
+
+**Find the versions.** Take the `archetype_node_id` the two events share, from the
+template, and run this on the release you run now or after the upgrade. It answers
+version ids and the names of the events. Page with `fetch` and `offset` until a page
+comes back short, and save the pages as `events.json`.
+
+```sql
+SELECT e/ehr_id/value, v/uid/value, n/name/value
+FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c CONTAINS EVENT n
+WHERE c/archetype_details/template_id/value = 'your template id'
+  AND n/archetype_node_id = 'at0002'
+ORDER BY v/uid/value
+```
+
+This prints, for each version that lacks an event name the version before it has,
+the EHR, that version, the one before, the names that went and the names that came:
+
+```bash
+jq -rn --slurpfile events events.json '
+  [$events[].rows[] | {ehr: .[0], uid: .[1], name: .[2]}
+    | . + (.uid | split("::") | {object: .[0], tree: .[2]})
+    | select(.tree | test("^[0-9]+$"))]
+  | group_by(.object)[]
+  | group_by(.tree | tonumber) | map(.[0] + {names: (map(.name) | unique)})
+  | range(1; length) as $i | .[$i - 1] as $before | .[$i] as $now
+  | ($before.names - $now.names) as $gone | select($gone != [])
+  | [$now.ehr, $now.uid, $before.uid, ($gone | join(", ")),
+     ($now.names - $before.names | join(", "))] | @tsv'
+```
+
+A row where "Follow up" went and "Baseline" came is what to look for. A version that
+lost every event of the node id is not found this way. Look at each one, and put the
+name back as above.
+
 ### Find the compositions a FLAT read will refuse
 
 From 6.0.0-rc17 on, a FLAT or STRUCTURED read is answered with **406** when the
@@ -836,7 +912,7 @@ The check that closes that gap runs the image against your rendered
 configuration:
 
 ```shell
-FERROEHR_IMAGE=ghcr.io/ferrohealth/ferroehr:6.0.0-rc19 \
+FERROEHR_IMAGE=ghcr.io/ferrohealth/ferroehr:6.0.0-rc20 \
   deploy/helm/ci/boot-check.sh my-values.yaml
 ```
 

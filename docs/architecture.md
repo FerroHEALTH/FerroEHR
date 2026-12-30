@@ -269,7 +269,10 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   inserts the rows they name, a version written into an existing
   contribution, an imported version and an archive load write nothing unless
   those rows are stored, the EHR erasure deletes no audit a stored row still
-  names, and `change_control_integrity` holds it across every writer. The per-EHR entry index
+  names, and `change_control_integrity` holds it across every writer. The
+  EHR erasure locks the row of the EHR first, so a commit under way ends before
+  it and goes with it, and `erasure_reach` fails for a table that has no place
+  in the erasure (#8670). The per-EHR entry index
   `idx_node_hot_ehr_entry` (#7553) keys an EHR's rows by class and archetype
   parts (entity, major, concept) and carries the version, the nested-set
   interval and the start time, so a statement over named EHRs reads the

@@ -31,6 +31,7 @@ mod import;
 mod import_beside;
 mod import_commit_rules;
 mod import_containers;
+mod import_erased;
 pub mod import_policy;
 mod import_scope;
 mod import_singletons;

@@ -4,6 +4,8 @@
 //! The template constraints a Web Template node captures beside its document,
 //! read by the validation walk and the composition builder; none is serialized.
 
+use std::collections::BTreeSet;
+
 use openehr_its::adl14_slot::{self, AssertionMatch};
 
 use crate::flat::validation::subtype;
@@ -112,6 +114,67 @@ pub struct WebTemplateClosedAttribute {
     pub allowed_rm_types: Vec<String>,
     /// Open `ARCHETYPE_SLOT`s under this attribute.
     pub slots: Vec<WebTemplateArchetypeSlot>,
+}
+
+/// The objects a container attribute constrains at one archetype path.
+///
+/// Each object keeps its own occurrences (AOM 1.4
+/// `master04-constraint_model_package.adoc` §occurrences), also one the Web
+/// Template has no node for.
+#[derive(Debug, Clone)]
+pub(crate) struct WebTemplateSharedId {
+    /// Their absolute archetype path, with the name where the template fixes one.
+    pub(crate) path: String,
+    /// The least and most instances of them a container may hold, `-1` for no
+    /// upper limit.
+    pub(crate) occurrences: (i32, i32),
+    /// Whether more than one object stands at the path.
+    pub(crate) several: bool,
+    /// Whether another object of the container has their id, at this path or under
+    /// another name.
+    beside: bool,
+}
+
+/// The objects of one container by their path, of `objects`, each its id, its path
+/// and its occurrences. `least` joins the lower bounds of two at one path; the
+/// upper ones are added.
+pub(super) fn shared_ids(
+    objects: Vec<(String, String, (i32, i32))>,
+    least: fn(i32, i32) -> i32,
+) -> Vec<WebTemplateSharedId> {
+    let ids: Vec<String> = objects.iter().map(|(id, ..)| id.clone()).collect();
+    let mut out: Vec<WebTemplateSharedId> = Vec::new();
+    for (id, path, occurrences) in objects.into_iter().filter(|(id, ..)| !id.is_empty()) {
+        if let Some(held) = out.iter_mut().find(|held| held.path == path) {
+            let (own, other) = (held.occurrences, occurrences);
+            let most = if own.1 == -1 || other.1 == -1 {
+                -1
+            } else {
+                own.1.saturating_add(other.1)
+            };
+            held.occurrences = (least(own.0, other.0), most);
+            held.several = true;
+        } else {
+            out.push(WebTemplateSharedId {
+                path,
+                occurrences,
+                several: false,
+                beside: ids.iter().filter(|other| **other == id).count() > 1,
+            });
+        }
+    }
+    out
+}
+
+/// Keeps of `objects` those that share their id in their container, and one that
+/// has the path of several in another container, whose bounds then hold for both.
+pub(super) fn keep_shared(objects: &mut Vec<WebTemplateSharedId>) {
+    let several: BTreeSet<String> = objects
+        .iter()
+        .filter(|object| object.several)
+        .map(|object| object.path.clone())
+        .collect();
+    objects.retain(|object| object.beside || several.contains(&object.path));
 }
 
 /// The language whose slot semantics decide a [`WebTemplateArchetypeSlot`]:

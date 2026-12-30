@@ -9,7 +9,8 @@
 use openehr_rm::v1_2::paths::{PathSegment, Predicate};
 
 use super::declared::rm_declares_attribute;
-use super::{SiblingNameIndex, group_occurrences, is_locatable};
+use super::siblings::Siblings;
+use super::{group_occurrences, is_locatable};
 use crate::flat::instance::{Instance, matches};
 use crate::flat::rmpath::{NameFallback, fallback_allowed};
 use crate::flat::webtemplate::constraint::{WebTemplateClosedAttribute, WebTemplateExistence};
@@ -134,6 +135,8 @@ struct Member<'i, I> {
 pub(crate) struct Members<'i, I> {
     /// Whether the attribute is a container.
     many: bool,
+    /// Whether the container holds the attribute at all.
+    present: bool,
     items: Vec<Member<'i, I>>,
     /// The indices into `items` ordered by mark, then by position; empty for a
     /// list short enough to scan.
@@ -164,7 +167,17 @@ impl<'i, I: Instance<'i>> Members<'i, I> {
             by_id.extend(0..items.len());
             by_id.sort_by_key(|&i| items.get(i).map_or(0, |member| member.mark));
         }
-        Self { many, items, by_id }
+        Self {
+            many,
+            present: !items.is_empty() || container.is_present(attribute),
+            items,
+            by_id,
+        }
+    }
+
+    /// Whether the container holds the attribute at all.
+    pub(crate) fn is_present(&self) -> bool {
+        self.present
     }
 
     fn mark(&self, index: usize) -> u64 {
@@ -209,45 +222,9 @@ impl Selector {
         Self::with_fallback(seg, allow, Vec::new())
     }
 
-    /// A sibling identity, same-`archetype_node_id` siblings routed by
-    /// `name` under `names` (RM common `master03-archetyped_package.adoc`
-    /// §"The `LOCATABLE` class"; BASE `master11-paths.adoc` §"Using a
-    /// Name-based Predicate").
-    ///
-    /// A name-qualified sibling of a name-differentiated identity matches
-    /// strictly, the unqualified one takes the residue, and an identity
-    /// absent from `names` matches with the id-only fallback on.
-    pub(crate) fn identity(seg: &PathSegment, names: &SiblingNameIndex) -> Self {
-        let claimed = seg
-            .predicate
-            .archetype_node_id
-            .as_ref()
-            .and_then(|id| names.get(&(seg.attribute.clone(), id.clone())));
-        match (seg.predicate.name_value.as_ref(), claimed) {
-            (Some(_), Some(_)) => Self::with_fallback(seg, false, Vec::new()),
-            (None, Some(claimed)) => Self::with_fallback(seg, false, claimed.clone()),
-            (_, None) => Self::with_fallback(seg, true, Vec::new()),
-        }
-    }
-
-    /// The identity of a wrapper the Web Template hoisted away.
-    ///
-    /// Its bounds hold for every node under its id, whatever the runtime name (RM
-    /// common `locatable.adoc`), unless a sibling of `names` shares the id.
-    fn wrapper(seg: &PathSegment, names: &SiblingNameIndex) -> Self {
-        let shared = seg
-            .predicate
-            .archetype_node_id
-            .as_ref()
-            .is_some_and(|id| names.contains_key(&(seg.attribute.clone(), id.clone())));
-        let mut own = seg.clone();
-        if !shared {
-            own.predicate.name_value = None;
-        }
-        Self::identity(&own, names)
-    }
-
-    fn with_fallback(seg: &PathSegment, allow: bool, excluded: Vec<String>) -> Self {
+    /// The nodes `seg` takes, with the id-only retry when `allow`, without those
+    /// that carry a name of `excluded`.
+    pub(super) fn with_fallback(seg: &PathSegment, allow: bool, excluded: Vec<String>) -> Self {
         let fallback = (allow && seg.predicate.name_value.is_some()).then(|| {
             let mut id_only = seg.predicate.clone();
             id_only.name_value = None;
@@ -393,14 +370,16 @@ pub(crate) struct Compiled {
 /// Builds [`Compiled`], deduplicating the prefixes and member sources.
 pub(crate) struct Compiler<'a> {
     table: &'a NameFallback,
+    siblings: Siblings<'a>,
     keys: Vec<&'a [PathSegment]>,
     out: Compiled,
 }
 
 impl<'a> Compiler<'a> {
-    pub(crate) fn new(table: &'a NameFallback) -> Self {
+    pub(crate) fn new(table: &'a NameFallback, siblings: Siblings<'a>) -> Self {
         Self {
             table,
+            siblings,
             keys: Vec::new(),
             out: Compiled::default(),
         }
@@ -454,16 +433,14 @@ impl<'a> Compiler<'a> {
         self.out.closed.push(plan);
     }
 
-    /// Compiles one child group over `segs` under the sibling index `names`, its
-    /// template nodes the `members` of `children`. The walk skips a group with
-    /// no `segs`.
+    /// Compiles one child group over `segs`, its template nodes the `members` of
+    /// `children`. The walk skips a group with no `segs`.
     ///
     /// A `wrapped` group is an attribute of a hoisted wrapper, whose own plan
     /// counts the wrapper: an optional event that is left out owes no `offset`.
     pub(crate) fn group(
         &mut self,
         segs: &'a [PathSegment],
-        names: &SiblingNameIndex,
         members: &[usize],
         children: &[WebTemplateNode],
         wrapped: bool,
@@ -491,11 +468,11 @@ impl<'a> Compiler<'a> {
             let first_type = members.first().map_or("", |c| c.rm_type.as_str());
             let locatable = !trailing.is_empty() || is_locatable(first_type);
             let selector = if locatable {
-                Selector::identity(id_seg, names)
+                self.siblings.identity(head, id_seg)
             } else {
                 let mut stripped = id_seg.clone();
                 stripped.predicate = Predicate::default();
-                Selector::identity(&stripped, names)
+                Selector::with_fallback(&stripped, false, Vec::new())
             };
             let apply = locatable
                 && !wrapped
@@ -505,7 +482,12 @@ impl<'a> Compiler<'a> {
                 first: *first,
                 others: others.into(),
                 source,
-                occurrences: apply.then(|| group_occurrences(&members)),
+                occurrences: apply.then(|| {
+                    let shared = segs
+                        .get(..=identity)
+                        .and_then(|own| self.siblings.bounds(own));
+                    shared.unwrap_or_else(|| group_occurrences(&members))
+                }),
                 is_value: matches!(
                     trailing,
                     [value] if value.attribute == "value" && value.predicate.is_empty()
@@ -517,25 +499,27 @@ impl<'a> Compiler<'a> {
         self.out.groups.extend(plan.flatten());
     }
 
-    /// Compiles one slot group over `segs` under the sibling index `names`: the
-    /// `allowed` types and the `occurrences` at `path`. The walk skips a group with
+    /// Compiles one slot group over `segs`: the `allowed` types and the
+    /// `occurrences` at `path`. The walk skips a group with
     /// no `segs`.
     pub(crate) fn slot(
         &mut self,
         segs: &'a [PathSegment],
-        names: &SiblingNameIndex,
         allowed: Vec<String>,
         path: &str,
         occurrences: Option<(i32, i32)>,
     ) {
-        let plan = self.constraint(segs).map(|(prefix, last)| SlotPlan {
+        let Some((last, before)) = segs.split_last() else {
+            return;
+        };
+        let prefix = self.prefix(before);
+        self.out.slots.push(SlotPlan {
             prefix,
-            identity: Selector::wrapper(last, names),
+            identity: self.siblings.identity(before, last),
             allowed,
-            occurrences,
+            occurrences: occurrences.map(|own| self.siblings.bounds(segs).unwrap_or(own)),
             path: path.to_owned(),
         });
-        self.out.slots.extend(plan);
     }
 
     pub(crate) fn finish(self) -> Compiled {

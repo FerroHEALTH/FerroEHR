@@ -127,31 +127,36 @@ struct BackgroundWork {
 }
 
 impl BackgroundWork {
-    /// Waits until nothing the previous request started is left: the access log
-    /// is drained, every change it announced has reached the copies, and the
-    /// caches' upkeep has applied its reads and writes.
-    ///
-    /// The server's one `LISTEN` session hears the notifications of a database in
-    /// commit order and drops what each names before it hears the next, so the
-    /// barrier is heard after every announcement committed before it.
+    /// [`settled`] over the parts of this server.
     async fn settle(&self) {
-        drained(&self.pool).await;
-        // NOTE: PostgreSQL 18 NOTIFY (sql-notify): "messages from different transactions are
-        // delivered in the order in which the transactions committed".
-        let heard = self.barrier.notifications();
-        sqlx::query("SELECT /* statement_budget_own */ pg_notify($1, '')")
-            .bind(BARRIER)
-            .execute(&self.pool)
-            .await
-            .expect("the barrier is announced");
-        assert!(
-            self.barrier
-                .notified_after(heard, std::time::Duration::from_secs(10))
-                .await,
-            "the server's listener hears the barrier"
-        );
-        self.svc.upkeep().await;
+        settled(&self.pool, &self.barrier, &self.svc).await;
     }
+}
+
+/// Waits until nothing the previous request started is left: the access log
+/// is drained, every change it announced has reached the copies, and the
+/// caches' upkeep has applied its reads and writes.
+///
+/// The server's one `LISTEN` session hears the notifications of a database in
+/// commit order and drops what each names before it hears the next, so the
+/// `barrier` is heard after every announcement committed before it.
+async fn settled(pool: &PgPool, barrier: &Listened, svc: &ferroehr::service::FerroEhrService) {
+    drained(pool).await;
+    // NOTE: PostgreSQL 18 NOTIFY (sql-notify): "messages from different transactions are
+    // delivered in the order in which the transactions committed".
+    let heard = barrier.notifications();
+    sqlx::query("SELECT /* statement_budget_own */ pg_notify($1, '')")
+        .bind(BARRIER)
+        .execute(pool)
+        .await
+        .expect("the barrier is announced");
+    assert!(
+        barrier
+            .notified_after(heard, std::time::Duration::from_secs(10))
+            .await,
+        "the server's listener hears the barrier"
+    );
+    svc.upkeep().await;
 }
 
 /// [`served`] over domain pools of one kept connection each ([`kept_pools`]),

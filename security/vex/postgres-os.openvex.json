@@ -4,7 +4,7 @@
   "author": "Cadasto B.V.",
   "role": "vendor",
   "timestamp": "2026-12-29T00:00:00Z",
-  "version": 33,
+  "version": 34,
   "tooling": "hand-authored; see security/vex/README.md",
   "statements": [
     {
@@ -4479,6 +4479,42 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_present",
       "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-158802: less 669 before 715 multiplies the type number of an OSC sequence past the range of its integer in ansi_step2() (line.c), so an oversized number can wrap to one that LESSANSIOSCALLOW allows. trixie carries less 668-1, which the tracker lists as vulnerable with the note that the flaw may have come in with 669. It did: line.c of 668-1 as Debian ships it (sources.debian.org, read 2026-12-28) is upstream's v668 file byte for byte, and Debian's one patch touches main.c and opttbl.c. That file has no ansi_step2(), reads no OSC type number and knows only the fixed prefix of OSC 8; the parsing of a type number, with the overflow, first appears in v669. No process of the image starts less either (CVE-2026-145754)."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-161338"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libsqlite3-0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-161338: SQLite through 3.55.0 contains a use-after-free and heap buffer overflow in the FTS5 extension, because the guard in sqlite3Fts5IndexSync() misses direct callers of fts5IndexFlush(). Whoever can execute SQL with DDL and FTS5 writes can corrupt heap memory or crash the process (trixie 3.46.1-7+deb13u2: unfixed). In the image built from main (sha256:862383fd56d9d8be8f6f35ef7711c697a9dec4e4b3f697a3e604115ca9a76d93, both architectures) every layer that installs a package is the one of the image read on 2026-12-26 (sha256:f239174d1d4402d8baf6f2ad19a129cc98773b155f374a9d7534ee11444a9172), compared by digest on 2026-12-29, and the layer that purges gpg removes the same files. The only library naming libsqlite3.so.0 there is liblastlog2, and the only program naming liblastlog2 is lslogins; gpg and keyboxd, which name it in the base image, are purged. Nothing in the image runs lslogins, login, su or lastlog2: the entrypoint starts PostgreSQL through gosu, and PostgreSQL does not link SQLite. SQLite never opens a database or parses SQL text in this image, so the defective code never runs."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-161339"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libsqlite3-0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-161339: SQLite through 3.55.0 contains a use-after-free in the FTS5 extension, because fts5TripCursors() does not reseek the cursor that ORDER BY rank queries use. Whoever can execute SQL can read freed heap memory or crash the process (trixie 3.46.1-7+deb13u2: unfixed). In the image built from main (sha256:862383fd56d9d8be8f6f35ef7711c697a9dec4e4b3f697a3e604115ca9a76d93, both architectures) every layer that installs a package is the one of the image read on 2026-12-26 (sha256:f239174d1d4402d8baf6f2ad19a129cc98773b155f374a9d7534ee11444a9172), compared by digest on 2026-12-29, and the layer that purges gpg removes the same files. The only library naming libsqlite3.so.0 there is liblastlog2, and the only program naming liblastlog2 is lslogins; gpg and keyboxd, which name it in the base image, are purged. Nothing in the image runs lslogins, login, su or lastlog2: the entrypoint starts PostgreSQL through gosu, and PostgreSQL does not link SQLite. SQLite never opens a database or parses SQL text in this image, so the defective code never runs."
     }
   ]
 }

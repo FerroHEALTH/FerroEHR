@@ -34,6 +34,7 @@ use sqlx::PgPool;
 
 use crate::common;
 use crate::common::{BASE, EXT};
+use crate::person_log_while_held_http::two_compositions;
 
 /// The patient every EHR of the deployment resolves to.
 const PATIENT: &str = "patient-7";
@@ -179,9 +180,8 @@ async fn commit(app: &Router, pool: &PgPool, ehr: &str) -> String {
     }
 }
 
-/// The `recorded` instants of the records naming `vo` in the trail of
-/// [`PATIENT`] as `user` reads it.
-async fn recorded(app: &Router, user: &str, vo: &str) -> Vec<String> {
+/// The records of the trail of [`PATIENT`] as `user` reads it.
+async fn trail(app: &Router, user: &str) -> Vec<Value> {
     let req = Request::get(common::full(&format!(
         "/fhir/r4/AuditEvent?date=ge2020-01-01&patient={PATIENT}&_count=1000"
     )))
@@ -193,15 +193,20 @@ async fn recorded(app: &Router, user: &str, vo: &str) -> Vec<String> {
     let bundle: Value = serde_json::from_str(&body).expect("searchset");
     bundle["entry"]
         .as_array()
-        .map_or_default(Vec::as_slice)
+        .into_iter()
+        .flatten()
+        .map(|entry| entry["resource"].clone())
+        .collect()
+}
+
+/// The `recorded` instants of the records naming `vo` in the trail of
+/// [`PATIENT`] as `user` reads it.
+async fn recorded(app: &Router, user: &str, vo: &str) -> Vec<String> {
+    trail(app, user)
+        .await
         .iter()
-        .filter(|entry| entry["resource"].to_string().contains(vo))
-        .map(|entry| {
-            entry["resource"]["recorded"]
-                .as_str()
-                .expect("recorded")
-                .to_owned()
-        })
+        .filter(|record| record.to_string().contains(vo))
+        .map(|record| record["recorded"].as_str().expect("recorded").to_owned())
         .collect()
 }
 
@@ -284,6 +289,11 @@ async fn act(app: &Router, pool: &PgPool, path: &str, body: &Value, resource: &s
         .unwrap();
     let (status, answer) = common::send_body(app, req).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{path}: {answer}");
+    stored(pool, resource).await;
+}
+
+/// Waits until a record of an access to `resource` is in the trail.
+async fn stored(pool: &PgPool, resource: &str) {
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
     loop {
         let stored: bool = sqlx::query_scalar(
@@ -359,4 +369,203 @@ async fn an_act_on_a_held_composition_is_not_told_to_the_person() {
             .is_empty(),
         "the release shows the record"
     );
+}
+
+/// The record of a CONTRIBUTION is in the person's trail once a document in it is
+/// theirs to read (EHDS Art. 3(3)).
+#[tokio::test]
+async fn the_record_of_a_contribution_waits_for_the_documents_in_it() {
+    let (_db, pool, app) = Box::pin(app()).await;
+    let ehr = ehr(&app).await;
+    let vo = commit(&app, &pool, &ehr).await;
+    let contribution: String = sqlx::query_scalar(
+        "SELECT contribution_id::text FROM clinical.version WHERE vo_id = $1::uuid",
+    )
+    .bind(&vo)
+    .fetch_one(&pool)
+    .await
+    .expect("the CONTRIBUTION of the commit");
+    let uri = format!("{BASE}/ehr/{ehr}/contribution/{contribution}");
+    let (status, body) = send(&app, "GET", &uri, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    stored(&pool, &contribution).await;
+
+    let controller = recorded(&app, "root", &contribution).await;
+    assert!(!controller.is_empty(), "the controller reads the record");
+    let person = recorded(&app, "portal", &contribution).await;
+    assert_eq!(person, Vec::<String>::new(), "before the release");
+
+    let release = format!("{EXT}/ehr/{ehr}/versioned_composition/{vo}/access-delay/release");
+    let (status, body) = send(&app, "POST", &release, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "release: {body}");
+    let person = recorded(&app, "portal", &contribution).await;
+    assert_eq!(person, controller, "after it, with the original times");
+}
+
+/// The record of a CONTRIBUTION with one held document and one the person reads is in
+/// their trail in the same words while the hold lasts and after it, without the
+/// categories of the two.
+#[tokio::test]
+async fn the_record_of_a_contribution_with_an_open_document_never_changes() {
+    let (_db, pool, app) = Box::pin(app()).await;
+    let ehr = ehr(&app).await;
+    let uri = format!("{BASE}/ehr/{ehr}/contribution");
+    let set = two_compositions(common::binding_service(&pool).basic_issuer(), "dr");
+    let request = common::req("POST", uri)
+        .auth(&common::basic_credential("dr"))
+        .json(set.to_string())
+        .build();
+    let (status, headers, body) = common::send(&app, request).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let id = common::etag_uid(&headers);
+    let members: Vec<String> = sqlx::query_scalar(
+        "SELECT vo_id::text FROM clinical.version WHERE contribution_id = $1::uuid",
+    )
+    .bind(&id)
+    .fetch_all(&pool)
+    .await
+    .expect("the versions of the CONTRIBUTION");
+    assert_eq!(members.len(), 2, "{members:?}");
+    stored(&pool, &id).await;
+    assert_eq!(about(&app, "portal", &id).await, Vec::<String>::new());
+
+    let mut shown = Vec::new();
+    for vo in &members {
+        let release = format!("{EXT}/ehr/{ehr}/versioned_composition/{vo}/access-delay/release");
+        let (status, body) = send(&app, "POST", &release, None).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "release: {body}");
+        shown.push(about(&app, "portal", &id).await);
+    }
+    assert_eq!(shown[0].len(), 1, "with one held: {shown:?}");
+    assert_eq!(shown[0], shown[1], "with none held");
+    assert!(!shown[0][0].contains("\"ehds-category\""), "{shown:?}");
+}
+
+/// A change of the tags and a read of the register of holds are in the controller's
+/// trail and not in the person's while a composition is held; released and held again,
+/// nothing of the first hold and its release is.
+#[tokio::test]
+async fn no_act_during_a_hold_is_told_to_the_person() {
+    let (_db, pool, app) = Box::pin(app()).await;
+    let ehr = ehr(&app).await;
+    let vo = commit(&app, &pool, &ehr).await;
+    let release = format!("{EXT}/ehr/{ehr}/versioned_composition/{vo}/access-delay/release");
+    let tags = serde_json::json!([{ "key": "follow-up", "value": "ward 3" }]).to_string();
+    let uri = format!("{BASE}/ehr/{ehr}/composition/{vo}/tags");
+    let (status, body) = send(&app, "PUT", &uri, Some(("application/json", tags))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let request = Request::get(format!("{EXT}/admin/access-delay?ehr_id={ehr}"))
+        .header(header::AUTHORIZATION, common::basic_credential("root"))
+        .body(Body::empty())
+        .unwrap();
+    let (status, body) = common::send_body(&app, request).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    stored(&pool, "access-delay:ehr-wide").await;
+
+    for act in ["composition_tags_update", "access-delay"] {
+        told_to_the_controller(&app, act).await;
+        assert_eq!(about(&app, "portal", act).await, Vec::<String>::new());
+    }
+
+    let (status, body) = send(&app, "POST", &release, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "release: {body}");
+    let release_op = "composition_access_delay_update";
+    told_to_the_controller(&app, release_op).await;
+    for act in [release_op, "composition_tags_update"] {
+        for record in about(&app, "root", act).await {
+            assert!(record.contains(&vo), "{act} names it: {record}");
+        }
+    }
+    let register = "access-delay:ehr-wide";
+    assert_eq!(about(&app, "portal", register).await, Vec::<String>::new());
+    let named = format!("access-delay:{vo}");
+    assert!(!about(&app, "portal", &named).await.is_empty(), "released");
+    let hold = serde_json::json!({ "ehr_id": ehr, "vo_id": vo, "note": "to discuss" });
+    act(&app, &pool, "access-delay", &hold, &named).await;
+    for act in [release_op, "composition_tags_update", "access-delay"] {
+        assert_eq!(
+            about(&app, "portal", act).await,
+            Vec::<String>::new(),
+            "{act}"
+        );
+    }
+    assert_eq!(about(&app, "portal", &vo).await, Vec::<String>::new());
+}
+
+/// Waits until a record that says `text` is in the controller's trail.
+async fn told_to_the_controller(app: &Router, text: &str) {
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while about(app, "root", text).await.is_empty() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the controller reads {text}"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+/// The records that say `text` in the trail as `user` reads it, each as text.
+async fn about(app: &Router, user: &str, text: &str) -> Vec<String> {
+    trail(app, user)
+        .await
+        .iter()
+        .map(Value::to_string)
+        .filter(|record| record.contains(text))
+        .collect()
+}
+
+/// Where the delay may hold, the person's trail shows a query without its count
+/// and its categories, before a release and after it alike.
+#[tokio::test]
+async fn the_record_of_a_query_shows_the_person_no_summary_of_its_answer() {
+    let (_db, pool, app) = Box::pin(app()).await;
+    let ehr = ehr(&app).await;
+    let vo = commit(&app, &pool, &ehr).await;
+    let aql = urlencoding::encode("SELECT c FROM EHR e CONTAINS COMPOSITION c");
+    let uri = format!("{BASE}/query/aql?ehr_id={ehr}&q={aql}");
+    let (status, body) = send(&app, "GET", &uri, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let controller = loop {
+        let found = queries(&app, "root").await;
+        if !found.is_empty() {
+            break found;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "no record of the query"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    let summary = [
+        "\"delivered\"",
+        "\"ehds-category\"",
+        "\"ehds-retention-period\"",
+    ];
+    for told in summary {
+        assert!(controller[0].contains(told), "{told}: {}", controller[0]);
+    }
+    let release = format!("{EXT}/ehr/{ehr}/versioned_composition/{vo}/access-delay/release");
+    let held = queries(&app, "portal").await;
+    let (status, body) = send(&app, "POST", &release, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "release: {body}");
+    let released = queries(&app, "portal").await;
+    assert_eq!(held, released, "the release changes nothing of it");
+    assert_eq!(held.len(), controller.len(), "the query itself is shown");
+    for told in summary {
+        assert!(!held[0].contains(told), "{told}: {}", held[0]);
+    }
+    let commit = about(&app, "portal", "composition_create").await;
+    let commit = commit.iter().find(|record| record.contains(&vo));
+    let commit = commit.expect("the record of the document");
+    assert!(
+        commit.contains("\"ehds-category\""),
+        "its own categories: {commit}"
+    );
+}
+
+/// The records of queries of a clinician in the trail as `user` reads it, each as
+/// text.
+async fn queries(app: &Router, user: &str) -> Vec<String> {
+    about(app, user, "\"query_execute_adhoc_query").await
 }
