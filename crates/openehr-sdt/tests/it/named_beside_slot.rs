@@ -291,12 +291,12 @@ const SECTION: &str = "openEHR-EHR-SECTION.adhoc.v1";
 /// template allows its named entry, beside an open slot for `slotted` more.
 pub(super) fn into_section(content: &mut CMultipleAttribute, slotted: Bounds) {
     let mut section = entry_of(content).clone();
-    section.rm_type_name = "SECTION".to_owned();
+    "SECTION".clone_into(&mut section.rm_type_name);
     SECTION.clone_into(&mut section.archetype_id.value);
     let name = section.attributes.last().cloned();
     let name = name.unwrap_or_else(|| panic!("the entry has a name"));
     let mut items = content.clone();
-    items.rm_attribute_name = "items".to_owned();
+    "items".clone_into(&mut items.rm_attribute_name);
     section.attributes = vec![
         CAttribute::CMultipleAttribute(items),
         naming(name, &["Vital signs"]),

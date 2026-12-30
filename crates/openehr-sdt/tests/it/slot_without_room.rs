@@ -43,7 +43,11 @@ fn seated(named: Bounds, slotted: &[Bounds]) -> WebTemplate {
 /// with one more than the template allows where not.
 fn entries(wt: &WebTemplate, names: &[&str], sound: &[bool]) -> Value {
     let mut record = with_named_entries(wt, names);
-    set_events(&mut record["content"], sound);
+    let content = record.pointer_mut("/content");
+    set_events(
+        content.unwrap_or_else(|| panic!("the example holds content")),
+        sound,
+    );
     record
 }
 
