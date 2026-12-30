@@ -1,0 +1,1 @@
+- The viewer tells an account that the CDR accepts but does not let read the templates, such as a patient's representative, that it may not use this viewer. It said to try again in a moment, which never helped (#8749).
