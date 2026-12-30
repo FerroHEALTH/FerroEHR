@@ -1,0 +1,1 @@
+- The erasure of an EHR reads as much beside a large archive as beside a small one. It read the archived versions and attestations of all other EHRs, so on a large archive it could answer `503` each time. The migration builds three indexes on the archive. An erasure that the database cancels now says which limits to raise.

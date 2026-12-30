@@ -120,6 +120,15 @@ async fn an_erasure_costs_the_same_beside_a_larger_archive() {
         cold_later * 4 < pages,
         "{read:?} buffers read of an archive of {pages} pages"
     );
+    let bytes: i64 = sqlx::query_scalar(
+        "SELECT sum(pg_relation_size(name::regclass) / 40000)::bigint FROM unnest(ARRAY[ \
+             'clinical.idx_version_cold_commit_audit', \
+             'clinical.idx_vo_attestation_cold_contribution']) AS t (name)",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("the size of the indexes");
+    assert!(bytes <= 96, "{bytes} bytes for a version and its attestation");
 }
 
 /// The guard of an audit that something else still names holds in the cold tier too.

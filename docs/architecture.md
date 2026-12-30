@@ -299,8 +299,9 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   one relation, so foreign keys hold across the tier and every read path and
   every future column reaches cold without a view rebuild; and AQL excludes
   cold by writing `tier = 'hot'` as a literal, which the planner prunes at plan
-  time. The cold partitions carry the primary key alone, because archived
-  content leaves the queryable store until it is restored.
+  time. The cold partitions carry their keys and the three indexes the erasure
+  of an EHR asks (#8775), because archived content leaves the queryable store
+  until it is restored.
 - **The commit audit** is stored as its facts (`commit_audit_facts`) beside a
   shared part (`commit_audit_shared`) and read whole through the
   `commit_audit` view (#6395). The shared part holds what no record subject
