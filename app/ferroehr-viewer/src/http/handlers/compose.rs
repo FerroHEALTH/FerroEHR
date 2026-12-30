@@ -603,13 +603,11 @@ pub async fn update(
                     |version| committed(&cdr, &credential, ehr_id, version),
                 )
                 .await;
-            match landed.and_then(|version| version.parse().ok()) {
-                Some(saved) => saved,
-                None => {
-                    let kept = edited.unlisted(&input.values);
-                    return unsaved(WRITE, &error, (edited.form(), &wt), &input.values, &kept);
-                }
-            }
+            let Some(saved) = landed.and_then(|version| version.parse().ok()) else {
+                let kept = edited.unlisted(&input.values);
+                return unsaved(WRITE, &error, (edited.form(), &wt), &input.values, &kept);
+            };
+            saved
         }
     };
     Ok(Redirect::to(page(ehr_id, &saved)).with(NOTICE, "compositionSaved"))
