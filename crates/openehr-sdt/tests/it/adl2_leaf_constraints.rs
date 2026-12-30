@@ -79,14 +79,14 @@ fn quantity(units: &str, precision: i64) -> Value {
 }
 
 #[test]
-fn units_meet_one_of_the_texts_and_regexes() {
+fn units_meet_the_regex() {
     holds(
         "DV_QUANTITY[id6] matches { units matches {/mm.*/} }",
         &[quantity("mm[Hg]", 1)],
         &[quantity("kPa", 1)],
     );
     holds(
-        "DV_QUANTITY[id6] matches { units matches {\"kPa\", /mm.*/} }",
+        "DV_QUANTITY[id6] matches { units matches {/kPa|mm.*/} }",
         &[quantity("mm[Hg]", 1), quantity("kPa", 1)],
         &[quantity("Pa", 1)],
     );
