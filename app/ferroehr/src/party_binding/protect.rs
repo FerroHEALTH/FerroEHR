@@ -19,8 +19,9 @@
 //! other caller can grant itself or anyone a capability. A standalone
 //! representation, a `PARTY_RELATIONSHIP` carrying the representation code,
 //! is written by an administrator or by the patient it represents, which is
-//! how a patient authorises a proxy. A SCIM client
-//! writes the ones it owns: a `PERSON` whose binding keys its
+//! how a patient authorises a proxy. What the rules of the access policy read of a
+//! `ROLE` and an `ORGANISATION` of any template is written by an administrator
+//! (`named`). A SCIM client writes the ones it owns: a `PERSON` whose binding keys its
 //! `binding_issuer` issues, a professional `ROLE` that `PERSON` performs, and
 //! a `GROUP` it created (RFC 7644 §3: a client manages its own resources). A
 //! holder of the `write_care_relationship` grant, the care delivery
@@ -51,7 +52,7 @@ use crate::party_binding::grants::capabilities::Capabilities;
 use crate::party_binding::grants::operation::Operation;
 use crate::party_binding::grants::operation::PROVIDER;
 use crate::party_binding::policy_mark::{self, PolicyContent};
-use crate::party_binding::protect::judged::Judged;
+use crate::party_binding::protect::judged::{Judged, body};
 use crate::party_binding::store::parsed;
 use crate::storage::version_repo::gate::Prior;
 use crate::versioning::Kind;
@@ -59,6 +60,7 @@ use crate::versioning::change::Committed;
 
 pub(crate) mod judged;
 pub(crate) mod membership;
+mod named;
 pub mod rekey;
 pub mod retire;
 
@@ -178,6 +180,9 @@ pub(crate) async fn check(
     if mapping.names_policy() {
         before.mark_policy(marked.then(|| "a version of it held policy content".to_owned()));
         after.mark_policy(committed_policy.map(|content| format!("it holds {content}")));
+        let written = ((current, previous), facts);
+        after.whole |=
+            !administrator(mapping) && named::written(tx, mapping, judged, written, prior).await?;
     }
     if !(before.protected() || after.protected()) {
         return Ok(());
@@ -294,8 +299,8 @@ async fn before(
 /// caller who neither administers nor owns it.
 fn unowned(kind: Kind, vo_id: VoId) -> ServiceError {
     ServiceError::not_permitted(format!(
-        "the {} {vo_id} is protected by the party binding: only an administrator, or the \
-         SCIM client that owns it, writes it",
+        "the {} {vo_id} is protected by the party binding, or states what the access policy \
+         reads: only an administrator, or the SCIM client that owns it, writes it",
         kind.as_str()
     ))
 }
@@ -542,25 +547,6 @@ async fn performers(
         read(&parsed(Kind::Role, &body, &BindingMapping::default())?);
     }
     Ok(out)
-}
-
-/// The stored body of the version `sys_version` of `vo_id`, `None` when it
-/// holds none.
-async fn body(
-    tx: &mut PgConnection,
-    vo_id: VoId,
-    sys_version: i32,
-) -> Result<Option<String>, ServiceError> {
-    Ok(
-        sqlx::query_scalar(
-            "SELECT v.body FROM version v WHERE v.vo_id = $1 AND v.sys_version = $2",
-        )
-        .bind(vo_id)
-        .bind(sys_version)
-        .fetch_optional(&mut *tx)
-        .await?
-        .flatten(),
-    )
 }
 
 /// The `sys_version` of the last version of `vo_id` that holds a body.
