@@ -1,4 +1,4 @@
-// SPDX-Fillet mut record = example(&wt);CopyrightText: Cadasto B.V.
+// SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 #![expect(clippy::panic, reason = "test assertions/diagnostics/fixtures")]
