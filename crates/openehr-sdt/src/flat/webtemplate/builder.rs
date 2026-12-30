@@ -28,6 +28,7 @@ use openehr_its::opt14::types::{
     Constraintbindingset, ExprItem, Intervalofinteger, OperationalTemplate, OperatorKind,
     TermBindingItem, Termbindingset, ValidityKindAom14,
 };
+use openehr_its::opt14_writer::references::inline_internal_references;
 
 use super::constraint::{
     self, ContainedObject, FixedName, SlotAssertion, SlotSemantics, WebTemplateArchetypeSlot,
@@ -266,7 +267,9 @@ pub fn build_web_template(
         default_language,
     };
 
-    let root_co = CObject::CArchetypeRoot(opt.definition.clone());
+    let mut definition = opt.definition.clone();
+    inline_internal_references(&mut definition)?;
+    let root_co = CObject::CArchetypeRoot(definition);
     let no_inline = HashMap::new();
     let outer = Scope {
         archetype_id: opt.definition.archetype_id.value.as_str(),
@@ -894,22 +897,13 @@ fn shared_ids(
 }
 
 /// The closure record for one constraint attribute, or [`None`] when it stays
-/// open: the predicate-matched `name`, an unresolved reference, or no
-/// node-id alternative and no slot.
+/// open: the predicate-matched `name`, or no node-id alternative and no slot.
 fn closed_attribute(
     attr: &openehr_its::opt14::types::CAttribute,
     node_path: &str,
 ) -> Option<WebTemplateClosedAttribute> {
     let attr_name = inputs::attribute_name(attr);
     if attr_name == "name" {
-        return None;
-    }
-    if inputs::attribute_children(attr).iter().any(|c| {
-        matches!(
-            c,
-            CObject::ArchetypeInternalRef(_) | CObject::ConstraintRef(_)
-        )
-    }) {
         return None;
     }
     let (allowed, slots) = admissible_children(attr);
@@ -971,14 +965,9 @@ fn structural_stubs(
             continue;
         }
         for child in inputs::attribute_children(attr) {
-            // An unresolved slot / reference gives no concrete identity to stamp;
+            // An unresolved slot or set of codes gives no concrete identity to stamp;
             // leave the attribute to the spec-legal "Any" placeholder.
-            if matches!(
-                child,
-                CObject::ArchetypeSlot(_)
-                    | CObject::ConstraintRef(_)
-                    | CObject::ArchetypeInternalRef(_)
-            ) {
+            if matches!(child, CObject::ArchetypeSlot(_) | CObject::ConstraintRef(_)) {
                 continue;
             }
             let node_id = object_archetype_node_id(child);

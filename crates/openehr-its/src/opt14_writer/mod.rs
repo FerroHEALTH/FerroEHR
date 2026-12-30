@@ -63,6 +63,7 @@ mod interval;
 mod leaf;
 mod path;
 mod redefine;
+pub mod references;
 mod slot;
 
 use std::collections::BTreeMap;

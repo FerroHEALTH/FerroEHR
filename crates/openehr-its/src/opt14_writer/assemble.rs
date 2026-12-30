@@ -10,11 +10,12 @@ use openehr_base::v1_3::base_types::terminology::code_phrase::CodePhrase;
 
 use super::path::{self, Step, Unresolved};
 use super::redefine::{self, Site};
+use super::references::{Inlining, inline_internal_refs};
 use super::{ArchetypeLibrary, ArchetypeUse, Narrowing, NodeClone, SlotFill, WriteError};
 use super::{interval, slot};
 use crate::opt14::types::{
-    Archetype, CArchetypeRoot, CAttribute, CComplexObject, CMultipleAttribute, CObject,
-    CSingleAttribute, Cardinality, FlatArchetypeOntology, Intervalofinteger,
+    Archetype, CArchetypeRoot, CAttribute, CMultipleAttribute, CObject, CSingleAttribute,
+    Cardinality, FlatArchetypeOntology, Intervalofinteger,
 };
 
 /// A constituent's whole ontology, every language, as `component_ontologies`
@@ -78,7 +79,7 @@ impl Flattener<'_> {
         inline_internal_refs(
             &mut attributes,
             &Inlining {
-                original: &archetype.definition,
+                original: &archetype.definition.attributes,
                 archetype_id: id,
             },
             &[],
@@ -734,65 +735,6 @@ fn owner_attributes<'a>(
         })
 }
 
-/// What an inline copy reads from: the archetype's own definition.
-struct Inlining<'a> {
-    original: &'a CComplexObject,
-    archetype_id: &'a str,
-}
-
-/// Replaces every `ARCHETYPE_INTERNAL_REF` below `attributes` by an inline
-/// copy of its target (OPT2 `master03-opt_raw.adoc` §Flattening).
-fn inline_internal_refs(
-    attributes: &mut [CAttribute],
-    inlining: &Inlining<'_>,
-    location: &[Step],
-    origin: &[Step],
-    active: &mut Vec<Vec<Step>>,
-) -> Result<(), WriteError> {
-    for attribute in attributes.iter_mut() {
-        let name = path::attribute_name(attribute).to_owned();
-        for child in path::children_mut(attribute).iter_mut() {
-            let step = |node_id: &str| Step {
-                attribute: name.clone(),
-                node_id: (!node_id.is_empty()).then(|| node_id.to_owned()),
-            };
-            if let CObject::ArchetypeInternalRef(reference) = child {
-                let here = [location, &[step(&reference.node_id)]].concat();
-                let target = steps(inlining.archetype_id, &reference.target_path)?;
-                if path::is_prefix(&target, origin) || active.contains(&target) {
-                    return Err(WriteError::RecursiveInternalRef {
-                        archetype_id: inlining.archetype_id.to_owned(),
-                        path: path::render(&here),
-                        target: reference.target_path.clone(),
-                    });
-                }
-                let mut copy = path::object(inlining.original, &target)
-                    .map_err(|e| not_found(inlining.archetype_id, &reference.target_path, e))?
-                    .clone();
-                // NOTE: ADL1.4 master05-cadl.adoc §Internal References: the referring node's
-                // occurrences override the target's; a node id of its own names the copy.
-                *path::occurrences_mut(&mut copy) = reference.occurrences.clone();
-                if !reference.node_id.is_empty() {
-                    reference.node_id.clone_into(path::node_id_mut(&mut copy));
-                }
-                active.push(target.clone());
-                if let Some(inner) = path::attributes_mut(&mut copy) {
-                    inline_internal_refs(inner, inlining, &here, &target, active)?;
-                }
-                active.pop();
-                *child = copy;
-            } else {
-                let here = [location, &[step(path::node_id(child))]].concat();
-                let from = [origin, &[step(path::node_id(child))]].concat();
-                if let Some(inner) = path::attributes_mut(child) {
-                    inline_internal_refs(inner, inlining, &here, &from, active)?;
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
 /// Applies an occurrence or existence narrowing in place.
 fn narrow(
     attributes: &mut Vec<CAttribute>,
@@ -932,7 +874,7 @@ fn check_within(
     }
 }
 
-fn steps(archetype_id: &str, path: &str) -> Result<Vec<Step>, WriteError> {
+pub(super) fn steps(archetype_id: &str, path: &str) -> Result<Vec<Step>, WriteError> {
     path::parse(path).map_err(|reason| WriteError::MalformedPath {
         archetype_id: archetype_id.to_owned(),
         path: path.to_owned(),
@@ -940,7 +882,7 @@ fn steps(archetype_id: &str, path: &str) -> Result<Vec<Step>, WriteError> {
     })
 }
 
-fn not_found(archetype_id: &str, path: &str, unresolved: Unresolved) -> WriteError {
+pub(super) fn not_found(archetype_id: &str, path: &str, unresolved: Unresolved) -> WriteError {
     WriteError::PathNotFound {
         archetype_id: archetype_id.to_owned(),
         path: path.to_owned(),

@@ -9,7 +9,7 @@
 //! never picks one of several siblings by position. A `C_ARCHETYPE_ROOT`
 //! child belongs to another archetype and is never matched.
 
-use crate::opt14::types::{CAttribute, CComplexObject, CObject, Intervalofinteger};
+use crate::opt14::types::{CAttribute, CObject, Intervalofinteger};
 
 /// One `/attribute[node_id]` step.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -261,15 +261,15 @@ pub(super) struct Unresolved {
     pub(super) found: usize,
 }
 
-/// Finds the object node at `steps` below `root`, read-only.
+/// Finds the object node at `steps` below the attributes `root`, read-only.
 pub(super) fn object<'a>(
-    root: &'a CComplexObject,
+    root: &'a [CAttribute],
     steps: &[Step],
 ) -> Result<&'a CObject, Unresolved> {
     let Some((last, parents)) = steps.split_last() else {
         return Err(Unresolved { found: 0 });
     };
-    let mut attrs = &root.attributes;
+    let mut attrs = root;
     for step in parents {
         let child = only(attrs, step)?;
         attrs = attributes(child).ok_or(Unresolved { found: 0 })?;
