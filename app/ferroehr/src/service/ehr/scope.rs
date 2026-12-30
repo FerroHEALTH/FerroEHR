@@ -16,7 +16,7 @@
 
 use uuid::Uuid;
 
-use crate::aql::sql::composition_reads::Unread;
+use crate::aql::unread::Unread;
 use crate::error::ServiceError;
 use crate::error::refusal::Refusal;
 
@@ -95,10 +95,14 @@ pub(in crate::service) fn refused_query(unread: Unread) -> ServiceError {
                 "the credential reads no composition: the query needs a `composition-` scope \
                  with read permission"
             }
+            Unread::Templates => {
+                "the query asks for a template of which the credential reads no composition: \
+                 it needs a `composition-` scope with read permission for that template"
+            }
             Unread::EhrData => {
-                "the query reads the data of the EHR itself, which needs a `composition-*` \
-                 scope with read permission: the credential reads the compositions of some \
-                 templates alone"
+                "the query reads the data of the EHR itself, such as its EHR_STATUS, which \
+                 needs a `composition-*` scope with read permission: the credential reads the \
+                 compositions of some templates alone"
             }
         },
     ))

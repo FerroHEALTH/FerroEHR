@@ -9,6 +9,8 @@
 //! it: an EHR that is not there, and content that is kept back, answer the same.
 //! The draft is silent on how a scope bounds a query: our own design (#8752).
 
+use crate::aql::ir::Params;
+use crate::aql::unread::{unread, unread_ehr_data};
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
 use crate::service::ehr::scope::refused_query;
@@ -20,16 +22,16 @@ use super::result_set::build_params;
 impl Planned {
     /// The refusal of this query for `request`, when the caller's scopes admit
     /// no row of it.
-    pub(super) fn refused(&self, request: &AqlQueryRequest) -> Option<Failure> {
+    pub(super) fn refused(&self, request: &AqlQueryRequest, params: &Params) -> Option<Failure> {
         let reads = &request.composition_reads;
-        let unread = match self {
-            Self::Single(plan) => reads.unread(&plan.ir),
+        let lacking = match self {
+            Self::Single(plan) => unread(reads, &plan.ir, params),
             // The two halves meet in the subject of the EHR_STATUS.
-            Self::Joined(_) => reads.unread_ehr_data(),
+            Self::Joined(_) => unread_ehr_data(reads),
             // The log is read under its own access control.
             Self::AccessLog(_) => None,
         };
-        unread.map(|unread| Failure::analysis(refused_query(unread)))
+        lacking.map(|lacking| Failure::analysis(refused_query(lacking)))
     }
 }
 
@@ -45,8 +47,9 @@ impl FerroEhrService {
         aql: &str,
         request: &AqlQueryRequest,
     ) -> Result<(), ServiceError> {
-        let planned = self.plan_query(aql, &build_params(request)).await;
-        match planned.map(|planned| planned.refused(request)) {
+        let params = build_params(request);
+        let planned = self.plan_query(aql, &params).await;
+        match planned.map(|planned| planned.refused(request, &params)) {
             Ok(None) => Ok(()),
             Ok(Some(refused)) | Err(refused) => Err(*refused.error),
         }

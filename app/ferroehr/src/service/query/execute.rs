@@ -115,7 +115,7 @@ impl FerroEhrService {
             Ok(Planned::Single(_) | Planned::Joined(_)) if request.log_alone => {
                 Err(Failure::analysis(names_no_ehr()))
             }
-            Ok(planned) if let Some(refused) = planned.refused(request) => Err(refused),
+            Ok(planned) if let Some(refused) = planned.refused(request, &params) => Err(refused),
             Ok(Planned::Single(plan)) => {
                 self.execute_single(&plan, aql, name, request, &params)
                     .await

@@ -185,16 +185,25 @@ and paging see only those rows.
   every query of a patient's record, a `COUNT`, a stored query and a cohort
   included. A query of the access log needs the `aql-` scope alone.
 - The EHR's own data needs `composition-` read over every template (`*` or
-  `**`), as its routes do: an `EHR_STATUS`, a `FOLDER`, an `EHR_ACCESS`, and an
-  `EHR` row that no contained composition decides, such as
+  `**`), as its routes do: an `EHR_STATUS`, a path below `ehr_status` of an
+  `EHR` in any clause, a `FOLDER`, an `EHR_ACCESS`, a query that joins a party to
+  its EHR (`FROM PERSON p CONTAINS EHR e`), and an `EHR` row that no contained composition decides, such as
   `SELECT e/ehr_id/value FROM EHR e`. In
   `FROM EHR e CONTAINS COMPOSITION c`, the composition decides the row. A
   query that needs this data, by a token whose `composition-` read scopes name
   some templates, gets `403`.
-- The `403` names the missing scope. The scopes and the text of the query alone
-  decide it, before the record is read, so it is the same for every patient and
+- A query that asks for a template by its id, `WHERE
+  c/archetype_details/template_id/value = '…'`, gets `403` when your scopes cover
+  none of the templates it names.
+- The `403` names the missing scope. The scopes and the query with its parameters
+  alone decide it, before the record is read, so it is the same for every patient and
   for an EHR that is not there. What the [access evaluator](access-control.md)
   or the patient keeps back stays out of a `200` without a word.
+- **Compositions of templates your scopes do not name stay out of a `200`, and
+  nothing in the answer says so.** No rows, or a `COUNT` of 0, means: none that
+  you may read. Compare the `composition-` scopes you were granted, the `scope` of
+  the token response, with the templates your application needs, and never show
+  such an answer as "no documents".
 - Template patterns match as in the grammar above, against the template id
   as stored, with case kept.
 - An update may name another template than the version before it. A query of

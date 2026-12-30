@@ -26,6 +26,7 @@ use super::{adhoc, cohort, stored};
 use crate::overview::negotiate;
 use crate::overview::params::query_param;
 use crate::state::AppState;
+use ferroehr::system_log::event::EntryScope;
 use ferroehr::telemetry::stage::Stage;
 
 /// The execution path of one query operation.
@@ -88,14 +89,17 @@ pub(crate) async fn serve(
     };
     let outcome = match answered {
         Ok(outcome) => outcome,
-        // NOTE: our own design, the evaluator and the caller's scopes refuse a query of EHR or
-        // party data, which is no read of the log, and never the log itself.
+        // NOTE: our own design, the evaluator records its own refusal, the scopes refuse a query
+        // of EHR data, which is no read of the log, and any other 403 is one of the log itself.
         Err(refused)
-            if refused.status() == StatusCode::FORBIDDEN
-                && !refused.is_the_evaluators()
-                && !refused.is_the_scopes() =>
+            if refused.status() == StatusCode::FORBIDDEN && !refused.is_the_evaluators() =>
         {
-            return Ok(refused_log_read(&parts, refused));
+            let entry = if refused.is_the_scopes() {
+                EntryScope::ByDomain
+            } else {
+                EntryScope::LogRead
+            };
+            return Ok(refused_naming_its_ehr(&parts, refused, entry));
         }
         Err(error) => return Err(error),
     };
@@ -113,7 +117,7 @@ pub(crate) async fn serve(
                 ehr_id: log_read.ehr_id.clone(),
                 result_count: Some(outcome.served_rows),
                 query: outcome.statement.clone(),
-                entry: ferroehr::system_log::event::EntryScope::LogRead,
+                entry: EntryScope::LogRead,
                 ..crate::system_log::middleware::AuditObject::default()
             });
         return Ok(resp);
@@ -158,10 +162,10 @@ pub(crate) async fn serve(
     Ok(resp)
 }
 
-/// The answer to a query over the access log that `refused` its caller, the
-/// one query the service refuses with a `403`, its record naming the EHR the
-/// request scoped, so the subject of care reads of the attempt in their log.
-fn refused_log_read(parts: &RequestParts, refused: RestError) -> Response {
+/// The answer to a query that `refused` its caller with a `403`, its record, of
+/// the kind `entry`, naming the EHR the request scoped, so the subject of care
+/// reads of the attempt in their log.
+fn refused_naming_its_ehr(parts: &RequestParts, refused: RestError, entry: EntryScope) -> Response {
     // NOTE: our own design, a scope that does not read was refused `400` before the query ran.
     let scoped = query_param(parts.query.as_deref(), "ehr_id")
         .map_err(RestError::from)
@@ -171,7 +175,7 @@ fn refused_log_read(parts: &RequestParts, refused: RestError) -> Response {
     resp.extensions_mut()
         .insert(crate::system_log::middleware::AuditObject {
             ehr_id: scoped.first().map(ToString::to_string),
-            entry: ferroehr::system_log::event::EntryScope::LogRead,
+            entry,
             ..crate::system_log::middleware::AuditObject::default()
         });
     resp

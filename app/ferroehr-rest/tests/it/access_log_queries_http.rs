@@ -126,3 +126,35 @@ async fn a_refused_query_names_the_ehr_it_asked_for() {
         "{refused:?}"
     );
 }
+
+/// The record of a query the caller's scopes refuse names the EHR the request asked
+/// for, as an access to it that was refused (#8752, our own design).
+#[tokio::test]
+async fn a_query_the_scopes_refuse_names_the_ehr_it_asked_for() {
+    let fx = crate::access_log_reads_http::fixture().await;
+    let credential = crate::portal_representatives_http::token(
+        crate::portal_representatives_http::CHILD_LOGIN,
+        &fx.ehr,
+        &json!({ "scope": "patient/aql-*.s" }),
+    );
+    let (status, body) = common::send_body(
+        &fx.app,
+        common::req("POST", format!("{BASE}/query/aql"))
+            .auth(&credential)
+            .header("openehr-ehr-id", fx.ehr.as_str())
+            .json(json!({ "q": "SELECT c FROM EHR e CONTAINS COMPOSITION c" }).to_string())
+            .build(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert!(body.contains("`composition-` scope"), "{body}");
+    let refused = entries(&fx.pool, 1, |s| {
+        s.result.as_deref() == Some("refused") && s.action.as_deref() == Some("query")
+    })
+    .await;
+    assert_eq!(
+        refused[0].ehr_id.as_deref(),
+        Some(fx.ehr.as_str()),
+        "{refused:?}"
+    );
+}

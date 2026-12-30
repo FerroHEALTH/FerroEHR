@@ -264,8 +264,12 @@ impl<'a> Gates<'a> {
     ///
     /// Where the access evaluator admits every object of an EHR or none,
     /// which [`Self::on_ehr_id`] states, the restriction of processing on the
-    /// object alone is left to judge (`unrestricted_status!`).
+    /// object alone is left to judge (`unrestricted_status!`). A caller whose
+    /// scopes do not cover every template reads no `EHR_STATUS`.
     pub(super) fn on_ehr_status_of(self, target: &Expr) -> Expr {
+        if self.withholds_bare_ehrs() {
+            return Expr::val(false);
+        }
         if !self.access.is_some_and(super::by_object::judges_objects) {
             return Expr::cust_with_exprs(unrestricted_status!("$1"), [target.clone()]);
         }

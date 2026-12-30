@@ -245,7 +245,13 @@ How to move a running deployment to a new release, and how long a release is sup
     with `r` for the templates it reads, in the same compartment: `patient/`, `user/` or
     `system/`.
   - one that queries the EHR's own data (`EHR` alone, `EHR_STATUS`, `FOLDER` or
-    `EHR_ACCESS`) needs `composition-*` with `r`.
+    `EHR_ACCESS`), one with a path below `e/ehr_status`, and one that joins a party to its
+    EHR (`FROM PERSON p CONTAINS EHR e`) needs `composition-*` with `r`.
+  - one that finds a patient's compositions by number, `WHERE
+    e/ehr_status/subject/external_ref/id/value = `, needs `composition-*` with `r`
+    too, for that path. An application with scopes on some templates asks `GET
+    /ehr?subject_id=…&subject_namespace=…` for the EHR, under a credential that may, and
+    queries that `ehr_id`.
   - one that reads the [access log](access-log.md#reading-the-access-log-over-its-rest) alone needs nothing more.
 
   A cohort query that is no AQL the server runs answers `400` also when its cohort is empty,

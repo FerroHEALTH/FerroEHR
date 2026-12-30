@@ -49,6 +49,10 @@ const EHRS: &str = "SELECT e/ehr_id/value FROM EHR e";
 /// Every `EHR_STATUS`.
 const STATUSES: &str = "SELECT s/uid/value FROM EHR e CONTAINS EHR_STATUS s";
 
+/// The COMPOSITIONs of the EHR whose subject has one id.
+const BY_SUBJECT: &str = "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c \
+     WHERE e/ehr_status/subject/external_ref/id/value = 'synthetic-1'";
+
 /// The two EHRs: the first holds two eReferrals and one IPS COMPOSITION,
 /// the second one of each.
 struct Seeded {
@@ -240,12 +244,17 @@ async fn a_query_without_a_composition_read_grant_is_refused() {
 }
 
 /// The refusal tells nothing of the record: an EHR with content, one whose
-/// COMPOSITION the person keeps back, one kept back as a whole and one that is
-/// not there answer it word for word.
+/// COMPOSITION the person keeps back, one kept back as a whole, one that was
+/// erased and one that is not there answer it word for word.
 #[tokio::test]
 async fn the_refusal_of_a_query_is_the_same_for_every_record() {
-    let (_db, _pool, app) = app().await;
+    let (_db, pool, app) = app().await;
     let (plain, part, whole) = (ehr(&app).await, ehr(&app).await, ehr(&app).await);
+    let gone = ehr(&app).await;
+    FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool))
+        .admin_ehr_delete(gone.parse().expect("an EHR id"))
+        .await
+        .expect("the EHR is erased");
     commit(&app, &plain).await;
     let kept = commit(&app, &part).await;
     commit(&app, &whole).await;
@@ -256,6 +265,7 @@ async fn the_refusal_of_a_query_is_the_same_for_every_record() {
         ("user/aql-*.s", TEMPLATES),
         ("user/aql-*.s", COUNT),
         ("user/aql-*.s user/composition-eReferral.r", STATUSES),
+        ("user/aql-*.s user/composition-eReferral.r", BY_SUBJECT),
     ] {
         let credential = common::bearer(&json!({
             "sub": "medic", "iss": MEDICS, "aud": "ferroehr",
@@ -271,6 +281,7 @@ async fn the_refusal_of_a_query_is_the_same_for_every_record() {
         for (case, named) in [
             ("a COMPOSITION kept back", &part),
             ("an EHR kept back", &whole),
+            ("an EHR that was erased", &gone),
             ("an EHR that is not there", &unknown),
         ] {
             let answer = refused(&app, &credential, q, Some(named)).await;
@@ -315,6 +326,53 @@ async fn the_ehr_s_own_data_needs_a_read_grant_on_every_template() {
     let (status, found) = run(&app, &referral, either, None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(found.len(), 2, "each EHR holds an eReferral");
+}
+
+/// A path into the `EHR_STATUS` of an `EHR` needs the read grant the `EHR_STATUS`
+/// itself needs, in every clause, and a template the grants do not cover is
+/// refused by name; what the grants may answer is served without the rest.
+#[tokio::test]
+async fn a_path_of_the_ehr_status_needs_a_read_grant_on_every_template() {
+    let issuer = issuer().await;
+    let uri = issuer.uri();
+    let (db, app) = common::app(config(&uri, false)).await;
+    seed(&db).await;
+    let covered = |pattern: &str| {
+        let scope = format!("user/aql-*.s user/composition-{pattern}.r");
+        token(&uri, &scope, &json!({}))
+    };
+    let (referral, every) = (covered(REFERRAL), covered("*"));
+    let queryable = "SELECT e/ehr_status/is_queryable, c/uid/value \
+                     FROM EHR e CONTAINS COMPOSITION c";
+    let only_queryable = "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c \
+                          WHERE e/ehr_status/is_queryable = true";
+    for q in [queryable, only_queryable, BY_SUBJECT] {
+        let (problem, _) = refused(&app, &referral, q, None).await;
+        assert!(
+            detail(&problem).contains("needs a `composition-*` scope with read permission"),
+            "{q}: {problem}"
+        );
+        let (status, _) = run(&app, &every, q, None).await;
+        assert_eq!(status, StatusCode::OK, "{q}");
+    }
+    let summaries = format!("{TEMPLATES} WHERE c/archetype_details/template_id/value = '{IPS}'");
+    let (problem, _) = refused(&app, &referral, &summaries, None).await;
+    assert!(detail(&problem).contains("for that template"), "{problem}");
+    let (_, found) = run(&app, &every, &summaries, None).await;
+    assert_eq!(found.len(), 2);
+
+    let either = "SELECT c/uid/value, s/uid/value \
+                  FROM EHR e CONTAINS (COMPOSITION c OR EHR_STATUS s)";
+    let (status, found) = run(&app, &referral, either, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let mut compositions: Vec<&str> = found.iter().filter_map(|row| row[0].as_str()).collect();
+    compositions.sort_unstable();
+    compositions.dedup();
+    assert_eq!(compositions.len(), 3, "each eReferral: {found:?}");
+    assert!(
+        found.iter().all(|row| row[1].is_null()),
+        "no EHR_STATUS: {found:?}"
+    );
 }
 
 /// A pattern covers templates by the scope grammar: `*` within one `::`
