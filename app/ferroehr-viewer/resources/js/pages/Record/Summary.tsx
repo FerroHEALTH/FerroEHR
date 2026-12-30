@@ -63,7 +63,7 @@ type Item = {
 type Allergy = Item & { certainty: Certainty | null; sections: Sections };
 
 /** What the status of an allergy says (`views::record::Certainty`). */
-type Certainty = 'suspected' | 'likely' | 'confirmed' | 'resolved' | 'refuted';
+type Certainty = 'unconfirmed' | 'suspected' | 'likely' | 'confirmed' | 'resolved' | 'refuted';
 
 /** An allergy that is no risk any more, by its own status. */
 type PastAllergy = Allergy & { certainty: 'resolved' | 'refuted' };
@@ -291,7 +291,9 @@ export default function RecordSummary({
             .map((row) => ({
                 ...row,
                 details: detailed(
-                    row.certainty === 'suspected' || row.certainty === 'likely' ? t.certainties[row.certainty] : null,
+                    row.certainty === 'unconfirmed' || row.certainty === 'suspected' || row.certainty === 'likely'
+                        ? t.certainties[row.certainty]
+                        : null,
                     ...row.details,
                     filedUnder(row.sections),
                 ),

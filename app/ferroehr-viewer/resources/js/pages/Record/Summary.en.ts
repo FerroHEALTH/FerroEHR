@@ -36,6 +36,7 @@ export const summary = {
     allMedication: 'All {count} medication orders of this record',
     problemLists: { open: '{count} open', history: '{count} in the history', ended: '{count} ended' },
     certainties: {
+        unconfirmed: 'Not confirmed',
         suspected: 'Suspected',
         likely: 'Likely',
     },

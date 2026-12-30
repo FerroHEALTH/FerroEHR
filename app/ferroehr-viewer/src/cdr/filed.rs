@@ -112,15 +112,22 @@ listed!(
     /// Each comes with the manifestation of a reaction and with its status, by
     /// its code and by its text (`openEHR-EHR-EVALUATION.adverse_reaction_risk.v1`:
     /// `at0002`, `at0011` and `at0063`), since a refuted one is no allergy.
+    /// Version 2 of the archetype keeps the manifestation in
+    /// `openEHR-EHR-CLUSTER.adverse_reaction_event.v1` (`at0006`) and says in an
+    /// element of its own whether the allergy is active (`at0130`), so both close
+    /// the row, around the id that says which version it is.
     ALLERGIES,
     ALLERGY_SECTIONS,
     "a",
-    "EVALUATION a[openEHR-EHR-EVALUATION.adverse_reaction_risk.v1]",
+    "EVALUATION a[openEHR-EHR-EVALUATION.adverse_reaction_risk.v1 or openEHR-EHR-EVALUATION.adverse_reaction_risk.v2]",
     [
         "a/data[at0001]/items[at0002]/value/value",
         "a/data[at0001]/items[at0009]/items[at0011]/value/value",
         "a/data[at0001]/items[at0063]/value/defining_code/code_string",
         "a/data[at0001]/items[at0063]/value/value",
+        "a/data[at0001]/items[openEHR-EHR-CLUSTER.adverse_reaction_event.v1]/items[at0006]/value/value",
+        "a/archetype_node_id",
+        "a/data[at0001]/items[at0130]/value/defining_code/code_string",
     ]
 );
 
