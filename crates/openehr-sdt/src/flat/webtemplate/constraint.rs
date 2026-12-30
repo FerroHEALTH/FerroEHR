@@ -370,8 +370,9 @@ impl WebTemplateClosedAttribute {
 }
 
 /// Keeps of `objects` those that share their id in their container with another
-/// object or an open slot of `closed`, and one that has the path of several in
-/// another container, whose bounds then hold for both.
+/// object or an open slot of `closed`, one that has the path of several in another
+/// container, whose bounds then hold for both, and an alternative with a lower limit, which
+/// does not hold for it.
 pub(super) fn keep_shared(
     objects: &mut Vec<WebTemplateSharedId>,
     closed: &[WebTemplateClosedAttribute],
@@ -383,6 +384,7 @@ pub(super) fn keep_shared(
         .collect();
     objects.retain(|object| {
         object.beside
+            || (object.place == Place::Alternative && object.occurrences.0 > 0)
             || several.contains(&object.path)
             || closed.iter().any(|closed| object.beside_slot(closed))
     });
