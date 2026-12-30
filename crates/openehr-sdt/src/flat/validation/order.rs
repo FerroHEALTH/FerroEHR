@@ -50,7 +50,7 @@ pub(crate) fn in_range(value: f64, range: &WebTemplateRange) -> bool {
 // ── dates and times ───────────────────────────────────────────────────────────
 
 /// Whole seconds and the part of a second after them; a part of `1.0` is the last instant
-/// before the next second.
+/// before the next second. A date alone counts whole days.
 type Instant = (i64, f64);
 
 /// The first and the last instant a date or a time can be, by its own clock, and its zone in
@@ -74,6 +74,9 @@ pub(crate) fn temporal_in_range(rm_type: &str, value: &str, range: &WebTemplateR
                 return None;
             }
             return stands(&value, &bound);
+        }
+        if rm_type == "DV_DATE" {
+            return stands(&date(value)?, &date(bound)?);
         }
         let (value, bound) = (date_time(value)?, date_time(bound)?);
         if value.zone == bound.zone {
@@ -136,25 +139,41 @@ fn time(text: &str) -> Option<Moment> {
     })
 }
 
-/// A date, or a date and a time.
-fn date_time(text: &str) -> Option<Moment> {
-    let value = Iso8601DateTime {
-        value: text.to_owned(),
-    };
-    let year = i64::from(value.year()?);
-    let (from, to) = match (value.month(), value.day()) {
+/// The numbers of the first and the last day that a date, or the date of a date and time, can be.
+fn days(date: &Iso8601DateTime) -> Option<(i64, i64)> {
+    let year = i64::from(date.year()?);
+    Some(match (date.month(), date.day()) {
         (Some(month), Some(day)) => {
             let day = day_number(year, month.into(), day.into());
-            (day, day + 1)
+            (day, day)
         }
         (Some(month), None) => (
             day_number(year, month.into(), 1),
-            day_number(year, i64::from(month) + 1, 1),
+            day_number(year, i64::from(month) + 1, 1) - 1,
         ),
-        (None, _) => (day_number(year, 1, 1), day_number(year + 1, 1, 1)),
-    };
+        (None, _) => (day_number(year, 1, 1), day_number(year, 12, 31)),
+    })
+}
+
+/// A date, in whole days.
+fn date(text: &str) -> Option<Moment> {
+    let (first, last) = days(&Iso8601DateTime {
+        value: text.to_owned(),
+    })?;
+    Some(Moment {
+        first: (first, 0.0),
+        last: (last, 0.0),
+        zone: None,
+    })
+}
+
+/// A date and a time, or the whole of a day, a month or a year without one.
+fn date_time(text: &str) -> Option<Moment> {
+    let (from, to) = days(&Iso8601DateTime {
+        value: text.to_owned(),
+    })?;
     let Some((_, clock)) = text.split_once('T') else {
-        return Some(between(from * 86_400, to * 86_400, None));
+        return Some(between(from * 86_400, (to + 1) * 86_400, None));
     };
     let clock = time(clock)?;
     let on_the_day = |(second, part): Instant| (from * 86_400 + second, part);

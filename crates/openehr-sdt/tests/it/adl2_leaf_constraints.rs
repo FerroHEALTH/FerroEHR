@@ -63,8 +63,10 @@ fn holds(leaf: &str, accepted: &[Value], refused: &[Value]) {
             .pointer("/_type")
             .and_then(Value::as_str)
             .unwrap_or_default();
-        *first(&mut record, rm_type).unwrap_or_else(|| panic!("{leaf}: no such value")) =
-            value.clone();
+        let content = record.pointer_mut("/content");
+        *content
+            .and_then(|content| first(content, rm_type))
+            .unwrap_or_else(|| panic!("{leaf}: no such value")) = value.clone();
         let found = validate_archetype_conformance(&record, &wt);
         assert_eq!(found.len(), count, "{leaf} with {value}: {found:?}");
     }
@@ -196,6 +198,7 @@ fn a_partial_date_is_refused_when_no_day_of_it_is_in_the_range() {
         &["2019-12", "2020-01-01"],
     );
     date("|>=2020-01-31|", &["2020-01", "2020"], &["2019-12"]);
+    date("|>2020-01-31|", &["2020-02", "2020"], &["2020-01"]);
     date(
         "|2010-01-01..2020-01-01|",
         &["2020-01", "2020"],
