@@ -21,6 +21,7 @@
 )]
 
 mod beside_slot;
+mod closure;
 mod compiled;
 mod declared;
 mod fillers;
@@ -45,7 +46,7 @@ use crate::flat::path;
 use crate::flat::sim::{SimDocument, SimNode, is_present};
 use crate::flat::webtemplate::model::{WebTemplate, WebTemplateNode};
 use beside_slot::Shared;
-use compiled::{ClosedPlan, Compiled, Frame, GroupPlan, Members, Selector, mark};
+use compiled::{Compiled, Frame, GroupPlan, Members, Selector};
 use declared::rm_declares_attribute;
 use fillers::Sharing;
 use plan::NodeWalk;
@@ -666,65 +667,6 @@ impl Validator {
                 }
             }
         }
-    }
-
-    /// Matches every child under one closed attribute against its sibling
-    /// alternatives and slots, and returns the per-slot filler counts.
-    #[expect(
-        clippy::indexing_slicing,
-        reason = "`counts` is sized `ca.slots.len()` and the index is a `position` over those same slots, so it is in bounds by construction"
-    )]
-    fn match_closed_children<'i, I: Instance<'i>>(
-        &mut self,
-        container: I,
-        ca: &crate::flat::webtemplate::constraint::WebTemplateClosedAttribute,
-        closed: &ClosedPlan,
-    ) -> Vec<usize> {
-        let attribute = &*closed.attribute;
-        let mut counts = vec![0usize; ca.slots.len()];
-        for child in container.objects(attribute) {
-            let Some(nid) = child.str_at("archetype_node_id").filter(|s| !s.is_empty()) else {
-                continue;
-            };
-            let ct = child.rm_type().unwrap_or("");
-            let marked = mark(nid);
-            let id_types = || {
-                closed
-                    .allowed
-                    .iter()
-                    .zip(&ca.allowed_rm_types)
-                    .filter(move |(a, _)| a.is(Some(nid), marked))
-                    .map(|(_, t)| t.as_str())
-            };
-            if id_types().next().is_some() {
-                // NOTE: AOM 1.4 `c_object.adoc` `rm_type_name`, "Reference model type that this
-                // node corresponds to": a child the id matches must conform to that type too.
-                if !ct.is_empty() && !id_types().any(|t| subtype::conforms(ct, t)) {
-                    self.push(
-                        &ca.path,
-                        format!(
-                            "node '{nid}' under '{attribute}' is a {ct}, which conforms to \
-                             none of the RM types the template allows there [{}]",
-                            id_types().collect::<Vec<_>>().join(", ")
-                        ),
-                        ValidationKind::WrongType,
-                    );
-                }
-                continue; // Matches a fixed sibling alternative.
-            }
-            match ca.slots.iter().position(|s| s.admits(ct, nid)) {
-                Some(i) => counts[i] += 1,
-                None => self.push(
-                    &ca.path,
-                    format!(
-                        "unexpected node '{nid}' under '{attribute}': no matching archetype \
-                         constraint or slot"
-                    ),
-                    ValidationKind::Unexpected,
-                ),
-            }
-        }
-        counts
     }
 
     /// Checks each slot's occurrences against the fillers matched to it, those in

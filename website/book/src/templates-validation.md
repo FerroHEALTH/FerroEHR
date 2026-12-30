@@ -769,6 +769,11 @@ archetype, whatever it is named. Of several slots that take an entry, none is
 preferred: the composition is refused only where no way to share the entries out
 keeps each slot within its occurrences.
 
+A template can also give several nodes of one id a fixed name each. The name then says
+which of them a node is, so one under any other name is refused with `422`, unless an open
+slot beside them takes it. A coded name that states the archetype's own term is judged by
+its code, whatever its words. Where only one node has the id, its name is free.
+
 ### Date and time patterns
 
 A template can constrain which parts of a date, time or date-time value must be

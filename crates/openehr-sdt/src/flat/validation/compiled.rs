@@ -9,8 +9,9 @@
 use openehr_rm::v1_2::paths::{PathSegment, Predicate};
 
 use super::beside_slot::Shared;
+use super::closure::Told;
 use super::declared::rm_declares_attribute;
-use super::siblings::Siblings;
+use super::siblings::{Siblings, Terms};
 use super::{group_occurrences, is_locatable};
 use crate::flat::instance::{Instance, matches};
 use crate::flat::rmpath::{NameFallback, fallback_most};
@@ -43,7 +44,7 @@ pub(crate) struct Id {
 }
 
 impl Id {
-    fn new(text: &str) -> Self {
+    pub(super) fn new(text: &str) -> Self {
         Self {
             mark: mark(text),
             text: text.into(),
@@ -64,6 +65,7 @@ struct Filter {
     id: Option<Id>,
     /// The conjuncts besides the id and the position, when there are any.
     rest: Option<Box<Predicate>>,
+    terms: Option<Box<Terms>>,
 }
 
 impl Filter {
@@ -75,7 +77,14 @@ impl Filter {
             position: predicate.position,
             id,
             rest: (!rest.is_empty()).then(|| Box::new(rest)),
+            terms: None,
         }
+    }
+
+    /// Whether `node` meets what is asked besides the id and the position.
+    fn names<'i, I: Instance<'i>>(&self, node: I) -> bool {
+        let stated = self.terms.as_ref().and_then(|terms| terms.names(node));
+        stated.unwrap_or_else(|| self.rest.as_ref().is_none_or(|rest| matches(rest, node)))
     }
 
     fn admits<'i, I: Instance<'i>>(&self, member: &Member<'i, I>) -> bool {
@@ -84,9 +93,7 @@ impl Filter {
         {
             return false;
         }
-        self.rest
-            .as_ref()
-            .is_none_or(|rest| matches(rest, member.node))
+        self.names(member.node)
     }
 
     /// Appends what [`crate::flat::instance::select_children`] selects with
@@ -245,6 +252,12 @@ impl Selector {
         }
     }
 
+    /// This selector, with a name that states one of `terms` judged by its code.
+    pub(super) fn told_by(mut self, terms: Option<Terms>) -> Self {
+        self.primary.terms = terms.map(Box::new);
+        self
+    }
+
     /// The attribute the selector reads.
     pub(crate) fn attribute(&self) -> &str {
         &self.attribute
@@ -258,12 +271,7 @@ impl Selector {
     /// Whether the selector took `node` by its id only, beside a slot that takes it as
     /// well: under a name the template does not give it, or where it gives none.
     pub(crate) fn renamed<'i, I: Instance<'i>>(&self, node: I) -> bool {
-        self.beside
-            && self
-                .primary
-                .rest
-                .as_ref()
-                .is_none_or(|rest| !matches(rest, node))
+        self.beside && (self.primary.rest.is_none() || !self.primary.names(node))
     }
 
     /// The values under the selector's id that [`Self::select`] leaves out beside one
@@ -374,6 +382,8 @@ pub(crate) struct ClosedPlan {
     pub(crate) allowed: Box<[Id]>,
     /// What those with an open slot beside them take of the instances.
     pub(crate) shares: Vec<SlotShare>,
+    /// Those of one id that only their names tell apart.
+    pub(super) told: Vec<Told>,
 }
 
 /// A node's constraint paths compiled. A constraint vector is index-aligned
@@ -440,7 +450,12 @@ impl<'a> Compiler<'a> {
             return i;
         }
         self.keys.push(segs);
-        self.out.prefixes.push(steps(segs, self.table));
+        let step = |(at, seg)| {
+            let before = segs.get(..at).unwrap_or_default();
+            Selector::step(seg, self.table).told_by(self.siblings.terms(before, seg))
+        };
+        let steps = segs.iter().enumerate().map(step).collect();
+        self.out.prefixes.push(steps);
         self.keys.len() - 1
     }
 
@@ -484,6 +499,7 @@ impl<'a> Compiler<'a> {
             attribute: last.attribute.as_str().into(),
             allowed: ca.allowed_ids.iter().map(|id| Id::new(id)).collect(),
             shares: ca.slot_shares(shared),
+            told: Told::of(ca, shared),
         });
         self.out.closed.push(plan);
     }

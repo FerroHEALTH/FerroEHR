@@ -30,9 +30,9 @@ use openehr_its::opt14::types::{
 };
 
 use super::constraint::{
-    self, SlotAssertion, SlotSemantics, WebTemplateArchetypeSlot, WebTemplateClosedAttribute,
-    WebTemplateCodeList, WebTemplateConstraintBinding, WebTemplateExistence, WebTemplateSharedId,
-    WebTemplateStructuralStub,
+    self, ContainedObject, FixedName, SlotAssertion, SlotSemantics, WebTemplateArchetypeSlot,
+    WebTemplateClosedAttribute, WebTemplateCodeList, WebTemplateConstraintBinding,
+    WebTemplateExistence, WebTemplateSharedId, WebTemplateStructuralStub,
 };
 use super::existence::{existence_constraints, prohibited_attributes};
 use super::implicit::{self, attribute_existence};
@@ -564,7 +564,7 @@ fn build_children(
     if recurse_attrs {
         node.existence = existence_constraints(co, &node.aql_path);
         node.closed_attributes = closed_attributes(co, &node.aql_path);
-        node.shared_ids = shared_ids(co, &node.aql_path);
+        node.shared_ids = shared_ids(co, &node.aql_path, ctx, scope);
         node.prohibited_attributes = prohibited_attributes(co);
         node.structural_stubs = structural_stubs(ctx, co, scope, &node.aql_path);
     }
@@ -848,13 +848,31 @@ fn closed_attributes(co: &CObject, node_path: &str) -> Vec<WebTemplateClosedAttr
 
 /// The objects of each container of `co`, by path. Those of one path are each
 /// asked for, so their lower bounds are added.
-fn shared_ids(co: &CObject, node_path: &str) -> Vec<WebTemplateSharedId> {
+fn shared_ids(
+    co: &CObject,
+    node_path: &str,
+    ctx: &Ctx,
+    scope: Scope<'_>,
+) -> Vec<WebTemplateSharedId> {
     let object = |attribute: &str, child: &CObject| {
         let id = object_archetype_node_id(child);
         let (least, most) = occurrences(object_occurrences(child));
         let name = name_constraint(child);
         let path = build_path(node_path, Some(attribute), &id, name.as_deref());
-        (id, path, (least.unwrap_or(0).max(0), most))
+        let coded = coded_name_constraint(child, ctx, scope, name.as_deref());
+        let coded = coded.map(|(_, coded)| coded);
+        let coded = coded.filter(|coded| coded.terminology == constraint::OWN_TERMS);
+        let any_code = coded.as_ref().is_some_and(|coded| coded.incoherent);
+        ContainedObject {
+            id,
+            path,
+            occurrences: (least.unwrap_or(0).max(0), most),
+            name: name.map(|text| FixedName {
+                text,
+                code: coded.filter(|_| !any_code).map(|coded| coded.code),
+                any_code,
+            }),
+        }
     };
     inputs::attributes(co)
         .iter()

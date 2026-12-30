@@ -168,7 +168,7 @@ fn keep_one_entry(record: &mut Value) {
 
 /// Gives each event of `record` the elements `held`, and leaves the example one
 /// entry.
-fn set_elements(record: &mut Value, held: &[(&str, i64)]) {
+pub(super) fn set_elements(record: &mut Value, held: &[(&str, i64)]) {
     keep_one_entry(record);
     let events = record
         .pointer_mut("/content/0/data/events")

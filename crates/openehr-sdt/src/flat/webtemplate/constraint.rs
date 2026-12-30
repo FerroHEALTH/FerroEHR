@@ -152,18 +152,49 @@ pub(crate) struct WebTemplateSharedId {
     /// Whether another object of the container has their id, at this path or under
     /// another name.
     beside: bool,
+    /// The name the template fixes for them.
+    pub(crate) name: Option<FixedName>,
 }
 
-/// The objects of one container by their path, of `objects`, each its id, its path
-/// and its occurrences. `least` joins the lower bounds of two at one path; the
+/// The terminology id of an archetype's own terms, as in `[local::at0001]` (ADL 1.4
+/// `master05-cadl.adoc`).
+pub(crate) const OWN_TERMS: &str = "local";
+
+/// The one name a template fixes for an object.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct FixedName {
+    pub(crate) text: String,
+    /// The term of the archetype itself that names it, where that tells it from its
+    /// siblings.
+    pub(crate) code: Option<String>,
+    /// Whether the template names it by one of several terms and none of them has its
+    /// text, so that a term of the list may stand for it.
+    pub(super) any_code: bool,
+}
+
+/// One object of a container: its id, its path with its name, and its occurrences.
+pub(super) struct ContainedObject {
+    pub(super) id: String,
+    pub(super) path: String,
+    pub(super) occurrences: (i32, i32),
+    pub(super) name: Option<FixedName>,
+}
+
+/// The objects of one container by their path, of `objects`. `least` joins the lower bounds of two at one path; the
 /// upper ones are added.
 pub(super) fn shared_ids(
-    objects: Vec<(String, String, (i32, i32))>,
+    objects: Vec<ContainedObject>,
     least: fn(i32, i32) -> i32,
 ) -> Vec<WebTemplateSharedId> {
-    let ids: Vec<String> = objects.iter().map(|(id, ..)| id.clone()).collect();
+    let ids: Vec<String> = objects.iter().map(|object| object.id.clone()).collect();
     let mut out: Vec<WebTemplateSharedId> = Vec::new();
-    for (id, path, occurrences) in objects.into_iter().filter(|(id, ..)| !id.is_empty()) {
+    for object in objects.into_iter().filter(|object| !object.id.is_empty()) {
+        let ContainedObject {
+            id,
+            path,
+            occurrences,
+            name,
+        } = object;
         if let Some(held) = out.iter_mut().find(|held| held.path == path) {
             let (own, other) = (held.occurrences, occurrences);
             let most = if own.1 == -1 || other.1 == -1 {
@@ -181,7 +212,25 @@ pub(super) fn shared_ids(
                 occurrences,
                 several: false,
                 beside,
+                name,
             });
+        }
+    }
+    let codes: Vec<(String, Option<String>, bool)> = out
+        .iter()
+        .filter_map(|object| {
+            let name = object.name.as_ref()?;
+            Some((object.id.clone(), name.code.clone(), name.any_code))
+        })
+        .collect();
+    for object in &mut out {
+        let Some(name) = object.name.as_mut() else {
+            continue;
+        };
+        let siblings = codes.iter().filter(|(id, ..)| *id == object.id);
+        let any_code = siblings.clone().any(|(.., any_code)| *any_code);
+        if any_code || siblings.filter(|(_, code, _)| *code == name.code).count() > 1 {
+            name.code = None;
         }
     }
     out
@@ -197,6 +246,30 @@ impl WebTemplateSharedId {
 }
 
 impl WebTemplateClosedAttribute {
+    /// The names of the objects of each id the attribute tells apart by name alone:
+    /// several names, no object of the id without one, and no open slot that takes it.
+    pub(crate) fn told_by_name(
+        &self,
+        shared: &[WebTemplateSharedId],
+    ) -> Vec<(String, Vec<FixedName>)> {
+        let here = |object: &&WebTemplateSharedId| {
+            let below = object.path.strip_prefix(self.path.as_str());
+            below.is_some_and(|step| step.starts_with('['))
+        };
+        let mut told: Vec<(String, Vec<Option<FixedName>>)> = Vec::new();
+        for object in shared.iter().filter(here) {
+            let name = object.name.clone();
+            match told.iter_mut().find(|(id, _)| *id == object.id) {
+                Some((_, names)) => names.push(name),
+                None => told.push((object.id.clone(), vec![name])),
+            }
+        }
+        told.into_iter()
+            .filter_map(|(id, names)| Some((id, names.into_iter().collect::<Option<Vec<_>>>()?)))
+            .filter(|(id, names)| names.len() > 1 && !self.slot_takes(id))
+            .collect()
+    }
+
     /// How many instances of the archetype `id` stand for its objects here,
     /// whatever they are named: every one without an open slot that takes `id`
     /// too, and beside one as many as the template demands of them in `shared`. One

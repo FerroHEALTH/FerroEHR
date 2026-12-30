@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! A node under the id of siblings that all have a fixed name, whose own name
-//! is none of theirs, is held to the template by each route that commits it
+//! is none of theirs, is refused by each route that commits it
 //! (AOM 1.4 `c_attribute.adoc`, `any_allowed`).
 
 use axum::Router;
@@ -91,12 +91,12 @@ async fn app() -> (testkit::TestDb, Router, String) {
 }
 
 #[tokio::test]
-async fn a_composition_with_a_node_under_a_third_name_is_checked() {
+async fn a_composition_with_a_node_under_a_third_name_is_refused() {
     let (_pg, app, ehr) = app().await;
     for (name, magnitude, expected) in [
         ("Second", 5, StatusCode::CREATED),
         ("Second", 99, StatusCode::UNPROCESSABLE_ENTITY),
-        ("Other", 99, StatusCode::UNPROCESSABLE_ENTITY),
+        ("Other", 5, StatusCode::UNPROCESSABLE_ENTITY),
     ] {
         let commit = common::req("POST", format!("{BASE}/ehr/{ehr}/composition"))
             .json(composition(name, magnitude).to_string())
@@ -107,7 +107,7 @@ async fn a_composition_with_a_node_under_a_third_name_is_checked() {
 }
 
 #[tokio::test]
-async fn a_contribution_with_a_node_under_a_third_name_is_checked() {
+async fn a_contribution_with_a_node_under_a_third_name_is_refused() {
     let (_pg, app, ehr) = app().await;
     let coded = |code: &str, value: &str| {
         json!({
@@ -126,7 +126,7 @@ async fn a_contribution_with_a_node_under_a_third_name_is_checked() {
     for (name, magnitude, expected) in [
         ("Second", 5, StatusCode::CREATED),
         ("Second", 99, StatusCode::UNPROCESSABLE_ENTITY),
-        ("Other", 99, StatusCode::UNPROCESSABLE_ENTITY),
+        ("Other", 5, StatusCode::UNPROCESSABLE_ENTITY),
     ] {
         let body = json!({
             "versions": [{
@@ -141,5 +141,31 @@ async fn a_contribution_with_a_node_under_a_third_name_is_checked() {
             .build();
         let (status, _h, body) = send(&app, commit).await;
         assert_eq!(status, expected, "{name} {magnitude}: {body}");
+    }
+}
+
+/// A new version, a draft too, is held to the same.
+#[tokio::test]
+async fn an_update_with_a_node_under_a_third_name_is_refused() {
+    let (_pg, app, ehr) = app().await;
+    let create = common::req("POST", format!("{BASE}/ehr/{ehr}/composition"))
+        .json(composition("Second", 5).to_string())
+        .build();
+    let (status, h, body) = send(&app, create).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let version = etag_uid(&h);
+    let object = version.split("::").next().expect("an object id");
+    for state in ["532", "553"] {
+        let update = common::req("PUT", format!("{BASE}/ehr/{ehr}/composition/{object}"))
+            .header(header::IF_MATCH, format!("\"{version}\""))
+            .header(
+                "openehr-version",
+                format!("lifecycle_state.code_string=\"{state}\""),
+            )
+            .json(composition("Other", 5).to_string())
+            .build();
+        let (status, _h, body) = send(&app, update).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{state}: {body}");
+        assert!(body.contains("'First', 'Second'"), "{state}: {body}");
     }
 }

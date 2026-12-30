@@ -48,8 +48,9 @@ use openehr_lang::v1_1::beom::core::operator_kind::OperatorKind;
 use super::binding_v2_4::{bound_codes, split_operational, term_bindings_of};
 use super::cardinality_v2_4::{all_cardinalities, cardinalities};
 use super::constraint::{
-    self, SlotAssertion, SlotSemantics, WebTemplateArchetypeSlot, WebTemplateClosedAttribute,
-    WebTemplateExistence, WebTemplateSharedId, WebTemplateStructuralStub,
+    self, ContainedObject, FixedName, SlotAssertion, SlotSemantics, WebTemplateArchetypeSlot,
+    WebTemplateClosedAttribute, WebTemplateExistence, WebTemplateSharedId,
+    WebTemplateStructuralStub,
 };
 use super::facts::WebTemplateNodeFacts;
 use super::implicit;
@@ -1296,7 +1297,16 @@ fn shared_ids(
             &id,
             name.as_deref(),
         );
-        (id, path, (least.unwrap_or(0).max(0), most))
+        ContainedObject {
+            id,
+            path,
+            occurrences: (least.unwrap_or(0).max(0), most),
+            name: name.map(|text| FixedName {
+                text,
+                code: None,
+                any_code: false,
+            }),
+        }
     };
     co_attributes(co)
         .iter()
