@@ -92,7 +92,7 @@ fn spoken(node: &Value) -> Option<&str> {
 
 /// The steps of `path`, each an attribute and its predicate. A name in a
 /// predicate may hold a slash or a bracket, so neither ends a step there.
-fn steps(path: &str) -> Vec<(&str, Option<&str>)> {
+pub(crate) fn steps(path: &str) -> Vec<(&str, Option<&str>)> {
     let (mut quoted, mut inside) = (false, false);
     path.split(move |character: char| {
         match character {

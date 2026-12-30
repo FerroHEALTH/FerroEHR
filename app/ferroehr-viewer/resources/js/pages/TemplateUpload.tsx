@@ -1,25 +1,15 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import {
-    StatusBadge,
-    Table,
-    TableBody,
-    TableCaption,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from '@ferrohealth/ui';
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@ferrohealth/ui';
 
 import { DefinitionId } from '@/components/DefinitionId';
-import { FailureNote } from '@/components/FailureNote';
 import { ParsedId } from '@/components/ParsedId';
 import { UploadForm } from '@/components/UploadForm';
 import { useViewerMessages } from '@/lang';
-import { previewTemplate, sameArchetype } from '@/lib/template';
+import { previewTemplate } from '@/lib/template';
 import type { FrameProps } from '@/types/global';
-import type { Adl, Part } from '@/types/view';
+import type { Adl } from '@/types/view';
 
 /** The template files the page takes. */
 const KIND = {
@@ -29,16 +19,10 @@ const KIND = {
     media: { '1.4': 'application/xml', '2': 'text/plain' },
 } as const;
 
-/** The id a template file names and the archetypes it uses, each marked when the CDR stores it. */
-function Preview({
-    text,
-    adl,
-    held,
-    refused,
-}: Readonly<{ text: string; adl: Adl; held: Part<string[]>; refused: boolean }>) {
+/** The id a template file names and the archetypes it uses. */
+function Preview({ text, adl, refused }: Readonly<{ text: string; adl: Adl; refused: boolean }>) {
     const t = useViewerMessages().templateUpload;
     const { templateId, archetypes } = previewTemplate(text, adl);
-    const heldIds = held.state === 'read' ? held.value : null;
     return (
         <div className="flex flex-col gap-3">
             <ParsedId refused={refused} id={templateId} words={t} />
@@ -48,33 +32,19 @@ function Preview({
                     <TableHeader>
                         <TableRow>
                             <TableHead>{t.archetype}</TableHead>
-                            <TableHead>{t.here}</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {archetypes.map((archetype) => {
-                            const here = heldIds?.some((id) => sameArchetype(id, archetype));
-                            return (
-                                <TableRow key={archetype}>
-                                    <TableCell className="font-mono text-sm">
-                                        <DefinitionId id={archetype} />
-                                    </TableCell>
-                                    <TableCell>
-                                        {here === undefined ? (
-                                            <span className="text-muted-foreground">{t.unknown}</span>
-                                        ) : (
-                                            <StatusBadge tone={here ? 'ok' : 'neutral'}>
-                                                {here ? t.yes : t.no}
-                                            </StatusBadge>
-                                        )}
-                                    </TableCell>
-                                </TableRow>
-                            );
-                        })}
+                        {archetypes.map((archetype) => (
+                            <TableRow key={archetype}>
+                                <TableCell className="font-mono text-sm">
+                                    <DefinitionId id={archetype} />
+                                </TableCell>
+                            </TableRow>
+                        ))}
                     </TableBody>
                 </Table>
             ) : null}
-            {held.state === 'failed' ? <FailureNote failure={held.failure} /> : null}
         </div>
     );
 }
@@ -83,7 +53,7 @@ function Preview({
  * The template upload: one operational template of the chosen release, previewed in the browser
  * with the archetypes it names, then uploaded to the CDR, which validates it.
  */
-export default function TemplateUpload({ held, limit }: Readonly<{ held: Part<string[]>; limit: number }>) {
+export default function TemplateUpload({ limit }: Readonly<{ limit: number }>) {
     const t = useViewerMessages().templateUpload;
     return (
         <UploadForm
@@ -91,7 +61,7 @@ export default function TemplateUpload({ held, limit }: Readonly<{ held: Part<st
             limit={limit}
             words={t}
             steps={() => [t.howValidated, t.howAudited]}
-            preview={(text, adl, refused) => <Preview refused={refused} text={text} adl={adl} held={held} />}
+            preview={(text, adl, refused) => <Preview refused={refused} text={text} adl={adl} />}
         />
     );
 }

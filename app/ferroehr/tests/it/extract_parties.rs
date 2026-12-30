@@ -155,8 +155,8 @@ fn claiming_a_record() -> Value {
 }
 
 /// A party only an administrator commits is imported by an administrator alone,
-/// by either import, and its dry run says so: nothing of the extract is stored
-/// for another caller, and what the party grants never takes effect.
+/// by either import: nothing of the extract is stored for another caller, and what
+/// the party grants never takes effect.
 #[tokio::test]
 async fn an_import_lands_no_party_its_caller_could_not_commit() {
     let (db, svc) = service().await;
@@ -226,16 +226,6 @@ async fn an_import_lands_no_party_its_caller_could_not_commit() {
         assert!(
             matches!(refused, Err(ServiceError::Forbidden(_))),
             "{what} into an EHR: {refused:?}"
-        );
-        let checked = as_clinician(Box::pin(svc.check_import(
-            Some(EhrId(Uuid::now_v7())),
-            extract(&parties),
-            &Unscoped,
-        )))
-        .await;
-        assert!(
-            matches!(checked, Err(ServiceError::Forbidden(_))),
-            "{what} in the dry run: {checked:?}"
         );
         assert_eq!(stored(&db).await, before, "{what}: nothing is stored");
         as_admin(imported(&svc, &parties))
@@ -392,10 +382,10 @@ async fn an_administrator_without_the_grant_imports_nothing() {
     assert_eq!(stored(&db).await, before, "nothing is stored");
 }
 
-/// An extract brings back no party that was erased here (GDPR Art. 17): an import, a
-/// dry run and an import into an EHR are refused and store nothing. A party that is
-/// here is skipped as before. The access log says each time who it was. No openEHR spec
-/// governs a physical deletion: our own design.
+/// An extract brings back no party that was erased here (GDPR Art. 17): an import
+/// and an import into an EHR are refused and store nothing. A party that is here is
+/// skipped as before. The access log says each time who it was. No openEHR spec governs
+/// a physical deletion: our own design.
 #[tokio::test]
 async fn an_import_brings_no_erased_party_back() {
     let (db, svc) = service().await;
@@ -407,10 +397,6 @@ async fn an_import_brings_no_erased_party_back() {
     let ehr = crate::fixtures::create_ehr(&svc).await;
     let before = stored(&db).await;
 
-    let clone = Some(EhrId(Uuid::now_v7()));
-    let checked = Box::pin(svc.check_import(clone, extract(&parties), &Unscoped))
-        .await
-        .expect("the dry run answers");
     let clone = imported(&svc, &parties).await;
     let into = extract_of(&parties);
     let into = Box::pin(svc.import_ehr_extract(ehr, into, &Unscoped)).await;
@@ -419,7 +405,7 @@ async fn an_import_brings_no_erased_party_back() {
         before,
         "nothing is stored: {clone:?}, {into:?}"
     );
-    for refused in [checked.refusal, clone.err(), into.err()] {
+    for refused in [clone.err(), into.err()] {
         assert!(
             matches!(&refused, Some(ServiceError::Conflict(_))),
             "{refused:?}"
@@ -440,5 +426,5 @@ async fn an_import_brings_no_erased_party_back() {
     .fetch_all(&db.pool())
     .await
     .expect("the access records");
-    assert_eq!(noted, [(Some(format!("erased-party-id:{gone}")), 3)]);
+    assert_eq!(noted, [(Some(format!("erased-party-id:{gone}")), 2)]);
 }

@@ -259,7 +259,7 @@ impl SmartRoutes {
         if under("/message/export") {
             return ehr_data(Permission::Read);
         }
-        if under("/message/import") || under("/message/import-check") {
+        if under("/message/import") {
             return ehr_data(Permission::Create);
         }
         if under("/query/cohort") {
@@ -275,11 +275,6 @@ impl SmartRoutes {
         if under("/access/purposes") || under("/access/reach") {
             // NOTE: our own design (#6105, #8287), the purposes of use and the caller's own reach
             // name no person's data, so any authenticated caller reads them.
-            return Requirement::Caller;
-        }
-        if under("/access/caller") {
-            // NOTE: our own design (#8238), the route tells a caller about themself alone, so
-            // any authenticated caller reads it with no grant.
             return Requirement::Caller;
         }
         if under("/access/caller") {

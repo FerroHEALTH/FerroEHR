@@ -89,7 +89,7 @@ impl Cdr {
     }
 }
 
-/// The ADL release of a template or an archetype, which names its part of
+/// The ADL release of a template, which names its part of
 /// the Definition API.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Adl {

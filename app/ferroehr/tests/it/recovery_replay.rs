@@ -26,11 +26,11 @@ use crate::operator_acts::{drained, recording};
 use crate::pmir_operator::operator;
 use crate::policy_fixtures::{ADMIN, capability, granted, granting, scope};
 
-const SOURCE: &str = "ferroehr.example.org";
+pub(crate) const SOURCE: &str = "ferroehr.example.org";
 const DELETE: (EventActionCode, ObjectClass) = (EventActionCode::Delete, ObjectClass::Ehr);
 
 /// The document a server delivered of a successful act, recorded `at`.
-fn delivered(
+pub(crate) fn delivered(
     source: &str,
     at: Timestamp,
     operation: Option<&'static str>,
@@ -66,7 +66,7 @@ fn erased(at: Timestamp, ehr: EhrId) -> Value {
 }
 
 /// The answer of a repository that holds `records`.
-fn bundle(records: &[Value]) -> String {
+pub(crate) fn bundle(records: &[Value]) -> String {
     let entry: Vec<Value> = records
         .iter()
         .map(|record| json!({ "resource": record }))
@@ -75,12 +75,12 @@ fn bundle(records: &[Value]) -> String {
 }
 
 /// An instant an hour after now, when the lost server is lost in these tests.
-fn loss() -> Timestamp {
+pub(crate) fn loss() -> Timestamp {
     Timestamp::now() + SignedDuration::from_hours(1)
 }
 
 /// The range from the beginning of time to [`loss`].
-fn range() -> Range {
+pub(crate) fn range() -> Range {
     Range {
         since: Timestamp::UNIX_EPOCH,
         lost_at: loss(),
@@ -88,7 +88,7 @@ fn range() -> Range {
     }
 }
 
-fn read(records: &[Value]) -> Withdrawn {
+pub(crate) fn read(records: &[Value]) -> Withdrawn {
     Withdrawn::read(&bundle(records), SOURCE, loss()).expect("the record reads")
 }
 
@@ -110,7 +110,7 @@ async fn replayed(svc: &FerroEhrService, records: &[Value]) -> (Plan, Plan) {
     (plan, applied)
 }
 
-fn standings(plan: &Plan) -> Vec<Standing> {
+pub(crate) fn standings(plan: &Plan) -> Vec<Standing> {
     plan.acts.iter().map(|act| act.standing).collect()
 }
 

@@ -1,0 +1,1 @@
+- When the CDR refuses a new composition or a new version, the viewer marks each value the refusal names and names a refused place that is no field of the form. It said only to check the fields against the template (#8761).

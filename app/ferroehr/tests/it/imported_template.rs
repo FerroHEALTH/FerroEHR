@@ -18,7 +18,7 @@ use sqlx::PgPool;
 
 use crate::admin_fixture::archive_dir;
 use crate::fixtures::uv;
-use crate::service_import_check::{exported_with_a_composition, extract_of, with_compositions};
+use crate::service_import_notices::{exported_with_a_composition, extract_of, with_compositions};
 use crate::whole_repository::WholeRepository as _;
 
 /// A template no server of these tests holds.

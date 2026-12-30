@@ -1197,9 +1197,28 @@ end: the list names patients by their pseudonyms.
 
 **What the plan cannot show:** a record the repository never took (look at
 `ferroehr audit-delivery list` on the running server from time to time: a refused
-record stands there), a change of the access settings inside a CONTRIBUTION, and a
-change of the access policy. The list is not signed: whoever can write to the
-repository can add an act to it, so read each line before you apply it.
+record stands there), a change of the access settings by an imported EHR Extract, a
+change of them inside a CONTRIBUTION on a release before 6.0.0-rc20, and a change of the
+access policy. The list is not signed: whoever can write to the repository can add an
+act to it, so read each line before you apply it.
+
+**A consent withdrawn with a CONTRIBUTION before 6.0.0-rc20 is valid again after the
+restore, and the plan has no line for it.** Those releases recorded such a CONTRIBUTION
+like any other, without a word that it changed the access settings. What their `PUT`
+changed is in the plan. When the lost server ran one of them, list every CONTRIBUTION of
+that time, in the shell that still has the functions above:
+
+```shell
+every_page -d subtype=contribution_create | jq -r '.entry[]?.resource | [.recorded,
+  (.entity[]? | select(.type.code != "XrequestId") | .what.identifier.value // empty)] | @tsv'
+```
+
+Each line has the time, the patient or the EHR where the record names one, and the
+CONTRIBUTION, which the restored database does not hold when it came after the backup.
+Take the patients from before `LOST_AT`, compare their access settings on the restored
+server with the requests you keep, and write again what was withdrawn. A line that names
+no patient and no EHR tells only the time: look for a request of that moment. It may
+also be a CONTRIBUTION of the demographic API, which changes no access settings.
 
 **FerroPIX** keeps its own list of merges, and FerroSMART its own audit records.
 

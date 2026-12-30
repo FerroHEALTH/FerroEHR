@@ -323,7 +323,6 @@ async fn no_definition_is_written(app: &Router, credential: &str, own: &str) {
         ("POST", "/definition/template/adl1.4", "application/xml"),
         ("POST", "/definition/template/adl2", "text/plain"),
         ("POST", "/definition/archetype/adl1.4", "text/plain"),
-        ("POST", "/definition/archetype/adl2", "text/plain"),
     ];
     for (method, path, media) in writes {
         let body = if media == "application/xml" {

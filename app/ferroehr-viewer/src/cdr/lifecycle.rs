@@ -12,6 +12,7 @@
 use std::collections::BTreeMap;
 
 use http::{Method, StatusCode};
+use openehr_its::json::from_canonical_value;
 use openehr_its::rest::client::{Request, path_segment};
 use openehr_rm::v1_2::common::change_control::original_version::OriginalVersion;
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
@@ -198,8 +199,8 @@ pub const DIRECTORY_VERSION_STATE: &str = "SELECT v/uid/value, v/lifecycle_state
      FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS FOLDER f \
      WHERE e/ehr_id/value = $ehr_id AND v/uid/value = $version LIMIT 1";
 
-/// The state of the version `$version` of a record's `EHR_ACCESS`.
-pub const ACCESS_VERSION_STATE: &str = "SELECT v/uid/value, v/lifecycle_state/defining_code/code_string \
+/// The version `$version` of a record's `EHR_ACCESS` and its state.
+pub const ACCESS_VERSION: &str = "SELECT v/uid/value, v/lifecycle_state/defining_code/code_string, a \
      FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS EHR_ACCESS a \
      WHERE e/ehr_id/value = $ehr_id AND v/uid/value = $version LIMIT 1";
 
@@ -293,32 +294,48 @@ impl Cdr {
         Ok(version.state)
     }
 
-    /// Reads the version `uid` of the `EHR_ACCESS` of the EHR `ehr_id`
-    /// (`GET {extensions}ehr/{ehr_id}/ehr_access/{uid}`), and its state with
-    /// [`ACCESS_VERSION_STATE`].
-    ///
-    /// The CDR withholds the version envelope of settings that carry the
-    /// controller's exclusions from every other reader, so the content is
-    /// read without it.
+    /// Reads the version `uid` of the `EHR_ACCESS` of the EHR `ehr_id` and its
+    /// state with [`ACCESS_VERSION`]. A version the query does not show the
+    /// caller is read as the record's current settings, when it is the current
+    /// one. That read names no state, so the version then counts as complete.
+    /// Neither for any other version.
     ///
     /// # Errors
-    /// Returns [`CdrError::Status`] for any answer but `200`, and the errors
-    /// of the calls.
+    /// Returns [`CdrError::Status`] for any answer but `200`,
+    /// [`CdrError::Shape`] for a row of another form, and the errors of the
+    /// calls.
     pub async fn ehr_access_version(
         &self,
         credential: &Credential,
         ehr_id: Uuid,
         uid: &VersionUid,
     ) -> Result<Stored<EhrAccess>, CdrError> {
-        let path = format!("/ehr/{ehr_id}/ehr_access/{}", path_segment(uid));
-        let request = Request::new(Method::GET, path);
-        let (access, state) = futures::try_join!(
-            self.answer(&self.extensions, request, credential, StatusCode::OK),
-            self.queried_state(credential, ehr_id, ACCESS_VERSION_STATE, uid),
-        )?;
+        let parameters = BTreeMap::from([("version", uid.to_string())]);
+        let mut set = self
+            .query(
+                credential,
+                Scope::Record(ehr_id),
+                ACCESS_VERSION,
+                &parameters,
+            )
+            .await?;
+        let Some(row) = set.rows.pop() else {
+            // NOTE: our own design (#8418), the CDR shows some settings to their person by the
+            // read of the record alone, and they save and withdraw in them all the same.
+            let current = self.ehr_access(credential, ehr_id).await?;
+            let asked = uid.to_string();
+            let is_asked = current.uid.as_ref().is_some_and(|uid| uid.value() == asked);
+            return Ok(Stored {
+                content: is_asked.then_some(current),
+                state: is_asked.then_some(VersionLifecycleState::Complete),
+            });
+        };
+        let [_, code, access] = row.as_slice() else {
+            return Err(CdrError::Shape);
+        };
         Ok(Stored {
-            content: Some(decode(&access)?),
-            state,
+            content: Some(from_canonical_value(access).map_err(|_unread| CdrError::Shape)?),
+            state: code.as_str().and_then(VersionLifecycleState::from_code),
         })
     }
 
@@ -340,8 +357,7 @@ impl Cdr {
     }
 
     /// Reads the state of the version `uid` of the record `ehr_id` with `aql`,
-    /// [`DIRECTORY_VERSION_STATE`] or [`ACCESS_VERSION_STATE`], `None` for no
-    /// such version.
+    /// [`DIRECTORY_VERSION_STATE`], `None` for no such version.
     ///
     /// # Errors
     /// Returns the errors of [`Self::directory_state`].
@@ -393,17 +409,13 @@ mod tests {
     use openehr_query::parser::parse_str;
 
     use super::{
-        ACCESS_VERSION_STATE, DIRECTORY_STATE, DIRECTORY_VERSION_STATE, Draft, Enveloped,
-        chosen_or_kept, states_after, version_header,
+        ACCESS_VERSION, DIRECTORY_STATE, DIRECTORY_VERSION_STATE, Draft, Enveloped, chosen_or_kept,
+        states_after, version_header,
     };
 
     #[test]
     fn every_state_query_parses() {
-        for aql in [
-            DIRECTORY_STATE,
-            DIRECTORY_VERSION_STATE,
-            ACCESS_VERSION_STATE,
-        ] {
+        for aql in [DIRECTORY_STATE, DIRECTORY_VERSION_STATE, ACCESS_VERSION] {
             assert!(parse_str(aql).is_ok(), "{aql}");
         }
     }

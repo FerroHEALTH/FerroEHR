@@ -272,12 +272,6 @@ export type TemplateRow = {
     uploaded: string;
 };
 
-/** One archetype of the archetype list (`views::archetypes::Row`). */
-export type ArchetypeRow = {
-    id: string;
-    adl: Adl;
-};
-
 /** A care role: its text, its code and the code's terminology (`cdr::care_write::CareRole`). */
 export type CareRole = { text: string; code: string; terminology: string };
 

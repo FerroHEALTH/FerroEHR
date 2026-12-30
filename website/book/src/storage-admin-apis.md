@@ -442,19 +442,8 @@ Unlike the admin routes, these are **not** admin-gated; see
   or `EHR_ACCESS` under a different object id, or the imported status names
   another EHR's subject; **422** if a version in the extract is semantically
   invalid (template, RM-invariant or terminology validation).
-- `POST {ext}/message/import-check` with an `EXTRACT` body, and the same
-  optional `?ehr_id=<uuid>`: the dry run of `message/import`. It writes
-  nothing and answers **200** with what the import would find: `ehr_id`, the
-  EHR the import would create; `refusal`, the `status` and `message` the import
-  would answer, or `null`; and `compositions`, one entry per composition
-  version with its `version_uid`, its `template_id` and its `outcome`
-  (`valid`, `template_missing`, `invalid` with its `violations`, or `no_data`
-  for a deleted version). An import does not validate what it replays, so the
-  check is where a template this CDR does not hold shows. A caller the import
-  would refuse is refused here too (**403**), and the route is a read for the
-  read-only role.
 
-An extract that carries parties is imported, and checked, for a caller who may write
+An extract that carries parties is imported for a caller who may write
 the DEMOGRAPHIC API alone; any other gets a **403**. Each party this server does not
 hold is then judged as its own route judges it, every version of it. One that the caller
 could not commit there, such as a `PERSON` with a login key or a `ROLE` that grants an
@@ -474,7 +463,7 @@ with **409** when `is_modifiable` is false and the extract writes content withou
 `EHR_STATUS` that makes the EHR modifiable again. A clone makes its own
 EHR, which has no mark and no settings yet, and is judged by none of these.
 
-All five accept either `application/json` or `application/xml` bodies; any
+All four accept either `application/json` or `application/xml` bodies; any
 other `Content-Type` is **415**.
 
 > [!NOTE]
@@ -488,8 +477,8 @@ other `Content-Type` is **415**.
 ### An erased EHR and its extract
 
 An extract does not bring back an EHR that was
-[physically deleted](operations-admin-apis.md) here. `POST {ext}/message/import` and its
-dry run answer **409** for its id. `PUT /ehr/{ehr_id}` may use the id again, as ITS-REST
+[physically deleted](operations-admin-apis.md) here. `POST {ext}/message/import`
+answers **409** for its id. `PUT /ehr/{ehr_id}` may use the id again, as ITS-REST
 has it, and `POST {ext}/message/import/{ehr_id}` then answers **409** for that new EHR.
 Under another `ehr_id` the extract is imported as a new EHR.
 
@@ -503,8 +492,8 @@ another system and is to come back.
 ### An erased party in an extract
 
 An extract does not bring back a party that was physically deleted here either. An import
-of a new EHR, one into an existing EHR and the dry run answer **409**, name each such
-party and store nothing. Take those parties out of the extract and send it again. The
+of a new EHR and one into an existing EHR answer **409**, name each such party and store
+nothing. Take those parties out of the extract and send it again. The
 rest is then judged as any other extract: settings in its `EHR_ACCESS` that name such a
 party still refuse it.
 

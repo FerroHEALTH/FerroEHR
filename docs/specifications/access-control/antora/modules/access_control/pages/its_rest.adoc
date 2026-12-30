@@ -13,11 +13,11 @@ NOTE: This page proposes an addition to the xref:ITS-REST::index.adoc[openEHR RE
 |`GET {baseUrl}/ehr/{ehr_id}/ehr_access`
 |The current `EHR_ACCESS`, to the parties xref:decision_procedure.adoc#_reading_and_writing_the_settings[Reading and Writing the Settings] admits; `404` to everyone else.
 
-|`PUT {baseUrl}/ehr/{ehr_id}/ehr_access`
-|Commits a new version, with `If-Match` naming the current version uid. The settings body is a `CONFIDENTIALITY_SETTINGS` or a subtype. A body that fails an invariant or a terminology check is refused `400` naming the first defect; a version that changes the marking or the exclusions without being the controller's is refused `403`.
+|`POST {baseUrl}/ehr/{ehr_id}/contribution`
+|Commits a new version, with `preceding_version_uid` naming the current version uid. The settings body is a `CONFIDENTIALITY_SETTINGS` or a subtype. A body that fails an invariant or a terminology check is refused `400` naming the first defect; a version that changes the marking or the exclusions without being the controller's is refused `403`.
 
-|`GET {baseUrl}/ehr/{ehr_id}/ehr_access/{version_uid}`, `GET {baseUrl}/ehr/{ehr_id}/versioned_ehr_access/revision_history`
-|One version and the revision history, to the same parties. AQL reads every version, over `VERSION v[ALL_VERSIONS] CONTAINS EHR_ACCESS a`.
+|`GET {baseUrl}/ehr/{ehr_id}/versioned_ehr_access/revision_history`
+|The revision history, to the same parties. AQL reads every version, over `VERSION v[ALL_VERSIONS] CONTAINS EHR_ACCESS a`.
 
 |`GET {baseUrl}/access_policy`
 |The current `ACCESS_POLICY` of the controller the caller acts for.

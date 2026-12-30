@@ -67,21 +67,13 @@ async fn is_held(svc: &FerroEhrService, ehr: EhrId) -> bool {
 }
 
 /// RM common master06 §Copying, Case 1 re-uses the source id, which is the id of the
-/// erased EHR: the import and its dry run are refused, whether the extract or the caller
-/// names it. Under another id the extract is another EHR.
+/// erased EHR: the import is refused, whether the extract or the caller names it.
+/// Under another id the extract is another EHR.
 #[tokio::test]
 async fn an_extract_brings_no_erased_ehr_back() {
     let (_db, _pool, svc) = repository().await;
     let (ehr, extract) = extract_of_an_erased_ehr(&svc).await;
     for named in [None, Some(ehr)] {
-        let checked = svc
-            .check_import(named, received(&extract), &Unscoped)
-            .await
-            .expect("the dry run answers");
-        assert_eq!(
-            refusal(&checked.refusal.expect("the dry run refuses")),
-            taken(ehr)
-        );
         let imported = svc.import_ehr(named, received(&extract), &Unscoped).await;
         assert!(!is_held(&svc, ehr).await, "the erased EHR, for {named:?}");
         let refused = imported.expect_err("the import is refused");
@@ -95,8 +87,8 @@ async fn an_extract_brings_no_erased_ehr_back() {
     assert!(!is_held(&svc, ehr).await);
 }
 
-/// A caller learns no more of an erased EHR than of one that is here: an import and its
-/// dry run answer alike. The access log says which it was.
+/// A caller learns no more of an erased EHR than of one that is here: an import
+/// answers alike for both. The access log says which it was.
 #[tokio::test]
 async fn the_refusal_does_not_say_that_the_ehr_was_erased() {
     let (_db, pool, svc) = repository().await;
@@ -104,14 +96,8 @@ async fn the_refusal_does_not_say_that_the_ehr_was_erased() {
     let (erased, held) = (created(&svc).await, created(&svc).await);
     svc.admin_ehr_delete(erased).await.expect("erased");
     for ehr in [erased, held] {
-        let checked = svc
-            .check_import(Some(ehr), extract(&[]), &Unscoped)
-            .await
-            .expect("the dry run answers");
         let imported = svc.import_ehr(Some(ehr), extract(&[]), &Unscoped).await;
-        for refused in [checked.refusal, imported.err()] {
-            assert_eq!(refusal(&refused.expect("a refusal")), taken(ehr));
-        }
+        assert_eq!(refusal(&imported.expect_err("a refusal")), taken(ehr));
         assert_eq!(is_held(&svc, ehr).await, ehr == held);
     }
     drained(svc, trail).await;
@@ -122,7 +108,7 @@ async fn the_refusal_does_not_say_that_the_ehr_was_erased() {
     .fetch_all(&pool)
     .await
     .expect("the access records");
-    assert_eq!(noted, [(Some(erased.to_string()), 2)]);
+    assert_eq!(noted, [(Some(erased.to_string()), 1)]);
 }
 
 /// ITS-REST `PUT /ehr/{ehr_id}` answers `201` for the id of a deleted EHR, since `409`

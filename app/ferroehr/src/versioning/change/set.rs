@@ -17,12 +17,24 @@ use uuid::Uuid;
 use super::prepared::{Prepared, prepare};
 use super::{Change, Committed, CommittedContribution, project, resolve_change};
 use crate::error::ServiceError;
-use crate::ids::EhrId;
+use crate::ids::{EhrId, VoId};
 use crate::service::ehr::access_projection::AccessCommit;
 use crate::storage::version_repo::guarded::{Guard, SetHead, SetMember, commit_set};
 use crate::storage::version_repo::placement::Placement;
 use crate::versioning::audit::AuditInput;
 use crate::versioning::{SigningCtx, restriction};
+
+impl CommittedContribution {
+    /// The `OBJECT_VERSION_ID` of the last version of `vo_id` the CONTRIBUTION
+    /// landed; `None` when it wrote none.
+    #[must_use]
+    pub fn version_uid_of(&self, vo_id: VoId) -> Option<String> {
+        self.versions
+            .iter()
+            .rfind(|version| version.vo_id == vo_id)
+            .map(Committed::version_uid)
+    }
+}
 
 /// Where the changes of a commit stand in the request that lists them, which
 /// their refusals name; none for a commit no request lists.
@@ -254,6 +266,7 @@ impl ReadySet<'_> {
             id: uid,
             time_committed,
             versions,
+            uncovering: Vec::new(),
         })
     }
 }

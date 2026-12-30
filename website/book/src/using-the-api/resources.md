@@ -200,9 +200,9 @@ The `versioned_ehr_status` sub-resource exposes the full version history:
 **EHR_ACCESS** holds the record's access directives: who may reach which data,
 for what, until when (the [access directives](../access-control.md#access-directives)
 scheme). An EHR holds exactly one, versioned like `EHR_STATUS`. The openEHR
-REST API defines no `EHR_ACCESS` endpoint, so FerroEHR reads and replaces it
+REST API defines no `EHR_ACCESS` endpoint, so FerroEHR reads it
 through its own extension under the extensions root, with the paths,
-`version_at_time` and `version_uid` addressing, `ETag` and `Last-Modified` of
+`version_at_time` addressing, `ETag` and `Last-Modified` of
 the `EHR_STATUS` operations:
 
 ```shell
@@ -210,11 +210,12 @@ curl -u ferroehr:ferroehr \
   http://localhost:8080/ferroehr/rest/extensions/v1/ehr/$EHR_ID/ehr_access
 ```
 
-- `GET …/ehr_access` (optionally `?version_at_time=`) and
-  `…/ehr_access/{version_uid}`: the `EHR_ACCESS` with its settings,
-- `GET …/versioned_ehr_access/revision_history`: the revision history,
-- `PUT …/ehr_access` with `If-Match`: replaces the `EHR_ACCESS`, as the
-  `EHR_STATUS` update replaces its object.
+- `GET …/ehr_access` (optionally `?version_at_time=`): the `EHR_ACCESS` with its settings,
+- `GET …/versioned_ehr_access/revision_history`: the revision history.
+
+A CONTRIBUTION with one `EHR_ACCESS` version replaces it
+(`POST /ehr/{ehr_id}/contribution`), its `preceding_version_uid` the current
+version.
 
 AQL reads every version with its settings and its commit audit:
 
@@ -235,9 +236,9 @@ and the gate-keepers read the settings; to anyone else the EHR reads as one
 without an `EHR_ACCESS` (`404`), so a restriction stays invisible. A read that
 carries the settings is `application/json` only: canonical XML has no class
 for them, so an XML `Accept` gets `406` and an XML body `415`. A new version
-is written with the `PUT` or a CONTRIBUTION. Both meet the same check: only
+is written with a CONTRIBUTION, which meets this check: only
 the administrator and the gate-keepers write the settings (`403` for anyone
-else), a stale `If-Match` or `preceding_version_uid` is `412`, and a directive
+else), a stale `preceding_version_uid` is `412`, and a directive
 that names a party the demographic service does not hold is refused with
 `422` naming the directive and the party.
 

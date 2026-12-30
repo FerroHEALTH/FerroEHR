@@ -138,6 +138,11 @@ pub(crate) async fn commit_version_set(
         changes.push(change);
     }
 
+    let uncovering = match ehr_id {
+        Some(ehr_id) => cx.directives_covering_nothing(ehr_id, &changes).await?,
+        None => Vec::new(),
+    };
+
     // Whether the set needs the content-write gate; the gate itself runs
     // INSIDE the commit transaction (`write_contribution`), under a row lock,
     // so no pre-transaction read can race a concurrent EHR_STATUS flip.
@@ -154,7 +159,7 @@ pub(crate) async fn commit_version_set(
         }
     }
 
-    let outcome = write_contribution(
+    let mut outcome = write_contribution(
         cx,
         ehr_id,
         party_only,
@@ -170,6 +175,8 @@ pub(crate) async fn commit_version_set(
         },
     )
     .await?;
+
+    outcome.uncovering = uncovering;
 
     // Meter the COMPOSITION versions this CONTRIBUTION landed, after the commit
     // (a rolled-back contribution counts nothing).
@@ -314,6 +321,7 @@ async fn write_contribution(
         }
         _ => false,
     };
+    let mut act = ehr_id.and_then(|id| cx.settings_act(id, &write.changes));
     let mut conn = cx.recorded_conn(domain_pool(cx, party_only)).await?;
     let mut tx = conn.begin().await?;
     // The content-write gate, under a row lock (RM ehr master04 §EHR Active
@@ -333,14 +341,19 @@ async fn write_contribution(
     }
     if let Some(ehr_id) = ehr_id {
         check_writers(cx, &mut tx, ehr_id, &mut write).await?;
+        if let Some(act) = &mut act {
+            cx.name_marking(&mut tx, ehr_id, &write.changes, act)
+                .await?;
+        }
     }
-    let records = match ehr_id.filter(|_| by_object) {
+    let mut records = match ehr_id.filter(|_| by_object) {
         Some(ehr_id) => {
             cx.keep_hidden_references(&mut tx, ehr_id, &mut write.changes)
                 .await?
         }
         None => Vec::new(),
     };
+    records.extend(act);
     // NOTE: our own design (#6256), from here the set may land, so the request is
     // never run again, whatever its copies held.
     crate::policy_register::observed::wrote();

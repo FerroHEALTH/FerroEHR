@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The template upload over a `wiremock` CDR: the archetypes it stores, and
-//! one operational template posted to the Definition API with its release's
-//! media type (ITS-REST 1.1.0, `POST /definition/template/{adl}`).
+//! The template upload over a `wiremock` CDR: one operational
+//! template posted to the Definition API with its release's media type (ITS-REST
+//! 1.1.0, `POST /definition/template/{adl}`).
 
 use app::http::handlers::upload::LIMIT;
 use laravel::http::client::Attachment;
@@ -36,59 +36,6 @@ async fn the_upload_form_is_behind_the_sign_in() {
         .get("/templates/upload")
         .await
         .assert_redirect_to("/sign-in");
-}
-
-#[tokio::test]
-async fn the_form_carries_the_archetypes_of_both_releases_sorted() {
-    let viewer = Viewer::start().await.expect("the viewer starts");
-    let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    for (release, ids) in [
-        ("adl1.4", r#"["openEHR-EHR-OBSERVATION.pulse.v2"]"#),
-        (
-            "adl2",
-            r#"["openEHR-EHR-CLUSTER.anatomical_location.v1.0.0"]"#,
-        ),
-    ] {
-        Mock::given(method("GET"))
-            .and(path(format!(
-                "/ferroehr/rest/extensions/v1/definition/archetype/{release}"
-            )))
-            .respond_with(ResponseTemplate::new(200).set_body_raw(ids, "application/json"))
-            .mount(&viewer.cdr)
-            .await;
-    }
-    let page = viewer
-        .app
-        .get("/templates/upload")
-        .cookie(SESSION_COOKIE, &session)
-        .await;
-    page.assert_ok();
-    page.assert_inertia().component("TemplateUpload").equals(
-        "held.value",
-        [
-            "openEHR-EHR-CLUSTER.anatomical_location.v1.0.0",
-            "openEHR-EHR-OBSERVATION.pulse.v2",
-        ],
-    );
-}
-
-#[tokio::test]
-async fn a_refused_archetype_list_is_drawn_with_its_status() {
-    let viewer = Viewer::start().await.expect("the viewer starts");
-    let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    Mock::given(method("GET"))
-        .respond_with(ResponseTemplate::new(403))
-        .mount(&viewer.cdr)
-        .await;
-    let page = viewer
-        .app
-        .get("/templates/upload")
-        .cookie(SESSION_COOKIE, &session)
-        .await;
-    page.assert_ok();
-    page.assert_inertia()
-        .equals("held.state", "failed")
-        .equals("held.failure.status", 403);
 }
 
 #[tokio::test]

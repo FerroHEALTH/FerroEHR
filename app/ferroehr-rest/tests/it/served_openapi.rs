@@ -1302,20 +1302,19 @@ const NON_SPEC_FAMILIES: &[NonSpecFamily] = &[
         operations: 1,
     },
     NonSpecFamily {
-        // The ADL 1.4 and ADL 2 archetype operations; the released
-        // Definition API provisions operational templates only.
-        label: "the ADL 1.4 / ADL 2 archetype extension",
+        // The upload of an ADL 1.4 archetype and its conversion to ADL 2; the
+        // released Definition API provisions operational templates only.
+        label: "the ADL 1.4 archetype extension",
         prefixes: &["/ferroehr/rest/extensions/v1/definition/archetype/"],
         flag: "no its-rest operation governs this",
-        operations: 7,
+        operations: 2,
     },
     NonSpecFamily {
-        // EHR-Extract export, import and the dry-run check; the release
-        // publishes no message API at all.
+        // EHR-Extract export and import; the release publishes no message API at all.
         label: "the MESSAGE extension group",
         prefixes: &["/ferroehr/rest/extensions/v1/message/"],
         flag: "no its-rest operation governs this",
-        operations: 5,
+        operations: 4,
     },
     NonSpecFamily {
         label: "the operational status document",

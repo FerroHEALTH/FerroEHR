@@ -154,8 +154,7 @@ with `ehrId` naming their EHR in the token.
   With only `.r` scopes, as here, the commit is refused by the scope check
   first.
 - To set who may see their record, the patient commits a new version of its
-  `EHR_ACCESS`. That needs `patient/composition-*.cu` in a CONTRIBUTION and
-  `patient/composition-*.u` with `PUT /ehr/{ehr_id}/ehr_access`.
+  `EHR_ACCESS` in a CONTRIBUTION. That needs `patient/composition-*.cu`.
 
 ### A clinician's app
 

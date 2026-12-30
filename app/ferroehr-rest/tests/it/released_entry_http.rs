@@ -228,22 +228,32 @@ async fn an_extract_of_both_forms_is_imported_and_the_refused_one_is_told() {
     let mixed = xml.replacen(&later_class, &released_class, 1);
 
     for (media_type, extract) in [("application/json", exported), ("application/xml", mixed)] {
-        let (how, other) = ((media_type, "532"), common::test_db().await);
+        let other = common::test_db().await;
         let target = common::router_for_profile(SpecProfile::Development, &other.pool()).await;
-        let check = format!("{EXT}/message/import-check");
-        let (status, said) = post(&target, &check, how, extract.clone()).await;
-        assert_eq!(status, StatusCode::OK, "{media_type}: {said}");
-        assert_eq!(said.matches("\"invalid\"").count(), 1, "{said}");
-        assert!(said.contains("RM 1.1.0"), "the release is named: {said}");
-
-        let import = format!("{EXT}/message/import");
-        let (status, said) = post(&target, &import, how, extract).await;
+        let request = common::req("POST", format!("{EXT}/message/import"))
+            .header("content-type", media_type)
+            .body(extract);
+        let (status, headers, said) = common::send(&target, request.build()).await;
         assert_eq!(status, StatusCode::CREATED, "{media_type}: {said}");
+        assert_eq!(headers["ferroehr-notices"], "template-refused=1", "{said}");
         assert_eq!(
             leaves(&target).await,
             json!([[LEAF], [LEAF]]),
             "{media_type}"
         );
+        let mut told = 0;
+        let uids = rows(
+            &target,
+            "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c",
+        )
+        .await;
+        for row in uids.as_array().expect("rows") {
+            let uid = row[0].as_str().expect("a uid");
+            let notices = format!("{EXT}/ehr/{ehr}/composition/{uid}/notices");
+            let listed = read(&target, &notices, "application/json").await;
+            told += usize::from(listed.contains("RM 1.1.0"));
+        }
+        assert_eq!(told, 1, "the notice of one version names the release");
     }
 }
 

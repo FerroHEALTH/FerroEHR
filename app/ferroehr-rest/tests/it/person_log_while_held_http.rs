@@ -185,7 +185,7 @@ async fn a_contribution_of_which_a_representative_reads_nothing_has_no_entry_for
     let restriction = json!({ "applies_to": naming(fx.parent.0), "data": only(&kept) });
     let settings = common::directive_settings(&[directive("restriction", "deny", &restriction)]);
     let (status, body) = set_access(&fx, BASIC_CHILD, &fx.ehr, &settings).await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(status, StatusCode::CREATED, "{body}");
     mark(&fx, &held, true).await;
 
     let uri = format!("{BASE}/ehr/{}/contribution/{id}", fx.ehr);
@@ -287,7 +287,7 @@ async fn a_refused_release_is_recorded_by_the_composition() {
     let consent = json!({ "applies_to": naming(professional) });
     let settings = common::directive_settings(&[directive("consent", "deny", &consent)]);
     let (status, body) = set_access(&fx, BASIC_CHILD, &fx.ehr, &settings).await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(status, StatusCode::CREATED, "{body}");
     mark(&fx, &vo, true).await;
     let mut quiet = Vec::new();
     for user in READERS {

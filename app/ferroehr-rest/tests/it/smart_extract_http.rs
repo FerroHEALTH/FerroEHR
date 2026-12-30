@@ -312,7 +312,7 @@ async fn an_import_the_scopes_cover_lands() {
 }
 
 /// The parties of an extract are written by a credential that opens the
-/// DEMOGRAPHIC API alone, on both imports and their dry run.
+/// DEMOGRAPHIC API alone, on both imports.
 #[tokio::test]
 async fn an_import_writes_no_party_without_the_demographic_permission() {
     let world = World::new().await;
@@ -338,11 +338,6 @@ async fn an_import_writes_no_party_without_the_demographic_permission() {
             format!("/message/import/{}", world.ehr),
             extract(&into),
             StatusCode::NO_CONTENT,
-        ),
-        (
-            format!("/message/import-check?ehr_id={fresh}"),
-            extract(&whole),
-            StatusCode::OK,
         ),
         (
             format!("/message/import?ehr_id={fresh}"),
@@ -429,11 +424,15 @@ async fn an_export_masks_the_parties_the_caller_may_not_read() {
         assert_eq!(whole.as_array().map(Vec::len), Some(1), "{whole}");
         assert_eq!(whole[0]["item"]["_type"], json!("X_VERSIONED_PARTY"));
 
-        let fresh = uuid::Uuid::now_v7();
-        let path = format!("/message/import-check?ehr_id={fresh}");
+        let elsewhere = World::new().await;
         let body = ("application/json", masked.to_string());
-        let (status, _, said) = sent(&world, &path, CREATE, body).await;
-        assert_eq!(status, StatusCode::OK, "a masked extract is read: {said}");
+        let (status, _, said) = sent(&elsewhere, "/message/import", CREATE, body).await;
+        assert_eq!(
+            status,
+            StatusCode::CREATED,
+            "a masked extract imports: {said}"
+        );
+        assert_eq!(parties(&elsewhere).await, 0, "and brings no party");
     }
 }
 

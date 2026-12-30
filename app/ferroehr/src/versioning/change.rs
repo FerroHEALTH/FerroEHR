@@ -129,18 +129,9 @@ pub struct CommittedContribution {
     /// The versions the CONTRIBUTION landed, in commit order (attestation-only
     /// members last).
     pub versions: Vec<Committed>,
-}
-
-impl CommittedContribution {
-    /// The `OBJECT_VERSION_ID` of the last version of `vo_id` the CONTRIBUTION
-    /// landed; `None` when it wrote none.
-    #[must_use]
-    pub fn version_uid_of(&self, vo_id: VoId) -> Option<String> {
-        self.versions
-            .iter()
-            .rfind(|version| version.vo_id == vo_id)
-            .map(Committed::version_uid)
-    }
+    /// The places, in the settings written, of the directives of an `EHR_ACCESS`
+    /// version that name a category of data and cover nothing now.
+    pub uncovering: Vec<usize>,
 }
 
 impl Committed {
@@ -1194,5 +1185,6 @@ pub(crate) async fn commit_contribution(
         id: contribution_id,
         time_committed: contribution_time,
         versions: committed,
+        uncovering: Vec::new(),
     })
 }

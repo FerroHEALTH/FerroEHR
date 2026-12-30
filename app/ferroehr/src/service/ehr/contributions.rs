@@ -89,6 +89,7 @@ impl FerroEhrService {
         let meta = ResourceMeta::new(ehr_id.to_string(), committed.id.to_string())
             .with_last_modified(committed.time_committed)
             .with_unchecked(&committed.versions)
+            .with_uncovering(committed.uncovering.clone())
             .with_content(self.written_content(None, &committed.versions).await);
         Ok(ServiceResponse::stored(meta, body).await)
     }
@@ -269,6 +270,7 @@ impl FerroEhrService {
             let meta = ResourceMeta::new(an_ehr_id.to_string(), committed.id.to_string())
                 .with_last_modified(committed.time_committed)
                 .with_unchecked(&committed.versions)
+                .with_uncovering(committed.uncovering.clone())
                 .with_content(self.written_content(None, &committed.versions).await);
             Ok(ServiceResponse::new(Value::Null, meta))
         }

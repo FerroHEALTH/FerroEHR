@@ -207,13 +207,9 @@ const CLINICAL_READ: &[(&str, &str)] = &[
     ("GET", "/definition/template/adl2/{template_id}"),
     ("GET", "/definition/template/adl2/{template_id}/example"),
     ("GET", "/definition/template/adl2/{template_id}/{version}"),
-    ("GET", "/definition/archetype/adl1.4"),
-    ("GET", "/definition/archetype/adl1.4/{archetype_id}"),
     ("GET", "/definition/archetype/adl1.4/{archetype_id}/adl2"),
     // The conversion extension's template route, spelled from the REST root:
     // its path would otherwise read as the released template group's.
-    ("GET", "/definition/archetype/adl2"),
-    ("GET", "/definition/archetype/adl2/{archetype_id}"),
     ("GET", "/demographic/tags"),
     ("GET", "/demographic/contribution/{contribution_uid}"),
     ("GET", "/demographic/agent/{uid_based_id}"),
@@ -249,16 +245,11 @@ const CLINICAL_READ: &[(&str, &str)] = &[
     ),
     ("GET", "/message/export/{ehr_id}"),
     ("POST", "/message/export"),
-    ("POST", "/message/import-check"),
     // The EHR_ACCESS reads (#5517), an extension spelled at its full path: a
     // clinical read of the EHR, which the access evaluator then judges.
     (
         "GET",
         "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/ehr_access",
-    ),
-    (
-        "GET",
-        "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/ehr_access/{version_uid}",
     ),
     // Whom the record is about, for whoever may read its status (#8277).
     (
@@ -295,12 +286,6 @@ const CLINICAL_WRITE: &[(&str, &str)] = &[
         "POST",
         "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/versioned_composition/{versioned_object_uid}/access-delay/release",
     ),
-    // The EHR_ACCESS replacement, an extension spelled at its full path: a
-    // clinical write, which the EHR_ACCESS writer gate then judges.
-    (
-        "PUT",
-        "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/ehr_access",
-    ),
     ("POST", "/ehr/{ehr_id}/directory"),
     ("PUT", "/ehr/{ehr_id}/directory"),
     ("DELETE", "/ehr/{ehr_id}/directory"),
@@ -309,7 +294,6 @@ const CLINICAL_WRITE: &[(&str, &str)] = &[
     ("POST", "/definition/template/adl1.4"),
     ("POST", "/definition/template/adl2"),
     ("POST", "/definition/archetype/adl1.4"),
-    ("POST", "/definition/archetype/adl2"),
     ("POST", "/demographic/contribution"),
     ("POST", "/demographic/agent"),
     ("PUT", "/demographic/agent/{uid_based_id}"),

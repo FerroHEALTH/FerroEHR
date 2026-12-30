@@ -458,7 +458,7 @@ guarded_handler! {
             answers::RestrictedRead
         )
     )]
-    ehr_status_get_by_version_id => super::ehr_status::get_by_version_id::<EhrStatus>
+    ehr_status_get_by_version_id => super::ehr_status::get_by_version_id
 }
 
 guarded_handler! {
@@ -3213,6 +3213,13 @@ guarded_handler! {
                      description = "OUR EXTENSION (no openEHR spec governs it): how many \
                                     codes of the commit nobody could check, as \
                                     `not-checked=<count>`; absent when there is none."),
+                    ("covers-nothing" = String,
+                     description = "OUR EXTENSION: the directives of the EHR_ACCESS \
+                                    this CONTRIBUTION commits that name a category of \
+                                    data and covered no composition of the record \
+                                    before this CONTRIBUTION, \
+                                    as `directives[0], directives[2]`; absent when \
+                                    there is none."),
                     ("Link" = String,
                      description = "OUR EXTENSION: one link per version with such \
                                     codes, to their list, with \
@@ -3449,6 +3456,12 @@ guarded_handler! {
                                           assigns both, RM common master06), is a `400` shape \
                                           failure, not a `422`. `other_input_version_uids` is \
                                           recorded; other undeclared members are ignored."),
+            (status = 503, description = "The change-set was not committed and may be sent again: it \
+                                          changes access settings while the journal of withdrawals \
+                                          cannot be written, or the server is overloaded or still \
+                                          renews what it judges access on. `Retry-After` hints when \
+                                          to ask again. OUR OWN DESIGN: no ITS-REST operation \
+                                          declares the status."),
             answers::RestrictedWrite
         )
     )]

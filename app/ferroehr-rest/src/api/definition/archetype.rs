@@ -1,115 +1,28 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The ADL 1.4 / ADL 2 **archetype** wire — **our own extension**.
+//! The upload of an ADL 1.4 archetype, **our own extension**.
 //!
-//! No openEHR ITS-REST operation governs any route in this module: the released
-//! Definition API provisions operational templates only, declaring no archetype
-//! resource for ADL 1.4 and ADL 2 alike.
-//!
-//! Every route here is therefore excluded from ITS-REST wire conformance and
-//! gates the `Adl14ArchetypeProvisioning` / `Adl2ArchetypeProvisioning`
-//! capability verdicts only. The envelope mirrors the released template surface
-//! — same base segment layout, same status vocabulary — so clients see one
-//! consistent Definition API, but every branch is ours.
-//!
-//! The routes mount inside the ITS-REST API router, so the full paths are
-//! `{base_path}/definition/archetype/…`, which keeps the auth,
-//! ATNA-audit and PEP middleware stack uniform. There is no separate config
-//! gate: the archetype surface lives and dies with the DEFINITION group.
-//!
-//! NOTE: no openEHR spec governs role semantics on an unspecified route — our
-//! own design/extension. The shared authentication and RBAC layer answers before
-//! any handler runs: no valid principal is `401`, the configured read-only role
-//! is `403` on the writes, and the coarse operation class is `Clinical`.
+//! No openEHR ITS-REST operation governs it: the released Definition API
+//! provisions operational templates only. What the route stores is what
+//! [`conversion`](super::conversion) converts to ADL 2.
 
-use axum::response::{IntoResponse, Response};
-use http::{HeaderValue, StatusCode, header};
+use axum::response::Response;
+use http::StatusCode;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
-
-use openehr_its::rest::runtime::ApiError;
-
-use ferroehr::service::list::Page;
 
 use crate::api::refusals::NoCredential;
 use crate::api::{RequestParts, guarded_handler};
 use crate::extensions::access::pep::CredentialScope;
+use crate::negotiate;
 use crate::overview::error::RestError;
 use crate::state::AppState;
-use crate::{negotiate, params};
 
-/// The archetype extension routes as a native `utoipa-axum` router —
-/// **no ITS-REST contract** (see the module docs). Group-relative paths
-/// (nested under `base_path`); every operation runs through
-/// [`guarded_dispatch`](crate::api::guarded_dispatch) onto its handler.
+/// The archetype upload as a native `utoipa-axum` router, group-relative (nested
+/// under `base_path`).
 pub(crate) fn archetype_routes() -> OpenApiRouter<AppState> {
-    // One `routes!` per PATH (the macro composes one method-router — handlers
-    // in a single call must share the path; mixing paths panics at build with
-    // "Overlapping method route").
-    OpenApiRouter::new()
-        .routes(routes!(
-            definition_archetype_adl14_list,
-            definition_archetype_adl14_upload
-        ))
-        .routes(routes!(definition_archetype_adl14_get))
-        .routes(routes!(
-            definition_archetype_adl2_list,
-            definition_archetype_adl2_upload
-        ))
-        .routes(routes!(definition_archetype_adl2_get))
-}
-
-/// The `text/plain` media type ADL source text is exchanged in on these routes.
-///
-/// NOTE (no openEHR spec governs an ADL-source media type — our own
-/// design/extension): ADL 1.4 source is a plain-text serialization (AM ADL 1.4
-/// `ADL2/master02-overview.adoc` — ADL is "a formal language for expressing
-/// archetypes"), and the released Definition API never puts an archetype on the
-/// wire, so no registered openEHR media type exists for it. `text/plain` is the
-/// truthful declaration for an opaque UTF-8 text artefact.
-const ADL_TEXT: &str = "text/plain; charset=utf-8";
-
-// ── ADL 1.4 archetypes ───────────────────────────────────────────────────────
-
-guarded_handler! {
-    /// List the stored ADL 1.4 source archetypes
-    /// (`GET /definition/archetype/adl1.4`).
-    ///
-    /// **Our own extension — no ITS-REST operation governs this** (module
-    /// docs). The cursor is `offset` / `fetch`, the released template list's own
-    /// parameter names.
-    #[utoipa::path(
-        get, path = "/definition/archetype/adl1.4", tag = "definition-archetype",
-        params(
-            ("offset" = Option<u64>, Query,
-             description = "0-based offset into the id list (absent = from the \
-                            first item). Extension route — not a released wire \
-                            parameter.",
-             example = 0),
-            ("fetch" = Option<u64>, Query,
-             description = "Number of ids to return from `offset` \
-                            (absent or `0` = all).",
-             example = 20)
-        ),
-        responses(
-            (status = 200, description = "The stored ADL 1.4 `ARCHETYPE_ID`s, \
-                                          ascending. An empty store answers `200` \
-                                          with `[]` — an empty collection is a \
-                                          successful read, not a `404`.",
-             body = Vec<String>,
-             example = json!(["openEHR-EHR-COMPOSITION.prescription.v1"])),
-            (status = 400, description = "`offset`/`fetch` is not a non-negative \
-                                          integer.", body = serde_json::Value),
-            NoCredential,
-            (status = 406, description = "The `Accept` header cannot be satisfied: \
-                                          an id list has no canonical-XML or \
-                                          Simplified representation, so it is \
-                                          served as `application/json` only.",
-             body = serde_json::Value)
-        )
-    )]
-    definition_archetype_adl14_list => archetype_adl14_list
+    OpenApiRouter::new().routes(routes!(definition_archetype_adl14_upload))
 }
 
 guarded_handler! {
@@ -144,13 +57,6 @@ guarded_handler! {
                                           needs the `u` of the caller's \
                                           `template-*` scope beside its `c`.",
              body = String,
-             headers(
-                 ("Location" = String,
-                  description = "`<base_path>/definition/archetype/adl1.4/<archetype_id>` \
-                                 — the URL of the stored archetype. Extension \
-                                 route: the convention is borrowed from the \
-                                 overview's §Location rule, not inherited from it.")
-             ),
              example = json!("openEHR-EHR-COMPOSITION.prescription.v1")),
             NoCredential,
             (status = 403, description = "The authenticated principal carries the \
@@ -175,190 +81,6 @@ guarded_handler! {
     definition_archetype_adl14_upload => archetype_adl14_upload
 }
 
-guarded_handler! {
-    /// Retrieve one ADL 1.4 source archetype
-    /// (`GET /definition/archetype/adl1.4/{archetype_id}`).
-    ///
-    /// **Our own extension — no ITS-REST operation governs this** (module
-    /// docs). The `200`-vs-`404` of this read also answers whether the archetype
-    /// exists.
-    #[utoipa::path(
-        get, path = "/definition/archetype/adl1.4/{archetype_id}", tag = "definition-archetype",
-        params(
-            ("archetype_id" = String, Path,
-             description = "The `ARCHETYPE_ID`. Matched case-insensitively — BASE \
-                            `master05` §\"Composite Identifiers and Case\": two \
-                            identifiers \"identical apart from case … identify the \
-                            same thing\".",
-             example = "openEHR-EHR-COMPOSITION.prescription.v1")
-        ),
-        responses(
-            (status = 200, description = "The stored ADL 1.4 source, byte-for-byte \
-                                          as uploaded, as `text/plain`.",
-             body = String,
-             content_type = "text/plain"),
-            NoCredential,
-            (status = 404, description = "No archetype with that id. This is also \
-                                          the answer for a syntactically malformed \
-                                          `ARCHETYPE_ID`: the store key is an \
-                                          opaque, case-insensitively matched \
-                                          string with no syntactic gate on the \
-                                          read path, so an unparseable id is \
-                                          simply an id nothing is stored under.",
-             body = serde_json::Value)
-        )
-    )]
-    definition_archetype_adl14_get => archetype_adl14_get
-}
-
-// ── ADL 2 archetypes ─────────────────────────────────────────────────────────
-
-guarded_handler! {
-    /// List the stored ADL 2 archetypes (`GET /definition/archetype/adl2`).
-    ///
-    /// **Our own extension — no ITS-REST operation governs this** (module
-    /// docs). It lists the
-    /// artefacts whose concrete AOM2 type is `AUTHORED_ARCHETYPE` (AM AOM2
-    /// §Archetypes), as opposed to the templates and OPTs the released
-    /// `/definition/template/adl2` list already serves.
-    #[utoipa::path(
-        get, path = "/definition/archetype/adl2", tag = "definition-archetype",
-        params(
-            ("offset" = Option<u64>, Query,
-             description = "0-based offset into the id list.",
-             example = 0),
-            ("fetch" = Option<u64>, Query,
-             description = "Number of ids to return from `offset` \
-                            (absent or `0` = all).",
-             example = 20)
-        ),
-        responses(
-            (status = 200, description = "The stored `AUTHORED_ARCHETYPE` HRIDs, \
-                                          ascending; `[]` on an empty store.",
-             body = Vec<String>,
-             example = json!(["openEHR-EHR-OBSERVATION.cnf_count.v1.0.0"])),
-            (status = 400, description = "`offset`/`fetch` is not a non-negative \
-                                          integer.", body = serde_json::Value),
-            NoCredential,
-            (status = 406, description = "An id list is served as \
-                                          `application/json` only.",
-             body = serde_json::Value)
-        )
-    )]
-    definition_archetype_adl2_list => archetype_adl2_list
-}
-
-guarded_handler! {
-    /// Store an ADL 2 source archetype (`POST /definition/archetype/adl2`).
-    ///
-    /// **Our own extension: no ITS-REST operation governs this** (module
-    /// docs). It takes an `AUTHORED_ARCHETYPE` only (AM AOM2 §Archetypes); a
-    /// template, template overlay or operational template goes to the released
-    /// `/definition/template/adl2` upload. The `openehr-adl` engine judges the
-    /// source as the template upload does.
-    #[utoipa::path(
-        post, path = "/definition/archetype/adl2", tag = "definition-archetype",
-        params(
-            ("Content-Type" = Option<String>, Header,
-             description = "`text/plain`: ADL 2 source text (the only body form \
-                            this route accepts). An absent header declares nothing \
-                            to refuse and reads as ADL text.",
-             example = "text/plain")
-        ),
-        request_body(content = String, content_type = "text/plain",
-                     description = "ADL 2 source of an authored archetype. The \
-                                    `ARCHETYPE_HRID` is read out of the source's \
-                                    own header: the client names the resource."),
-        responses(
-            (status = 201, description = "Stored. The body is the stored \
-                                          `ARCHETYPE_HRID`.",
-             body = String,
-             headers(
-                 ("Location" = String,
-                  description = "`<base_path>/definition/archetype/adl2/<archetype_id>`: \
-                                 the URL of the stored archetype."),
-                 ("ferroehr-notices" = String,
-                     description = "OUR EXTENSION (no openEHR spec governs it): how many \
-                                    term bindings of the artefact nobody could verify, as \
-                                    `not-checked=<count>`; absent when there is none."),
-                    ("ferroehr-unverified-bindings" = String,
-                     description = "OUR EXTENSION: those bindings, a list of structured \
-                                    field strings (RFC 9651), each the bound term with the \
-                                    `key` it is bound to, its `terminology`, the code \
-                                    `system` asked about and the `reason`: \
-                                    `no-terminology-server`, `unreachable` or \
-                                    `unknown-to-server`. AOM2 `VETDF` asks for this \
-                                    warning. A long list is cut at 4 KiB, and \
-                                    `ferroehr-notices` still counts all.")
-             ),
-             example = json!("openEHR-EHR-COMPOSITION.cnf_encounter.v1.0.0")),
-            (status = 400, description = "The source does not parse as ADL 2.",
-             body = serde_json::Value),
-            NoCredential,
-            (status = 403, description = "The authenticated principal carries the \
-                                          configured read-only role: this route \
-                                          writes the definition store.",
-             body = serde_json::Value),
-            (status = 409, description = "An artefact with the same HRID, in any \
-                                          case, is already stored. A stored ADL 2 \
-                                          artefact is never replaced.",
-             body = serde_json::Value),
-            (status = 415, description = "The request declares a `Content-Type` \
-                                          other than `text/plain`.",
-             body = serde_json::Value),
-            (status = 422, description = "The source is a template, template \
-                                          overlay or operational template, which \
-                                          this route does not store, or it fails \
-                                          the AOM2 validity rules (the rule codes \
-                                          are carried as the violations).",
-             body = serde_json::Value)
-        )
-    )]
-    definition_archetype_adl2_upload => archetype_adl2_upload
-}
-
-guarded_handler! {
-    /// Retrieve one ADL 2 source archetype
-    /// (`GET /definition/archetype/adl2/{archetype_id}`).
-    ///
-    /// **Our own extension: no ITS-REST operation governs this** (module
-    /// docs). It serves authored archetypes only; a template's source is read
-    /// from the released `/definition/template/adl2/{template_id}`.
-    #[utoipa::path(
-        get, path = "/definition/archetype/adl2/{archetype_id}", tag = "definition-archetype",
-        params(
-            ("archetype_id" = String, Path,
-             description = "The full `ARCHETYPE_HRID`. Matched case-insensitively: \
-                            BASE `master05` §\"Composite Identifiers and Case\".",
-             example = "openEHR-EHR-COMPOSITION.cnf_encounter.v1.0.0")
-        ),
-        responses(
-            (status = 200, description = "The stored ADL 2 source, byte-for-byte \
-                                          as uploaded, as `text/plain`.",
-             body = String,
-             content_type = "text/plain"),
-            NoCredential,
-            (status = 404, description = "No archetype with that HRID; a template's \
-                                          HRID is no archetype's either.",
-             body = serde_json::Value)
-        )
-    )]
-    definition_archetype_adl2_get => archetype_adl2_get
-}
-
-// ── operations ────────────────────────────────────────────────────────────────
-
-/// The `definition_archetype_adl14_list` operation.
-pub(crate) async fn archetype_adl14_list(
-    state: AppState,
-    parts: RequestParts,
-) -> Result<Response, RestError> {
-    let h = &parts.headers;
-    let q = parts.query.as_deref();
-    let ids = state.backend().list_archetypes_adl14(page(q)?).await?;
-    Ok(negotiate::body::respond(h, StatusCode::OK, &ids))
-}
-
 /// The `definition_archetype_adl14_upload` operation.
 pub(crate) async fn archetype_adl14_upload(
     state: AppState,
@@ -375,119 +97,7 @@ pub(crate) async fn archetype_adl14_upload(
     let scope = CredentialScope::current(&state);
     let stored = state.backend().upload_archetype(adl, &scope).await;
     Ok(match scope.judged(stored)? {
-        Ok(archetype_id) => created(&state, h, "adl1.4", &archetype_id),
+        Ok(archetype_id) => negotiate::body::respond(h, StatusCode::CREATED, &archetype_id),
         Err(refusal) => refusal,
-    })
-}
-
-/// The `definition_archetype_adl2_upload` operation.
-pub(crate) async fn archetype_adl2_upload(
-    state: AppState,
-    parts: RequestParts,
-) -> Result<Response, RestError> {
-    let h = &parts.headers;
-    negotiate::require_acceptable(h, &[negotiate::WireFormat::CanonicalJson])?;
-    negotiate::decode::require_text_plain(h)?;
-    let adl = negotiate::decode::text_body(&parts.body)?;
-    let stored = state.backend().archetype_adl2_upload(&adl).await?;
-    let mut resp = created(&state, h, "adl2", &stored.id);
-    negotiate::unverified::set_unverified(&mut resp, &stored.unverified);
-    Ok(resp)
-}
-
-/// The `definition_archetype_adl2_get` operation.
-pub(crate) async fn archetype_adl2_get(
-    state: AppState,
-    parts: RequestParts,
-) -> Result<Response, RestError> {
-    let archetype_id = path_segment(&parts, "archetype_id")?;
-    let adl = state.backend().archetype_adl2_get(&archetype_id).await?;
-    Ok(adl_text_response(adl))
-}
-
-/// The `201` of an archetype upload: the stored id as the body and its
-/// address under the `release` segment (`adl1.4` or `adl2`) as `Location`.
-fn created(state: &AppState, h: &http::HeaderMap, release: &str, archetype_id: &str) -> Response {
-    let location = format!(
-        "{}/definition/archetype/{release}/{}",
-        state.config().api.extensions_path(),
-        urlencoding::encode(archetype_id)
-    );
-    let mut resp = negotiate::body::respond(h, StatusCode::CREATED, &archetype_id);
-    if let Ok(value) = HeaderValue::from_str(&location) {
-        resp.headers_mut().insert(header::LOCATION, value);
-    }
-    resp
-}
-
-/// The `definition_archetype_adl14_get` operation.
-pub(crate) async fn archetype_adl14_get(
-    state: AppState,
-    parts: RequestParts,
-) -> Result<Response, RestError> {
-    let archetype_id = path_segment(&parts, "archetype_id")?;
-    let adl = state.backend().get_archetype(&archetype_id).await?;
-    Ok(adl_text_response(adl))
-}
-
-/// The `definition_archetype_adl2_list` operation.
-pub(crate) async fn archetype_adl2_list(
-    state: AppState,
-    parts: RequestParts,
-) -> Result<Response, RestError> {
-    let h = &parts.headers;
-    let q = parts.query.as_deref();
-    let ids = state.backend().list_archetypes_adl2(page(q)?).await?;
-    Ok(negotiate::body::respond(h, StatusCode::OK, &ids))
-}
-
-/// Render stored ADL source as `text/plain` — the media type the module's
-/// [`ADL_TEXT`] note grounds.
-fn adl_text_response(adl: String) -> Response {
-    let mut resp = (StatusCode::OK, adl).into_response();
-    resp.headers_mut()
-        .insert(header::CONTENT_TYPE, HeaderValue::from_static(ADL_TEXT));
-    resp
-}
-
-/// Read the list cursor from the
-/// `offset` / `fetch` query parameters.
-///
-/// # Errors
-/// A `400` naming the parameter that is negative, no number, or given more
-/// than once.
-pub(crate) fn page(query: Option<&str>) -> Result<Page, RestError> {
-    Ok(Page {
-        item_offset: cursor_param(query, "offset")?,
-        items_to_fetch: cursor_param(query, "fetch")?,
-    })
-}
-
-/// One optional non-negative cursor parameter.
-fn cursor_param(query: Option<&str>, key: &str) -> Result<Option<u64>, RestError> {
-    match params::query_param(query, key)? {
-        None => Ok(None),
-        Some(raw) => match raw.parse::<u64>() {
-            Ok(count) => Ok(Some(count)),
-            Err(_not_a_count) => Err(not_a_count(key, &raw)),
-        },
-    }
-}
-
-/// The `400` of `given`, which is no `offset` or `fetch` a list can start from
-/// or serve (ITS-REST `parameters/query/offset.yaml`: an `integer`, `0`-based).
-pub(super) fn not_a_count(key: &str, given: &str) -> RestError {
-    RestError::from(ApiError::BadRequest(format!(
-        "query parameter `{key}` must be a non-negative integer, got {given:?}"
-    )))
-}
-
-/// Read a required path segment (a missing segment is impossible for a matched
-/// route, so it is a routing bug → `500`).
-pub(super) fn path_segment(parts: &RequestParts, key: &str) -> Result<String, RestError> {
-    parts.path.get(key).cloned().ok_or_else(|| {
-        RestError::from(ApiError::Internal(format!(
-            "missing path parameter `{key}`"
-        )))
     })
 }

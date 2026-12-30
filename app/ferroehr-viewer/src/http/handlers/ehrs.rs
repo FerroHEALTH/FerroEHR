@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! A new EHR and an EHR Extract import: each a form page and the post that
-//! writes to the CDR under the user's own credential, the import with the
-//! CDR's dry run of it first.
+//! writes to the CDR under the user's own credential, the import with
+//! the viewer's check of it first.
 //!
 //! A refusal from the CDR comes back to the form as the `cdr` error, whose
 //! code is the failure's kind and status (`Failure`'s `Display`), and a
@@ -17,7 +17,8 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 use uuid::Uuid;
 
-use crate::cdr::ehrs::{ExtractFormat, NewEhr, Subject};
+use crate::cdr::ehrs::{NewEhr, Subject};
+use crate::cdr::import::{Contents, ExtractFormat};
 use crate::cdr::{Cdr, CdrError};
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::import::Check;
@@ -136,15 +137,21 @@ pub async fn import(
 ) -> laravel::Result<Redirect> {
     let (content, format) = extract_of(input).await?;
     match cdr.import_extract(&credential, content, format).await {
-        Ok(ehr_id) => {
-            Ok(Redirect::to(format!("/patients/{ehr_id}")).with(NOTICE, "extractImported"))
+        Ok(made) => {
+            let notice = if made.noticed {
+                "extractImportedUnchecked"
+            } else {
+                "extractImported"
+            };
+            Ok(Redirect::to(format!("/patients/{}", made.ehr_id)).with(NOTICE, notice))
         }
         Err(error) => refused(&error, "import an EHR Extract"),
     }
 }
 
-/// `POST /patients/import/check`: the CDR's dry run of the import, drawn on
-/// the import page, which keeps the chosen file for the import that follows.
+/// `POST /patients/import/check`: what the viewer finds of the extract before
+/// its import, drawn on the import page, which keeps the chosen file for the
+/// import that follows.
 ///
 /// # Errors
 /// Fails validation with `extract` when the file is neither JSON nor XML or
@@ -155,13 +162,17 @@ pub async fn check(
     Valid(input): Valid<ImportInput>,
 ) -> laravel::Result<Page> {
     let (content, format) = extract_of(input).await?;
-    match cdr.check_extract(&credential, content, format).await {
-        Ok(found) => Ok(inertia::render(
-            "Patients/ImportExtract",
-            props! { check => Check::from(found) },
-        )),
-        Err(error) => refused(&error, "check an EHR Extract"),
-    }
+    let check = match Contents::read(&content, format) {
+        None => Check::malformed(),
+        Some(contents) => match cdr.check_extract(&credential, &contents).await {
+            Ok(found) => Check::of(&contents, found),
+            Err(error) => return refused(&error, "check an EHR Extract"),
+        },
+    };
+    Ok(inertia::render(
+        "Patients/ImportExtract",
+        props! { check => check },
+    ))
 }
 
 /// The content of the posted file and the format it is written in.

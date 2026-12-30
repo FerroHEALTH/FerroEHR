@@ -1,19 +1,15 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The upload of one definition file, a template or an archetype: its input,
-//! the ids of the archetypes the CDR stores that its preview marks, and the
-//! refusals its form draws.
+//! The upload of one definition file: its input and the refusals its form draws.
 
-use futures::future::try_join;
 use http::StatusCode;
 use laravel::http::UploadedFile;
 use laravel::http::middleware::LimitUploads;
 use laravel::validation::invalid;
 
+use crate::cdr::CdrError;
 use crate::cdr::dashboard::Adl;
-use crate::cdr::{Cdr, CdrError, Credential};
-use crate::views::part::Part;
 
 /// The largest file the viewer takes, in bytes. A definition the CKM publishes
 /// is a few megabytes at most, and the CDR has a limit of its own.
@@ -63,20 +59,6 @@ impl DefinitionUpload {
         };
         Ok((adl, content))
     }
-}
-
-/// The ids of the archetypes of both releases the CDR stores, sorted.
-pub async fn held(cdr: &Cdr, credential: &Credential) -> Part<Vec<String>> {
-    let read = try_join(
-        cdr.archetype_ids(credential, Adl::Adl14),
-        cdr.archetype_ids(credential, Adl::Adl2),
-    )
-    .await;
-    Part::of("archetype lists", read, |(mut adl14, adl2)| {
-        adl14.extend(adl2);
-        adl14.sort();
-        adl14
-    })
 }
 
 /// The refusal of the upload `write` that `error` failed, drawn on its form.

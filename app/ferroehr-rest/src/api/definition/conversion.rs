@@ -21,14 +21,13 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use openehr_adl::adl14::opt::{ConvertedRoot, FillEdge, OptConversion};
+use openehr_its::rest::runtime::ApiError;
 
 use crate::api::refusals::NoCredential;
 use crate::api::{RequestParts, guarded_handler};
 use crate::negotiate;
 use crate::overview::error::RestError;
 use crate::state::AppState;
-
-use super::archetype::path_segment;
 
 // NOTE: AM `ADL2/master01-preface.adoc` §Backward Compatibility requires a 1.4 to 2
 // conversion but defines no route or algorithm, so no specification governs
@@ -175,4 +174,14 @@ async fn archetype_adl14_convert(
         StatusCode::OK,
         &Conversion::from(conversion),
     ))
+}
+
+/// Read a required path segment (a missing segment is impossible for a matched
+/// route, so it is a routing bug → `500`).
+fn path_segment(parts: &RequestParts, key: &str) -> Result<String, RestError> {
+    parts.path.get(key).cloned().ok_or_else(|| {
+        RestError::from(ApiError::Internal(format!(
+            "missing path parameter `{key}`"
+        )))
+    })
 }

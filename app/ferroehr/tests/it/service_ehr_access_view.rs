@@ -15,7 +15,7 @@ use ferroehr::service::FerroEhrService;
 use ferroehr::service::ehr::object::EhrObject;
 use ferroehr::service::ehr::scope::Unscoped;
 use ferroehr::service::query::request::AqlQueryRequest;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::service_ehr_access::{
     Caller, administrator, as_caller, excluding, kept, marked, representative, setup, subject,
@@ -299,5 +299,103 @@ async fn a_query_over_every_version_serves_ended_exclusions_to_the_controller_al
                 }
             }
         }
+    }
+}
+
+/// The `EHR_ACCESS` versions of `ehr_id` a query shows `caller` under `scope`.
+async fn versions_shown(
+    svc: &FerroEhrService,
+    ehr_id: EhrId,
+    caller: &Caller,
+    scope: &AqlQueryRequest,
+) -> usize {
+    let aql = format!(
+        "SELECT a FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS EHR_ACCESS a \
+         WHERE e/ehr_id/value = '{ehr_id}'"
+    );
+    let outcome = as_caller(caller, svc.execute_aql(&aql, None, scope))
+        .await
+        .expect("the query runs");
+    outcome.result_set.to_value().expect("the RESULT_SET")["rows"]
+        .as_array()
+        .map_or(0, Vec::len)
+}
+
+/// While an exclusion stands the subject finds no version by a query, reads
+/// the current one without the exclusion, and withdraws over it what they gave
+/// (GDPR Art. 7(3)); the exclusion stays in force (draft access control,
+/// Reading and Writing the Settings).
+#[tokio::test]
+async fn a_consent_is_withdrawn_while_an_exclusion_stands() {
+    let (_db, svc, ehr_id, guardian) = setup().await;
+    let mut given = excluding(kept(guardian), guardian);
+    let mut consent = given["exclusions"][0].clone();
+    consent["name"]["value"] = json!("an invented consent");
+    consent["kind"]["value"] = json!("consent");
+    consent["kind"]["defining_code"]["code_string"] = json!("consent");
+    consent["effect"]["value"] = json!("permit");
+    consent["effect"]["defining_code"]["code_string"] = json!("permit");
+    given["directives"] = json!([consent]);
+    write(&svc, ehr_id, &administrator(), 1, &given)
+        .await
+        .expect("the controller excludes beside the consent");
+
+    let person = subject();
+    let one = AqlQueryRequest {
+        ehr_ids: vec![ehr_id],
+        ..AqlQueryRequest::default()
+    };
+    assert_eq!(versions_shown(&svc, ehr_id, &person, &one).await, 0);
+    let read = as_caller(&person, svc.ehr_object(ehr_id, EhrObject::Access, None))
+        .await
+        .expect("the EHR_ACCESS reads");
+    let uid = read.body["uid"]["value"].as_str().expect("a version id");
+    assert!(uid.ends_with("::2"), "the current version: {uid}");
+    let mut settings = read.body["settings"].clone();
+    assert!(settings.get("exclusions").is_none(), "{settings}");
+    assert!(settings["directives"].is_array(), "{settings}");
+
+    settings
+        .as_object_mut()
+        .expect("the settings")
+        .remove("directives");
+    write(&svc, ehr_id, &person, 2, &settings)
+        .await
+        .expect("the person withdraws the consent");
+    let versions = svc
+        .ehr_access_versions(ehr_id)
+        .await
+        .expect("the versions read");
+    let current = &versions[0].1;
+    assert!(current.get("directives").is_none(), "withdrawn: {current}");
+    assert!(current["exclusions"].is_array(), "carried: {current}");
+}
+
+/// `EHR_STATUS.is_queryable` keeps an EHR out of population queries (RM ehr,
+/// `EHR_STATUS`), so a query that names the EHR in `ehr_id` shows the versions
+/// of its settings all the same.
+#[tokio::test]
+async fn a_query_that_names_the_ehr_shows_the_settings_of_one_not_queryable() {
+    let (_db, svc, ehr_id, _guardian) = setup().await;
+    crate::fixtures::set_not_queryable(&svc, ehr_id).await;
+    let one = AqlQueryRequest {
+        ehr_ids: vec![ehr_id],
+        ..AqlQueryRequest::default()
+    };
+    for (who, caller) in [
+        ("the controller", administrator()),
+        ("the subject", subject()),
+    ] {
+        assert_eq!(
+            versions_shown(&svc, ehr_id, &caller, &one).await,
+            1,
+            "{who} names the EHR"
+        );
+        let population = AqlQueryRequest::default();
+        assert_eq!(
+            versions_shown(&svc, ehr_id, &caller, &population).await,
+            0,
+            "{who} asks every EHR"
+        );
     }
 }

@@ -221,7 +221,8 @@ const ofRecord = (q: string) => q.startsWith('SELECT c/uid/value, ') && !q.inclu
 
 /** A record: its EHR, its clinical lists and newest compositions, and its deletion. */
 export const answers: Answer[] = [
-    get(/openehr\/v1\/ehr\/[0-9a-f-]+/, fixture('ehr.json')),
+    // Every record is here but the one `import-extract.cdr.ts` imports.
+    get(/openehr\/v1\/ehr\/(?!3e8b1f60-)[0-9a-f-]+/, fixture('ehr.json')),
     remove(/openehr\/v1\/admin\/ehr\/[0-9a-f-]+/, done),
     aql(
         'of the problems',

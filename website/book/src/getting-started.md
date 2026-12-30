@@ -124,14 +124,13 @@ The dataset holds:
   than one version, so `LATEST_VERSION` and `ALL_VERSIONS` differ on real
   data, and two carry an attestation, one signed and one pending. One
   composition and one person carry tags.
-- **More than 230 ADL 2 archetypes and 3 ADL 2 templates**, browsable under
-  `extensions/v1/definition/archetype/adl2` and
-  `openehr/v1/definition/template/adl2`. Two of the
-  templates are ADL 2 source templates whose slots the server flattens against
+- **More than 230 ADL 2 archetypes and 3 ADL 2 templates**, the templates listed at
+  `openehr/v1/definition/template/adl2`. Two of them are ADL 2 source
+  templates whose slots the server flattens against
   that archetype library, and the compositions committed from them came out of
   the server's own `…/example` generator.
-- **Five ADL 1.4 archetypes** from the openEHR CKM under
-  `extensions/v1/definition/archetype/adl1.4`.
+- **Five ADL 1.4 archetypes** from the openEHR CKM, each converted to ADL 2 at
+  `extensions/v1/definition/archetype/adl1.4/{archetype_id}/adl2`.
 - **Demographic parties**: persons, a patient `PERSON` for six of the EHRs
   with its identifiers and the record subject it stands for, the healthcare
   provider `ORGANISATION` the sandbox acts for (in two versions), a second

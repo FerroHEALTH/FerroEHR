@@ -11,6 +11,7 @@ use std::future::Future;
 use std::time::Duration;
 
 use crate::fixtures::{composition, uv};
+use crate::service_ehr_access::{access_contribution, administrator, kept};
 use ferroehr::access_policy::ARCHETYPE;
 use ferroehr::error::ServiceError;
 use ferroehr::policy_register::observed::{Seen, scope};
@@ -664,6 +665,37 @@ async fn an_update_admitted_before_a_policy_change_writes_nothing() {
         );
         assert!(!seen.wrote, "refreshed {refreshed}: the run may run again");
         assert_eq!(world.stored().await, 1, "refreshed {refreshed}");
+    }
+}
+
+/// The access settings committed in a CONTRIBUTION admitted before a policy change
+/// are not written, whether or not another request of its replica brought the
+/// shared copies up to date meanwhile.
+#[tokio::test]
+async fn settings_admitted_before_a_policy_change_are_not_written() {
+    for refreshed in [true, false] {
+        let world = Overtaken::new().await;
+        let set = access_contribution(
+            &world.reader,
+            world.ehr,
+            &administrator(),
+            1,
+            &kept(uuid::Uuid::now_v7()),
+        )
+        .await;
+        let write = Box::pin(world.reader.create_ehr_contribution(world.ehr, set));
+        let (outcome, seen) = Box::pin(world.overtaken(refreshed, write)).await;
+        assert!(
+            matches!(outcome, Err(ServiceError::AccessRefreshing(_))),
+            "refreshed {refreshed}: {outcome:?}"
+        );
+        assert!(!seen.wrote, "refreshed {refreshed}: the run may run again");
+        let held: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM clinical.version WHERE kind = 'EHR_ACCESS'")
+                .fetch_one(&world.db.pool())
+                .await
+                .expect("the count");
+        assert_eq!(held, 1, "refreshed {refreshed}");
     }
 }
 

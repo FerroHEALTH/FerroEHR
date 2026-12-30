@@ -14,6 +14,7 @@ mod asked;
 pub mod cards;
 mod duration;
 mod event;
+pub mod faulted;
 pub(crate) mod kinds;
 mod moment;
 pub(crate) mod number;
@@ -256,6 +257,9 @@ impl std::fmt::Debug for Clearing {
 pub struct Field {
     /// The FLAT key of its first occurrence.
     pub key: String,
+    /// The RM path of its node in the template.
+    #[serde(skip)]
+    pub(crate) path: String,
     /// Its name in the template's language.
     pub label: String,
     /// Whether the template says it occurs at least once.
@@ -423,6 +427,7 @@ impl Field {
         let unwritten = is_unwritable(field.node);
         Self {
             key: field.key.clone(),
+            path: field.node.aql_path.clone(),
             label: label(field.node),
             required: field.node.min.is_some_and(|min| min >= 1),
             rm_type: field.node.rm_type.clone(),

@@ -14,7 +14,6 @@ pub mod access_log;
 pub mod access_policy;
 pub mod access_review;
 pub mod access_settings;
-pub mod archetypes;
 pub mod audit;
 pub mod audit_record;
 pub mod caller;
@@ -37,6 +36,7 @@ pub mod faults;
 pub mod filed;
 pub mod give;
 pub mod grants;
+pub mod import;
 pub mod left_out;
 pub mod lifecycle;
 pub mod marks;
@@ -560,7 +560,7 @@ impl Cdr {
             .execute(Request::new(Method::GET, String::from("/status")))
             .await
             .map_err(|source| CdrError::Call { source })?;
-        decode(&answered(answer, StatusCode::OK)?)
+        decode(&answered(answer, &[StatusCode::OK])?)
     }
 
     /// Checks a CDR account's user name and password with a read every
@@ -603,18 +603,18 @@ impl Cdr {
         expected: StatusCode,
     ) -> Result<Answer, CdrError> {
         self.declare(&mut request, credential).await?;
-        self.exchange(base, request, credential, expected).await
+        self.exchange(base, request, credential, &[expected]).await
     }
 
     /// Sends `request` as it is below `base` as the user and returns its
-    /// answer when the CDR answered `expected`; any other status is a
+    /// answer when the CDR answered one of `expected`; any other status is a
     /// [`CdrError::Status`].
     async fn exchange(
         &self,
         base: &Url,
         mut request: Request,
         credential: &Credential,
-        expected: StatusCode,
+        expected: &[StatusCode],
     ) -> Result<Answer, CdrError> {
         // NOTE: RFC 3881 §5.3.2: the network access point is the user's, "which may be distinct
         // from the server that performed the action", so the CDR's audit record needs it.
@@ -649,8 +649,8 @@ fn detailed(mut request: Request) -> Result<Request, CdrError> {
 }
 
 /// `answer` when the CDR answered `expected`, else its status as a refusal.
-fn answered(answer: Answer, expected: StatusCode) -> Result<Answer, CdrError> {
-    if answer.status() == expected {
+fn answered(answer: Answer, expected: &[StatusCode]) -> Result<Answer, CdrError> {
+    if expected.contains(&answer.status()) {
         Ok(answer)
     } else {
         Err(CdrError::Status {

@@ -292,36 +292,23 @@ back from a backup only.
 
 ## Archetype sources (a FerroEHR extension)
 
-Beyond operational templates, FerroEHR can also hold the **source archetypes**
-they were built from, so a deployment can keep its definition material in one
-place. ITS-REST defines no archetype routes, so they sit under the extensions
-root, `/ferroehr/rest/extensions/v1`, beside the openEHR API, and every route
-below is relative to it:
+An ADL 2 archetype is stored with the templates built on it: [`ferroehr definitions
+load`](installation/config-cli.md#ferroehr-definitions-load) takes it as a file, and
+`POST /definition/template/adl2` in a request.
 
-| Route | What it does |
-|---|---|
-| `GET|POST /definition/archetype/adl1.4` | List the stored ADL 1.4 archetype ids; upload one as `text/plain` ADL source. An upload replaces the archetype of the same id, which a SMART token needs `template-*.cu` for |
-| `GET /definition/archetype/adl1.4/{archetype_id}` | Retrieve the stored source verbatim |
-| `GET|POST /definition/archetype/adl2` | List the stored ADL 2 archetypes; upload one as `text/plain` ADL source |
-| `GET /definition/archetype/adl2/{archetype_id}` | Retrieve the stored source verbatim |
+An **ADL 1.4 archetype** is stored to be converted to ADL 2. ITS-REST defines no archetype
+routes, so the upload is our own, under the extensions root
+`/ferroehr/rest/extensions/v1`: `POST /definition/archetype/adl1.4` with the source as
+`text/plain`.
 
-Properties worth knowing before you build on these:
-
-- **They are our own design.** The openEHR REST API provisions operational
-  templates only: it declares no archetype resource, no count, and no delete.
-  These routes realize the openEHR *service model*'s archetype operations, which
-  the released wire never surfaced, so they are excluded from openEHR wire
-  conformance.
-- **The archetype id is the client's, never assigned.** An ADL 1.4 upload reads
-  it out of the source's own `archetype` header, and a re-upload of the same id
-  **replaces** it (there is no conflict branch: the service operation is
-  replace-or-create). Success is **201** with the id in the body and a
-  `Location`.
-- **Ids match case-insensitively**, and a malformed id on a read is simply a
-  **404**; nothing is stored under it.
+- **The archetype id is the client's, never assigned.** The upload reads it out of the
+  source's own `archetype` header, and a re-upload of the same id **replaces** it, which a
+  SMART token needs `template-*.cu` for. Success is **201** with the id in the body.
 - **Writes respect the read-only role.** A principal carrying the configured
-  read-only role is refused **403** before the store is touched. Uploads that do
-  not parse or fail the phase-1 validity catalogue are **422**.
+  read-only role is refused **403** before the store is touched. An upload that does
+  not parse or fails the phase-1 validity catalogue is **422**.
+- **No route lists the archetypes or answers a source.** Keep the sources where you
+  author them.
 
 ### Converting ADL 1.4 to ADL 2 (a FerroEHR extension)
 

@@ -56,10 +56,12 @@ struct Save {
     /// Where the CDR takes the next version, and where it serves them.
     at: String,
     versions: String,
-    /// Where the CDR serves the latest version.
+    /// Where the CDR serves the latest version, empty when AQL reads it.
     latest: String,
-    /// Whether AQL reads the latest version and a contribution commits the next.
+    /// Whether a contribution commits the next version.
     contributed: bool,
+    /// Whether the query for a version of the access settings shows it.
+    queried: bool,
     /// The change type and the reason of the write's audit.
     audit: (&'static str, Option<&'static str>),
     /// The page a save opens.
@@ -99,16 +101,16 @@ fn access(shown: Value, kept: &[usize]) -> Save {
             })
         })
         .collect();
-    let at = format!("{EXTENSIONS}/ehr/{EHR}/ehr_access");
     Save {
         page: format!("/patients/{EHR}/access"),
         verb: "PUT",
         form: json!({"directives": rows, "reason": REASON}),
         shown,
-        latest: at.clone(),
-        at,
+        latest: format!("{EXTENSIONS}/ehr/{EHR}/ehr_access"),
+        at: format!("{API}/ehr/{EHR}/contribution"),
         versions: format!("{EXTENSIONS}/ehr/{EHR}/versioned_ehr_access"),
-        contributed: false,
+        contributed: true,
+        queried: true,
         audit: ("251", Some(REASON)),
         opens: format!("/patients/{EHR}/access"),
     }
@@ -130,6 +132,7 @@ fn status() -> Save {
         at,
         versions: format!("{API}/ehr/{EHR}/versioned_ehr_status"),
         contributed: false,
+        queried: true,
         audit: ("251", Some(REASON)),
         opens: format!("/patients/{EHR}/status"),
     }
@@ -150,6 +153,7 @@ fn directory() -> Save {
         at,
         versions: format!("{API}/ehr/{EHR}/directory"),
         contributed: false,
+        queried: true,
         audit: ("251", Some(REASON)),
         opens: format!("/patients/{EHR}/directory"),
     }
@@ -188,6 +192,7 @@ fn party(uid: &str, segment: &str, identifier: &str) -> Save {
         latest: format!("{versions}/version"),
         versions,
         contributed: false,
+        queried: true,
         audit: ("251", None),
         opens: format!("/parties/{uid}"),
     }
@@ -217,6 +222,7 @@ fn care(end: bool) -> Save {
         versions: format!("{EXTENSIONS}/demographic/versioned_party_relationship/{CARE}"),
         latest: String::new(),
         contributed: true,
+        queried: true,
         audit: ("251", None),
         opens: page,
     }
@@ -226,6 +232,10 @@ fn care(end: bool) -> Save {
 fn saves() -> Vec<Save> {
     vec![
         access(document("ehr-access.json"), &[0, 2]),
+        Save {
+            queried: false,
+            ..access(document("ehr-access.json"), &[0, 2])
+        },
         status(),
         directory(),
         party(WARD, "group", "W4"),
@@ -290,13 +300,22 @@ async fn over(
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     viewer.serve_record().await.expect("the record's reads");
-    let verb = if save.contributed {
+    if save.latest.is_empty() {
         serve_care(&viewer, &json!([held])).await;
-        "POST"
     } else {
+        if !save.queried {
+            // The form's version is the current one until the save lands.
+            Mock::given(method("GET"))
+                .and(path(&save.latest))
+                .respond_with(ResponseTemplate::new(200).set_body_json(&save.shown))
+                .up_to_n_times(1)
+                .with_priority(1)
+                .mount(&viewer.cdr)
+                .await;
+        }
         serve(&viewer, &save.latest, held).await;
-        "PUT"
-    };
+    }
+    let verb = if save.contributed { "POST" } else { "PUT" };
     let subject = format!("{API}/ehr/{EHR}/ehr_status");
     serve(&viewer, &subject, &document("ehr-status.json")).await;
     let next = save.next();
@@ -306,9 +325,18 @@ async fn over(
             .serve_version(&at, VersionLifecycleState::Complete, content)
             .await;
         serve(&viewer, &format!("{}/{uid}", save.at), content).await;
-        viewer
-            .serve_queried_state(uid, VersionLifecycleState::Complete)
-            .await;
+        if save.queried {
+            viewer
+                .serve_access_version(uid, VersionLifecycleState::Complete, content)
+                .await;
+            viewer
+                .serve_queried_state(uid, VersionLifecycleState::Complete)
+                .await;
+        } else {
+            viewer
+                .serve_queried(&["CONTAINS EHR_ACCESS a", uid], r#"{"q":"","rows":[]}"#)
+                .await;
+        }
     }
     let login = (viewer.provider.uri(), USER);
     let history = succession(save.replaces(), &next, audit, (&login.0, login.1));

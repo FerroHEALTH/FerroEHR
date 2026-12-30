@@ -1,0 +1,1 @@
+- The summary of a record in the viewer shows the allergies and intolerances first: at the head of the page on a phone and at the top of the column beside the vital signs on a wide screen. They stood last, under the medication (#8760).

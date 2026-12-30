@@ -44,6 +44,7 @@ export const results = {
     high: 'High',
     low: 'Low',
     none: 'The CDR returned no laboratory result.',
+    back: 'Back to the list',
     unnamed: 'Unnamed analyte',
     source: 'Read from openEHR-EHR-CLUSTER.laboratory_test_analyte.v1 in openEHR-EHR-OBSERVATION.laboratory_test_result.v1. A flag is the normal status the result carries, or its place against the normal range it carries.',
 };

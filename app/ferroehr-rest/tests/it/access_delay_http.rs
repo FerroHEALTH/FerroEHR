@@ -776,12 +776,14 @@ async fn a_write_of_the_settings_tells_the_person_of_no_held_composition() {
         directive["data"] = json!([crate::access_category_http::category("Patient-Summaries")]);
         settings["directives"] = json!([directive]);
         let body = crate::ehr_access_write_http::ehr_access(&settings);
-        let write = common::req("PUT", format!("{EXT}/ehr/{own}/ehr_access"))
+        let gina_commits = json!({ "_type": "PARTY_IDENTIFIED",
+            "identifiers": [{ "_type": "DV_IDENTIFIER", "issuer": ISSUER, "id": "gina" }] });
+        let set = crate::ehr_access_write_http::contribution_of(&body, &current, &gina_commits);
+        let write = common::req("POST", format!("{BASE}/ehr/{own}/contribution"))
             .auth(&gina)
-            .if_match(format!("\"{current}\""))
-            .json(body.to_string());
+            .json(set.to_string());
         let (status, headers, body) = common::send(&app, write.build()).await;
-        assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+        assert_eq!(status, StatusCode::CREATED, "{body}");
         assert_eq!(
             headers.get("covers-nothing").and_then(|v| v.to_str().ok()),
             named,

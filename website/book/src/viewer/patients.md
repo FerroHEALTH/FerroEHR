@@ -95,20 +95,22 @@ refusal with the CDR's status. The new record opens once the CDR made it.
 `EXTRACT`, in JSON or XML. A file that opens with neither JSON nor XML is
 refused before the CDR is asked.
 
-**Check** sends the file to the CDR's `POST {extensions}/message/import-check`,
-which writes nothing, and draws what it found: whether the file parses as an
-EHR Extract, whether the CDR already holds the EHR or its subject, whether
-every template the compositions name is uploaded, and whether every
-composition version passes its template. A failed check names the missing
-templates and counts the versions that fail, never their content. A check the
-CDR did not make, as for a file it cannot read or a version whose template is
-missing, says *Not checked*. The CDR stores
-imported compositions as they are, so the import waits until every check
-passes: upload a missing template, then check again. A different file needs
-its own check.
+**Check** writes nothing. The viewer reads the file and draws what it found:
+whether the file is an EHR Extract of a whole EHR, whether the CDR already holds
+the EHR (`GET /ehr/{ehr_id}`) or a record of its subject (AQL), and whether every
+template the compositions name is uploaded (`GET /definition/template/adl1.4` and
+`/adl2`). It names the missing templates and never the content of the file. For a
+file it cannot read, the other checks say *Not checked*. The import waits until
+every check passes: upload a missing template, then check again. A different file
+needs its own check.
 
 **Import** sends the checked file to `POST {extensions}/message/import`,
-which makes a new EHR from it, and opens the new record.
+which makes a new EHR from it, and opens the new record. Only now does the CDR
+check each composition against its template. It stores one that does not pass as
+well, and the viewer then says that some compositions did not pass a template or
+hold codes nobody checked. The CDR may hold an EHR of the subject that the check
+did not find, such as one that is not queryable: it then refuses the import and
+stores nothing.
 
 ![The Import EHR Extract page with a file chosen](img/import-extract.png)
 
@@ -118,7 +120,7 @@ which makes a new EHR from it, and opens the new record.
 
 [The same page in the dark theme](img/import-check-dark.png)
 
-![A check before an import that failed: 2 of 4 checks passed, a template is missing, and the import button is disabled](img/import-check-failed.png)
+![A check before an import that failed: 2 of 3 checks passed, a template is missing, and the import button is disabled](img/import-check-failed.png)
 
 [The same page in the dark theme](img/import-check-failed-dark.png)
 
@@ -249,7 +251,8 @@ which then reads "Mean over 24 hours".
 
 The **Summary** shows the record's four latest compositions with their
 composer and start time, beside three lists read by AQL with the EHR id as
-the query's one parameter (ITS-REST 1.1.0, `POST /query/aql`):
+the query's one parameter (ITS-REST 1.1.0, `POST /query/aql`). The allergies stand
+first, so they are in sight when the record opens:
 
 - **Problems:** `openEHR-EHR-EVALUATION.problem_diagnosis.v1`, the name
   (`at0002`) and the onset (`at0077`).
@@ -272,7 +275,7 @@ draft** when it was given up. A draft over a finished version takes its place in
 every list, so the summary names such drafts at the top, each with a link to the
 latest finished version.
 
-![A record's summary: the latest vital signs with their NEWS2 score, the recent compositions, the problems, the medication and the allergies of an invented patient](img/record-summary.png)
+![A record's summary: the allergies, the latest vital signs with their NEWS2 score, the recent compositions, the problems and the medication of an invented patient](img/record-summary.png)
 
 [The same page in the dark theme](img/record-summary-dark.png)
 
@@ -342,7 +345,8 @@ a coded list and a field the template does not have before the CDR is asked,
 and writes no composition at a site without a territory. A refusal from the
 CDR keeps your input and shows its status: `400` for a document it cannot
 read, `403` for a write the access policy does not let you make, `409` for a
-conflict and `422` for a composition the template refuses.
+conflict and `422` for a composition the template refuses. For a `422` the form
+marks each value the CDR names, and names a refused place it has no field for.
 
 ![The new composition form, built from the vital signs template](img/composition-new.png)
 
@@ -423,7 +427,8 @@ a band between its two limits (a dashed line where it has one), and a table of e
 receiving laboratory. Units are written as on the Summary. The flag is the normal status the value carries or,
 when it carries none, its place against the normal range it carries
 (RM 1.2.0 `DV_ORDERED.normal_range`). Each result's time opens the
-composition that holds it.
+composition that holds it. On a phone the picked result comes into view, and **Back to
+the list** returns to the analytes.
 
 A result with a bound shows it, such as "< 5 ng/L", and is flagged from the
 normal range only when every value it can be lies outside it. The chart joins
@@ -794,9 +799,8 @@ and binds everyone, with its kind, its effect and an optional period from
 one day to another in the site's time zone. A restriction and an opt-out
 always deny. Every other part of a kept directive stays as stored. The
 **Note** is the version's audit description. **Commit version N** sends the
-settings with `If-Match` naming the version the form showed, change type
-modification (`PUT /ehr/{ehr_id}/ehr_access` below the extensions path, the
-CDR's own extension; no ITS-REST endpoint governs it). When someone
+settings as a contribution over the version the form showed, change type
+modification (`POST /ehr/{ehr_id}/contribution`). When someone
 committed newer settings since the form opened, the form keeps your input
 and says so; any other refusal shows the CDR's status.
 

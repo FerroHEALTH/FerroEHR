@@ -144,10 +144,20 @@ impl World {
         scope: &str,
         members: &[Value],
     ) -> (StatusCode, bool, String) {
+        self.commit_with(ehr, self.bearer(scope), members).await
+    }
+
+    /// [`Self::commit_into`] with the credential `bearer`.
+    async fn commit_with(
+        &self,
+        ehr: &str,
+        bearer: String,
+        members: &[Value],
+    ) -> (StatusCode, bool, String) {
         let set = self.stated(json!({ "_type": "CONTRIBUTION", "versions": members,
             "audit": audit("249", "creation") }));
         let request = req("POST", format!("{BASE}/ehr/{ehr}/contribution"))
-            .auth(self.bearer(scope))
+            .auth(bearer)
             .json(set.to_string())
             .build();
         let (status, headers, said) = send(&self.app, request).await;
@@ -335,6 +345,44 @@ async fn a_grant_for_one_template_covers_no_member_of_another() {
             world.assert_refused(&scope, &among, what).await;
         }
     }
+}
+
+/// A grant to read and update without `c` writes no settings, a person's own
+/// app in the context of their record included: the CONTRIBUTION asks for `c`
+/// before it asks each member for its own.
+#[tokio::test]
+async fn a_grant_to_update_alone_writes_no_settings() {
+    let world = World::new().await;
+    let set = [world.settings().await];
+    world
+        .assert_refused("user/composition-*.ru", &set, "a user's grant")
+        .await;
+    let before = world.held().await;
+    let own = token(
+        &world.issuer.uri(),
+        "patient/composition-*.ru",
+        &json!({ "ehrId": world.ehr }),
+    );
+    let (status, challenged, said) = world.commit_with(&world.ehr, own, &set).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{said}");
+    assert!(challenged, "the scope's refusal: {said}");
+    assert_eq!(world.held().await, before, "nothing is stored");
+}
+
+/// A grant to create and to update opens the settings to nobody: the gate-keeper
+/// rule decides behind the scope, as it does for any credential.
+#[tokio::test]
+async fn a_grant_that_covers_the_settings_leaves_them_to_their_keepers() {
+    let world = World::new().await;
+    let before = world.held().await;
+    let set = [world.settings().await];
+    let (status, challenged, said) = world
+        .commit_into(&world.ehr, "user/composition-*.cu", &set)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{said}");
+    assert!(!challenged, "the scope covers the member: {said}");
+    assert!(said.contains("gate-keeper"), "{said}");
+    assert_eq!(world.held().await, before, "nothing is stored");
 }
 
 /// A refusal is the same for an object this server does not hold, one of another

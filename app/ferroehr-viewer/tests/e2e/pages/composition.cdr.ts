@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { done, fixture, get, json, lifecycleState, post, put, read, type Answer } from '../answer.ts';
+import { done, fixture, get, json, lifecycleState, post, problem, put, read, type Answer } from '../answer.ts';
 import { BRANCHED, SENDER } from '../branched.ts';
 
 /** The magnitude that makes the stub refuse a new composition as the template would, `422`, and a new version as stale, `412`. */
@@ -61,6 +61,24 @@ function refused(document: unknown): boolean {
     if (document === REFUSED_MAGNITUDE) return true;
     return typeof document === 'object' && document !== null && Object.values(document).some(refused);
 }
+
+/** The entry of the temperature in the template. */
+const ENTRY = '/content[openEHR-EHR-OBSERVATION.body_temperature.v2]';
+
+/** The CDR's refusal of a new composition: the value of the temperature, and a part of its entry the form does not ask. */
+const notAllowed = problem({
+    type: 'https://ferroehr.eu/docs/latest/using-the-api/problems.html#validation-failed',
+    title: 'The content fails validation',
+    status: 422,
+    detail: 'the content fails validation at 2 path(s)',
+    errors: [
+        {
+            path: `${ENTRY}/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude`,
+            detail: 'out of range',
+        },
+        { path: `${ENTRY}/protocol[at0020]`, detail: 'a part is missing' },
+    ],
+});
 
 /** The invented professional the CDR knows the signed-in user as, under another name than the token has. */
 const caller = {
@@ -228,9 +246,7 @@ export const answers: Answer[] = [
         json(historyOf(parts[0] ?? '')),
     ),
     post(/openehr\/v1\/ehr\/[0-9a-f-]+\/composition/, (asked) =>
-        refused(JSON.parse(asked.body))
-            ? json({ message: 'the template refuses the composition' }, 422)
-            : { status: 201, headers: { etag: `W/"${CREATED}"` } },
+        refused(JSON.parse(asked.body)) ? notAllowed : { status: 201, headers: { etag: `W/"${CREATED}"` } },
     ),
     put(/openehr\/v1\/ehr\/[0-9a-f-]+\/composition\/[^/]+/, ({ body, ifMatch, lifecycle }) => {
         const document = JSON.parse(body) as Version['data'];

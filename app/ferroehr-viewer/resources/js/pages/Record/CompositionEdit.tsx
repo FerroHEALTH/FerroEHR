@@ -158,7 +158,7 @@ function Amend({
                             <AlertDescription>{t.stale}</AlertDescription>
                         </Alert>
                     ) : null}
-                    <RefusalAlert code={errors.cdr} explain={t.refusals} />
+                    <RefusalAlert code={errors.cdr} explain={t.refusals} where={errors.refused} />
                     {formError ? <FieldError>{formError}</FieldError> : null}
                     <p className="text-muted-foreground text-sm">{t.note}</p>
                     <div className="flex flex-wrap gap-2">

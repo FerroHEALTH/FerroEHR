@@ -145,7 +145,8 @@ impl Cdr {
         request
             .header("openehr-template-id", template_id)
             .map_err(|source: ClientError| CdrError::Call { source })?;
-        self.commit(credential, request, StatusCode::CREATED).await
+        self.commit(credential, request, &[StatusCode::CREATED])
+            .await
     }
 
     /// Commits `composition` as the next version of a composition, and answers
@@ -158,7 +159,7 @@ impl Cdr {
     /// one form that holds every part of a composition.
     ///
     /// # Errors
-    /// Returns [`CdrError::Status`] for any answer but `204`, among them the
+    /// Returns [`CdrError::Status`] for any answer but `200` and `204`, among them the
     /// `412` of a `replaces` that is no longer the latest version, the `400`
     /// of a composition the CDR cannot read and the `422` of one the
     /// template or the lifecycle refuses, [`CdrError::Shape`] for an answer
@@ -182,23 +183,31 @@ impl Cdr {
             .and_then(|()| request.header(AUDIT_DETAILS, audit))
             .and_then(|()| request.json_body(composition, None))
             .map_err(|source: ClientError| CdrError::Call { source })?;
-        self.commit(credential, request, StatusCode::NO_CONTENT)
-            .await
+        self.commit(
+            credential,
+            request,
+            &[StatusCode::OK, StatusCode::NO_CONTENT],
+        )
+        .await
     }
 
     /// Sends the commit `request` and reads the committed version's id from
-    /// the `ETag` of the `expected` answer.
+    /// the `ETag` of an answer of one of the `expected` statuses.
+    ///
+    /// It asks for the representation, since the CDR lists the nodes it refuses
+    /// with it alone ([`CdrError::faults`]).
     async fn commit(
         &self,
         credential: &Credential,
         mut request: Request,
-        expected: StatusCode,
+        expected: &[StatusCode],
     ) -> Result<VersionUid, CdrError> {
         request
-            .header("Prefer", "return=minimal")
+            .header("Prefer", "return=representation")
             .map_err(|source: ClientError| CdrError::Call { source })?;
+        self.declare(&mut request, credential).await?;
         let answer = self
-            .answer(&self.api, request, credential, expected)
+            .exchange(&self.api, request, credential, expected)
             .await?;
         // NOTE: ITS-REST 1.1.0 overview, "ETag and Last-Modified": the ETag of a
         // committed version is its VERSION.uid.value, an OBJECT_VERSION_ID.

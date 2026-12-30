@@ -41,9 +41,6 @@ pub fn web(route: &mut Router) {
         handlers::access_review::routes(route);
         handlers::access_settings::routes(route);
         handlers::aql::routes(route);
-        handlers::archetype::routes(route);
-        handlers::archetype_upload::routes(route);
-        handlers::archetypes::routes(route);
         handlers::audit::routes(route);
         handlers::audit_record::routes(route);
         handlers::build::routes(route);

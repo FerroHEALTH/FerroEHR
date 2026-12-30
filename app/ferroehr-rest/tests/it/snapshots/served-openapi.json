@@ -2610,88 +2610,6 @@
       }
     },
     "/ferroehr/rest/extensions/v1/definition/archetype/adl1.4": {
-      "get": {
-        "tags": [
-          "definition-archetype"
-        ],
-        "summary": "List the stored ADL 1.4 source archetypes\n(`GET /definition/archetype/adl1.4`).",
-        "description": "**Our own extension — no ITS-REST operation governs this** (module\ndocs). The cursor is `offset` / `fetch`, the released template list's own\nparameter names.",
-        "operationId": "definition_archetype_adl14_list",
-        "parameters": [
-          {
-            "name": "offset",
-            "in": "query",
-            "description": "0-based offset into the id list (absent = from the first item). Extension route — not a released wire parameter.",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int64",
-              "minimum": 0
-            },
-            "example": 0
-          },
-          {
-            "name": "fetch",
-            "in": "query",
-            "description": "Number of ids to return from `offset` (absent or `0` = all).",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int64",
-              "minimum": 0
-            },
-            "example": 20
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The stored ADL 1.4 `ARCHETYPE_ID`s, ascending. An empty store answers `200` with `[]` — an empty collection is a successful read, not a `404`.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                "example": [
-                  "openEHR-EHR-COMPOSITION.prescription.v1"
-                ]
-              }
-            }
-          },
-          "400": {
-            "description": "`offset`/`fetch` is not a non-negative integer.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No valid credential.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "406": {
-            "description": "The `Accept` header cannot be satisfied: an id list has no canonical-XML or Simplified representation, so it is served as `application/json` only.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      },
       "post": {
         "tags": [
           "definition-archetype"
@@ -2728,14 +2646,6 @@
         "responses": {
           "201": {
             "description": "Stored. The body is the stored `ARCHETYPE_ID`. A re-upload of an existing id REPLACES it and answers `201` too — the operation is replace-or-create, so there is no conflict branch to report. Replacing needs the `u` of the caller's `template-*` scope beside its `c`.",
-            "headers": {
-              "Location": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "`<base_path>/definition/archetype/adl1.4/<archetype_id>` — the URL of the stored archetype. Extension route: the convention is borrowed from the overview's §Location rule, not inherited from it."
-              }
-            },
             "content": {
               "text/plain": {
                 "schema": {
@@ -2777,60 +2687,6 @@
           },
           "422": {
             "description": "The source does not parse as ADL 1.4, or fails the ADL 1.4 / AOM 1.4 phase-1 validity catalogue; the offending rule-code mnemonics are carried as the error detail.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/ferroehr/rest/extensions/v1/definition/archetype/adl1.4/{archetype_id}": {
-      "get": {
-        "tags": [
-          "definition-archetype"
-        ],
-        "summary": "Retrieve one ADL 1.4 source archetype\n(`GET /definition/archetype/adl1.4/{archetype_id}`).",
-        "description": "**Our own extension — no ITS-REST operation governs this** (module\ndocs). The `200`-vs-`404` of this read also answers whether the archetype\nexists.",
-        "operationId": "definition_archetype_adl14_get",
-        "parameters": [
-          {
-            "name": "archetype_id",
-            "in": "path",
-            "description": "The `ARCHETYPE_ID`. Matched case-insensitively — BASE `master05` §\"Composite Identifiers and Case\": two identifiers \"identical apart from case … identify the same thing\".",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "example": "openEHR-EHR-COMPOSITION.prescription.v1"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The stored ADL 1.4 source, byte-for-byte as uploaded, as `text/plain`.",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No valid credential.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No archetype with that id. This is also the answer for a syntactically malformed `ARCHETYPE_ID`: the store key is an opaque, case-insensitively matched string with no syntactic gate on the read path, so an unparseable id is simply an id nothing is stored under.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2905,271 +2761,6 @@
           },
           "422": {
             "description": "The stored source no longer converts: it does not parse, a specialised archetype's parent is not stored, or the result carries a node ADL 2 has no syntax for. The same status an archetype upload answers for a source it cannot accept.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/ferroehr/rest/extensions/v1/definition/archetype/adl2": {
-      "get": {
-        "tags": [
-          "definition-archetype"
-        ],
-        "summary": "List the stored ADL 2 archetypes (`GET /definition/archetype/adl2`).",
-        "description": "**Our own extension — no ITS-REST operation governs this** (module\ndocs). It lists the\nartefacts whose concrete AOM2 type is `AUTHORED_ARCHETYPE` (AM AOM2\n§Archetypes), as opposed to the templates and OPTs the released\n`/definition/template/adl2` list already serves.",
-        "operationId": "definition_archetype_adl2_list",
-        "parameters": [
-          {
-            "name": "offset",
-            "in": "query",
-            "description": "0-based offset into the id list.",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int64",
-              "minimum": 0
-            },
-            "example": 0
-          },
-          {
-            "name": "fetch",
-            "in": "query",
-            "description": "Number of ids to return from `offset` (absent or `0` = all).",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int64",
-              "minimum": 0
-            },
-            "example": 20
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The stored `AUTHORED_ARCHETYPE` HRIDs, ascending; `[]` on an empty store.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                "example": [
-                  "openEHR-EHR-OBSERVATION.cnf_count.v1.0.0"
-                ]
-              }
-            }
-          },
-          "400": {
-            "description": "`offset`/`fetch` is not a non-negative integer.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No valid credential.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "406": {
-            "description": "An id list is served as `application/json` only.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "definition-archetype"
-        ],
-        "summary": "Store an ADL 2 source archetype (`POST /definition/archetype/adl2`).",
-        "description": "**Our own extension: no ITS-REST operation governs this** (module\ndocs). It takes an `AUTHORED_ARCHETYPE` only (AM AOM2 §Archetypes); a\ntemplate, template overlay or operational template goes to the released\n`/definition/template/adl2` upload. The `openehr-adl` engine judges the\nsource as the template upload does.",
-        "operationId": "definition_archetype_adl2_upload",
-        "parameters": [
-          {
-            "name": "Content-Type",
-            "in": "header",
-            "description": "`text/plain`: ADL 2 source text (the only body form this route accepts). An absent header declares nothing to refuse and reads as ADL text.",
-            "required": false,
-            "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "example": "text/plain"
-          }
-        ],
-        "requestBody": {
-          "description": "ADL 2 source of an authored archetype. The `ARCHETYPE_HRID` is read out of the source's own header: the client names the resource.",
-          "content": {
-            "text/plain": {
-              "schema": {
-                "type": "string"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "Stored. The body is the stored `ARCHETYPE_HRID`.",
-            "headers": {
-              "Location": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "`<base_path>/definition/archetype/adl2/<archetype_id>`: the URL of the stored archetype."
-              },
-              "ferroehr-notices": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "OUR EXTENSION (no openEHR spec governs it): how many term bindings of the artefact nobody could verify, as `not-checked=<count>`; absent when there is none."
-              },
-              "ferroehr-unverified-bindings": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "OUR EXTENSION: those bindings, a list of structured field strings (RFC 9651), each the bound term with the `key` it is bound to, its `terminology`, the code `system` asked about and the `reason`: `no-terminology-server`, `unreachable` or `unknown-to-server`. AOM2 `VETDF` asks for this warning. A long list is cut at 4 KiB, and `ferroehr-notices` still counts all."
-              }
-            },
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                },
-                "example": "openEHR-EHR-COMPOSITION.cnf_encounter.v1.0.0"
-              }
-            }
-          },
-          "400": {
-            "description": "The source does not parse as ADL 2.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No valid credential.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The authenticated principal carries the configured read-only role: this route writes the definition store.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "An artefact with the same HRID, in any case, is already stored. A stored ADL 2 artefact is never replaced.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "415": {
-            "description": "The request declares a `Content-Type` other than `text/plain`.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "The source is a template, template overlay or operational template, which this route does not store, or it fails the AOM2 validity rules (the rule codes are carried as the violations).",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/ferroehr/rest/extensions/v1/definition/archetype/adl2/{archetype_id}": {
-      "get": {
-        "tags": [
-          "definition-archetype"
-        ],
-        "summary": "Retrieve one ADL 2 source archetype\n(`GET /definition/archetype/adl2/{archetype_id}`).",
-        "description": "**Our own extension: no ITS-REST operation governs this** (module\ndocs). It serves authored archetypes only; a template's source is read\nfrom the released `/definition/template/adl2/{template_id}`.",
-        "operationId": "definition_archetype_adl2_get",
-        "parameters": [
-          {
-            "name": "archetype_id",
-            "in": "path",
-            "description": "The full `ARCHETYPE_HRID`. Matched case-insensitively: BASE `master05` §\"Composite Identifiers and Case\".",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "example": "openEHR-EHR-COMPOSITION.cnf_encounter.v1.0.0"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The stored ADL 2 source, byte-for-byte as uploaded, as `text/plain`.",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No valid credential.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No archetype with that HRID; a template's HRID is no archetype's either.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4247,7 +3838,7 @@
             }
           },
           "400": {
-            "description": "`ehr_id` is not a UUID, `version_uid` is not an OBJECT_VERSION_ID, or `version_at_time` is not an extended ISO 8601 date-time.",
+            "description": "`ehr_id` is not a UUID, or `version_at_time` is not an extended ISO 8601 date-time.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4277,305 +3868,7 @@
             }
           },
           "404": {
-            "description": "No such EHR, an EHR an EHDS restriction or opt-out hides from the caller, or no EHR_ACCESS version at the addressed version or instant.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "406": {
-            "description": "The `Accept` header cannot be satisfied: EHR_ACCESS is not templated, so no Simplified Format serves it, and a read that carries the EHR_ACCESS is `application/json` only, since no canonical-XML class maps its settings.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "OUR OWN EXTENSION — no openEHR spec governs runtime specification-generation selection. The stored version body uses openEHR specification surface this deployment's active `spec_profile` does not define, so it is refused rather than served under a generation set that cannot express it — and never down-converted. Reachable only where `spec_profile = \"stable\"` is configured; the body names switching back to `development` as the remedy.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "EHR_ACCESS"
-        ],
-        "summary": "Replace the `EHR_ACCESS` of an EHR (`PUT /ehr/{ehr_id}/ehr_access`).\n**Our own extension** (module docs).",
-        "operationId": "ehr_access_update",
-        "parameters": [
-          {
-            "name": "ehr_id",
-            "in": "path",
-            "description": "The EHR, by `EHR.ehr_id.value`.",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "If-Match",
-            "in": "header",
-            "description": "The current EHR_ACCESS version uid, double-quoted, or the weak `W/\"…\"` form the reads emit. It becomes the new version's `preceding_version_uid`.",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "Prefer",
-            "in": "header",
-            "description": "`return=minimal` (the default, `204`), `return=identifier` (`200` with `{\"uid\"}`) or `return=representation` (`200` with the EHR_ACCESS).",
-            "required": false,
-            "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          {
-            "name": "openehr-version",
-            "in": "header",
-            "description": "Committal metadata for the new version, as on the ITS-REST `EHR_STATUS` update.",
-            "required": false,
-            "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          {
-            "name": "openehr-audit-details",
-            "in": "header",
-            "description": "Committal AUDIT_DETAILS, as on the ITS-REST `EHR_STATUS` update. `change_type` defaults to `251|modification|`; a stated committer who is not the caller is `403`.",
-            "required": false,
-            "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          }
-        ],
-        "requestBody": {
-          "description": "The whole EHR_ACCESS, its `settings` the `ACCESS_DIRECTIVE_SETTINGS` of the EHR's directives.",
-          "content": {
-            "application/json": {
-              "schema": {}
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Replaced, with the identifier or the EHR_ACCESS the `Prefer` header asked for. `ETag`, `Last-Modified` and `Location` name the new version.",
-            "headers": {
-              "covers-nothing": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "The directives that name a category of data and cover no composition of the record now, as `directives[0], directives[2]`; absent when there is none."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "204": {
-            "description": "Replaced. `ETag`, `Last-Modified` and `Location` name the new version.",
-            "headers": {
-              "covers-nothing": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "The directives that name a category of data and cover no composition of the record now, as `directives[0], directives[2]`; absent when there is none."
-              }
-            }
-          },
-          "400": {
-            "description": "`ehr_id` is not a UUID, `If-Match` is absent or not a version uid, or the body is not an EHR_ACCESS.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No valid credential.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The caller is neither an administrator nor a gate-keeper of the current settings, changes the controller's marking or exclusions, states a committer who is not the caller, or the role, scope or ABAC layer refuses the write.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No such EHR, an EHR an EHDS restriction or opt-out hides from the caller, or an EHR with no EHR_ACCESS.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "406": {
-            "description": "The `Accept` header wins canonical XML, which no class maps the settings to.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "OUR OWN EXTENSION — no openEHR spec governs runtime specification-generation selection. The stored version body uses openEHR specification surface this deployment's active `spec_profile` does not define, so it is refused rather than served under a generation set that cannot express it — and never down-converted. Reachable only where `spec_profile = \"stable\"` is configured; the body names switching back to `development` as the remedy.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "412": {
-            "description": "`If-Match` does not name the current EHR_ACCESS version. The answer carries the current version's `ETag` and `Last-Modified`.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "415": {
-            "description": "The `Content-Type` is not `application/json`: a Simplified Format, or canonical XML, which no class maps the settings from.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "The body parses and breaks the reference model or the access settings' rules.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/ehr_access/{version_uid}": {
-      "get": {
-        "tags": [
-          "EHR_ACCESS"
-        ],
-        "summary": "Read the `EHR_ACCESS` of an EHR at a version\n(`GET /ehr/{ehr_id}/ehr_access/{version_uid}`). **Our own extension**\n(module docs).",
-        "operationId": "ehr_access_get_by_version_id",
-        "parameters": [
-          {
-            "name": "ehr_id",
-            "in": "path",
-            "description": "The EHR, by `EHR.ehr_id.value`.",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "version_uid",
-            "in": "path",
-            "description": "The version, its full `object_id::creating_system_id::version_tree_id`; one naming another system is `404`.",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The bare EHR_ACCESS of that version, its weak `ETag` and its `Last-Modified`.",
-            "headers": {
-              "redacted": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "`marking` when the caller is a gate-keeper who is not the subject, who reads the settings without their marking and a version without its `signature`."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "400": {
-            "description": "`ehr_id` is not a UUID, `version_uid` is not an OBJECT_VERSION_ID, or `version_at_time` is not an extended ISO 8601 date-time.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No valid credential.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The access evaluator refuses the caller this EHR, naming its `refused-*` code, or the role, scope or ABAC layer refuses the read.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No such EHR, an EHR an EHDS restriction or opt-out hides from the caller, or no EHR_ACCESS version at the addressed version or instant.",
+            "description": "No such EHR, an EHR an EHDS restriction or opt-out hides from the caller, or no EHR_ACCESS version at the addressed instant.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4710,7 +4003,7 @@
             }
           },
           "400": {
-            "description": "`ehr_id` is not a UUID, `version_uid` is not an OBJECT_VERSION_ID, or `version_at_time` is not an extended ISO 8601 date-time.",
+            "description": "`ehr_id` is not a UUID, or `version_at_time` is not an extended ISO 8601 date-time.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4740,7 +4033,7 @@
             }
           },
           "404": {
-            "description": "No such EHR, an EHR an EHDS restriction or opt-out hides from the caller, or no EHR_ACCESS version at the addressed version or instant.",
+            "description": "No such EHR, an EHR an EHDS restriction or opt-out hides from the caller, or no EHR_ACCESS version at the addressed instant.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5043,101 +4336,6 @@
           },
           "409": {
             "description": "The target id cannot be used for an import here, or the imported `EHR_STATUS` names a subject another EHR already holds (one EHR per subject, RM ehr `master04` §EHR Status).",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "415": {
-            "description": "The request `Content-Type` is neither `application/json` nor `application/xml`.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/ferroehr/rest/extensions/v1/message/import-check": {
-      "post": {
-        "tags": [
-          "message"
-        ],
-        "summary": "Check an EXTRACT before it is imported (`POST /message/import-check`).",
-        "description": "**Our own extension, no ITS-REST operation governs this** (module\ndocs). It runs `import_ehr` as far as its admission and validates every\ncomposition version against its operational template, and writes\nnothing: the import replays each `ORIGINAL_VERSION` unchanged (RM common\n`master06` §Copying) without re-validating it (#2988, #7791).",
-        "operationId": "message_import_check",
-        "parameters": [
-          {
-            "name": "ehr_id",
-            "in": "query",
-            "description": "Optional: the EHR id the import would create, as `POST /message/import` takes it.",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "description": "The canonical `EXTRACT` the import would read.",
-          "content": {
-            "application/json": {
-              "schema": {},
-              "example": {
-                "_type": "EXTRACT"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "What the import would find. `ehr_id` is the EHR it would create, when known; `refusal` is the status and message the import would answer, or null when it would pass; `compositions` holds one entry per composition version, with its `version_uid`, its `template_id` and its `outcome` (`valid`, `template_missing`, `invalid` with its `violations`, or `no_data`).",
-            "content": {
-              "application/json": {
-                "schema": {},
-                "example": {
-                  "ehr_id": "7d44b88c-4199-4bad-97dc-d78268e01398",
-                  "refusal": null,
-                  "compositions": [
-                    {
-                      "version_uid": "8849182c-82ad-4088-a07f-48ead4180515::source.example::1",
-                      "template_id": "vital_signs.v1",
-                      "outcome": "valid",
-                      "violations": []
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "`ehr_id` is not a well-formed UUID, or the body does not decode as an `EXTRACT`.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No valid credential.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The caller may not import, so the check tells it nothing.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -18332,6 +17530,12 @@
                 },
                 "description": "`return=minimal` | `return=identifier` | `return=representation` — the preference the service honoured (§\"Representation details negotiation\")."
               },
+              "covers-nothing": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION: the directives of the EHR_ACCESS this CONTRIBUTION commits that name a category of data and covered no composition of the record before this CONTRIBUTION, as `directives[0], directives[2]`; absent when there is none."
+              },
               "ferroehr-notices": {
                 "schema": {
                   "type": "string"
@@ -18489,6 +17693,16 @@
           },
           "422": {
             "description": "The CONTRIBUTION was well-formed but cannot be followed (`Requests_and_responses.md` §\"HTTP status codes\", the `422` row: \"The request was well-formed but was unable to be followed due to semantic errors\"). Every trigger below is OUR OWN assignment, adjudicated — the released operation declares only `400`/`404`/`409`: an empty `versions: []` (NewContribution sets no `minItems` and RM CONTRIBUTION declares no invariant, so the rejection itself is ours); a malformed envelope `uid` (not a HIER_OBJECT_ID UUID); a `change_type` — on a member or on the envelope — that is not a code of the openEHR `audit_change_type` group (`AUDIT_DETAILS.Change_type_valid`); a `249|creation|` member carrying a `preceding_version_uid` (the UNASSIGNED mirror of the released directional `400` trigger — creation makes a NEW VERSIONED_OBJECT, RM common master06 §Contributions); `data` on a `523|deleted|` member (its data \"is set to Void\", RM common master06 §Contributions) or on a `666|attestation|` member (an attestation adds no content); missing `data` on a creation or modification member (a `523`/`666` member with no `preceding_version_uid` is the released first-version `400`); a member whose object kind is out of the contribution's scope (a demographic PARTY in an EHR CONTRIBUTION); a `commit_audit` failing the AUDIT_DETAILS invariants (empty `system_id`, a committer that decodes but breaks its own PARTY_PROXY invariants); a `lifecycle_state` outside the openEHR `version_lifecycle_state` group, a `666|attestation|` member's included (it is checked against the group although an attestation stores no lifecycle state); an `UPDATE_ATTESTATION` failing its `ATTESTATION` attributes (`reason`, `is_pending`, `items`); a Simplified-Format body without the `openehr-template-id` header or not fitting that template; and any member failing template or RM-invariant validation — each member is validated exactly as the direct commit route would validate it, relaxed for a `553|incomplete|` lifecycle (master06 §\"Incomplete Content\"). An envelope without `audit` or `audit.change_type`, an audit whose `committer` is absent or not a canonical `PARTY_PROXY`, and a member that OMITS the required `lifecycle_state` or that states a `uid` or `contribution` (the server assigns both, RM common master06), is a `400` shape failure, not a `422`. `other_input_version_uids` is recorded; other undeclared members are ignored.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The change-set was not committed and may be sent again: it changes access settings while the journal of withdrawals cannot be written, or the server is overloaded or still renews what it judges access on. `Retry-After` hints when to ask again. OUR OWN DESIGN: no ITS-REST operation declares the status.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -24835,7 +24049,7 @@
     },
     {
       "name": "definition-archetype",
-      "description": "ADL 1.4 / ADL 2 archetype provisioning, which the released Definition API does not cover (it provisions operational templates only). OUR OWN EXTENSION: no ITS-REST operation governs these routes."
+      "description": "The upload of an ADL 1.4 archetype and its conversion to ADL 2, which the released Definition API does not cover (it provisions operational templates only). OUR OWN EXTENSION: no ITS-REST operation governs these routes."
     },
     {
       "name": "EHR_ACCESS",

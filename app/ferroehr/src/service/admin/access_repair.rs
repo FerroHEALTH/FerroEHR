@@ -31,16 +31,20 @@
 
 use serde_json::Value;
 
+use crate::access_eval::record::Decision;
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
+use crate::service::ehr::access::written_marking;
 use crate::service::ehr::access_settings::{EhrAccessSettings, check_written_settings};
+use crate::service::ehr::access_view::MARKING;
 use crate::service::response::ResourceMeta;
+use crate::storage::version_repo::ehr_access::current_ehr_access_body;
 use crate::storage::version_repo::read::VersionAt;
-use crate::system_log::event::EventActionCode;
+use crate::system_log::event::{AuditEvent, EventActionCode};
 use crate::versioning::Kind;
-use crate::versioning::audit::change_type;
+use crate::versioning::audit::{AuditInput, change_type};
 use crate::versioning::change::{Change, Committed, Write, WriteEnvelope};
 use crate::versioning::object_version_id::{TreeId, object_version_id};
 use crate::versioning::read::VersionRead;
@@ -133,17 +137,12 @@ impl FerroEhrService {
                  {preceding_version_uid}"
             )));
         }
-        let level = marked_level(&settings)
-            .or_else(|| current.canonical.get("settings").and_then(marked_level));
+        let level = settings
+            .get(MARKING)
+            .and_then(marked_level)
+            .or_else(|| stored_level(&current.canonical));
         let mut record = self.mark_record(EventActionCode::Update, ehr_id, None, SETTINGS);
-        // NOTE: draft access control, Refusals: setting or clearing a marking is an entry
-        // naming the level, the one set or, for a clearing, the one cleared (#6057).
-        record.decided = level.map(|level| {
-            Box::new(crate::access_eval::record::Decision {
-                confidentiality: Some(level),
-                ..crate::access_eval::record::Decision::default()
-            })
-        });
+        record.decided = level.map(decided_at).map(Box::new);
         let replacing = self.replace_ehr_access_settings(
             ehr_id,
             (vo_id, tip, current.canonical),
@@ -158,6 +157,56 @@ impl FerroEhrService {
             committed.tree,
             committed.time_committed,
         ))
+    }
+
+    /// The access record of the change of the settings, when `changes` hold a
+    /// version of the `EHR_ACCESS` of `ehr_id`, stamped before the transaction
+    /// it is written in, whose instant the version takes.
+    pub(in crate::service) fn settings_act(
+        &self,
+        ehr_id: EhrId,
+        changes: &[(AuditInput, Change)],
+    ) -> Option<AuditEvent> {
+        let written = changes
+            .iter()
+            .any(|(_, change)| change.kind() == Kind::EhrAccess);
+        if !(written && self.audit_enabled()) {
+            return None;
+        }
+        // NOTE: our own design (#8361), a CONTRIBUTION names no settings in its own record, so the
+        // act is recorded beside it, and a replay after a restore finds what it withdrew.
+        let mut act = self.mark_record(EventActionCode::Update, ehr_id, None, SETTINGS);
+        crate::system_log::stamp_origin(&mut act);
+        Some(act)
+    }
+
+    /// Puts into `act`, the record of the controller's change of the settings of
+    /// `ehr_id`, the level of the marking `changes` set, or of the one they
+    /// replace. Anyone else's commit carries a marking they may not know of, so
+    /// its record names no level.
+    ///
+    /// # Errors
+    /// The storage error of the read of the settings `tx` replaces.
+    pub(in crate::service) async fn name_marking(
+        &self,
+        tx: &mut sqlx::PgConnection,
+        ehr_id: EhrId,
+        changes: &[(AuditInput, Change)],
+        act: &mut AuditEvent,
+    ) -> Result<(), ServiceError> {
+        if !self.settings_caller_on(ehr_id).administrator() {
+            return Ok(());
+        }
+        let mut level = set_level(changes);
+        if level.is_none()
+            && let Some(body) = current_ehr_access_body(tx, ehr_id).await?
+        {
+            let stored = serde_json::from_str(&body)
+                .map_err(|e| ServiceError::internal("read a stored EHR_ACCESS body", e))?;
+            level = stored_level(&stored);
+        }
+        act.decided = level.map(decided_at).map(Box::new);
+        Ok(())
     }
 
     /// Writes `settings` again as the `EHR_ACCESS.settings` of `ehr_id`, after a
@@ -296,9 +345,34 @@ impl FerroEhrService {
     }
 }
 
-/// The level of the marking `settings` carry, when it is above `N`.
-fn marked_level(settings: &Value) -> Option<Confidentiality> {
-    let level = settings.get("marking")?.get("confidentiality")?;
+/// What the record of a change of a marking of `level` names.
+fn decided_at(level: Confidentiality) -> Decision {
+    // NOTE: draft access control, Refusals: setting or clearing a marking is an entry
+    // naming the level, the one set or, for a clearing, the one cleared (#6057).
+    Decision {
+        confidentiality: Some(level),
+        ..Decision::default()
+    }
+}
+
+/// The level of the marking a version of the `EHR_ACCESS` in `changes` sets,
+/// when it is above `N`.
+fn set_level(changes: &[(AuditInput, Change)]) -> Option<Confidentiality> {
+    changes
+        .iter()
+        .filter(|(_, change)| change.kind() == Kind::EhrAccess)
+        .find_map(|(_, change)| written_marking(change).and_then(marked_level))
+}
+
+/// The level of the marking the `EHR_ACCESS` `stored` carries, when it is above
+/// `N`.
+fn stored_level(stored: &Value) -> Option<Confidentiality> {
+    stored.get("settings")?.get(MARKING).and_then(marked_level)
+}
+
+/// The level of `marking`, when it is above `N`.
+fn marked_level(marking: &Value) -> Option<Confidentiality> {
+    let level = marking.get("confidentiality")?;
     // NOTE: our own design, a level that does not decode is refused by the settings check
     // the commit runs, so it never names an entry's label.
     let level = openehr_its::json::from_canonical_value(level).ok()?;

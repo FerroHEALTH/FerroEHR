@@ -32,7 +32,7 @@ pub fn routes(route: &mut Router) {
     route.get("/templates", index);
 }
 
-/// The list of templates or archetypes a `GET` asks for.
+/// The list of templates a `GET` asks for.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct DefinitionQuery {

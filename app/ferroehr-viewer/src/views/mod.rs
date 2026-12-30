@@ -15,8 +15,6 @@ pub mod access_rules;
 pub mod access_settings;
 pub mod activity;
 pub mod aql;
-pub mod archetype;
-pub mod archetypes;
 pub mod audit;
 pub mod audit_record;
 pub mod build;

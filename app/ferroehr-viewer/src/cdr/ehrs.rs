@@ -1,19 +1,14 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The writes that make or load a whole EHR, and the check before a load.
+//! The write that makes a new EHR: the ITS-REST 1.1.0 EHR API's `POST /ehr` or
+//! `PUT /ehr/{ehr_id}`.
 //!
-//! A new EHR is the ITS-REST 1.1.0 EHR API's `POST /ehr` or
-//! `PUT /ehr/{ehr_id}`; an EHR Extract import is the CDR's own
-//! `POST {extensions}/message/import`, with its dry run
-//! `POST {extensions}/message/import-check` first.
-//!
-//! No subject id, name or extract content reaches a request line: the subject
-//! travels in the `EHR_STATUS` body and the extract is the body.
+//! No subject id reaches a request line: the subject travels in the
+//! `EHR_STATUS` body.
 
 use std::fmt;
 
-use http::header::HeaderValue;
 use http::{Method, StatusCode};
 use openehr_base::v1_3::base_types::identification::archetype_id::ArchetypeId;
 use openehr_base::v1_3::base_types::identification::generic_id::GenericId;
@@ -119,88 +114,6 @@ struct Value {
     value: Uuid,
 }
 
-/// The CDR's answer to an import, naming the EHR it made.
-#[derive(Deserialize)]
-struct Imported {
-    uid: Uuid,
-}
-
-/// The CDR's dry run of an import (`POST {extensions}/message/import-check`):
-/// the refusal the import would answer and a finding per composition version.
-///
-/// The refusal's message and each violation stay unread: they may quote the
-/// extract's content, and the page names only what failed.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct ExtractCheck {
-    /// The refusal the import would answer, or `None` when it would pass.
-    pub refusal: Option<CheckRefusal>,
-    /// One finding per composition version, in extract order.
-    pub compositions: Vec<CompositionFinding>,
-}
-
-/// The refusal the import would answer, by its status alone.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub struct CheckRefusal {
-    /// The HTTP status the import would answer.
-    pub status: u16,
-}
-
-/// How one composition version fares against its operational template.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct CompositionFinding {
-    /// The `archetype_details.template_id` the composition names.
-    pub template_id: Option<String>,
-    /// The finding.
-    pub outcome: Outcome,
-}
-
-/// The finding on one composition version.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Outcome {
-    /// It passes the validation a commit runs.
-    Valid,
-    /// The CDR holds no operational template of the name it gives.
-    TemplateMissing,
-    /// It fails the validation a commit runs.
-    Invalid,
-    /// The version carries no data, so nothing is checked.
-    NoData,
-}
-
-/// How an EHR Extract file is written.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ExtractFormat {
-    /// Canonical JSON.
-    Json,
-    /// Canonical XML.
-    Xml,
-}
-
-impl ExtractFormat {
-    /// The format `content` is written in, read from its first character
-    /// past any white space and byte order mark, or `None` for neither.
-    // NOTE: no specification governs this: our own design; a file that opens with neither `{`, `[`
-    // nor `<` is no extract the CDR reads, so the failed guess is the answer.
-    #[must_use]
-    pub fn of(content: &[u8]) -> Option<Self> {
-        let start = content.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(content);
-        match start.iter().find(|byte| !byte.is_ascii_whitespace())? {
-            b'{' | b'[' => Some(Self::Json),
-            b'<' => Some(Self::Xml),
-            _ => None,
-        }
-    }
-
-    /// The `Content-Type` the import is sent with.
-    fn content_type(self) -> &'static str {
-        match self {
-            Self::Json => "application/json",
-            Self::Xml => "application/xml",
-        }
-    }
-}
-
 impl Cdr {
     /// Creates the EHR `new` describes and answers its id: `POST /ehr`, or
     /// `PUT /ehr/{ehr_id}` for a given id, each with the `EHR_STATUS` and
@@ -229,56 +142,6 @@ impl Cdr {
             .await?;
         let created: Created = super::decode(&answer)?;
         Ok(created.ehr_id.value)
-    }
-
-    /// Imports a whole EHR from the EHR Extract `content`
-    /// (`POST {extensions}/message/import`) and answers the id of the EHR it
-    /// made.
-    ///
-    /// # Errors
-    /// Returns [`CdrError::Status`] for any answer but `201`, among them the
-    /// `400` of an extract the CDR cannot read and the `409` of an EHR or a
-    /// subject it already holds, and the errors of the call.
-    pub async fn import_extract(
-        &self,
-        credential: &Credential,
-        content: Vec<u8>,
-        format: ExtractFormat,
-    ) -> Result<Uuid, CdrError> {
-        let mut request = Request::new(Method::POST, String::from("/message/import"));
-        request.raw_body(
-            content,
-            Some(HeaderValue::from_static(format.content_type())),
-        );
-        let answer = self
-            .answer(&self.extensions, request, credential, StatusCode::CREATED)
-            .await?;
-        let imported: Imported = super::decode(&answer)?;
-        Ok(imported.uid)
-    }
-
-    /// Checks the EHR Extract `content` the way an import would and answers
-    /// what the CDR found, writing nothing
-    /// (`POST {extensions}/message/import-check`).
-    ///
-    /// # Errors
-    /// Returns [`CdrError::Status`] for any answer but `200`, among them the
-    /// `403` of an account that may not import, and the errors of the call.
-    pub async fn check_extract(
-        &self,
-        credential: &Credential,
-        content: Vec<u8>,
-        format: ExtractFormat,
-    ) -> Result<ExtractCheck, CdrError> {
-        let mut request = Request::new(Method::POST, String::from("/message/import-check"));
-        request.raw_body(
-            content,
-            Some(HeaderValue::from_static(format.content_type())),
-        );
-        let answer = self
-            .answer(&self.extensions, request, credential, StatusCode::OK)
-            .await?;
-        super::decode(&answer)
     }
 }
 
@@ -334,17 +197,5 @@ mod tests {
             "the body reads back as it was written"
         );
         assert!(status.subject.external_ref.is_none());
-    }
-
-    #[test]
-    fn a_file_is_read_as_json_or_xml_by_its_first_character() {
-        assert_eq!(
-            ExtractFormat::of(b"\xEF\xBB\xBF  {}"),
-            Some(ExtractFormat::Json)
-        );
-        assert_eq!(ExtractFormat::of(b"[{}]"), Some(ExtractFormat::Json));
-        assert_eq!(ExtractFormat::of(b"\n<?xml"), Some(ExtractFormat::Xml));
-        assert_eq!(ExtractFormat::of(b"EXTRACT"), None);
-        assert_eq!(ExtractFormat::of(b"   "), None);
     }
 }

@@ -53,6 +53,7 @@ use crate::preferences::Locale;
 use crate::views::composition::text;
 use crate::views::edited::{EditedComposition, Unsaved};
 use crate::views::form::Form;
+use crate::views::form::faulted::Faulted;
 use crate::views::form::refusal::Unwritten;
 use crate::views::lifecycle::States;
 use crate::views::part::Part;
@@ -273,8 +274,9 @@ pub(super) fn document(
 /// # Errors
 /// Fails validation with `template`, `start`, `setting`, `territory`,
 /// `composer` or `values` for a form that gives no composition, with
-/// `values.{key}` for a value its input refuses, and with `cdr`, the
-/// failure's code, for any refusal or failure of the CDR.
+/// `values.{key}` for a value its input or the CDR refuses, with `refused` for
+/// a refused place that is no field, and with `cdr`, the failure's code, for any
+/// other refusal or failure of the CDR.
 pub async fn create(
     cdr: Inject<Cdr>,
     site: Inject<Site>,
@@ -290,8 +292,11 @@ pub async fn create(
         cdr.web_template(&credential, template),
         cdr.caller(&credential),
     );
-    let (form, composer) = match read {
-        Ok((wt, known)) => (Form::blank(&wt), composer(known, User::of(&held).as_ref())),
+    let (wt, form, composer) = match read {
+        Ok((wt, known)) => {
+            let form = Form::blank(&wt);
+            (wt, form, composer(known, User::of(&held).as_ref()))
+        }
         Err(error) => return refused(CREATE, &error),
     };
     let event = Event {
@@ -305,7 +310,7 @@ pub async fn create(
         .await
     {
         Ok(uid) => Ok(Redirect::to(page(ehr_id, &uid)).with(NOTICE, "compositionCreated")),
-        Err(error) => refused(CREATE, &error),
+        Err(error) => unsaved(CREATE, &error, (&form, &wt), &input.values, &[]),
     }
 }
 
@@ -530,8 +535,8 @@ impl std::fmt::Debug for NewVersionInput {
 /// carries, `template` for a version of no template,
 /// `values` or `values.{key}` for a form that gives no document, `version`
 /// when a newer version was saved since the form was drawn, `values.{key}`
-/// with `unlisted` when the CDR refuses a composition that keeps a value its
-/// template does not allow, and `cdr` for any other refusal or failure of the
+/// with `unlisted` or `refused` when the CDR refuses that value, `refused` for a
+/// refused place that is no field, and `cdr` for any other refusal or failure of the
 /// CDR.
 pub async fn update(
     cdr: Inject<Cdr>,
@@ -598,28 +603,63 @@ pub async fn update(
                     |version| committed(&cdr, &credential, ehr_id, version),
                 )
                 .await;
-            match landed.and_then(|version| version.parse().ok()) {
-                Some(saved) => saved,
-                None => return unsaved(WRITE, &error, &edited.unlisted(&input.values)),
-            }
+            let Some(saved) = landed.and_then(|version| version.parse().ok()) else {
+                let kept = edited.unlisted(&input.values);
+                return unsaved(WRITE, &error, (edited.form(), &wt), &input.values, &kept);
+            };
+            saved
         }
     };
     Ok(Redirect::to(page(ehr_id, &saved)).with(NOTICE, "compositionSaved"))
 }
 
-/// The form error of a save the CDR refused: `unlisted` at each of `kept`, the
-/// stored values its template does not allow, for a `422`, else as [`refused`].
+/// The form errors of a composition the CDR refused: for a `422` `unlisted` at
+/// each of `kept`, the stored values its template does not allow, `refused` at
+/// each field the CDR names, and as `refused` beside `cdr` the names of the places
+/// that are no field; else as [`refused`].
 ///
-/// NOTE: our own design (#8276), the CDR judges the whole composition, so such a value stops
-/// the save of any other field.
-fn unsaved<T>(write: &'static str, error: &CdrError, kept: &[&str]) -> laravel::Result<T> {
-    if kept.is_empty() || error.refused() != Some(StatusCode::UNPROCESSABLE_ENTITY) {
+/// NOTE: our own design (#8276, #8761), the CDR judges the whole composition, so such a value
+/// stops the save of any other field.
+fn unsaved<T>(
+    write: &'static str,
+    error: &CdrError,
+    (form, wt): (&Form, &WebTemplate),
+    values: &BTreeMap<String, Option<String>>,
+    kept: &[&str],
+) -> laravel::Result<T> {
+    if error.refused() != Some(StatusCode::UNPROCESSABLE_ENTITY) {
         return refused(write, error);
     }
-    raise(
-        kept.iter()
-            .map(|key| Refused::new(format!("values.{key}"), "unlisted")),
-    )
+    let told = form.faulted(&wt.tree, &error.faults(), values);
+    let mut errors = InvalidInput::new();
+    for key in kept {
+        errors.add(format!("values.{key}"), "unlisted");
+    }
+    for field in form
+        .fields()
+        .filter(|field| told.fields.contains(&field.key))
+    {
+        let is_kept = field
+            .all_inputs()
+            .any(|input| kept.contains(&input.key.as_str()));
+        if !is_kept {
+            errors.add(format!("values.{}", field.first_key()), "refused");
+        }
+    }
+    if !told.places.is_empty() {
+        errors.add("cdr", error.failure().to_string());
+        errors.add("refused", told.places.join("; "));
+    }
+    if kept.is_empty() && told == Faulted::default() {
+        return refused(write, error);
+    }
+    tracing::warn!(
+        write,
+        fields = told.fields.len(),
+        places = told.places.len(),
+        "the CDR refused a composition"
+    );
+    Err(errors.into())
 }
 
 /// The composition the version `version` of the record `ehr_id` holds, in

@@ -730,11 +730,15 @@ async fn a_care_role_in_a_records_settings_is_held_to_the_bound_value_set() {
                 "value": "openEHR-EHR-EHR_ACCESS.generic.v1" } },
         "name": { "_type": "DV_TEXT", "value": "EHR Access" },
         "settings": common::directive_settings(&[directive("deny", "SPRF")]) });
-    let put_whole = common::req("PUT", format!("{EXT}/ehr/{ehr_id}/ehr_access"))
+    let set = crate::ehr_access_write_http::contribution_of(
+        &whole,
+        current,
+        &crate::ehr_access_gate::committer("root"),
+    );
+    let put_whole = common::req("POST", format!("{BASE}/ehr/{ehr_id}/contribution"))
         .auth(common::basic_credential("root"))
-        .header(header::IF_MATCH, &format!("\"{current}\""))
         .prefer_representation()
-        .json(whole.to_string())
+        .json(set.to_string())
         .build();
     let (status, answer) = common::send_json(&app, put_whole).await;
     names(status, &answer, role);

@@ -4,6 +4,11 @@ How to move a running deployment to a new release, and how long a release is sup
 
 <!-- toc -->
 
+- **Before you upgrade to v6.0.0-rc21, save your ADL 1.4 sources.** From that release on
+  no address answers the source of a stored ADL 1.4 archetype. While the old release still
+  runs, `GET {extensions}/definition/archetype/adl1.4` lists them and `GET
+  {extensions}/definition/archetype/adl1.4/{archetype_id}` answers one. Save each that you
+  keep nowhere else. The upgrade deletes none, and compositions are not affected.
 - **Upgrade in place within v6; the migrations are append-only.** A released
   migration is never edited again, so a database created by an earlier v6
   release takes the new release's migrations on top of the ones it already
@@ -345,6 +350,57 @@ How to move a running deployment to a new release, and how long a release is sup
   delete the line, there is nothing to put in its place. `name`, `birth_date` and
   `sex` of the same section stay. `ferroehr config check` of the new release finds the
   key before you switch.
+- **The access settings are written with a CONTRIBUTION from v6.0.0-rc21 on.** In place of `PUT
+  {extensions}/ehr/{ehr_id}/ehr_access`, send `POST /ehr/{ehr_id}/contribution`
+  with one `EHR_ACCESS` version whose `preceding_version_uid` is the current
+  version; its answer carries the `covers-nothing` header. In place of `GET
+  {extensions}/ehr/{ehr_id}/ehr_access/{version_uid}`, ask `SELECT a FROM EHR e
+  CONTAINS VERSION v[ALL_VERSIONS] CONTAINS EHR_ACCESS a WHERE e/ehr_id/value =
+  $ehr_id AND v/uid/value = $version_uid`. **Look at four things in your application:**
+  - **The write needs one more scope.** The `PUT` asked for `composition-*.u`, the
+    CONTRIBUTION asks for `composition-*.c` beside it. An app with `patient/composition-*.ru` can
+    no longer withdraw a consent until its grant holds `c`. The query needs
+    `aql-*.s`.
+  - **The query does not answer a patient's own app in every case.** It names the EHR in
+    the `ehr_id` parameter of the request too, else a patient or a representative gets
+    `403`. Without that parameter it gives no row for an EHR that is not queryable, to
+    anyone. With it or without it, it gives no row to anyone but the controller while the
+    current settings hold an exclusion the controller made. The removed `GET` gave the
+    version without the exclusion.
+  - **An earlier version by its time works in those cases, with the
+    `composition-*.r` of the removed `GET`.** Read `GET
+    {extensions}/ehr/{ehr_id}/versioned_ehr_access/revision_history`, take the
+    `time_committed` of the version, and send `GET
+    {extensions}/ehr/{ehr_id}/ehr_access?version_at_time=<time_committed>`. The answer
+    leaves the exclusions out, and its `uid` says which version it is.
+  - **The answer of the write is that of a CONTRIBUTION.** Its `ETag` names the
+    CONTRIBUTION and not the new version, and a `412` carries no `ETag` of the current
+    version. Read the next `preceding_version_uid` from `GET
+    {extensions}/ehr/{ehr_id}/ehr_access`. The body states the committer, which the `PUT`
+    filled in.
+- **No check runs before the import of an EHR Extract from v6.0.0-rc21 on.** `POST
+  {extensions}/message/import-check` is gone. Ask first whether the CDR holds the EHR
+  (`GET /ehr/{ehr_id}`), an EHR of its subject (`GET /ehr` with `subject_id` and
+  `subject_namespace`) and the templates the compositions name (`GET
+  /definition/template/adl1.4` and `/adl2`). **Three things an application no longer
+  learns before the import:**
+  - whether each composition passes its template, and what is wrong with one that does
+    not. The import stores it all the same. Its `ferroehr-notices` header counts these
+    versions, and [each version lists its own
+    findings](beyond-core/messaging.md#importing-and-cloning-across-systems).
+  - whether a code of a value set that only your terminology server knows is a right
+    one. The import does not ask that server, so nobody judges such a code any more: it
+    is counted as `not-checked`.
+  - whether the import would be refused for another reason. It says so when it runs, and
+    then stores nothing.
+- **No operation lists archetypes or answers their source from v6.0.0-rc21 on.** An
+  application reads templates, with `GET /definition/template/adl1.4` and `/adl2`, and a
+  template names the archetypes it uses. `ferroehr definitions load` stores an ADL 2
+  archetype, and so does `POST /definition/template/adl2`; `GET
+  /definition/template/adl2/{archetype_id}` with `Accept: text/plain` answers its source.
+  ITS-REST describes these two for templates, so do not count on them with another CDR.
+  `POST {extensions}/definition/archetype/adl1.4` and the conversion to ADL 2 stay, and
+  nothing answers a stored ADL 1.4 source: the first item of this page says what to save.
 - **A system that feeds practitioners and their roles needs the right to.** A `ROLE` whose
   `name` is a code says which role its performer holds in the access policy. Its writer is
   a SCIM client with a `scim_provision` grant that lists the role
@@ -461,7 +517,7 @@ How to move a running deployment to a new release, and how long a release is sup
   with a login key, a professional `ROLE`, a care team, an `AGENT` with a client
   identifier and a `ROLE` that grants an operation. A `PERSON` that names the records it
   is the subject of (`record_subject`) needs the `write_care_relationship` grant. One
-  refused party refuses the whole import, and the dry run says so. **That is nearly every
+  refused party refuses the whole import. **That is nearly every
   record written by professionals who log in,** since the `composer` names their `PERSON`.
   Three ways to move such a record:
   - an administrator who holds the import grant as well imports the extract. The role

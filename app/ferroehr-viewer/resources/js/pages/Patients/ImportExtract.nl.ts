@@ -6,7 +6,7 @@ import type * as en from './ImportExtract.en';
 /** The words of `pages/Patients/ImportExtract.tsx` in Dutch. */
 export const importExtract: typeof en.importExtract = {
     title: 'EHR Extract importeren',
-    line: 'Laad een heel dossier uit een ander openEHR-systeem. Het CDR controleert elke compositie tegen haar templates voordat het iets vastlegt.',
+    line: 'Laad een heel dossier uit een ander openEHR-systeem. De viewer kijkt eerst of het CDR het kan opnemen.',
     file: 'EHR Extract-bestand',
     fileLine: 'Eén EXTRACT met een heel EHR, in canonieke JSON of XML.',
     check: 'Controleren',
@@ -21,7 +21,8 @@ export const importExtract: typeof en.importExtract = {
         check: 'Controleren',
         checkLine: 'Er wordt nog niets vastgelegd.',
         import: 'Importeren',
-        importLine: 'Eén contributie, alles of niets.',
+        importLine:
+            'Eén contributie, alles of niets. Het CDR zegt hier of elke compositie aan haar template voldoet. Een compositie die niet voldoet, wordt ook opgeslagen.',
         done: 'Klaar',
         doneLine: 'Het nieuwe dossier opent; de import staat in het auditspoor.',
     },
@@ -32,21 +33,17 @@ export const importExtract: typeof en.importExtract = {
             one: 'Het extract bevat {count} compositieversie.',
             other: 'Het extract bevat {count} compositieversies.',
         },
-        unread: 'Het CDR weigerde het extract en noemde geen compositie erin.',
-        caption: 'Wat het CDR vond bij de controle van het extract',
+        unread: 'Dit bestand is geen EHR Extract van een heel EHR.',
+        caption: 'Wat de controle van het extract vond',
         check: 'Controle',
         result: 'Resultaat',
         pass: 'Geslaagd',
         fail: 'Mislukt',
         unchecked: 'Niet gecontroleerd',
         parses: 'Bestand is een leesbaar EHR Extract',
-        refused: 'Het CDR weigert het extract',
         notHeld: 'Persoon staat nog niet in dit CDR',
         templates: 'Elke template is geüpload',
         missing: '{template} ontbreekt',
-        valid: 'Elke compositie voldoet aan haar template',
-        invalid: '{count} voldoen niet',
-        unvalidated: '{count} niet gecontroleerd',
         again: 'Het bestand is gewijzigd. Controleer het opnieuw voor de import.',
     },
     extractErrors: {
@@ -64,4 +61,6 @@ export const nav: typeof en.nav = {
 /** What the shell says once after a write of this page. */
 export const notices: typeof en.notices = {
     extractImported: 'Het CDR heeft het EHR Extract geïmporteerd.',
+    extractImportedUnchecked:
+        'Het CDR heeft het EHR Extract geïmporteerd. Sommige composities erin voldeden niet aan een template of bevatten codes die niemand controleerde.',
 };

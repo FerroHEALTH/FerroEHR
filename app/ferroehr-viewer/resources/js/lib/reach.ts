@@ -13,7 +13,7 @@ export type Reach = {
     accessLog: boolean;
     /** They reach the Demographic API. */
     parties: boolean;
-    /** They store templates and archetypes. */
+    /** They store templates. */
     definitions: boolean;
     /** The templates the access policy keeps them from writing, on every record. */
     barredTemplates: string[];

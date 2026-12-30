@@ -31,7 +31,7 @@ use crate::access_log_reads_http::{
 };
 use crate::basic_binding_http::{capability, granted_over, named, role_of};
 use crate::common::{self, BASE, EXT};
-use crate::ehr_access_write_http::ehr_access;
+use crate::ehr_access_write_http::{contribution_of, ehr_access};
 use crate::own_reach_http::{NOBODY, cohort, manifest};
 use crate::party_binding_http::{professional_of, vo};
 use crate::portal_representatives_http::{
@@ -368,8 +368,8 @@ async fn an_export_by_subject_tells_neither_of_another_record() {
     }
 }
 
-/// The answer to the `PUT` of `settings` over the current `EHR_ACCESS` of
-/// `ehr` as `user`.
+/// The answer to the CONTRIBUTION by which `user` commits `settings` over the
+/// current `EHR_ACCESS` of `ehr`.
 pub(crate) async fn set_access(
     fx: &Fixture,
     user: &str,
@@ -380,12 +380,14 @@ pub(crate) async fn set_access(
     let versions = fx.svc.ehr_access_versions(id).await;
     let versions = versions.expect("the EHR_ACCESS versions read");
     let (current, _) = versions.first().expect("a current EHR_ACCESS version");
-    let request = common::req("PUT", format!("{EXT}/ehr/{ehr}/ehr_access"))
+    let committer = json!({ "_type": "PARTY_IDENTIFIED", "identifiers": [
+        { "_type": "DV_IDENTIFIER", "issuer": fx.svc.basic_issuer(), "id": user }] });
+    let set = contribution_of(&ehr_access(settings), current, &committer);
+    let request = common::req("POST", format!("{BASE}/ehr/{ehr}/contribution"))
         .auth(&common::basic_credential(user))
         .accept("application/json")
-        .header("Prefer", "return=minimal")
-        .if_match(format!("\"{current}\""))
-        .json(ehr_access(settings).to_string())
+        .header("Prefer", "return=representation")
+        .json(set.to_string())
         .build();
     common::send_body(&fx.app, request).await
 }
@@ -414,7 +416,7 @@ async fn the_person_writes_the_directives_of_their_own_record_alone() {
     let (status, body) = asked(&fx, &record, BASIC_PARENT).await;
     assert_eq!(status, StatusCode::OK, "before the directive: {body}");
     let (status, body) = set_access(&fx, BASIC_CHILD, &fx.ehr, &deny).await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "their own: {body}");
+    assert_eq!(status, StatusCode::CREATED, "their own: {body}");
     let answer = asked(&fx, &record, BASIC_PARENT).await;
     assert_refused(&answer, "refused-consent-denied", "after the directive");
     let (status, body) = asked(&fx, &record, BASIC_CHILD).await;
@@ -431,7 +433,7 @@ async fn a_representative_named_a_gate_keeper_writes_the_directives() {
     let kept = common::access_settings("open", &[fx.parent.0]);
     common::commit_access_settings(&fx.svc, ehr, kept.clone()).await;
     let (status, body) = set_access(&fx, BASIC_PARENT, &fx.ehr, &kept).await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(status, StatusCode::CREATED, "{body}");
 }
 
 /// Neither login alters what somebody else committed to the record they reach

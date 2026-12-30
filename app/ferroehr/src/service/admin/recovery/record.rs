@@ -456,6 +456,10 @@ fn withdrawal(event: &Event, lost_at: jiff::Timestamp) -> Option<Withdrawal> {
                 let value = entity.value()?;
                 Some((VoId::from_uid_head(value).ok()?, value))
             });
+            // NOTE: our own design: the release candidates recorded a replacement of the settings
+            // with its CONTRIBUTION as the object, which is no versioned object to look up.
+            let uid =
+                uid.filter(|(_, uid)| kind != Kind::AccessSettings || trunk_of(uid).is_some());
             target.object = uid.map(|(object, _)| object);
             version = uid.and_then(|(_, uid)| trunk_of(uid));
         }

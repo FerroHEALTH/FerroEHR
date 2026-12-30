@@ -126,7 +126,6 @@ export const access = {
     reasonErrors: {
         reason: 'Say why the settings change.',
         reasonLength: 'Keep the note under 500 characters.',
-        reasonText: 'The note takes letters without accents, digits and punctuation, and no double quote.',
     } as Record<string, string>,
 };
 

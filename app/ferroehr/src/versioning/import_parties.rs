@@ -61,25 +61,6 @@ pub(crate) async fn commit_demographic_import(
     Ok(())
 }
 
-/// Judges each of `parties` the store on `conn` does not hold, as
-/// [`commit_demographic_import`] does before it lands it, and writes nothing.
-///
-/// # Errors
-/// The refusals of [`judge_received`] and of [`never_erased`], and a storage failure.
-pub(crate) async fn judge_parties(
-    conn: &mut PgConnection,
-    ctx: &SigningCtx<'_>,
-    parties: &[ImportContainer],
-) -> Result<(), ServiceError> {
-    never_erased(conn, parties).await?;
-    for party in parties {
-        if container_state(conn, party.vo_id).await?.kind.is_none() {
-            judge_party(conn, ctx, party).await?;
-        }
-    }
-    Ok(())
-}
-
 /// Refuses `parties` when one of them was erased here and is not in the store: an erased
 /// person (GDPR Art. 17) does not come back with an extract. No openEHR spec governs a
 /// physical deletion: our own design. The answer names each one; the reason goes to the

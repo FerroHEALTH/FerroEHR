@@ -7,7 +7,7 @@
 //! draft access control; no openEHR spec governs the storage it reads.
 
 use super::*;
-use crate::service_import_check::{exported_with_a_composition, extract_of, with_compositions};
+use crate::service_import_notices::{exported_with_a_composition, extract_of, with_compositions};
 use ferroehr::service::ehr::scope::Unscoped;
 
 /// A template no server of these tests holds.

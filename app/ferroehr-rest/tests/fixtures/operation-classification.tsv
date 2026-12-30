@@ -41,10 +41,7 @@ composition_update	true	Some(Clinical)	true	Some((Update, Composition))	Update	t
 contribution_create	true	Some(Clinical)	true	Some((Create, Contribution))	Create	false	false
 contribution_get	true	Some(Clinical)	false	Some((Read, Contribution))	Read	false	false
 definition_archetype_adl14_convert	false	-	-	Some((Read, Template))	-	false	false
-definition_archetype_adl14_get	false	-	-	Some((Read, Template))	-	false	false
-definition_archetype_adl14_list	false	-	-	Some((Read, Template))	-	false	false
 definition_archetype_adl14_upload	false	-	-	Some((Create, Template))	-	false	false
-definition_archetype_adl2_list	false	-	-	Some((Read, Template))	-	false	false
 definition_query_list	true	Some(Clinical)	false	Some((Read, QueryDefinition))	Read	false	false
 definition_query_list_all	false	-	-	Some((Read, QueryDefinition))	-	false	false
 definition_query_store.yaml	true	Some(Clinical)	true	Some((Create, QueryDefinition))	Create	false	false
@@ -68,8 +65,6 @@ directory_get_at_time	true	Some(Clinical)	false	Some((Read, Directory))	Read	fal
 directory_get_by_version_id	true	Some(Clinical)	false	Some((Read, Directory))	Read	false	false
 directory_update	true	Some(Clinical)	true	Some((Update, Directory))	Update	false	false
 ehr_access_get_at_time	false	-	-	Some((Read, Ehr))	-	false	false
-ehr_access_get_by_version_id	false	-	-	Some((Read, Ehr))	-	false	false
-ehr_access_update	false	-	-	Some((Update, Ehr))	-	false	false
 ehr_create	true	Some(Clinical)	true	Some((Create, Ehr))	Create	false	false
 ehr_create_with_id	true	Some(Clinical)	true	Some((Create, Ehr))	Create	false	false
 ehr_get_by_id	true	Some(Clinical)	false	Some((Read, Ehr))	Read	false	false
@@ -110,7 +105,6 @@ management_prometheus	false	-	-	Some((Execute, ApplicationActivity))	-	false	fal
 management_status	false	-	-	Some((Execute, ApplicationActivity))	-	false	false
 message_export_ehr_extracts	false	-	-	Some((Read, ApplicationActivity))	-	false	false
 message_export_ehrs	false	-	-	Some((Read, ApplicationActivity))	-	false	false
-message_import_check	false	-	-	Some((Read, Ehr))	-	false	false
 message_import_ehr	false	-	-	Some((Create, Ehr))	-	false	false
 message_import_ehr_extract	false	-	-	Some((Update, Ehr))	-	false	false
 metrics_detail	false	-	-	None	-	false	false
