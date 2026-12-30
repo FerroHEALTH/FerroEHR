@@ -85,7 +85,7 @@ pub(super) struct Gates<'a> {
     /// states the EHR on the statement's `EHR` row alone (#7607).
     named: bool,
     /// Whether the head rows are those of one branch of an `OR` or a `NOT CONTAINS`,
-    /// of an EHR the statement already reads.
+    /// where the verdict alone refuses an EHR outside the caller's care.
     branch: bool,
 }
 
@@ -157,7 +157,7 @@ impl<'a> Gates<'a> {
     }
 
     /// These gates over the head rows of a branch of an `OR` or a `NOT CONTAINS`,
-    /// which reads the objects of an EHR the statement already reads.
+    /// read for one row of the statement at a time.
     #[must_use]
     pub(super) fn of_branch(self) -> Self {
         Self {

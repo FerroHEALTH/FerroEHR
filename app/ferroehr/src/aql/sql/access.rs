@@ -168,10 +168,10 @@ pub(super) fn bounding(condition: &AccessCondition, h: &str) -> Option<Expr> {
         .reduce(ExprTrait::and)
 }
 
-/// [`bounding`] without the caller's caseload, for a head row of an EHR the
-/// statement already reads: inside a condition on that EHR the planner reads the
-/// whole caseload again for each EHR (#8767), and [`verdict_on_head`] refuses the
-/// EHRs outside it. No openEHR spec governs this: our own design.
+/// [`bounding`] without the caller's caseload, for a head row read for one row of the
+/// statement at a time: there the planner reads the whole caseload again each time
+/// (#8767), and [`verdict_on_head`] refuses the EHRs outside it anyway. No openEHR
+/// spec governs this: our own design.
 pub(super) fn confining(condition: &AccessCondition, h: &str) -> Option<Expr> {
     let target = col(h, VoHead::EhrId);
     if let Some(pinned) = condition.pinned() {
