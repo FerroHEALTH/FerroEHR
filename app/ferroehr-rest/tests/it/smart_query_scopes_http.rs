@@ -346,7 +346,9 @@ async fn a_path_of_the_ehr_status_needs_a_read_grant_on_every_template() {
                      FROM EHR e CONTAINS COMPOSITION c";
     let only_queryable = "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c \
                           WHERE e/ehr_status/is_queryable = true";
-    for q in [queryable, only_queryable, BY_SUBJECT] {
+    let subject = "SELECT CONCAT(e/ehr_status/subject/external_ref/id/value, '') \
+                   FROM EHR e CONTAINS COMPOSITION c";
+    for q in [queryable, only_queryable, BY_SUBJECT, subject] {
         let (problem, _) = refused(&app, &referral, q, None).await;
         assert!(
             detail(&problem).contains("needs a `composition-*` scope with read permission"),
