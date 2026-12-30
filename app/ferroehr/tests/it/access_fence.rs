@@ -1625,9 +1625,10 @@ async fn fence_work(party: &PgPool, rows: i32) -> (i64, i64) {
     (after.0 - before.0, after.1 - before.1)
 }
 
-/// A statement that writes many rows of one party raises that party's
-/// fence once, and reads no more of the fence for each row when it writes
-/// sixteen times as many (#7171). Both are counted by the database (#8764).
+/// A statement that writes many memberships of one party raises the fence of
+/// that party and of the team once each, and reads no more of the fence for
+/// each row when it writes sixteen times as many (#7171). Both are counted by
+/// the database (#8764).
 #[tokio::test]
 async fn a_statement_of_many_rows_of_one_party_raises_its_fence_once() {
     let db = testkit::db().await.expect("testkit database");
@@ -1648,10 +1649,10 @@ async fn a_statement_of_many_rows_of_one_party_raises_its_fence_once() {
             .expect("the party's fence");
     assert_eq!(revision, 1, "one statement raises the party's fence once");
     let (small_versions, small_blocks) = fence_work(&party, 2048).await;
-    assert_eq!(small_versions, 1, "fence row versions for 2048 rows");
+    assert_eq!(small_versions, 2, "fence row versions for 2048 rows");
     assert!(small_blocks > 0, "the blocks of the fence are counted");
     let (large_versions, large_blocks) = fence_work(&party, 32768).await;
-    assert_eq!(large_versions, 1, "fence row versions for 32768 rows");
+    assert_eq!(large_versions, 2, "fence row versions for 32768 rows");
     assert!(
         2 * large_blocks <= 3 * 16 * small_blocks,
         "a row reads at most 1.5 times the blocks of the fence: {large_blocks} for 32768 rows \
