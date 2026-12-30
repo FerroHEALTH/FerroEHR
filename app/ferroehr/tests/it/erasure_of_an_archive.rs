@@ -73,7 +73,7 @@ async fn read_to_erase(pool: &PgPool, ehr: EhrId) -> i64 {
     let (removed, audits) = erasure::delete_ehrs(&mut tx, &[ehr], None)
         .await
         .expect("the EHR goes");
-    assert_eq!(removed, [ehr]);
+    assert_eq!(removed, [ehr], "the EHR stood");
     assert!(audits.len() > 2, "each CONTRIBUTION has one: {audits:?}");
     erasure::delete_commit_audits(&mut tx, &audits)
         .await
