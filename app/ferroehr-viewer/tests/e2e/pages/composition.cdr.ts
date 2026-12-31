@@ -261,7 +261,7 @@ export const answers: Answer[] = [
     get(/openehr\/v1\/ehr\/[0-9a-f-]+\/composition\/([^/]+)/, ({ accept, parts }) => {
         if (decodeURIComponent(parts[0] ?? '') === IMAGES) {
             const { data } = read<{ data: object }>('composition-version-1.json');
-            return json({ ...data, content: imaged(true) });
+            return { ...json({ ...data, content: imaged(true) }), headers: { 'ferroehr-notices': 'image-missing=2' } };
         }
         const document = documents.get(accept);
         return { status: document ? 200 : 406, type: accept, body: document ?? '' };

@@ -567,8 +567,8 @@ async fn the_lists_of_a_record_say_which_change_a_newest_version_lacks() {
 const IMAGE: &str = "s3://media/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
 
 /// What the page is answered for the image `uri` of a composition whose expanded read
-/// holds one of `media_type` with `data`, which is JSON.
-async fn opened(media_type: &str, data: &str) -> laravel::testing::TestResponse {
+/// holds one of `media_type` with `data`, which is JSON, and has `notices`.
+async fn opened(media_type: &str, data: &str, notices: &str) -> laravel::testing::TestResponse {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     let version: serde_json::Value =
@@ -594,7 +594,11 @@ async fn opened(media_type: &str, data: &str) -> laravel::testing::TestResponse 
             "/ferroehr/rest/openehr/v1/ehr/{EHR}/composition/{OBJECT}::example.cdr::2"
         )))
         .and(query_param("expand_multimedia", "true"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(&composition))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(&composition)
+                .insert_header("ferroehr-notices", notices),
+        )
         .expect(1)
         .mount(&viewer.cdr)
         .await;
@@ -612,22 +616,39 @@ async fn opened(media_type: &str, data: &str) -> laravel::testing::TestResponse 
 
 #[tokio::test]
 async fn an_opened_image_is_answered_with_its_bytes() {
-    let answer = opened("image/png", "AAEC").await;
+    let answer = opened("image/png", "AAEC", "").await;
     answer.assert_json_path("src", "data:image/png;base64,AAEC");
+    answer.assert_json_path("lost", false);
 }
 
 #[tokio::test]
-async fn an_opened_image_the_store_has_lost_is_answered_as_neither() {
-    let answer = opened("image/png", "").await;
+async fn an_opened_image_the_store_has_lost_is_answered_as_lost() {
+    let answer = opened(
+        "image/png",
+        "",
+        "archived=2026-12-18T10:42:00Z, image-missing=1",
+    )
+    .await;
     answer.assert_json_path("src", Option::<String>::None);
+    answer.assert_json_path("lost", true);
+    answer.assert_json_path("failure", Option::<String>::None);
+}
+
+/// The CDR counts no image of another bucket, so nobody knows that this one is lost.
+#[tokio::test]
+async fn an_opened_image_the_cdr_does_not_count_is_not_called_lost() {
+    let answer = opened("image/png", "", "").await;
+    answer.assert_json_path("src", Option::<String>::None);
+    answer.assert_json_path("lost", false);
     answer.assert_json_path("failure", Option::<String>::None);
 }
 
 /// A document of another kind never reaches the page as an image.
 #[tokio::test]
 async fn a_file_that_is_no_image_a_page_draws_is_not_answered() {
-    let answer = opened("image/svg+xml", "AAEC").await;
+    let answer = opened("image/svg+xml", "AAEC", "").await;
     answer.assert_json_path("src", Option::<String>::None);
+    answer.assert_json_path("lost", false);
 }
 
 #[tokio::test]

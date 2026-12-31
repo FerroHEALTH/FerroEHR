@@ -22,7 +22,7 @@ use openehr_rm::v1_2::common::generic::revision_history::RevisionHistory;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::cdr::composition::{Format, Held, VersionUid};
+use crate::cdr::composition::{Format, Held, StoredImage, VersionUid};
 use crate::cdr::compositions::{Listed, Narrowing};
 use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, CdrError, Credential, Failure};
@@ -287,12 +287,14 @@ pub struct Opened {
     uri: String,
 }
 
-/// An image, or how its read failed; neither when the CDR has lost it.
+/// An image, or why the page has none.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Image {
     /// The image as a `data:` URL.
     src: Option<String>,
+    /// Whether the CDR's object store has lost it.
+    lost: bool,
     /// How the read failed, when it did.
     failure: Option<Failure>,
 }
@@ -302,6 +304,7 @@ impl std::fmt::Debug for Image {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Image")
             .field("src", &self.src.is_some())
+            .field("lost", &self.lost)
             .field("failure", &self.failure)
             .finish()
     }
@@ -321,14 +324,24 @@ pub async fn image(
     let read = cdr
         .composition_image(&credential, ehr_id, &uid, &opened.uri)
         .await;
+    let none = Image {
+        src: None,
+        lost: false,
+        failure: None,
+    };
     Ok(Json(match read {
-        Ok(src) => Image { src, failure: None },
+        Ok(StoredImage::Drawn(src)) => Image {
+            src: Some(src),
+            ..none
+        },
+        Ok(StoredImage::Lost) => Image { lost: true, ..none },
+        Ok(StoredImage::Unshown) => none,
         Err(error) => {
             let failure = error.failure();
             tracing::warn!(read = "composition image", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
             Image {
-                src: None,
                 failure: Some(failure),
+                ..none
             }
         }
     }))

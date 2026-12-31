@@ -55,8 +55,8 @@ export function StoredImages({
     return <Images value={{ ehrId, uid, missing }}>{children}</Images>;
 }
 
-/** What the CDR answered for an image: neither when its store has lost it. */
-type Answer = Readonly<{ src: string | null; failure: Failure | null }>;
+/** What the CDR answered for an image (`handlers::composition::Image`). */
+type Answer = Readonly<{ src: string | null; lost: boolean; failure: Failure | null }>;
 
 /** The image `uri`, which the page asks for when the reader opens it. */
 export function StoredImage({ uri, label }: Readonly<{ uri: string; label: string }>) {
@@ -93,7 +93,7 @@ export function StoredImage({ uri, label }: Readonly<{ uri: string; label: strin
         return <img src={answer.src} alt={label} className="max-h-[32rem] max-w-full self-start object-contain" />;
     return (
         <p role="status" className="text-sm">
-            {answer === 'asked' ? t.imageLoading : t.imageMissing}
+            {answer === 'asked' ? t.imageLoading : answer.lost ? t.imageMissing : t.imageNotShown}
         </p>
     );
 }

@@ -21,6 +21,7 @@ export const composition = {
     showImage: 'Show image',
     imageLoading: 'Reading the image from the CDR…',
     imageMissing: 'This image is not in the store.',
+    imageNotShown: 'This image cannot be shown here.',
     deleted: 'This version records the deletion of the composition, so it holds no content.',
     empty: 'This entry records no value.',
     unnamed: 'Unnamed',

@@ -12,11 +12,12 @@
 //! the `Accept` header names (canonical JSON or XML, or the simplified FLAT and
 //! STRUCTURED formats, ITS-REST `master02` §MIME Types).
 
+use std::collections::BTreeSet;
 use std::fmt;
 use std::str::FromStr;
 
 use http::{Method, StatusCode};
-use openehr_its::rest::client::{ClientError, Request, path_segment};
+use openehr_its::rest::client::{Answer, ClientError, Request, path_segment};
 use openehr_rm::v1_2::access::{AsRm as _, RmObject};
 use openehr_rm::v1_2::common::change_control::original_version::OriginalVersion;
 use openehr_rm::v1_2::common::change_control::version::Version;
@@ -235,21 +236,76 @@ impl Format {
 /// The kinds of image a page draws, by their IANA media types.
 const DRAWN: [&str; 4] = ["image/gif", "image/jpeg", "image/png", "image/webp"];
 
-/// The image that names `uri` under `node`, as a `data:` URL; `None` where none that
-/// a page draws has its bytes.
-fn image_under(node: &dyn RmObject, uri: &str) -> Option<String> {
-    if let Some(value) = node.as_any().downcast_ref::<DvMultimedia>()
-        && let Some(DvUri::DvUri(named)) = &value.uri
-        && named.value == uri
-        && let Some(data) = &value.data
-        && let kind = value.media_type.code_string.to_ascii_lowercase()
-        && DRAWN.contains(&kind.as_str())
-    {
-        return Some(format!("data:{kind};base64,{data}"));
+/// What a read of one stored image found.
+pub enum StoredImage {
+    /// The image, as a `data:` URL.
+    Drawn(String),
+    /// The CDR's object store has lost it.
+    Lost,
+    /// No page shows it: its kind is none a page draws, or the CDR gave its URI alone
+    /// and did not say that the image is lost, as for one in another bucket.
+    Unshown,
+}
+
+// NOTE: our own design, an image is clinical content, so its `Debug` leaves it out.
+impl fmt::Debug for StoredImage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Drawn(_) => "Drawn",
+            Self::Lost => "Lost",
+            Self::Unshown => "Unshown",
+        })
     }
-    node.children()
-        .into_iter()
-        .find_map(|(_, _, child)| image_under(child, uri))
+}
+
+/// The images under the node of an expanded read.
+#[derive(Default)]
+struct Images {
+    /// The one that was asked for, where a page draws it.
+    drawn: Option<String>,
+    /// The URIs of the object store that came without their bytes.
+    absent: BTreeSet<String>,
+}
+
+impl Images {
+    /// Puts into `self` each image under `node`; `uri` is the one that was asked for.
+    fn collect(&mut self, node: &dyn RmObject, uri: &str) {
+        if let Some(value) = node.as_any().downcast_ref::<DvMultimedia>()
+            && let Some(DvUri::DvUri(named)) = &value.uri
+        {
+            let kind = value.media_type.code_string.to_ascii_lowercase();
+            match &value.data {
+                Some(data) if named.value == uri && DRAWN.contains(&kind.as_str()) => {
+                    self.drawn = Some(format!("data:{kind};base64,{data}"));
+                }
+                None if named.value.starts_with("s3://") => {
+                    self.absent.insert(named.value.clone());
+                }
+                _ => {}
+            }
+        }
+        for (_, _, child) in node.children() {
+            self.collect(child, uri);
+        }
+    }
+
+    /// What this says of the image `uri` where the CDR counted `lost` images. The count
+    /// names none, so the image is lost only where every absent one is.
+    fn answer(self, uri: &str, lost: usize) -> StoredImage {
+        match self.drawn {
+            Some(src) => StoredImage::Drawn(src),
+            None if self.absent.contains(uri) && self.absent.len() == lost => StoredImage::Lost,
+            None => StoredImage::Unshown,
+        }
+    }
+}
+
+/// The images an expanded read counts as lost, in its `ferroehr-notices`.
+fn counted_lost(answer: &Answer) -> usize {
+    let told = answer.header("ferroehr-notices").unwrap_or_default();
+    told.split(',')
+        .find_map(|word| word.trim().strip_prefix("image-missing=")?.parse().ok())
+        .unwrap_or_default()
 }
 
 /// What the CDR says of one version beside its content, as far as a page asks: the
@@ -267,9 +323,8 @@ struct Notice {
 }
 
 impl Cdr {
-    /// Reads the image `uri` of the version `uid` of a composition, as a `data:` URL
-    /// (`GET {api}ehr/{ehr_id}/composition/{uid}?expand_multimedia=true`); `None` when
-    /// the CDR's object store has lost it.
+    /// Reads the image `uri` of the version `uid` of a composition, as a page can
+    /// show it (`GET {api}ehr/{ehr_id}/composition/{uid}?expand_multimedia=true`).
     ///
     /// # Errors
     /// Returns [`CdrError::Status`] for any answer but `200`, and the errors of
@@ -280,15 +335,17 @@ impl Cdr {
         ehr_id: Uuid,
         uid: &VersionUid,
         uri: &str,
-    ) -> Result<Option<String>, CdrError> {
-        let path = format!(
-            "/ehr/{ehr_id}/composition/{}?expand_multimedia=true",
-            path_segment(uid)
-        );
-        let composition: Composition = self
-            .send(Request::new(Method::GET, path), credential)
+    ) -> Result<StoredImage, CdrError> {
+        let path = format!("/ehr/{ehr_id}/composition/{}", path_segment(uid));
+        let mut request = Request::new(Method::GET, path);
+        request.query("expand_multimedia", true);
+        let answer = self
+            .answer(&self.api, request, credential, StatusCode::OK)
             .await?;
-        Ok(image_under(composition.as_rm(), uri))
+        let composition: Composition = decode(&answer)?;
+        let mut images = Images::default();
+        images.collect(composition.as_rm(), uri);
+        Ok(images.answer(uri, counted_lost(&answer)))
     }
 
     /// Reads the URIs of the images the object store did not hold when the version

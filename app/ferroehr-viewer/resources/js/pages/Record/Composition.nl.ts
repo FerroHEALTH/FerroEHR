@@ -23,6 +23,7 @@ export const composition: typeof en.composition = {
     showImage: 'Afbeelding tonen',
     imageLoading: 'De afbeelding wordt uit het CDR gelezen…',
     imageMissing: 'Deze afbeelding staat niet in de opslag.',
+    imageNotShown: 'Deze afbeelding kan hier niet worden getoond.',
     deleted: 'Deze versie legt het verwijderen van de compositie vast en heeft dus geen inhoud.',
     empty: 'Deze entry legt geen waarde vast.',
     unnamed: 'Zonder naam',
