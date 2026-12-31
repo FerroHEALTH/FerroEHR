@@ -15,6 +15,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 
+use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::apply::{APPLY_LOCK, IDLE};
@@ -58,6 +59,14 @@ pub enum Asked {
     Busy,
 }
 
+/// What came of asking about one patient.
+enum Step {
+    /// The Registry answered, and `told` that another patient has a number of theirs.
+    Answered { told: bool },
+    /// Nothing to keep.
+    Left(Asked),
+}
+
 /// What an answer of the Registry comes to.
 enum Whose {
     /// These claims of other patients, none when nobody else has a number.
@@ -82,12 +91,46 @@ impl FerroEhrService {
             .await
             .map_err(ServiceError::from)?;
         let mut tx = conn.begin().await?;
+        // NOTE: sqlx Transaction, one that is dropped is rolled back when its connection is used next,
+        // so the lock of this step would keep the next one out until then.
+        let step = match self.ask_one(&mut tx, registry, round).await {
+            Ok(step) => step,
+            Err(error) => {
+                tx.rollback().await?;
+                return Err(error);
+            }
+        };
+        let told = match step {
+            Step::Answered { told } => told,
+            Step::Left(asked) => {
+                tx.rollback().await?;
+                return Ok(asked);
+            }
+        };
+        self.commit_act_recorded(tx, Vec::new()).await?;
+        drop(conn);
+        if told {
+            self.settle_doubt_after().await;
+        }
+        Ok(Asked::One)
+    }
+
+    /// Asks about the next marked patient of `round` in `tx`.
+    ///
+    /// # Errors
+    /// A [`ReadBackError`] when the Registry or the store does not answer.
+    async fn ask_one(
+        &self,
+        tx: &mut PgConnection,
+        registry: &Subscription,
+        round: &mut Round,
+    ) -> Result<Step, ReadBackError> {
         let locked: bool = sqlx::query_scalar("SELECT pg_try_advisory_xact_lock($1)")
             .bind(LOCK)
             .fetch_one(&mut *tx)
             .await?;
         if !locked {
-            return Ok(Asked::Busy);
+            return Ok(Step::Left(Asked::Busy));
         }
         let (since, after) = round.after.clone().unzip();
         let next: Option<Marked> = sqlx::query_as(
@@ -103,22 +146,22 @@ impl FerroEhrService {
         .await?;
         let Some((pix, person, since)) = next else {
             let unanswered = std::mem::take(round).unanswered;
-            return Ok(if unanswered {
+            return Ok(Step::Left(if unanswered {
                 Asked::Unanswered
             } else {
                 Asked::All
-            });
+            }));
         };
         round.after = Some((since, pix.clone()));
         let newest: Option<i64> = sqlx::query_scalar("SELECT max(sequence) FROM pmir_message")
             .fetch_one(&mut *tx)
             .await?;
-        let rows = plan::unannounced(&mut tx, person, &[]).await?;
+        let rows = plan::unannounced(tx, person, &[]).await?;
         let claims = match self.others_with(registry, &pix, &rows).await? {
             Whose::Answered(claims) => claims,
             Whose::Unreadable => {
                 round.unanswered = true;
-                return Ok(Asked::One);
+                return Ok(Step::Left(Asked::One));
             }
         };
         sqlx::query("SELECT pg_advisory_xact_lock($1)")
@@ -144,15 +187,13 @@ impl FerroEhrService {
         .fetch_optional(&mut *tx)
         .await?
         .unwrap_or_default();
-        if answered {
-            number::add(&mut tx, &claims).await?;
-            self.commit_act_recorded(tx, Vec::new()).await?;
-            drop(conn);
-            if !claims.is_empty() {
-                self.settle_doubt_after().await;
-            }
+        if !answered {
+            return Ok(Step::Left(Asked::One));
         }
-        Ok(Asked::One)
+        number::add(tx, &claims).await?;
+        Ok(Step::Answered {
+            told: !claims.is_empty(),
+        })
     }
 
     /// The claims of the patients other than `pix` the Registry gives the numbers of
