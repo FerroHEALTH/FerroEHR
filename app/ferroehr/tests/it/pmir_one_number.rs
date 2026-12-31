@@ -413,9 +413,17 @@ async fn new_number_beside_nobody(unrecorded_first: bool) {
     }
     receive(&svc, "both", &both_of_them).await;
     applied(&svc).await;
-    assert_eq!(trc(&svc, NATIONAL, "NAT-N").await, [two.first.2]);
+    assert_eq!(
+        trc(&svc, NATIONAL, "NAT-N").await,
+        [two.first.2],
+        "the one with a record"
+    );
     assert!(told(&svc, two.first.2).await, "it can be the other one's");
-    assert_eq!(both(&svc).await, [(Some(two.first.0), vec![other])]);
+    assert_eq!(
+        both(&svc).await,
+        [(Some(two.first.0), vec![other])],
+        "both are listed"
+    );
 }
 
 #[tokio::test]
@@ -499,11 +507,19 @@ async fn merged_while_another_waits(names_the_other: bool) {
     applied(&svc).await;
     let mut records = vec![two.first.2, own];
     records.sort();
-    assert_eq!(trc(&svc, NATIONAL, "NAT-N").await, records);
+    assert_eq!(
+        trc(&svc, NATIONAL, "NAT-N").await,
+        records,
+        "the survivor keeps it"
+    );
     for ehr in records {
         assert!(told(&svc, ehr).await, "it can be the other one's");
     }
-    assert_eq!(both(&svc).await, [(Some(survivor), vec![two.second.0])]);
+    assert_eq!(
+        both(&svc).await,
+        [(Some(survivor), vec![two.second.0])],
+        "both are listed"
+    );
 }
 
 #[tokio::test]

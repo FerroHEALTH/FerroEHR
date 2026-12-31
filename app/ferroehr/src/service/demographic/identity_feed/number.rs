@@ -297,7 +297,7 @@ impl FerroEhrService {
 
     /// The records of each `PERSON` of `rows`, with the subject reference of each, in one
     /// read of each store however many numbers there are.
-    async fn records_of(
+    async fn records_by_person(
         &self,
         rows: &[Row],
     ) -> Result<BTreeMap<Uuid, Vec<(EhrSubject, EhrId)>>, ServiceError> {
@@ -337,7 +337,7 @@ impl FerroEhrService {
         crate::telemetry::metrics::metrics()
             .pmir_numbers_of_two
             .record(u64::try_from(rows.len()).unwrap_or(u64::MAX), &[]);
-        let records = self.records_of(&rows).await?;
+        let records = self.records_by_person(&rows).await?;
         let mut doubts = Vec::new();
         for row in rows.iter().filter(|row| row.person.is_some()) {
             for person in row.person.iter().chain(&row.waiting) {
@@ -360,7 +360,7 @@ impl FerroEhrService {
     /// [`ServiceError`] when a store does not answer.
     pub(super) async fn numbers_of_two(&self) -> Result<Vec<NumberOfTwo>, ServiceError> {
         let rows = self.numbers().await?;
-        let records = self.records_of(&rows).await?;
+        let records = self.records_by_person(&rows).await?;
         Ok(rows
             .into_iter()
             .map(|row| {
