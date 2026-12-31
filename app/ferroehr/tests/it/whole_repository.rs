@@ -51,6 +51,9 @@ pub(crate) trait WholeRepository {
         bring_back: &[uuid::Uuid],
     ) -> Result<Loaded, ServiceError>;
 
+    /// Loads the archive at the location though it does not say which marks its EHRs carry.
+    async fn load_marks_unknown(&self, location: &str) -> Result<Loaded, ServiceError>;
+
     /// Compares the two copies of every version in the scope.
     async fn verify_storage_parity(&self, scope: StorageParityScope)
     -> Result<Swept, ServiceError>;
@@ -77,6 +80,11 @@ impl WholeRepository for FerroEhrService {
         bring_back: &[uuid::Uuid],
     ) -> Result<Loaded, ServiceError> {
         let prepared = Self::prepare_load(location)?.bringing_back(bring_back.iter().copied());
+        self.run_load(prepared, &|_| {}).await
+    }
+
+    async fn load_marks_unknown(&self, location: &str) -> Result<Loaded, ServiceError> {
+        let prepared = Self::prepare_load(location)?.with_marks_unknown(true);
         self.run_load(prepared, &|_| {}).await
     }
 

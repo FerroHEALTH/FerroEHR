@@ -669,7 +669,10 @@ the marker is the RM's own.
   `PARTY_RELATED`. An update or a deletion of a version anyone else committed,
   a professional or a system, is refused with **403** and a body that names
   EHDS Art. 5, whether it comes as a direct write or inside a CONTRIBUTION.
-  Nothing is written. The marker is in the version, so the rule holds whatever
+  Nothing is written. A document that a system committed for them has the system as its
+  committer and names them as its composer: they change it through that system
+  ([What a system client may do](operational-policy.md#what-a-system-client-may-do)),
+  and not under a token of their own. The marker is in the version, so the rule holds whatever
   became of the access record of the write.
   The item tags of such a version, and those of the object while it is the latest,
   are not theirs to change either: a `PUT` or a `DELETE` on them is refused with

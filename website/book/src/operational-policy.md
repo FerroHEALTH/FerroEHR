@@ -242,9 +242,10 @@ in the element's `name`:
 | `issuer` | In a `facility` `CLUSTER`: the issuer of the facility identifier |
 | `identifier` | In a `facility` `CLUSTER`: the facility identifier |
 | `identifier_prefix` | In a `facility` `CLUSTER`: a prefix every facility identifier it covers starts with |
-| `origin` | `relay` or `device`, as a `DV_CODED_TEXT` of this terminology or as a `DV_TEXT` |
+| `origin` | `relay`, `device` or `person`, as a `DV_CODED_TEXT` of this terminology or as a `DV_TEXT` |
 | `relay` | As an `origin`: the grant commits relayed records of a person's act, such as HL7 v2 |
 | `device` | As an `origin`: the grant commits a device's registrations, which no person made |
+| `person` | As an `origin`: the grant commits the `COMPOSITION`s a patient or their representative inserted (EHDS Art. 5), and nothing else |
 | `device_identifier_issuer` | The issuer of a device identifier a `device` grant may name as its composer |
 | `professional_identifier_issuer` | An issuer of the identifiers of the professionals a `relay` grant may name, one element per issuer |
 | `subject_namespace` | The `EHR_STATUS.subject.external_ref.namespace` of the EHRs it touches, as a `DV_TEXT`; or the `DV_CODED_TEXT` `no_subject_namespace` of this terminology for the EHRs whose subject has no `external_ref` |
@@ -739,15 +740,18 @@ or, with none, for the deployment's `[authz.party_binding] provider`. A `COMPOSI
 - has the origin that fits the act. A composer that is a `PARTY_IDENTIFIED`
   whose identifier, of an issuer the grant lists as a
   `device_identifier_issuer`, is the `feeder_audit.originating_system_audit.system_id`
-  is a device's registration and needs the origin `device`. Any other
-  `COMPOSITION` records a person's act, needs the origin `relay`, and names
+  is a device's registration and needs the origin `device`. One
+  whose composer is a `PARTY_SELF` or a `PARTY_RELATED` is what the patient or a
+  representative inserted and needs the origin `person`. Any other
+  `COMPOSITION` records a professional's act, needs the origin `relay`, and names
   the professional by an identifier, in the composer or in a performer
   participation (EHDS Art. 13(4)). The identifier is of an issuer the grant
   lists as a `professional_identifier_issuer`, and its type is not `device`. The
-  wrong origin is `403`, a person act naming nobody `422`;
+  wrong origin is `403`, a professional's act naming nobody `422`;
 - covers the facility the `COMPOSITION` names, in
   `EVENT_CONTEXT.health_care_facility` or, with no context, in
-  `feeder_audit.originating_system_audit.location`; otherwise `422`. The
+  `feeder_audit.originating_system_audit.location`; otherwise `422`. What a patient
+  or a representative inserted needs none. The
   server never writes the facility.
 
 A system that relays what people did needs the origin `relay` with the issuers of
@@ -760,6 +764,31 @@ the two apart, so the identifier of a system needs the type `device`. Under an i
 that a grant of the client also lists as a `device_identifier_issuer`, an identifier
 without a type is stored with the notice below. Under any other listed issuer it counts
 as a professional's.
+
+What a patient or their representative inserted is an act of its own. The RM names the
+patient as a `PARTY_SELF` and a representative as a `PARTY_RELATED` with the coded
+relationship, so a system writes the composer that way and needs a capability with the
+origin `person`. Without it the answer is `403`. Such a document needs no facility,
+because no provider registered it. A facility it does name is one of the grant. A
+`PARTY_SELF` with an `external_ref` names the subject of the EHR, otherwise `422`: leave the reference out. Under a
+`relay` grant such a document is stored where a performer is a professional by the rules
+of that origin.
+
+Persons and their representatives change nothing a health professional inserted (EHDS
+Art. 5), through a system either. Under the origin `person` a system replaces only a
+version whose composer is the patient or a representative, and that no professional has
+changed since; otherwise the answer is `403`. The patient may replace what a
+representative inserted and the other way round, as under their own tokens. A deletion
+does not say who asked for it: a client whose grants all have the origin `person` is held
+to the same rule, and one that also has `relay` or `device` deletes any document. Give a
+portal a client of its own. Such a client opens an EHR and commits `COMPOSITION`s: a
+`FOLDER`, a change of the `EHR_STATUS` and item tags are `403`.
+
+An identifier of the type `Patient` or `RelatedPerson` names no professional, also under
+a listed issuer. In this candidate such a document is stored as before and answers
+`ferroehr-notices: person-named-as-professional=1`. FerroEHR 6.0.0 refuses it with `422`.
+An identifier without a type can hide a patient, because nothing tells whose it is: have
+the system write the type.
 
 A `relay` grant that an earlier release candidate stored has no
 `professional_identifier_issuer`. In this candidate it goes on: any identifier

@@ -4,7 +4,7 @@
 //! The records a pseudonym in question concerns (#8840): what the clinical store is
 //! told of them, what an operator is shown, and when a question is forgotten.
 //!
-//! The questions stand in the party store ([`super::question`]). The party store is
+//! The questions stand in the party store (`question`). The party store is
 //! read first and the clinical store written after it, never both at once, so each
 //! message that changes a question is followed by a look, and so is the erasure of a party,
 //! every start and every round of the applier, which also sees what the erasure of an EHR

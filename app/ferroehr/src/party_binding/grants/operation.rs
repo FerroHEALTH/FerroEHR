@@ -66,7 +66,7 @@ pub const CREATING_SYSTEM: &str = "creating_system";
 
 /// The code naming a [`Operation::DataOrigin`] grant's element that names
 /// the origin id the party's data carry, and a `commit_composition` grant's
-/// element that names what it commits: [`RELAY`] or [`DEVICE`].
+/// element that names what it commits: [`RELAY`], [`DEVICE`] or [`PERSON`].
 pub const ORIGIN: &str = "origin";
 
 /// The code naming a [`Operation::ReadChangeFeed`] grant's element that
@@ -127,6 +127,10 @@ pub const RELAY: &str = "relay";
 /// [`ORIGIN`] of a `commit_composition` grant.
 pub const DEVICE: &str = "device";
 
+/// The origin of what a natural person or their representative inserted (EHDS
+/// Art. 5), COMPOSITIONs alone: an [`ORIGIN`] of a `commit_composition` grant.
+pub const PERSON: &str = "person";
+
 /// The code naming the element whose text is the issuer of a device
 /// identifier a [`DEVICE`] grant may name as its composer.
 pub const DEVICE_IDENTIFIER_ISSUER: &str = "device_identifier_issuer";
@@ -184,6 +188,7 @@ fn names_no_operation(code: &str) -> bool {
         FACILITY_PARTS[2],
         RELAY,
         DEVICE,
+        PERSON,
         DEVICE_IDENTIFIER_ISSUER,
         PROFESSIONAL_IDENTIFIER_ISSUER,
         NO_SUBJECT_NAMESPACE,

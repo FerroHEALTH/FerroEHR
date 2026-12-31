@@ -56,6 +56,10 @@ pub struct LoadArgs {
     /// each one. An erased record that is not named is left out.
     #[arg(long, value_name = "ID")]
     pub bring_back: Vec<uuid::Uuid>,
+    /// Load an archive that does not say which EHRs are under a restriction of processing, a
+    /// hold on a result or an objection to research. They load open to every reader.
+    #[arg(long)]
+    pub marks_unknown: bool,
     /// Who runs it.
     #[command(flatten)]
     pub operator: Operator,
@@ -143,8 +147,21 @@ pub async fn dump(
     .await?;
     eprintln!(
         "dumped {} EHRs and {} parties to {location}",
-        done.ehrs, done.parties
+        done.progress.ehrs, done.progress.parties
     );
+    let marked = done.marked;
+    eprintln!(
+        "of these EHRs, {} are under a restriction of processing, {} have a result held from the \
+         person and {} an objection to research; a load puts each in force again",
+        marked.restricted, marked.withheld, marked.objected
+    );
+    if done.erased_before > 0 {
+        eprintln!(
+            "{} of these EHRs were erased before this database was restored and are still in it, \
+             so they are in the archive too: erase them, remove the archive and dump again",
+            done.erased_before
+        );
+    }
     Ok(())
 }
 
@@ -176,7 +193,8 @@ pub async fn load(
         let service = &session.service;
         let work = Box::pin(service.as_one_act(async {
             let prepared = FerroEhrService::prepare_load(location)?
-                .bringing_back(args.bring_back.iter().copied());
+                .bringing_back(args.bring_back.iter().copied())
+                .with_marks_unknown(args.marks_unknown);
             service.run_load(prepared, &told).await
         }));
         session.act(act, work).await.context("the load")
@@ -196,6 +214,14 @@ pub async fn load(
         done.progress.parties,
         done.erased.len()
     );
+    if done.marks_unknown > 0 {
+        eprintln!(
+            "the archive does not say which of the {} EHRs it stored are under a restriction of \
+             processing, a hold on a result or an objection to research: ask the source, and set \
+             each again",
+            done.marks_unknown
+        );
+    }
     anyhow::ensure!(failed == 0, "{failed} entities did not load");
     let unmatched = args
         .bring_back
