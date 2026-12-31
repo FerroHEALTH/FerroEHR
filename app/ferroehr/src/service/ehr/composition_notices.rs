@@ -19,8 +19,9 @@ use crate::versioning::object_version_id::{VersionIdError, components};
 
 impl FerroEhrService {
     /// Accepts the body of a direct COMPOSITION write into `ehr_id`
-    /// ([`Self::accept_body`]), a new version of `held` when it is one, and the episode it is placed in, and puts what
-    /// nobody could check into its `envelope`.
+    /// ([`Self::accept_body`]), a new version of `held` when it is
+    /// one, and the episode it is placed in, and puts what nobody could check into
+    /// its `envelope`.
     ///
     /// # Errors
     /// As [`Self::accept_body`], with the refusal of the placement among the
