@@ -12,19 +12,24 @@
 //! the `Accept` header names (canonical JSON or XML, or the simplified FLAT and
 //! STRUCTURED formats, ITS-REST `master02` §MIME Types).
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::str::FromStr;
 
 use http::{Method, StatusCode};
-use openehr_its::rest::client::{ClientError, Request, path_segment};
+use openehr_its::rest::client::{Answer, ClientError, Request, path_segment};
+use openehr_rm::v1_2::access::{AsRm as _, RmObject};
 use openehr_rm::v1_2::common::change_control::original_version::OriginalVersion;
 use openehr_rm::v1_2::common::change_control::version::Version;
 use openehr_rm::v1_2::common::generic::audit_details::AuditDetails;
 use openehr_rm::v1_2::common::generic::revision_history::RevisionHistory;
 use openehr_rm::v1_2::composition::composition::Composition;
+use openehr_rm::v1_2::data_types::encapsulated::dv_multimedia::DvMultimedia;
+use openehr_rm::v1_2::data_types::uri::dv_uri::DvUri;
+use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::cdr::{Cdr, CdrError, Credential, text};
+use crate::cdr::{Cdr, CdrError, Credential, decode, text};
 
 /// The id of one version of a composition, `{uuid}::{system}::{tree}`
 /// (openEHR BASE 1.2.0, `OBJECT_VERSION_ID`), the address of a composition
@@ -228,7 +233,167 @@ impl Format {
     }
 }
 
+/// The kinds of image a page draws, by their IANA media types.
+const DRAWN: [&str; 4] = ["image/gif", "image/jpeg", "image/png", "image/webp"];
+
+/// What a read of one stored image found.
+pub enum StoredImage {
+    /// The image, as a `data:` URL.
+    Drawn(String),
+    /// The CDR's object store has lost it.
+    Lost,
+    /// No page shows it: its kind is none a page draws, or the CDR gave its URI alone
+    /// and did not say that the image is lost, as for one in another bucket.
+    Unshown,
+}
+
+// NOTE: our own design, an image is clinical content, so its `Debug` leaves it out.
+impl fmt::Debug for StoredImage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Drawn(_) => "Drawn",
+            Self::Lost => "Lost",
+            Self::Unshown => "Unshown",
+        })
+    }
+}
+
+/// The images under the node of an expanded read.
+#[derive(Default)]
+struct Images {
+    /// The one that was asked for, where a page draws it.
+    drawn: Option<String>,
+    /// The URIs of the object store that came without their bytes.
+    absent: BTreeSet<String>,
+}
+
+impl Images {
+    /// Puts into `self` each image under `node`; `uri` is the one that was asked for.
+    fn collect(&mut self, node: &dyn RmObject, uri: &str) {
+        if let Some(value) = node.as_any().downcast_ref::<DvMultimedia>()
+            && let Some(DvUri::DvUri(named)) = &value.uri
+        {
+            let kind = value.media_type.code_string.to_ascii_lowercase();
+            match &value.data {
+                Some(data) if named.value == uri && DRAWN.contains(&kind.as_str()) => {
+                    self.drawn = Some(format!("data:{kind};base64,{data}"));
+                }
+                None if named.value.starts_with("s3://") => {
+                    self.absent.insert(named.value.clone());
+                }
+                _ => {}
+            }
+        }
+        for (_, _, child) in node.children() {
+            self.collect(child, uri);
+        }
+    }
+
+    /// What this says of the image `uri` where the CDR counted `lost` images.
+    ///
+    /// The count names none, and it is of the CDR's own bucket. So the image is lost where
+    /// its bucket, and no other, has as many absent images as the CDR counted.
+    fn answer(self, uri: &str, lost: usize) -> StoredImage {
+        if let Some(src) = self.drawn {
+            return StoredImage::Drawn(src);
+        }
+        let mut absent: BTreeMap<&str, usize> = BTreeMap::new();
+        for bucket in self.absent.iter().filter_map(|uri| bucket_of(uri)) {
+            let counted = absent.entry(bucket).or_default();
+            *counted = counted.saturating_add(1);
+        }
+        let mut own = absent.iter().filter(|(_, absent)| **absent == lost);
+        match (own.next(), own.next()) {
+            (Some((bucket, _)), None)
+                if self.absent.contains(uri) && bucket_of(uri) == Some(*bucket) =>
+            {
+                StoredImage::Lost
+            }
+            _ => StoredImage::Unshown,
+        }
+    }
+}
+
+/// The bucket an address of an object store names.
+fn bucket_of(uri: &str) -> Option<&str> {
+    Some(uri.strip_prefix("s3://")?.split_once('/')?.0)
+}
+
+/// The images an expanded read counts as lost, in its `ferroehr-notices`.
+fn counted_lost(answer: &Answer) -> usize {
+    let told = answer.header("ferroehr-notices").unwrap_or_default();
+    told.split(',')
+        .find_map(|word| word.trim().strip_prefix("image-missing=")?.parse().ok())
+        .unwrap_or_default()
+}
+
+/// What the CDR says of one version beside its content, as far as a page asks: the
+/// images its object store did not hold when the version was stored.
+#[derive(Deserialize)]
+struct Notices {
+    notices: Vec<Notice>,
+}
+
+/// One of the [`Notices`].
+#[derive(Deserialize)]
+struct Notice {
+    kind: String,
+    uri: Option<String>,
+}
+
 impl Cdr {
+    /// Reads the image `uri` of the version `uid` of a composition, as a page can
+    /// show it (`GET {api}ehr/{ehr_id}/composition/{uid}?expand_multimedia=true`).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`, and the errors of
+    /// the call.
+    pub async fn composition_image(
+        &self,
+        credential: &Credential,
+        ehr_id: Uuid,
+        uid: &VersionUid,
+        uri: &str,
+    ) -> Result<StoredImage, CdrError> {
+        let path = format!("/ehr/{ehr_id}/composition/{}", path_segment(uid));
+        let mut request = Request::new(Method::GET, path);
+        request.query("expand_multimedia", true);
+        let answer = self
+            .answer(&self.api, request, credential, StatusCode::OK)
+            .await?;
+        let composition: Composition = decode(&answer)?;
+        let mut images = Images::default();
+        images.collect(composition.as_rm(), uri);
+        Ok(images.answer(uri, counted_lost(&answer)))
+    }
+
+    /// Reads the URIs of the images the object store did not hold when the version
+    /// `uid` was stored (`GET {extensions}ehr/{ehr_id}/composition/{uid}/notices`).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`, and the errors of
+    /// the call.
+    pub async fn missing_images(
+        &self,
+        credential: &Credential,
+        ehr_id: Uuid,
+        uid: &VersionUid,
+    ) -> Result<Vec<String>, CdrError> {
+        let path = format!("/ehr/{ehr_id}/composition/{}/notices", path_segment(uid));
+        let request = Request::new(Method::GET, path);
+        let told: Notices = decode(
+            &self
+                .answer(&self.extensions, request, credential, StatusCode::OK)
+                .await?,
+        )?;
+        Ok(told
+            .notices
+            .into_iter()
+            .filter(|notice| notice.kind == "image-missing")
+            .filter_map(|notice| notice.uri)
+            .collect())
+    }
+
     /// Reads the version `uid` of a composition of the EHR `ehr_id`
     /// (`GET {api}ehr/{ehr_id}/versioned_composition/{object}/version/{uid}`).
     ///
