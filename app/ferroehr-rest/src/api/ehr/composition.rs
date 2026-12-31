@@ -664,7 +664,7 @@ fn commit_meta(ehr_id: EhrId, uid: String, committed: &Committed) -> ResourceMet
     ResourceMeta::new(ehr_id.to_string(), uid)
         .with_last_modified(committed.time_committed)
         .with_content(committed.content_ids().into_iter().collect())
-        .with_unchecked([committed])
+        .with_noticed([committed])
 }
 
 /// The typed value of a read body; the stored text is our own jsonb

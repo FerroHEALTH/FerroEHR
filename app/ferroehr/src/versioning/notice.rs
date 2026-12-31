@@ -186,13 +186,34 @@ pub(crate) struct NoticedVersion {
     pub(crate) notices: Vec<Notice>,
 }
 
-/// How many notices of `notices` a commit's answer counts as not checked.
-#[must_use]
-pub fn not_checked(notices: &[Notice]) -> usize {
-    notices
-        .iter()
-        .filter(|notice| matches!(notice, Notice::NotChecked { counted: true, .. }))
-        .count()
+/// What the answer of a commit counts over the notices of a version it wrote.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CommitNotices {
+    /// The codes nobody could check.
+    pub not_checked: usize,
+}
+
+impl CommitNotices {
+    /// The count over `notices`.
+    #[must_use]
+    pub fn of(notices: &[Notice]) -> Self {
+        let mut count = Self::default();
+        for notice in notices {
+            match notice {
+                Notice::NotChecked { counted: true, .. } => count.not_checked += 1,
+                Notice::NotChecked { .. }
+                | Notice::TemplateMissing { .. }
+                | Notice::TemplateRefused { .. } => {}
+            }
+        }
+        count
+    }
+
+    /// Each kind with its count, as the answer names it.
+    #[must_use]
+    pub const fn counts(self) -> [(&'static str, usize); 1] {
+        [("not-checked", self.not_checked)]
+    }
 }
 
 /// What the answer of an import counts over the versions it stored.
@@ -211,7 +232,7 @@ impl ImportNotices {
     pub(crate) fn of(versions: &[NoticedVersion]) -> Self {
         let mut count = Self::default();
         for version in versions {
-            count.not_checked += not_checked(&version.notices);
+            count.not_checked += CommitNotices::of(&version.notices).not_checked;
             for notice in &version.notices {
                 match notice {
                     Notice::TemplateMissing { .. } => count.template_missing += 1,

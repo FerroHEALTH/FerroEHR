@@ -22,6 +22,7 @@ use serde_json::Value;
 
 use crate::storage::ehr_repo::RecordNotices;
 use crate::storage::error::StorageError;
+use crate::versioning::notice::CommitNotices;
 
 /// Typed metadata about a versioned resource a write/read produced, from
 /// which the protocol adapter derives the spec-mandated `ETag`/`Location`
@@ -71,10 +72,10 @@ pub struct ResourceMeta {
     /// (`crate::service::ehr::access_view`). The protocol adapter says so in
     /// a response header.
     pub redacted: bool,
-    /// The versions a commit wrote that hold codes nobody could check, each
-    /// with how many ([`crate::versioning::notice`]); empty for a read. The
-    /// protocol adapter counts them in a header and links their lists.
-    pub not_checked: Vec<(String, usize)>,
+    /// The versions a commit wrote that have notices its answer counts; empty
+    /// for a read. The protocol adapter counts them in a header and links their
+    /// lists.
+    pub noticed: Vec<(String, CommitNotices)>,
     /// The directives of the access settings a commit wrote that name a category
     /// of data and cover nothing now, by their place in the settings (#8158).
     pub uncovering: Vec<usize>,
@@ -97,7 +98,7 @@ impl ResourceMeta {
             item_tags: None,
             version_item_tags: None,
             redacted: false,
-            not_checked: Vec::new(),
+            noticed: Vec::new(),
             uncovering: Vec::new(),
             notices: None,
         }
@@ -117,17 +118,16 @@ impl ResourceMeta {
         self.notices.as_deref().copied().unwrap_or_default()
     }
 
-    /// Attach what the commit of `versions` accepted without anyone checking
-    /// it.
+    /// Attach what the commit of `versions` tells its client of them.
     #[must_use]
-    pub fn with_unchecked<'a>(
+    pub fn with_noticed<'a>(
         mut self,
         versions: impl IntoIterator<Item = &'a crate::versioning::change::Committed>,
     ) -> Self {
-        self.not_checked = versions
+        self.noticed = versions
             .into_iter()
-            .filter(|committed| committed.not_checked > 0)
-            .map(|committed| (committed.version_uid(), committed.not_checked))
+            .filter(|committed| committed.notices != CommitNotices::default())
+            .map(|committed| (committed.version_uid(), committed.notices))
             .collect();
         self
     }
