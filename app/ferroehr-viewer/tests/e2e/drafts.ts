@@ -14,6 +14,9 @@ const uid = (number: number, version: number) =>
 /** The entry's subject, the patient. */
 const SELF = { _type: 'PARTY_SELF' };
 
+/** A professional by the name alone. */
+const named = (name: string) => ({ _type: 'PARTY_IDENTIFIED', name });
+
 const [FINISHED, DRAFT, GIVEN_UP] = ['532', '553', '801'];
 
 const DISCHARGE = 'Multidisciplinary discharge summary with medication reconciliation and follow-up planning';
@@ -34,7 +37,7 @@ const problem = (
     code,
     onset,
     null,
-    composer,
+    named(composer),
     end,
     null,
     null,
@@ -135,12 +138,12 @@ const LISTS: [string, unknown[][]][] = [
         ],
     ],
     [
-        'c/composer/name, c/context',
+        'c/composer, c/context',
         [
-            [uid(1, 4), DRAFT, DISCHARGE, 'Dr Maximiliane van den Bergh-Oosterhuis', '2026-12-18T11:20:00Z'],
-            [uid(9, 1), DRAFT, 'Vital signs', 'Sam Example', '2026-12-18T10:42:00Z'],
-            [uid(2, 1), FINISHED, ONCOLOGY, 'Dr Pat Example', '2026-12-12T13:15:00Z'],
-            [uid(6, 2), GIVEN_UP, 'Allergy assessment', 'Lee Sample', '2026-12-11T08:15:00Z'],
+            [uid(1, 4), DRAFT, DISCHARGE, named('Dr Maximiliane van den Bergh-Oosterhuis'), '2026-12-18T11:20:00Z'],
+            [uid(9, 1), DRAFT, 'Vital signs', named('Sam Example'), '2026-12-18T10:42:00Z'],
+            [uid(2, 1), FINISHED, ONCOLOGY, named('Dr Pat Example'), '2026-12-12T13:15:00Z'],
+            [uid(6, 2), GIVEN_UP, 'Allergy assessment', named('Lee Sample'), '2026-12-11T08:15:00Z'],
         ],
     ],
 ];

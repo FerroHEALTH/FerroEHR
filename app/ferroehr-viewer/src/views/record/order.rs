@@ -13,6 +13,7 @@ use crate::cdr::lifecycle::Draft;
 use crate::cdr::record::{Entries, Entry};
 use crate::views::record::about::About;
 use crate::views::record::names;
+use crate::views::record::writer::Writer;
 
 /// The state a step left an order in (RM 1.2.0 `ISM_TRANSITION`).
 #[derive(Clone, PartialEq, Eq, Serialize)]
@@ -199,7 +200,7 @@ pub struct Order {
     /// When the order stops; an order without one, or with one still ahead, is active.
     pub stop: Option<String>,
     /// The composer of the composition that orders it.
-    pub prescriber: Option<String>,
+    pub prescriber: Option<Writer>,
     /// The instruction's own name, by which a step can name it.
     #[serde(skip)]
     pub instruction: Option<String>,
@@ -231,8 +232,8 @@ impl From<Entry> for Order {
             route: cells.next().flatten(),
             start: cells.next().flatten(),
             stop: cells.next().flatten(),
-            prescriber: cells.next().flatten(),
-            instruction: cells.next().flatten(),
+            prescriber: entry.composer.as_ref().map(Writer::from),
+            instruction: cells.nth(1).flatten(),
             expiry: cells.next().flatten(),
             narrative: cells.next().flatten(),
             state: None,

@@ -83,10 +83,10 @@ FerroSMART's repository:
 
 | Provider | FerroSMART's setup |
 |---|---|
-| Keycloak | the realm and configuration of [`examples/keycloak/`](https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.27.1/app/ferrosmart/examples/keycloak/), run by [`compose.keycloak.yaml`](https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.27.1/compose.keycloak.yaml) (architecture §13.16) |
-| ZITADEL | the bootstrap of [`examples/zitadel/`](https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.27.1/app/ferrosmart/examples/zitadel/), run by [`compose.zitadel.yaml`](https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.27.1/compose.zitadel.yaml) (§13.20) |
-| Microsoft Entra ID | [`examples/entra/ferrosmart.toml`](https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.27.1/app/ferrosmart/examples/entra/ferrosmart.toml) (§13.18) |
-| Okta | [`examples/okta/ferrosmart.toml`](https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.27.1/app/ferrosmart/examples/okta/ferrosmart.toml) (§13.19) |
+| Keycloak | the realm and configuration of [`examples/keycloak/`](https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.28.0/app/ferrosmart/examples/keycloak/), run by [`compose.keycloak.yaml`](https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.28.0/compose.keycloak.yaml) (architecture §13.16) |
+| ZITADEL | the bootstrap of [`examples/zitadel/`](https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.28.0/app/ferrosmart/examples/zitadel/), run by [`compose.zitadel.yaml`](https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.28.0/compose.zitadel.yaml) (§13.20) |
+| Microsoft Entra ID | [`examples/entra/ferrosmart.toml`](https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.28.0/app/ferrosmart/examples/entra/ferrosmart.toml) (§13.18) |
+| Okta | [`examples/okta/ferrosmart.toml`](https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.28.0/app/ferrosmart/examples/okta/ferrosmart.toml) (§13.19) |
 
 FerroEHR's quickstart runs the first two upstream of FerroSMART
 ([Docker Compose](installation/compose.md#behind-ferrosmart)).
@@ -363,7 +363,11 @@ its own. Configure three things:
 A service that calls FerroEHR for a signed-in professional, such as
 FerroBRIDGE, exchanges the professional's token at the authorization server
 by RFC 8693 token exchange. The request is bound to the professional, and
-the access record names the service.
+the access record names the service. From FerroSMART 0.28.0 on, only the
+`composition-`, `template-` and `aql-` scopes of the professional's token count
+in that exchange. An app that holds `user/*.rs` alone gets `invalid_scope`: let it
+ask for these scopes by name, and allow them in its registration and in the
+person's role.
 
 [Who is the committer](security/committer.md) shows what the server records
 for each of these callers.

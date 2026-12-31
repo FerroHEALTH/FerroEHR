@@ -38,15 +38,16 @@ import { isActiveOrder, isOpenOrder, orderStatus, problemsIn, useEnded, useOnset
 import { useRecorded } from '@/lib/use-recorded';
 import { archivedSince, compositionHref, recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
+import { useWriter } from '@/lib/writer';
 import type { FrameProps } from '@/types/global';
-import type { About, Draft, Lacking, Order, Part, PatientRow, Problem, Reading, Sections } from '@/types/view';
+import type { About, Draft, Lacking, Order, Part, PatientRow, Problem, Reading, Sections, Writer } from '@/types/view';
 
 /** A composition of the recent list (`views::record::Recent`). */
 type Recent = {
     composition: string | null;
     draft: Draft | null;
     name: string | null;
-    composer: string | null;
+    composer: Writer | null;
     start: string | null;
 };
 
@@ -213,6 +214,7 @@ export default function RecordSummary({
     const onset = useOnset();
     const ended = useEnded();
     const { standings } = useViewerMessages().problems;
+    const { writer } = useWriter();
     const locale = useLocale();
     const title = record.state === 'read' ? (record.value.name ?? t.unnamedRecord) : t.unnamedRecord;
     const { recent } = summary;
@@ -360,7 +362,7 @@ export default function RecordSummary({
                                                                 label: t.time,
                                                                 value: row.start ? written(row.start) : '',
                                                             },
-                                                            { label: t.composer, value: row.composer ?? '' },
+                                                            { label: t.composer, value: writer(row.composer) },
                                                         ]}
                                                     >
                                                         <span className="flex flex-col items-start gap-1">
@@ -377,7 +379,7 @@ export default function RecordSummary({
                                                             <DraftNote draft={row.draft} />
                                                         </span>
                                                     </TableCell>
-                                                    <TableCell phone="under">{row.composer ?? ''}</TableCell>
+                                                    <TableCell phone="under">{writer(row.composer)}</TableCell>
                                                     <TableCell phone="under" oneLine className="text-muted-foreground">
                                                         {row.start ? <RecordedTime at={row.start} /> : ''}
                                                     </TableCell>

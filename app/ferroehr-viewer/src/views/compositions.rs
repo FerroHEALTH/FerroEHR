@@ -12,6 +12,7 @@ use serde::Serialize;
 use crate::cdr::compositions::Listed;
 use crate::cdr::lifecycle::Draft;
 use crate::views::part::Part;
+use crate::views::record::writer::Writer;
 
 /// One composition of the page, as the page draws it.
 #[derive(Clone, PartialEq, Eq, Serialize)]
@@ -25,8 +26,8 @@ pub struct Row {
     pub name: Option<String>,
     /// The template id.
     pub template: Option<String>,
-    /// The composer's name.
-    pub composer: Option<String>,
+    /// Who composed it.
+    pub composer: Writer,
     /// When its context started, an RFC 3339 instant.
     pub start: Option<String>,
     /// The version number the version id ends in.
@@ -56,7 +57,7 @@ impl From<Listed> for Row {
             draft: listed.draft,
             name: listed.name,
             template: listed.template,
-            composer: listed.composer,
+            composer: Writer::from(&listed.composer),
             start: listed.start,
             version,
         }
@@ -97,6 +98,8 @@ pub struct Compositions {
     pub templates: Vec<String>,
     /// The composers picked, empty for every one.
     pub composers: Vec<String>,
+    /// Whether what the patient composed is picked.
+    pub patient: bool,
     /// The page.
     pub listing: Part<Listing>,
     /// The values each filter offers.
@@ -122,7 +125,8 @@ mod tests {
             draft: None,
             name: None,
             template: None,
-            composer: None,
+            composer: openehr_its::json::from_canonical_json(r#"{"_type":"PARTY_SELF"}"#)
+                .expect("a party"),
             start: None,
         }
     }

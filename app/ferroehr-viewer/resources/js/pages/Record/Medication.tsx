@@ -18,6 +18,7 @@ import { orderStatus } from '@/lib/clinical';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import { useRecorded } from '@/lib/use-recorded';
+import { useWriter } from '@/lib/writer';
 import type { FrameProps } from '@/types/global';
 import type { Lacking, Order, Part, PatientRow } from '@/types/view';
 
@@ -40,6 +41,7 @@ type Props = {
  */
 export default function RecordMedication({ ehrId, record, leftOut, cut, orders, unnamed, now }: Readonly<Props>) {
     const t = useViewerMessages().medication;
+    const { writer } = useWriter();
     const { number } = useFormat();
     const { day: written } = useRecorded();
     const locale = useLocale();
@@ -96,7 +98,7 @@ export default function RecordMedication({ ehrId, record, leftOut, cut, orders, 
             id: 'prescriber',
             header: t.prescriber,
             meta: { phone: 'hide' },
-            cell: ({ row }) => row.original.prescriber ?? '',
+            cell: ({ row }) => writer(row.original.prescriber),
         },
         {
             id: 'status',

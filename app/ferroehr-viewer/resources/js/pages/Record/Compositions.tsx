@@ -24,6 +24,7 @@ import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
 import { archivedSince, compositionHref, recordHref } from '@/lib/ehr';
 import { counted } from '@/lib/format';
+import { askedOf, pickedOf, useWriter } from '@/lib/writer';
 import type { FrameProps } from '@/types/global';
 import type { CompositionRow, Lacking, Part, PatientRow } from '@/types/view';
 
@@ -41,12 +42,13 @@ type Compositions = {
     search: string;
     templates: string[];
     composers: string[];
+    patient: boolean;
     listing: Part<Listing>;
     options: Part<Options>;
 };
 
 /** What narrows the list, as the page posts it. */
-type Narrowing = { q: string; template: string[]; composer: string[] };
+type Narrowing = { q: string; template: string[]; composer: string[]; patient: boolean };
 
 /** The page a failed read draws its table at. */
 const firstPage = { index: 0, size: 25 as PageSize, total: 0 };
@@ -71,6 +73,7 @@ export default function RecordCompositions({
 }>) {
     const t = useViewerMessages().compositions;
     const { number } = useFormat();
+    const { writer, choices } = useWriter();
     const locale = useLocale();
     const [term, setTerm] = useState(compositions.search);
     const { listing, options } = compositions;
@@ -79,12 +82,14 @@ export default function RecordCompositions({
         q: compositions.search,
         template: compositions.templates,
         composer: compositions.composers,
+        patient: compositions.patient,
     };
-    const narrowed = narrowing.q !== '' || narrowing.template.length > 0 || narrowing.composer.length > 0;
+    const narrowed =
+        narrowing.q !== '' || narrowing.template.length > 0 || narrowing.composer.length > 0 || narrowing.patient;
 
     const visit = (next: Narrowing, page = 0, size?: PageSize) => {
         const href = recordHref(ehrId, 'compositions');
-        if (next.q === '' && next.template.length === 0 && next.composer.length === 0)
+        if (next.q === '' && next.template.length === 0 && next.composer.length === 0 && !next.patient)
             router.get(href, size ? { page, size } : {});
         else router.post(href, { ...next, page, size });
     };
@@ -122,9 +127,9 @@ export default function RecordCompositions({
         {
             id: 'composer',
             header: t.composer,
-            meta: { phone: 'hide' },
+            meta: { phone: 'under' },
             enableSorting: false,
-            cell: ({ row }) => row.original.composer ?? '',
+            cell: ({ row }) => writer(row.original.composer),
         },
         {
             id: 'start',
@@ -196,9 +201,9 @@ export default function RecordCompositions({
                                 />
                                 <DataTableFacet
                                     title={t.composer}
-                                    options={facet(options.value.composers)}
-                                    selected={narrowing.composer}
-                                    onChange={(composer) => visit({ ...narrowing, composer })}
+                                    options={choices(options.value.composers)}
+                                    selected={pickedOf(narrowing)}
+                                    onChange={(picked) => visit({ ...narrowing, ...askedOf(picked) })}
                                     clearLabel={t.clear}
                                 />
                             </>
