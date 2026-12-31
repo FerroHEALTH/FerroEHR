@@ -23,6 +23,7 @@ use ihe_iti::pmir::feed::PatientIdentity;
 use sqlx::{Connection as _, PgConnection};
 use uuid::Uuid;
 
+use super::apply::parts::overtaking;
 use super::in_doubt::answer::waits_for;
 use super::plan::{self, Identity};
 use super::receive::{Answer, Origin, identities, state};
@@ -199,20 +200,29 @@ impl FerroEhrService {
     }
 
     /// Stores `events` as a message found by reading back, unless an operator
-    /// has the same one before them already.
+    /// has the same one before them already and can retry it.
     async fn store_read(
         &self,
         tx: &mut PgConnection,
         registry: &Subscription,
         events: &[FeedEvent],
     ) -> Result<(), ReadBackError> {
-        let waiting: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM pmir_message WHERE state = 'refused' AND events = $1)",
+        let refused: Option<i64> = sqlx::query_scalar(
+            "SELECT max(sequence) FROM pmir_message WHERE state = 'refused' AND events = $1",
         )
         .bind(sqlx::types::Json(events))
         .fetch_one(&mut *tx)
         .await?;
-        if waiting {
+        // NOTE: our own design (#8865), the retry of an overtaken message is refused, so it does
+        // not stand in the way of what the Registry states now.
+        if let Some(sequence) = refused
+            && (events
+                .iter()
+                .any(|event| event.kind == ChangeKind::Unanswered)
+                || overtaking(tx, sequence, &identities(events))
+                    .await?
+                    .is_none())
+        {
             return Ok(());
         }
         let message_id = format!("read-back-{}", Uuid::now_v7());
