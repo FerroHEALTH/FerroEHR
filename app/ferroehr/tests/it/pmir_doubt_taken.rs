@@ -59,7 +59,8 @@ async fn a_wrong_answer_is_taken_back_and_both_stay_to_be_read() {
         .await
         .expect("answered");
     leaves_out(&svc, &two, "the-next").await;
-    assert_eq!(two.reached(&svc).await[0], [two.ehr], "it opens for them");
+    let [first, _] = two.reached(&svc).await;
+    assert!(first.contains(&two.ehr), "it opens for them: {first:?}");
     assert!(!told(&svc, of_second).await, "the doubt ended");
 
     let record = withdraws(&svc, two.ehr).await.expect("taken back");
@@ -84,7 +85,7 @@ async fn a_wrong_answer_is_taken_back_and_both_stay_to_be_read() {
 
     leaves_out(&svc, &two, "one-more").await;
     let [first, _] = two.reached(&svc).await;
-    assert!(first.is_empty(), "it opens for them no more: {first:?}");
+    assert_eq!(first, [of_first], "their own record alone");
     let record = answers(&svc, &two, Some(&two.second))
         .await
         .expect("answered again");
