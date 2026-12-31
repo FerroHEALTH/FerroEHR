@@ -256,6 +256,36 @@ async fn a_document_changed_where_it_went_does_not_come_back() {
     assert!(!withheld(&svc, own, became).await, "it stays there");
 }
 
+#[tokio::test]
+async fn a_document_attested_where_it_went_does_not_come_back() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let (two, document, own) = nobodys(&svc).await;
+    let record = moves(&svc, two.ehr, &[document], Some(own))
+        .await
+        .expect("moved");
+    let [listed] = record.documents.as_slice() else {
+        panic!("one document: {record:?}")
+    };
+    let decided = listed.decided.as_ref().expect("a move");
+    let attestation = json!({
+        "versions": [{
+            "preceding_version_uid": { "value": decided.moved_to },
+            "lifecycle_state": change_type("532", "complete"),
+            "commit_audit": commit_audit("666", "attestation", "a clinician"),
+            "attestations": [attestation_by("a clinician", "read", false)]
+        }],
+        "audit": commit_audit("666", "attestation", "a clinician")
+    });
+    svc.create_ehr_contribution(own, attestation)
+        .await
+        .expect("attested");
+    let refused = takes_back(&svc, two.ehr, &[document]).await;
+    assert!(
+        matches!(refused, Err(ServiceError::Conflict(_))),
+        "{refused:?}"
+    );
+}
 /// Writes a document into `ehr` that somebody attested; its version.
 async fn attested(svc: &FerroEhrService, ehr: EhrId) -> String {
     let contribution = json!({

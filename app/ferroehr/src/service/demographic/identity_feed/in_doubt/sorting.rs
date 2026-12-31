@@ -252,7 +252,8 @@ impl FerroEhrService {
     /// [`ServiceError::BadRequest`] for no document, an empty or overlong reason or decider,
     /// or outside a request naming its operator, [`ServiceError::NotFound`] for no such
     /// record or document, and [`ServiceError::Conflict`] for a document that was not moved
-    /// from here, or that was changed, deleted, moved or restricted where it went.
+    /// from here, or that was changed, attested, deleted, moved or restricted where
+    /// it went.
     pub async fn take_back_into_record_in_doubt(
         &self,
         ehr_id: EhrId,
@@ -273,6 +274,13 @@ impl FerroEhrService {
             let copy = object_of(became)?;
             self.has_no_restriction_of_its_own(from, &BTreeSet::from([copy]))
                 .await?;
+            let left = left_behind(&self.pool, from).await?;
+            if left.get(&VoId(copy)).is_some_and(LeftBehind::vouched_for) {
+                return Err(ServiceError::conflict(format!(
+                    "{object} was attested where it went: write it here and delete it there by \
+                     hand"
+                )));
+            }
             checked.push(Moving {
                 question: asked.question,
                 from,
