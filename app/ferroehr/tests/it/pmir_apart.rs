@@ -12,6 +12,7 @@ use uuid::Uuid;
 use crate::ehr_index_ihe::CLINICAL;
 use crate::patient_index::{NATIONAL, identifier, patient, sorted};
 use crate::pmir_no_holder::{Known, applied, known};
+use crate::pmir_one_number::both;
 use crate::pmir_refusals::{
     OTHER, apply, consumer, fhir_patient, merged, national, patient_with_ehr, receive, refused, trc,
 };
@@ -114,7 +115,7 @@ async fn an_undone_merge_leaves_the_record_to_the_patient_it_is_of() {
 }
 
 /// An identifier moved to a patient who has no `PERSON` leaves the one that
-/// carried it, and one it still holds refuses the message.
+/// carried it, and one it still holds stays there.
 #[tokio::test]
 async fn an_identifier_moved_to_a_patient_without_a_person_does_not_take_the_record() {
     let db = testkit::db().await.expect("testkit database");
@@ -130,8 +131,11 @@ async fn an_identifier_moved_to_a_patient_without_a_person_does_not_take_the_rec
         [ehr],
         "the receipt splits nothing off another patient's PERSON"
     );
-    assert_eq!(apply(&svc).await, Some(refused("held", Refusal::Contested)));
-    assert_eq!(opens(&svc, "NAT-B").await, [ehr]);
+    applied(&svc).await;
+    for nat in ["NAT-B", "NAT-X"] {
+        assert_eq!(opens(&svc, nat).await, [ehr], "{nat} is B's");
+    }
+    assert_eq!(both(&svc).await, [(Some(b.clone()), vec![a.clone()])]);
 
     let moved = [states(&a, &["NAT-X"]), states(&b, &["NAT-B"])];
     receive(&svc, "moved", &moved).await;
@@ -152,9 +156,13 @@ async fn a_merged_patient_without_a_person_brings_no_record_of_a_third() {
     let a = unknown();
     let merge = |survivor: &[&str]| [merges(&a, &s.pix), states(&s.pix, survivor)];
     receive(&svc, "held", &merge(&["NAT-S", "NAT-C"])).await;
-    assert_eq!(apply(&svc).await, Some(refused("held", Refusal::Contested)));
+    applied(&svc).await;
     assert_eq!(opens(&svc, "NAT-S").await, [s.ehr]);
     assert_eq!(opens(&svc, "NAT-C").await, [c.ehr]);
+    assert_eq!(
+        both(&svc).await,
+        [(Some(c.pix.clone()), vec![s.pix.clone()])]
+    );
 
     let [merged, survivor] = merge(&["NAT-S", "NAT-C"]);
     let given = [states(&c.pix, &["NAT-C2"]), merged, survivor];
@@ -179,9 +187,10 @@ async fn a_survivor_without_a_person_takes_no_record_to_a_third() {
     let s = unknown();
     let merge = |survivor: &[&str]| [merges(&a.pix, &s), states(&s, survivor)];
     receive(&svc, "held", &merge(&["NAT-A", "NAT-S", "NAT-C"])).await;
-    assert_eq!(apply(&svc).await, Some(refused("held", Refusal::Contested)));
+    applied(&svc).await;
     assert_eq!(opens(&svc, "NAT-A").await, [a.ehr]);
     assert_eq!(opens(&svc, "NAT-C").await, [c.ehr]);
+    assert_eq!(both(&svc).await, [(Some(c.pix.clone()), vec![s.clone()])]);
 
     let [merged, survivor] = merge(&["NAT-A", "NAT-S", "NAT-C"]);
     let given = [states(&c.pix, &["NAT-C2"]), merged, survivor];

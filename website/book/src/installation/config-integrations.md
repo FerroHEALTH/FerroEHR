@@ -362,7 +362,7 @@ The Registry has to answer with each change it has sent, as FerroPIX does.
 
 **A message is refused, never guessed.** A message about a merged identity
 that states neither the merge nor its revert, an identity two `PERSON`s
-carry, an identifier another identity still holds, a linked identifier of a
+carry, an identifier on a `PERSON` of nobody the feed has tied (`contested`), a linked identifier of a
 domain with no `DV_IDENTIFIER` type (the log names the domain), a pseudonym
 another patient's `PERSON` declares (`pseudonym-held`) or the `[privacy]` rule
 refuses (`not-pseudonymous`), a `PERSON` with no mapped place for one
@@ -378,11 +378,11 @@ nobody's or their own, never to another patient's:
 
 - An identifier announced for a patient without a `PERSON` leaves the `PERSON` that
   gave it up, and does not make that `PERSON` theirs. While its patient still has the
-  identifier at the Registry, the message is refused as `contested`. The log and the
-  list do not say which patient that is: look the identifier up at the Registry.
+  identifier at the Registry, it stays there:
+  [a number of two patients](#a-number-of-two-patients).
 - An identifier announced for a patient who has a `PERSON`, while the `PERSON` of somebody
   the feed has not tied yet carries it, is refused as `contested`. From receipt on it
-  no longer opens the record it was on.
+  no longer opens the record it was on. What else the message says is applied.
 - A `PERSON` the feed has not tied to anybody is taken for the patient whose identifier it
   carries. When it carries another identifier too, which the message does not give this
   patient, FerroEHR asks the Registry whose that one is (`POST [base]/Patient/_search`,
@@ -732,6 +732,51 @@ pseudonym for a patient. FerroEHR has no command that ends it: ask the Registry 
 that patient again. The erasure of one of the two patients does not yet say in its answer
 that a record in doubt can hold documents of theirs, so read `ferroehr pmir list` first.
 Both come with [#8847](https://github.com/FerroHEALTH/FerroEHR/issues/8847).
+
+#### A number of two patients
+
+A Registry can state one number for two patients: FerroPIX does when a steward takes a
+record out of a person and both carry the number of an authoritative domain, and so does a
+typing error at one source. FerroEHR then applies the message without that number:
+
+- The number stays with the patient who has it here, and opens their record as before.
+- The other patient gets everything else the message says, their new pseudonym and their
+  own numbers among it. The number does not open their record.
+- An application that opens the record of either one is told `record-in-doubt`
+  ([what holds of the whole record](../using-the-api/resources.md#what-holds-of-the-whole-record)):
+  whoever looks the other patient up by the number gets the first one's record, so new
+  documents there can be the other one's and be missing in their own. A query, a read of one
+  document and a caller in an emergency are not told.
+- **A caller who has the number and nothing else gets no record by it**: a MyHealth@EU
+  [contact point](../identity-providers.md#the-myhealtheu-contact-point-route) and a
+  credential that attests care under an agreement of `attested_care`. They cannot check
+  whose record it is. The refusal says why, and it holds for the partner of the first
+  patient too. A carer with a stored relation, an access with a justification such as an
+  emergency, and the patients themselves reach the record as before.
+- **A query of such a caller that finds nothing is refused with the same reason**, because
+  an empty answer reads as "nothing is recorded". That holds for no rows, for an aggregate
+  that read no record, such as a `COUNT` of 0, and for rows of constants alone. It is refused
+  wherever the access policy could have left something out, so a carer with a stored
+  relation who also attests this number can be refused where the record is truly empty.
+- A number neither patient had here opens nobody's record while both have a `PERSON`. When
+  one of them has none, it opens the other one's record, with the notice. There is no
+  notice when the Registry stated it for the one without a `PERSON` before the other one
+  got it: FerroEHR keeps no number of a patient without a `PERSON` while nobody else has
+  it.
+- When the patient who has it is merged into another one, the survivor keeps it, with the
+  notice.
+
+`ferroehr pmir list --operator <name>` shows under `numbers_of_two` the domain, the
+patient whose record the number opens (`opens_for`, `ehr_ids`) and who else it is stated
+for (`also_stated_for`), and never the number. `by_number_alone` is `refused`: a partner who
+has the number and nothing else gets no record by it. The `pmir_numbers_of_two` gauge counts
+them, and the alert `NumberOfTwoPatients` reads it. **Have a steward correct it at the
+Registry.** There is nothing to do in FerroEHR: once the Registry states the number for one
+of the two, that one has it after the next look of the feed, within some ten seconds.
+
+After an erasure of the patient who has the number, the other one gets it, although the
+Registry can still state it for both. No notice and no row is left of it, since nothing is
+kept of an erased patient. Have the erased patient's number taken away at the Registry.
 
 #### What waits for a person
 

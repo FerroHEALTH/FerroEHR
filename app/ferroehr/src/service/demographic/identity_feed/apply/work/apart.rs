@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! How an apply keeps two patients apart: the undoing of a merge, the identifier
-//! of a patient without a `PERSON`, and the order a message is worked in.
+//! How an apply keeps two patients apart: the undoing of a merge, and the order a
+//! message is worked in.
 //!
 //! A message states its patients together, so the order of its changes says
 //! nothing: what it takes apart is taken apart first, and what it merges into a
@@ -25,7 +25,7 @@ impl Work<'_> {
     /// the place of a change, may name no pseudonym.
     ///
     /// # Errors
-    /// Those of [`Self::unmerge`] and [`Self::event`].
+    /// Those of [`Self::unmerge`], [`Self::event`] and [`Self::keep_claims`].
     pub(in super::super) async fn work_in(
         &mut self,
         tx: &mut PgConnection,
@@ -46,7 +46,7 @@ impl Work<'_> {
         for event in others.into_iter().chain(deleted) {
             self.event(tx, event).await?;
         }
-        Ok(())
+        self.keep_claims(tx).await
     }
 
     /// Undoes every merge the message states undone, before any of its patients is
@@ -252,29 +252,6 @@ impl Work<'_> {
         .bind(lent.person)
         .execute(&mut *tx)
         .await?;
-        Ok(())
-    }
-
-    /// Takes the identifiers `event` announces for an identity without a `PERSON`
-    /// off every `PERSON` that carries one, each of them another patient's.
-    ///
-    /// # Errors
-    /// [`Refusal::Contested`] when the patient of one does not give it up here: the
-    /// Registry and that `PERSON` disagree on whose it is.
-    pub(super) async fn withdraw(
-        &mut self,
-        tx: &mut PgConnection,
-        event: &FeedEvent,
-    ) -> Result<(), ApplyError> {
-        for identifier in &event.identifiers {
-            for row in plan::carried(tx, identifier).await? {
-                if !self.gives_up(tx, row.holder, identifier).await? {
-                    return Err(ApplyError::Refused(Refusal::Contested));
-                }
-                self.remove(row.holder, &row.issuer, &row.value, &row.identifier_type)
-                    .await?;
-            }
-        }
         Ok(())
     }
 }

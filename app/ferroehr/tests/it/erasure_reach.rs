@@ -211,6 +211,8 @@ const OF_THE_PERSON: &[&str] = &[
     "INSERT INTO party.pmir_question (id, namespace, value, state, patients, without, since, stated) \
      SELECT gen_random_uuid(), 'patients', b.subject_id, 'open', '{theirs}', '{}', now(), true \
      FROM party.binding_record_subject b WHERE b.holder_id = $1 AND b.ordinal = 900",
+    "INSERT INTO party.pmir_number_claim (id, issuer, value, identifier_type, pix_id) \
+     SELECT gen_random_uuid(), 'urn:example', 'number-of-8686', 'number', 'theirs' WHERE $1 IS NOT NULL",
     "INSERT INTO party.pmir_message (message_id, issuer, client_id, state, reason, identities, events) \
      SELECT 'refused', 'an issuer', 'a client', 'refused', 'contested', '{theirs}', \
          jsonb_build_array(jsonb_build_object('kind', 'update', 'id', 'theirs', 'identifiers', \

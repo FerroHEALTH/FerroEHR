@@ -39,7 +39,10 @@ const PATIENTS: &str = "WITH RECURSIVE line (pix_id, merged_into) AS ( \
 /// # Errors
 /// [`Refusal::Ambiguous`] when it is of more than one, and a storage failure as
 /// [`Resolved::Storage`].
-async fn patient(conn: &mut PgConnection, person: Uuid) -> Result<Option<String>, Resolved> {
+pub(super) async fn patient(
+    conn: &mut PgConnection,
+    person: Uuid,
+) -> Result<Option<String>, Resolved> {
     let mut patients: Vec<String> = sqlx::query_scalar(PATIENTS)
         .bind(person)
         .fetch_all(&mut *conn)

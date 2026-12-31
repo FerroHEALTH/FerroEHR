@@ -628,7 +628,7 @@ async fn a_new_reader_starts_at_the_oldest_row_held() {
 /// The top-level statements the test's database ran since the count began
 /// whose text contains `like`, leaving out the test's own reads of the
 /// statement table.
-async fn statements_like(pool: &PgPool, like: &str) -> i64 {
+pub(crate) async fn statements_like(pool: &PgPool, like: &str) -> i64 {
     sqlx::query_scalar(
         "SELECT coalesce(sum(calls), 0)::bigint FROM pg_stat_statements \
          WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database()) \
