@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The documents that a move after an undone merge brought from one EHR into another, for
-//! the erasure of the EHR they went to: it takes their content out of every record they
+//! the erasure of the EHR they went to.
+//!
+//! It takes their content out of every record they
 //! passed (GDPR Art. 17, #8711). No openEHR spec governs a move or a physical deletion: our
 //! own design.
 
