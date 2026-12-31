@@ -19,6 +19,7 @@ mod parts;
 mod stopped;
 mod work;
 
+use std::pin::Pin;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -219,19 +220,24 @@ impl FerroEhrService {
         registry: &Subscription,
     ) -> Result<Option<Applied>, ServiceError> {
         loop {
-            if let Step::Done(applied) = Box::pin(self.step(replica, registry)).await? {
+            if let Step::Done(applied) = self.step(replica, registry).await? {
                 return Ok(applied);
             }
         }
     }
 
     /// Claims the oldest message still to apply and applies or refuses it, or takes it
-    /// apart.
+    /// apart. The future's type is erased, since the compiler cannot tell of the whole
+    /// applier's that it is `Send`.
     ///
     /// # Errors
     /// Those of [`Self::pmir_apply_next`].
-    async fn step(&self, replica: Uuid, registry: &Subscription) -> Result<Step, ServiceError> {
-        self.copying_fences(async {
+    fn step<'a>(
+        &'a self,
+        replica: Uuid,
+        registry: &'a Subscription,
+    ) -> Pin<Box<dyn Future<Output = Result<Step, ServiceError>> + Send + 'a>> {
+        Box::pin(self.copying_fences(async move {
             let Some(message) = self.claim(replica).await? else {
                 return Ok(Step::Done(None));
             };
@@ -303,8 +309,7 @@ impl FerroEhrService {
                     Err(error)
                 }
             }
-        })
-        .await
+        }))
     }
 
     /// Takes `message` apart, which was refused for `refusal`, or else marks it refused.
