@@ -257,7 +257,12 @@ async fn an_import_of_a_directory_is_judged_by_the_new_settings() {
 async fn a_contribution_that_waited_for_the_directory_goes_by_the_settings_after_it() {
     let moving = Moving::open().await;
     let key = moving.directory.split("::").next().expect("an object id");
-    let mut writer = moving.pool.begin().await.expect("the other writer");
+    let mut held = ferroehr::db::acquire::acquire(&moving.pool)
+        .await
+        .expect("the other writer");
+    let mut writer = sqlx::Connection::begin(&mut *held)
+        .await
+        .expect("its transaction");
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
         .bind(key)
         .execute(&mut *writer)
