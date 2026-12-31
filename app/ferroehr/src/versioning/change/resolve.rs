@@ -59,7 +59,7 @@ pub(super) async fn resolve_delete(
     )
     .await?;
     person::refuse_altering_others(tx, kind, vo_id, &next.preceding).await?;
-    system::admit_delete(kind)?;
+    system::admit_delete(tx, kind, vo_id, &next.preceding).await?;
     external::admit_delete(tx, kind, vo_id).await?;
     lifecycle::refuse_already_deleted(kind, vo_id, &next.preceding_lifecycle)?;
     // A deleted version carries no data — its `ORIGINAL_VERSION.data` is
@@ -334,7 +334,7 @@ pub(super) async fn resolve_create(
     {
         return Err(ServiceError::not_permitted(committer::composer::REFUSAL));
     }
-    let told = system::admit_content(content.kind, &content.body)?;
+    let told = system::admit_content(tx, (content.kind, at.ehr_id), &content.body, None).await?;
     content.notices.extend(told);
     external::admit_content(content.kind, &content.body, content.template_id.as_deref())?;
     let vo_id = content
@@ -416,7 +416,13 @@ pub(super) async fn resolve_modify(
     {
         committer::composer::confirm_unchanged(tx, vo_id, &next.preceding, &stated).await?;
     }
-    let told = system::admit_content(kind, &content.body)?;
+    let told = system::admit_content(
+        tx,
+        (kind, at.ehr_id),
+        &content.body,
+        Some((vo_id, &next.preceding)),
+    )
+    .await?;
     content.notices.extend(told);
     external::admit_content(kind, &content.body, content.template_id.as_deref())?;
     person::refuse_altering_others(tx, kind, vo_id, &next.preceding).await?;

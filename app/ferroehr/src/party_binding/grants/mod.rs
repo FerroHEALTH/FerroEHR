@@ -51,7 +51,7 @@ use crate::party_binding::grants::caller::care_of::CarerKind;
 use crate::party_binding::grants::capabilities::{Credentials, Grant};
 use crate::party_binding::grants::operation::{
     BINDING_ISSUER, DEVICE, DEVICE_IDENTIFIER_ISSUER, FACILITY, FACILITY_PARTS, ORIGIN, Operation,
-    PROFESSIONAL_IDENTIFIER_ISSUER, PROVIDER, READER, RELAY, ROLE, ROLE_TERMINOLOGY,
+    PERSON, PROFESSIONAL_IDENTIFIER_ISSUER, PROVIDER, READER, RELAY, ROLE, ROLE_TERMINOLOGY,
     SUBJECT_NAMESPACE, TARGET_KIND, TOKEN_SCOPE,
 };
 use crate::party_binding::grants::trust::FederationTrust;
@@ -265,9 +265,11 @@ fn commit_terms(credentials: Credentials<'_>) -> Option<&'static str> {
     if origins.is_empty()
         || origins
             .iter()
-            .any(|origin| ![RELAY, DEVICE].contains(origin))
+            .any(|origin| ![RELAY, DEVICE, PERSON].contains(origin))
     {
-        return Some("needs an origin element coding relay or device, or both");
+        return Some(
+            "needs an origin element coding relay, device or person, one for each it commits",
+        );
     }
     if origins.contains(&DEVICE) && credentials.texts(DEVICE_IDENTIFIER_ISSUER).is_empty() {
         return Some("has the origin device and needs a device_identifier_issuer");

@@ -179,7 +179,8 @@ RFC 9068 §2.2; RFC 8693 §4.1), and the server acts on the kind:
   under the committer `PARTY_IDENTIFIED{name = <client>, identifiers =
   [{issuer = <iss>, id = <client>, type = "client"}]}` with an `external_ref`
   to that `ACTOR`. The grant decides the templates it writes, the facilities
-  it writes at and whether it relays a person's act or registers a device's;
+  it writes at and whether it relays a professional's act, registers a device's or
+  commits what a patient or representative inserted;
   an import or an export needs a grant of its own.
 - **A verified external person or organisation** of a `federation` issuer is
   admitted only under the federation agreement its partner holds in the CDR
