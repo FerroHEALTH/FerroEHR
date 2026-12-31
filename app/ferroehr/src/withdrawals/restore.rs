@@ -224,6 +224,14 @@ impl Store {
             .execute(&mut *tx)
             .await?;
         }
+        if self.clinical() {
+            // What a person decided after an earlier restore says nothing of this one.
+            let owed: Vec<Uuid> = pending.acts.iter().map(|act| act.sealed.object).collect();
+            sqlx::query("UPDATE withdrawal SET held = false WHERE object_id = ANY($1) AND held")
+                .bind(owed)
+                .execute(&mut *tx)
+                .await?;
+        }
         if let Some(newest) = pending.ahead.last() {
             sqlx::query(
                 "UPDATE withdrawal_head SET number = $1, digest = $2, refusing = false, \
@@ -299,6 +307,22 @@ impl Store {
     pub async fn hold(&self, id: Uuid) -> Result<(), CopyError> {
         // NOTE: our own design (#5762), the restriction itself is recorded where it is set.
         sqlx::query("UPDATE withdrawal SET held = true WHERE id = $1 AND owed")
+            .bind(id)
+            .execute(&mut *acquire(&self.pool).await.map_err(StorageError::from)?)
+            .await?;
+        Ok(())
+    }
+
+    /// Notes that nothing is left to do on the erased EHR of the act `id`, which was held.
+    ///
+    /// # Errors
+    /// The statement fails.
+    pub async fn let_go(&self, id: Uuid) -> Result<(), CopyError> {
+        if !self.clinical() {
+            return Ok(());
+        }
+        // NOTE: our own design (#5762), the operator who closes the act is recorded there.
+        sqlx::query("UPDATE withdrawal SET held = false WHERE id = $1 AND held")
             .bind(id)
             .execute(&mut *acquire(&self.pool).await.map_err(StorageError::from)?)
             .await?;

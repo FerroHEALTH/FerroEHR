@@ -116,11 +116,18 @@ impl Watched {
     /// new act.
     pub async fn look(&mut self) -> Option<String> {
         let mut behind: Option<Waits> = None;
-        let mut held = 0_u64;
+        let mut held = Some(0_u64);
         for store in &self.stores {
             match compared(store).await {
-                Ok(Standing::Even) => {}
-                Ok(Standing::Held { ehrs }) => held = held.saturating_add(ehrs),
+                Ok(Standing::Even | Standing::Held { .. }) => {
+                    let here = store.still_held().await;
+                    if let Err(error) = &here {
+                        tracing::warn!(error = %error, "the records that are held are not counted");
+                    }
+                    held = held
+                        .zip(here.ok())
+                        .map(|(all, here)| all.saturating_add(here));
+                }
                 Ok(apart) | Err(CopyError::Apart(apart)) => return Some(store.told(apart)),
                 Err(error) => {
                     let waits = refuse(store, &error).await;
@@ -133,8 +140,11 @@ impl Watched {
         if behind.is_some() {
             return None;
         }
-        self.held.store(held, Ordering::Release);
-        metrics().withdrawals_held.record(held, &[]);
+        // One that was not counted leaves the last count.
+        if let Some(held) = held {
+            self.held.store(held, Ordering::Release);
+            metrics().withdrawals_held.record(held, &[]);
+        }
         if before.is_some() {
             count(&self.stores).await;
         }

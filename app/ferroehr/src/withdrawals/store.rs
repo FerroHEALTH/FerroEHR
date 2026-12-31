@@ -53,7 +53,8 @@ const TAKE_UP_CLINICAL: &str = "WITH n AS (DELETE FROM withdrawal_note o \
        FROM (SELECT object_id, noted_at FROM n UNION ALL SELECT ehr_id, deleted_at FROM d) a \
       GROUP BY object_id \
      ON CONFLICT (object_id) DO UPDATE SET id = gen_random_uuid(), waits = true, \
-        noted_at = EXCLUDED.noted_at";
+        noted_at = EXCLUDED.noted_at, \
+        held = withdrawal.held AND EXISTS (SELECT 1 FROM ehr e WHERE e.id = EXCLUDED.object_id)";
 
 /// The most acts one transaction copies.
 const BATCH: i64 = 200;
@@ -304,6 +305,23 @@ impl Store {
               WHERE w.owed AND w.held AND e.restricted_at IS NOT NULL",
         )
         .fetch_one(tx)
+        .await?;
+        Ok(held.unsigned_abs())
+    }
+
+    /// How many erased EHRs a replay held for a person and are still here, also once their
+    /// act is closed: the work is done when the record is gone.
+    ///
+    /// # Errors
+    /// The statement fails.
+    pub async fn still_held(&self) -> Result<u64, CopyError> {
+        if !self.clinical() {
+            return Ok(0);
+        }
+        let held: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM withdrawal w JOIN ehr e ON e.id = w.object_id WHERE w.held",
+        )
+        .fetch_one(&mut *acquire(&self.pool).await.map_err(StorageError::from)?)
         .await?;
         Ok(held.unsigned_abs())
     }

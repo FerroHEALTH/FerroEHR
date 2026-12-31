@@ -433,6 +433,9 @@ impl FerroEhrService {
         for (store, id, object) in &named {
             let closed = format!("{id}:{}", reason.as_str());
             self.note(operator, CLOSE, closed).await?;
+            if reason != Reason::ByHandNext {
+                store.let_go(*id).await.map_err(failed(store))?;
+            }
             self.settle(store, (*id, *object)).await?;
         }
         Ok(named.len())

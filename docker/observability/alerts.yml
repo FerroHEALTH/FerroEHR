@@ -90,14 +90,14 @@ groups:
     rules:
       - alert: ErasedRecordsHeld
         # After a restore, erased records wait for a person who decides on a
-        # document in them. Nobody is shown them meanwhile.
+        # document in them. It fires until each is erased again.
         expr: withdrawals_held > 0
         for: 5m
         labels:
           severity: warning
         annotations:
           summary: "Erased records are held after a restore"
-          description: "A person has to decide on each: `ferroehr recovery owed` names them."
+          description: "A person has to decide on each and erase it again: `ferroehr recovery owed` names those whose act is not closed."
 
       - alert: AuthFailureSpike
         # Sustained authentication-failure rate (attack detection).

@@ -305,8 +305,11 @@ async fn a_document_whose_record_the_backup_lacks_is_held_and_named() {
         store::Standing::Even
     );
     svc.lift_restriction(a.ehr, None).await.expect("lifted");
+    let left = store.still_held().await.expect("counted");
+    assert_eq!(left, 1, "closed and lifted, it is still to be erased");
     svc.admin_ehr_delete(a.ehr).await.expect("erased");
     store.copy().await.expect("copied");
+    assert_eq!(store.still_held().await.expect("counted"), 0, "it is gone");
     let newest = crate::journal_replay::newest(&place, "clinical");
     let went: Vec<Uuid> = newest
         .state
@@ -433,10 +436,19 @@ async fn a_line_written_anew_of_what_rc21_erased_says_that_nobody_knows() {
     let stands = stores[0].standing().await.expect("compares");
     assert_eq!(stands, store::Standing::Held { ehrs: 1 });
     held(&copy, b, moving.document).await;
+
+    // Whoever keeps the record as it is has nothing left to do.
+    svc.close_journal_acts(&by, &stores, &[line.id], Reason::ChangedSince)
+        .await
+        .expect("closed");
+    assert_eq!(stores[0].still_held().await.expect("counted"), 0);
 }
 
 /// What v6.0.0-rc21 leaves of an erased EHR: its row in the register, and no move.
-const RC21_LEAVES: &[&str] = &["DELETE FROM clinical.undone_merge_decision"];
+const RC21_LEAVES: &[&str] = &[
+    "DELETE FROM clinical.undone_merge_decision",
+    "UPDATE clinical.ehr_deletion SET moves_named = false",
+];
 
 /// The merge was undone before the backup and nobody had decided on its documents, or it
 /// still stood: a document in either record may have moved since.

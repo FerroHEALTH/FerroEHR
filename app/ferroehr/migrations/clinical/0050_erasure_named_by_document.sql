@@ -10,9 +10,10 @@
 --
 -- Runs with search_path = clinical, ext, public.
 
--- The moves that ended and brought a document into one of the EHRs, from where it moved on,
+-- The moves that brought a document into one of the EHRs, from where it moved on,
 -- or out of one, to an EHR that is not among them: whose it is today, and as which version.
 -- The row of a document of an erased EHR stays, so the line of that EHR names where it went.
+-- A copy is the other person's once it is written, also where the move stopped after it.
 CREATE FUNCTION moved_through(p_ehrs uuid[])
     RETURNS TABLE (merge_id uuid, vo_id uuid, to_ehr_id uuid, moved_to text)
     LANGUAGE sql STABLE ROWS 5
@@ -21,12 +22,12 @@ CREATE FUNCTION moved_through(p_ehrs uuid[])
         SELECT u.merge_id, u.vo_id, u.to_ehr_id, u.moved_to
           FROM clinical.undone_merge_decision u
          WHERE (u.to_ehr_id = ANY (p_ehrs) OR u.ehr_id = ANY (p_ehrs))
-           AND u.decision = 'move' AND u.done_at IS NOT NULL
+           AND u.decision = 'move' AND u.moved_to IS NOT NULL
         UNION
         SELECT n.merge_id, n.vo_id, u.to_ehr_id, u.moved_to
           FROM n JOIN clinical.undone_merge_decision u ON u.ehr_id = n.to_ehr_id
            AND u.vo_id::text = split_part(n.moved_to, '::', 1)
-           AND u.decision = 'move' AND u.done_at IS NOT NULL
+           AND u.decision = 'move' AND u.moved_to IS NOT NULL
          WHERE n.to_ehr_id = ANY (p_ehrs))
     SELECT n.merge_id, n.vo_id, n.to_ehr_id, n.moved_to FROM n
      WHERE n.to_ehr_id <> ALL (p_ehrs)
@@ -66,7 +67,13 @@ $$;
 -- A replay that cannot tell whether a document in an erased EHR is another person's holds
 -- the EHR under a restriction and leaves it to a person. The server serves the others.
 ALTER TABLE withdrawal ADD COLUMN held boolean NOT NULL DEFAULT false;
-COMMENT ON COLUMN withdrawal.held IS 'Whether an owed erasure waits for a person with its EHR under a restriction as a whole, so it keeps no server from starting. Our own design (#8711).';
+COMMENT ON COLUMN withdrawal.held IS 'Whether an erased EHR waits for a person with its record under a restriction as a whole, which keeps no server from starting. It stays set once the act is closed, until the record is gone. Our own design (#8711).';
+CREATE INDEX ix_withdrawal_held ON withdrawal (object_id) WHERE held;
+
+-- v6.0.0-rc21 and before deleted the moves of an EHR with it, and a replay registers one it
+-- did not hold: neither row says that nothing had moved on.
+ALTER TABLE ehr_deletion ADD COLUMN moves_named boolean NOT NULL DEFAULT false;
+COMMENT ON COLUMN ehr_deletion.moves_named IS 'Whether undone_merge_decision has each document that had moved on from the EHR to another person when it was erased. Our own design (#8711).';
 
 -- A move that stopped half way is settled by the erasure too.
 DROP TRIGGER moved_document_erased ON undone_merge_decision;

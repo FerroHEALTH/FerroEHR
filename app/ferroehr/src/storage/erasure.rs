@@ -63,9 +63,9 @@ pub async fn lock_objects(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), 
 /// more statement for every EHR. A move into an erased EHR, one that stopped half way too,
 /// stays decided in every record its document passed, unnamed, which empties the document
 /// there (`moved_document_erased`) and names it for the journal. The move of one that went on
-/// to an EHR that stays names that EHR from then on (`moved_through`). The statement also
-/// writes the deletion register, reads whether the journal takes a line and whether a
-/// restriction is in force, and answers the commit audits.
+/// to an EHR that stays names that EHR from then on (`moved_through`) and has ended. The
+/// statement also writes the deletion register, reads whether the journal takes a line and
+/// whether a restriction is in force, and answers the commit audits.
 macro_rules! delete_ehrs {
     () => {
         // NOTE: our own design (#8670), an EHR restored and erased again has its row; ON CONFLICT
@@ -88,7 +88,9 @@ macro_rules! delete_ehrs {
                  WHERE u.ehr_id = e.id AND NOT EXISTS (SELECT 1 FROM moved_through($1) m \
                  WHERE m.merge_id = u.merge_id AND m.vo_id = u.vo_id)), \
               o AS (UPDATE undone_merge_decision o SET to_ehr_id = m.to_ehr_id, \
-                 moved_to = m.moved_to, reason = '' \
+                 moved_to = m.moved_to, reason = '', \
+                 done_at = CASE WHEN o.ehr_id = ANY($1) THEN COALESCE(o.done_at, now()) \
+                     ELSE o.done_at END \
                  FROM moved_through($1) m WHERE o.merge_id = m.merge_id AND o.vo_id = m.vo_id \
                  RETURNING o.ehr_id), \
               f AS (UPDATE undone_merge_decision f \
@@ -104,11 +106,11 @@ macro_rules! delete_ehrs {
                  AND NOT EXISTS (SELECT 1 FROM ehr s WHERE s.id = g.ehr_id)), \
               x AS (DELETE FROM ehr x USING e WHERE x.id = e.id RETURNING x.id), \
               r AS (UPDATE ehr_deletion r SET deleted_at = now(), \
-                 request_id = $2::text, journaled = NOT h.kept \
+                 request_id = $2::text, journaled = NOT h.kept, moves_named = true \
                  FROM x CROSS JOIN withdrawal_head h WHERE r.ehr_id = x.id \
                  RETURNING r.ehr_id), \
-              d AS (INSERT INTO ehr_deletion (ehr_id, request_id, journaled) \
-                 SELECT x.id, $2::text, NOT h.kept FROM x CROSS JOIN withdrawal_head h \
+              d AS (INSERT INTO ehr_deletion (ehr_id, request_id, journaled, moves_named) \
+                 SELECT x.id, $2::text, NOT h.kept, true FROM x CROSS JOIN withdrawal_head h \
                  WHERE NOT EXISTS (SELECT 1 FROM r WHERE r.ehr_id = x.id)), \
               a AS (SELECT r.ehr_id, array_agg(r.commit_audit_id) AS ids FROM ( \
                  SELECT v.ehr_id, v.commit_audit_id FROM version v JOIN e ON v.ehr_id = e.id \

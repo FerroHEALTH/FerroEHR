@@ -463,8 +463,9 @@ impl HealthIndicator for WithdrawalJournalHealth {
                     0 => Outcome::up(),
                     held => Outcome::degraded(format!(
                         "{held} erased records are held after a restore, because a document in \
-                         each is another person's or may be. Nobody is shown them, and a person \
-                         has to decide: `ferroehr recovery owed` names them"
+                         each is another person's or may be. A person has to decide on each \
+                         and erase it again: `ferroehr recovery owed` names those whose act is \
+                         not closed"
                     )),
                 }
             }

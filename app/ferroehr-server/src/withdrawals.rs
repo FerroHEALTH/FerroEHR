@@ -125,11 +125,11 @@ pub async fn admitted(
         match standing {
             Standing::Even => {}
             Standing::Held { ehrs } => {
-                held = held.saturating_add(ehrs);
                 tracing::warn!(held = ehrs, "{}", store.told(standing));
             }
             apart => anyhow::bail!("{}", store.told(apart)),
         }
+        held = held.saturating_add(store.still_held().await?);
         store.copy().await?;
         let until = store.verify().await?;
         tracing::info!(

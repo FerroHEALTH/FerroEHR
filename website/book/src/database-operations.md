@@ -1129,10 +1129,10 @@ Each of these was erased, and the backup has a document in it that is another pa
   merge of its patient that waits for a decision, or a merge that still stands.
 
 The whole record is under a restriction of processing. Every read, query, extract and the change
-feed refuse it or leave it out. **The server starts and serves every other patient.** Until you have
-decided, its health is `DEGRADED` (`withdrawal_journal`), the gauge `withdrawals_held` counts the
-records with the alert `ErasedRecordsHeld`, and the log says so at every start. Commands that need a
-database with nothing left, `ferroehr dump` among them, wait. An act that is left for any other
+feed refuse it or leave it out. **The server starts and serves every other patient.** Until each is
+erased again, its health is `DEGRADED` (`withdrawal_journal`), the gauge `withdrawals_held` counts the
+records with the alert `ErasedRecordsHeld`. Until its act is closed, the log says so at every start,
+and commands that need a database with nothing left wait, `ferroehr dump` among them. An act that is left for any other
 reason still keeps the server from starting.
 
 Decide on each, one record at a time:
@@ -1141,7 +1141,9 @@ Decide on each, one record at a time:
    `documents_of_others`. An empty list means that the server cannot name them: look at every
    document of the record.
 2. Close the act with `recovery close --journal --reason by-hand-next`, as above. Before that the
-   restriction cannot be lifted. After a replay of the audit repository there is nothing to close.
+   restriction cannot be lifted. Health, gauge and alert stay until the record is gone, so write down
+   its id: `recovery owed` no longer names it. After a replay of the audit repository there is nothing
+   to close, and no health, gauge or alert either.
 3. Take the record from everybody but you in the access policy, or do the next steps while nobody
    else reaches the server. Then lift the restriction with
    `POST {ext}/admin/restriction/lift`.
@@ -1156,9 +1158,17 @@ when it holds, or `by-hand-next` when the line of the journal does. No clock dec
 replays the journal for each of these: a backup from before a move, from the middle of one and from
 after it, also under a restriction; a document that moved on to another patient; a line of
 v6.0.0-rc21; an extract of what was made and erased after the backup; and the identity feed. No test
-restores a backup for these, which follow from reading the code: a document that moved twice before
-its last record was erased, a newer dump loaded after the replay, the images of a moved document,
-and a replay that was stopped between two of its steps. Look at them yourself when they are yours.
+restores a backup for these, which follow from reading the code. Do this for each that is yours:
+
+- **A document that moved twice before its last record was erased.** Take your own list of what you
+  erased, and ask the server for each record and each document of it after the replay. Erase again
+  what answers.
+- **A newer dump loaded after the replay.** Load none from before an erasure without that list, and
+  go through it once more after the load.
+- **The images of a moved document,** when you keep images in an object store. Run
+  `ferroehr db sweep-blobs --apply` after the replay.
+- **A replay that was stopped between two of its steps.** Print the plan and apply it again until the
+  command exits with 0.
 
 **Three things no journal line says.** Look at them before you let people in:
 
