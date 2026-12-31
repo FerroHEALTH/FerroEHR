@@ -678,35 +678,86 @@ the question stays until somebody answers.
 
 A document can stand in a record that is not of the patient it is about: before the answer,
 after it, since a pseudonym goes to one patient as a whole, or for good when nobody can
-tell. A clinician who knows the patients says whose each one is, and an operator moves it:
+tell. Moving it works while the record is open and its patient still has it, so a steward
+who sees that only a few documents are the other patient's can have these moved first and
+then give the record to its patient at the index.
+
+A clinician who knows the patients, or a data steward, says whose each document is. An
+operator carries it out and names them:
 
 1. `ferroehr pmir list --operator NAME` names the record (`ehr_id`). After the answer it is
    not in the list any more; take the `ehr_id` from the record itself.
 2. `ferroehr pmir record-in-doubt EHR_ID --operator NAME` prints its documents, who wrote
-   each, and under `move_to` the other records of the patients it can be of. A patient
-   without one gets their EHR first, under the pseudonym the index gives them.
-3. `--document OBJECT_ID` prints one document for the clinician.
+   each, what a move leaves behind (`left_behind`), and under `move_to` the other records of
+   the patients it can be of. A patient without one gets their EHR first, under the
+   pseudonym the index gives them.
+3. `--document OBJECT_ID` prints one document for who decides.
 4. `ferroehr pmir sort-record EHR_ID --operator NAME` with `--input FILE` or standard input
-   holding `{"decision": "move", "objects": […], "to": "<ehr_id>", "reason": …}` moves them.
+   holding the decision moves them:
+
+   ```json
+   {
+     "decision": "move",
+     "objects": ["0d6c7f1e-3b7a-4c2e-9f61-2a8e5d4c3b21"],
+     "to": "7d44b88c-4199-4bad-97dc-d78268e01398",
+     "decided_by": "J. de Vries, internist",
+     "reason": "the findings are of the other patient"
+   }
+   ```
+
    Always name `to`: there is no default that could be the wrong patient.
-5. For a record nobody can place, once it holds no document: `{"decision": "empty",
-   "reason": …}`. That ends the notice, the `409` and the restriction it follows. The same
-   word of the index later opens nothing again; another word does.
+5. Went one to the wrong patient? `{"decision": "back", "objects": […], "decided_by": …,
+   "reason": …}` on the same record takes it back, with the object id it had here. Only a
+   document this command moved comes back, and only while nobody has changed it since.
+6. For a record nobody can place, once it holds no document: `{"decision": "empty",
+   "decided_by": …, "reason": …}`. That ends the notice, the `409` and the restriction it
+   follows. The same word of the index later opens nothing again; another word does, and so
+   does a document that comes back.
 
 A move writes the latest version into the patient's record as a new composition and deletes
-the one here, both or neither. The history stays, each audit names the other version, and
-the access log of both records names the operator.
+the one here, both or neither. Content, composer, times and `FEEDER_AUDIT` stay as they
+were. The commit is the operator's, now. Each audit names the other version, who decided and
+why, and the access log of both records names the operator. The change feed has one creation
+and one deletion, and none for a record under a restriction.
+
+| Goes along | Stays with the deleted document |
+|---|---|
+| images, a retention hold, a restriction of the whole record of either patient | attestations and a signature, tags, links from other documents, folder entries, earlier versions |
+
+Somebody attested or signed the document? Then the move is refused until you add
+`"even_if_signed": true`: the copy is neither, so have it signed again where that matters.
+
+**The earlier versions stay readable here** for who may read the versions of a deleted
+document of this record, and they are still the other patient's data. Where that is not
+acceptable, restrict the document in this record
+([restriction of processing](../compliance/retention.md#restriction-of-processing), with its
+`vo_id`): nobody reads it then until somebody lifts it. FerroEHR has no erasure of one
+document. The [erasure of the EHR](../operations-admin-apis.md#physical-deletion) a document
+was moved to takes its content out of this record too.
 
 **A restriction of processing of either patient stays in force and does not stop the
-move.** The document is stored where it belongs (GDPR Art. 18(2)). One that goes to a
-restricted patient is restricted there, and its earlier versions here are restricted for as
-long as theirs is. Lift nothing for it. A restriction on the document alone does stop it:
-lift that one first, and set it again on the copy.
+move, or the way back.** The document is stored where it belongs (GDPR Art. 18(2)). One that
+goes to a restricted patient is restricted there, and its earlier versions here are
+restricted for as long as theirs is. Lift nothing for it. A restriction on the document alone
+does stop it: lift that one first, and set it again on the copy.
 
 A document a connected system wrote is moved in that system
-(`written-by-a-connected-system`), or here with `"even_if_from_a_system": true`. With the
-REST API alone a client reads the document, creates it in the other EHR and deletes it
-here; a restriction refuses each of the three. openEHR has no operation that moves one.
+(`written-by-a-connected-system`), or here with `"even_if_from_a_system": true`.
+
+**With the REST API alone** a client does the same by hand, for each document:
+
+1. Read it: `GET {base}/ehr/{ehr_id}/composition/{object_id}`.
+2. Create it in the other EHR: `POST {base}/ehr/{other_ehr_id}/composition`, without its
+   `uid`, and with an audit `description` that names the version it came from, who decided
+   and why.
+3. Read the new one and compare. Only then delete the first:
+   `DELETE {base}/ehr/{ehr_id}/composition/{version_uid}`, with a `description` that names
+   the new version.
+
+These are two commits, so a failure between them leaves the document in both. A restriction
+refuses each step, nothing goes along but the content, and the committer is the client's
+user. openEHR has no operation that moves a document between two EHRs: the commands are our
+own design, on its logical deletion (RM Common IM, Logical Deletion).
 
 #### A restriction and a record in doubt
 
@@ -733,8 +784,18 @@ have an operator look, and restrict that record too.
 #### A Registry that does not say what is in question
 
 Without the extension in its messages a question ends when a later message states the
-pseudonym for a patient. FerroEHR has no command that ends it: ask the Registry to send
-that patient again.
+pseudonym for a patient. A Registry that never does leaves it to you. When
+`ferroehr pmir list` shows the record with `"stated": false`, somebody who knows the patients
+answers here, with `ferroehr pmir sort-record`:
+
+- `{"decision": "answer", "patient": "<one of patients>", "decided_by": …, "reason": …}`:
+  the record is this patient's. FerroEHR reads the patients back from the Registry and works
+  it in; until then the record is listed as `answer-not-applied`.
+- `{"decision": "nobody", "decided_by": …, "reason": …}`: nobody can tell. The record stays
+  closed until [its documents are moved](#documents-of-another-patient).
+
+The answer stands until the Registry states the pseudonym for somebody else or says a word
+of the question itself. A question the Registry asked is answered there alone.
 
 #### An erasure and a record in doubt
 

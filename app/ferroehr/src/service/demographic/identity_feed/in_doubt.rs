@@ -10,6 +10,7 @@
 //! every start and every round of the applier, which also sees what the erasure of an EHR
 //! leaves behind. No specification governs it: our own design.
 
+pub(super) mod answer;
 pub mod sorting;
 
 use std::collections::{BTreeMap, BTreeSet};

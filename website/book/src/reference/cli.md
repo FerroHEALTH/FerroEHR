@@ -1540,8 +1540,8 @@ Commands:
   undone-merges    Print the undone merges as JSON, those with something to decide first
   undone-merge     Print as JSON what was written to the records of the two patients while one merge stood: each document with who wrote it, through which system, and why it cannot be moved. The access log names each record as read
   decide           Decide on documents written while a merge stood, and print the review as it stands then. `leave` keeps each where it is, and with no `objects` closes a review that has none left to decide on. `move` writes each into the other patient's record and then deletes it here
-  record-in-doubt  Print as JSON the documents of a record two patients can be of: who wrote each, through which system, why it cannot be moved from here, and the patients' own records it can go to. With `--document` print that document, also while a restriction of processing keeps it from everybody else. The access log names the record as read
-  sort-record      Move documents of a record two patients can be of, or say that a record nobody can place holds none any more, and print the record as it stands then. `move` writes each document into the record `to` and deletes it here, both or neither. `empty` ends the doubt about the record
+  record-in-doubt  Print as JSON the documents of a record two patients can be of: who wrote each, through which system, what a move leaves with the deleted one, why it cannot be moved from here, and the patients' own records it can go to. With `--document` print that document, also while a restriction of processing keeps it from everybody else. The access log names the record as read
+  sort-record      Move documents of a record two patients can be of, or say that a record nobody can place holds none any more, and print the record as it stands then. `move` writes each document into the record `to` and deletes it here, both or neither. `back` undoes such a move. `empty` ends the doubt about the record. See with `record-in-doubt` first what a move leaves behind. For an index that asked nothing and never answers, `answer` says whose the record is and `nobody` that nobody can tell
   help             Print this message or the help of the given subcommand(s)
 
 Options:
@@ -1732,7 +1732,7 @@ Options:
 ## `ferroehr pmir record-in-doubt`
 
 ```text
-Print as JSON the documents of a record two patients can be of: who wrote each, through which system, why it cannot be moved from here, and the patients' own records it can go to. With `--document` print that document, also while a restriction of processing keeps it from everybody else. The access log names the record as read
+Print as JSON the documents of a record two patients can be of: who wrote each, through which system, what a move leaves with the deleted one, why it cannot be moved from here, and the patients' own records it can go to. With `--document` print that document, also while a restriction of processing keeps it from everybody else. The access log names the record as read
 
 Usage: ferroehr pmir record-in-doubt [OPTIONS] --operator <NAME> <EHR_ID>
 
@@ -1760,7 +1760,7 @@ Options:
 ## `ferroehr pmir sort-record`
 
 ```text
-Move documents of a record two patients can be of, or say that a record nobody can place holds none any more, and print the record as it stands then. `move` writes each document into the record `to` and deletes it here, both or neither. `empty` ends the doubt about the record
+Move documents of a record two patients can be of, or say that a record nobody can place holds none any more, and print the record as it stands then. `move` writes each document into the record `to` and deletes it here, both or neither. `back` undoes such a move. `empty` ends the doubt about the record. See with `record-in-doubt` first what a move leaves behind. For an index that asked nothing and never answers, `answer` says whose the record is and `nobody` that nobody can tell
 
 Usage: ferroehr pmir sort-record [OPTIONS] --operator <NAME> <EHR_ID>
 
@@ -1773,7 +1773,7 @@ Options:
           The TOML configuration file; unset, the product's `_CONFIG` variable names it
 
       --input <FILE>
-          The file with the decision, a JSON object of `decision` (`move` or `empty`) and `reason`, and for a move `objects`, `to` (the EHR of the patient they are about) and `even_if_from_a_system`; `-` reads standard input. The reason names no identifier
+          The file with the decision, a JSON object of `decision` (`move`, `back`, `empty`, `answer` or `nobody`), `decided_by` (the name and role of who said whose the documents are) and `reason`; for a move and a way back `objects`, as `record-in-doubt` lists them; and for a move `to` (the EHR of the patient they are about), `even_if_from_a_system` and `even_if_signed`; and for an answer `patient`, one of `patients`. `-` reads standard input. The reason names no identifier
           
           [default: -]
 

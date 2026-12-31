@@ -241,6 +241,8 @@ mod pmir_chain;
 mod pmir_consumer;
 mod pmir_demographics;
 pub(crate) mod pmir_doubt;
+mod pmir_doubt_answer;
+mod pmir_doubt_back;
 mod pmir_doubt_record;
 mod pmir_doubt_sorted;
 mod pmir_doubt_words;

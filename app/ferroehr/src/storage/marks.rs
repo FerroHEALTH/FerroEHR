@@ -756,6 +756,27 @@ pub async fn set_retention_hold(
     .map_err(StorageError::from)
 }
 
+/// Puts the retention hold of the object `from`, when it has one, on `to` as well, with its
+/// time: a copy of what is held is held.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn carry_retention_hold(
+    tx: &mut PgConnection,
+    from: VoId,
+    to: VoId,
+) -> Result<(), StorageError> {
+    sqlx::query(
+        "UPDATE vo_head c SET retention_hold_at = h.retention_hold_at FROM vo_head h \
+          WHERE c.vo_id = $2 AND h.vo_id = $1 AND h.retention_hold_at IS NOT NULL",
+    )
+    .bind(from)
+    .bind(to)
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
+}
+
 /// What has fallen due, oldest first, bounded by `limit`.
 ///
 /// # Errors

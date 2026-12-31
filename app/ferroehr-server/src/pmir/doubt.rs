@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use clap::Subcommand;
 use ferroehr::ids::EhrId;
 use ferroehr::service::FerroEhrService;
-use ferroehr::service::demographic::identity_feed::in_doubt::sorting::SortedRecord;
+use ferroehr::service::demographic::identity_feed::in_doubt::sorting::{Sorted, SortedRecord};
 use ferroehr::service::demographic::identity_feed::undone::moving::Order;
 use ferroehr::service::operator::Act;
 use ferroehr::system_log::event::{EventActionCode, ObjectClass};
@@ -23,8 +23,9 @@ use crate::operator::{Operator, document, text};
 #[derive(Debug, Subcommand)]
 pub enum DoubtCmd {
     /// Print as JSON the documents of a record two patients can be of: who
-    /// wrote each, through which system, why it cannot be moved from here, and
-    /// the patients' own records it can go to. With `--document` print that
+    /// wrote each, through which system, what a move leaves with the deleted
+    /// one, why it cannot be moved from here, and the patients' own records it
+    /// can go to. With `--document` print that
     /// document, also while a restriction of processing keeps it from everybody
     /// else. The access log names the record as read.
     RecordInDoubt {
@@ -40,14 +41,20 @@ pub enum DoubtCmd {
     /// Move documents of a record two patients can be of, or say that a record
     /// nobody can place holds none any more, and print the record as it stands
     /// then. `move` writes each document into the record `to` and deletes it
-    /// here, both or neither. `empty` ends the doubt about the record.
+    /// here, both or neither. `back` undoes such a move. `empty` ends the doubt
+    /// about the record. See with `record-in-doubt` first what a move leaves
+    /// behind. For an index that asked nothing and never answers, `answer` says
+    /// whose the record is and `nobody` that nobody can tell.
     SortRecord {
         /// The record.
         ehr_id: Uuid,
-        /// The file with the decision, a JSON object of `decision` (`move` or
-        /// `empty`) and `reason`, and for a move `objects`, `to` (the EHR of the
-        /// patient they are about) and `even_if_from_a_system`; `-` reads
-        /// standard input. The reason names no identifier.
+        /// The file with the decision, a JSON object of `decision` (`move`,
+        /// `back`, `empty`, `answer` or `nobody`), `decided_by` (the name and role of who said whose
+        /// the documents are) and `reason`; for a move and a way back `objects`,
+        /// as `record-in-doubt` lists them; and for a move `to` (the EHR of the
+        /// patient they are about), `even_if_from_a_system` and
+        /// `even_if_signed`; and for an answer `patient`, one of `patients`. `-`
+        /// reads standard input. The reason names no identifier.
         #[arg(long, value_name = "FILE", default_value = "-")]
         input: PathBuf,
         /// Who runs it.
@@ -64,12 +71,29 @@ enum Sorting {
     Move {
         objects: Vec<Uuid>,
         to: Uuid,
+        decided_by: String,
         reason: String,
         #[serde(default)]
         even_if_from_a_system: bool,
+        #[serde(default)]
+        even_if_signed: bool,
+    },
+    /// Moved documents come back.
+    Back {
+        objects: Vec<Uuid>,
+        decided_by: String,
+        reason: String,
     },
     /// No document stands in it any more.
-    Empty { reason: String },
+    Empty { decided_by: String, reason: String },
+    /// The record is this patient's.
+    Answer {
+        patient: String,
+        decided_by: String,
+        reason: String,
+    },
+    /// Nobody can tell whose the record is.
+    Nobody { decided_by: String, reason: String },
 }
 
 impl Sorting {
@@ -83,8 +107,10 @@ impl Sorting {
             Self::Move {
                 objects,
                 to,
+                decided_by,
                 reason,
                 even_if_from_a_system,
+                even_if_signed,
             } => {
                 let order = Order {
                     objects,
@@ -92,10 +118,34 @@ impl Sorting {
                     reason,
                     even_if_from_a_system: *even_if_from_a_system,
                 };
-                Box::pin(service.sort_record_in_doubt(ehr_id, order)).await
+                let sorted = Sorted {
+                    order,
+                    decided_by,
+                    even_if_signed: *even_if_signed,
+                };
+                Box::pin(service.sort_record_in_doubt(ehr_id, sorted)).await
             }
-            Self::Empty { reason } => {
-                Box::pin(service.record_in_doubt_is_empty(ehr_id, reason)).await
+            Self::Back {
+                objects,
+                decided_by,
+                reason,
+            } => {
+                let why = (decided_by.as_str(), reason.as_str());
+                Box::pin(service.take_back_into_record_in_doubt(ehr_id, objects, why)).await
+            }
+            Self::Empty { decided_by, reason } => {
+                Box::pin(service.record_in_doubt_is_empty(ehr_id, (decided_by, reason))).await
+            }
+            Self::Answer {
+                patient,
+                decided_by,
+                reason,
+            } => {
+                let why = (decided_by.as_str(), reason.as_str());
+                Box::pin(service.answer_record_in_doubt(ehr_id, Some(patient), why)).await
+            }
+            Self::Nobody { decided_by, reason } => {
+                Box::pin(service.answer_record_in_doubt(ehr_id, None, (decided_by, reason))).await
             }
         }
     }
@@ -156,8 +206,9 @@ pub(super) async fn run(
 }
 
 /// What a decision is, for a refusal of one that does not read.
-const DECISION: &str = "a decision: a JSON object of decision (move or empty) and reason, and \
-                        for a move objects, to and even_if_from_a_system";
+const DECISION: &str = "a decision: a JSON object of decision (move, back, empty, answer or \
+                        nobody), decided_by and reason, for a move and a way back objects, for a \
+                        move to, even_if_from_a_system and even_if_signed, and for an answer patient";
 
 /// What a step on the record `ehr_id` is recorded as.
 fn act(operation: &'static str, action: EventActionCode, ehr_id: &Uuid) -> Act {
@@ -184,16 +235,23 @@ mod tests {
     #[test]
     fn a_move_names_its_record_and_an_empty_record_a_reason() {
         for taken in [
-            r#"{"decision":"move","objects":["OBJECT"],"to":"OBJECT","reason":"theirs"}"#,
-            r#"{"decision":"empty","reason":"all moved"}"#,
+            r#"{"decision":"move","objects":["OBJECT"],"to":"OBJECT","decided_by":"a clinician","reason":"theirs"}"#,
+            r#"{"decision":"back","objects":["OBJECT"],"decided_by":"a clinician","reason":"not theirs"}"#,
+            r#"{"decision":"empty","decided_by":"a clinician","reason":"all moved"}"#,
+            r#"{"decision":"answer","patient":"p","decided_by":"a clinician","reason":"theirs"}"#,
+            r#"{"decision":"nobody","decided_by":"a clinician","reason":"of both"}"#,
         ] {
             assert!(read(taken).is_ok(), "{taken}");
         }
         for refused in [
-            r#"{"decision":"move","objects":["OBJECT"],"reason":"no record named"}"#,
+            r#"{"decision":"move","objects":["OBJECT"],"decided_by":"a clinician","reason":"no record named"}"#,
+            r#"{"decision":"move","objects":["OBJECT"],"to":"OBJECT","reason":"nobody named"}"#,
+            r#"{"decision":"back","objects":["OBJECT"],"reason":"nobody named"}"#,
+            r#"{"decision":"empty","reason":"nobody named"}"#,
+            r#"{"decision":"answer","decided_by":"a clinician","reason":"no patient"}"#,
             r#"{"decision":"empty"}"#,
-            r#"{"decision":"empty","objects":["OBJECT"],"reason":"why"}"#,
-            r#"{"decision":"leave","objects":["OBJECT"],"reason":"why"}"#,
+            r#"{"decision":"empty","objects":["OBJECT"],"decided_by":"a clinician","reason":"why"}"#,
+            r#"{"decision":"leave","objects":["OBJECT"],"decided_by":"a clinician","reason":"why"}"#,
         ] {
             assert!(read(refused).is_err(), "{refused}");
         }

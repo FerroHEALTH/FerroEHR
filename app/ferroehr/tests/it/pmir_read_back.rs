@@ -17,6 +17,7 @@ use ferroehr::service::demographic::identity_feed::standing::Standing;
 use ferroehr::service::demographic::identity_feed::subscribe::{
     RESUMES, SubscribeOutcome, Subscription,
 };
+use ferroehr::versioning::committer::with_committer;
 use ferrohealth_health::document::State;
 use ferrohealth_health::registry::HealthIndicator as _;
 use ihe_iti::pmir::server::notification::Notice;
@@ -27,8 +28,12 @@ use uuid::Uuid;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockGuard, ResponseTemplate};
 
+use crate::ehr_index_ihe::CLINICAL;
 use crate::patient_index::{NATIONAL, sorted};
+use crate::pmir_doubt_sorted::DECIDER;
 use crate::pmir_no_holder::{Known, applied, known};
+use crate::pmir_operator::operator;
+use crate::pmir_person::states;
 use crate::pmir_refusals::{FEED, consumer, national, receive, trc};
 use crate::pmir_subscription::{created, subscription};
 
@@ -505,4 +510,47 @@ async fn a_merge_read_back_and_undone_since_is_never_made() {
     }
     assert_eq!(trc(&fed.svc, NATIONAL, "NAT-A").await, [fed.a.ehr]);
     assert_eq!(trc(&fed.svc, NATIONAL, "NAT-B").await, [fed.b.ehr]);
+}
+
+/// A Registry that never says whose a pseudonym is states the patient as before, so the
+/// reading back sees nothing new but for what a person answered here (#8847).
+#[tokio::test]
+async fn an_answer_a_person_gave_is_worked_in_by_a_read_back() {
+    let fed = fed().await;
+    let (svc, pix) = (&fed.svc, fed.a.pix.as_str());
+    let pseudonym: String = sqlx::query_scalar("SELECT subject_id FROM clinical.ehr WHERE id = $1")
+        .bind(fed.a.ehr)
+        .fetch_one(&fed.db.pool())
+        .await
+        .expect("the EHR");
+    let other = Uuid::now_v7().to_string();
+    for (id, stated) in [("announced", &pseudonym), ("left out", &other)] {
+        receive(svc, id, &[states(pix, &["NAT-A"], &[stated])]).await;
+        applied(svc).await;
+    }
+    assert!(trc(svc, NATIONAL, "NAT-A").await.is_empty(), "at neither");
+    let why = (DECIDER, "from the paper chart");
+    let work = svc.answer_record_in_doubt(fed.a.ehr, Some(pix), why);
+    Box::pin(with_committer(Some(operator()), work))
+        .await
+        .expect("answered");
+
+    let patient = json!({ "resourceType": "Patient", "id": pix, "active": true, "identifier": [
+        { "system": NATIONAL, "value": "NAT-A" }, { "system": CLINICAL, "value": other }
+    ] });
+    Mock::given(method("GET"))
+        .and(path(format!("/fhir/Patient/{pix}")))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-type", JSON)
+                .set_body_json(patient),
+        )
+        .mount(&fed.registry)
+        .await;
+    shows(&fed.registry, &fed.b.pix, &["NAT-B"], None).await;
+    let _active = held(&fed.registry, "active", true).await;
+    check(svc, &fed.subscription).await;
+    read_all(svc, &fed.subscription).await;
+    assert!(fed.apply().await.is_some(), "a message is made");
+    assert_eq!(trc(svc, NATIONAL, "NAT-A").await, [fed.a.ehr], "it opens");
 }

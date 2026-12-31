@@ -325,7 +325,7 @@ async fn left_out(
 }
 
 /// The pseudonyms the Registry announced last for `pix` that its `PERSON` `person`
-/// declares.
+/// declares, without one a person said is theirs: the Registry leaves that out every time.
 async fn announced(
     conn: &mut PgConnection,
     pix: &str,
@@ -336,7 +336,10 @@ async fn announced(
          CROSS JOIN LATERAL jsonb_array_elements(i.announced) a (subject) \
          JOIN binding_record_subject b ON b.holder_id = $2 AND b.namespace = a.subject ->> 0 \
            AND lower(b.subject_id) = lower(a.subject ->> 1) \
-         WHERE i.pix_id = $1 ORDER BY b.ordinal",
+         WHERE i.pix_id = $1 AND NOT EXISTS (SELECT 1 FROM pmir_question q \
+           WHERE q.answered_by IS NOT NULL AND q.holder_pix = $1 \
+             AND q.namespace = b.namespace AND lower(q.value) = lower(b.subject_id)) \
+         ORDER BY b.ordinal",
     )
     .bind(pix)
     .bind(person)
@@ -348,8 +351,8 @@ async fn announced(
 /// returns each one they concern as it is held now.
 ///
 /// A word is taken when it is newer than the one held, and over what FerroEHR concluded
-/// from a silence whenever it was. What a silence says is taken over another such
-/// conclusion alone. So a message worked in twice changes nothing.
+/// from a silence, or a person answered to it, whenever it was. What a silence says is taken
+/// over another such conclusion alone, and never over a person's answer. So a message worked in twice changes nothing.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -380,10 +383,11 @@ pub(super) async fn hold(
                stated = EXCLUDED.stated, \
                emptied_at = CASE WHEN q.state = EXCLUDED.state THEN q.emptied_at END, \
                emptied_by = CASE WHEN q.state = EXCLUDED.state THEN q.emptied_by END, \
-               emptied_reason = CASE WHEN q.state = EXCLUDED.state THEN q.emptied_reason END \
+               emptied_reason = CASE WHEN q.state = EXCLUDED.state THEN q.emptied_reason END, \
+               answered_by = NULL, answered_reason = NULL \
              WHERE (EXCLUDED.stated AND (NOT q.stated OR q.since < EXCLUDED.since \
                    OR (q.since = EXCLUDED.since AND q.state = EXCLUDED.state))) \
-                OR (NOT EXCLUDED.stated AND NOT q.stated)",
+                OR (NOT EXCLUDED.stated AND NOT q.stated AND q.answered_by IS NULL)",
         )
         .bind(Uuid::now_v7())
         .bind(&said.subject.0)
@@ -422,7 +426,7 @@ pub(super) async fn hold(
 }
 
 /// Ends each open question FerroEHR concluded from a silence whose pseudonym `events`
-/// announce for a patient: that is whose it is.
+/// announce for a patient: that is whose it is, whatever a person answered here.
 async fn answered(conn: &mut PgConnection, events: &[FeedEvent]) -> Result<(), StorageError> {
     let changes = events
         .iter()
@@ -431,10 +435,13 @@ async fn answered(conn: &mut PgConnection, events: &[FeedEvent]) -> Result<(), S
         for pseudonym in &event.pseudonyms {
             sqlx::query(
                 "UPDATE pmir_question SET state = 'decided', holder_pix = $3, since = now(), \
+                   answered_by = NULL, answered_reason = NULL, \
+                   emptied_at = NULL, emptied_by = NULL, emptied_reason = NULL, \
                    patients = ARRAY(SELECT DISTINCT p.pix FROM unnest(patients || $3::text) \
                      AS p (pix) ORDER BY p.pix) \
                  WHERE namespace = $1 AND lower(value) = lower($2) AND NOT stated \
-                   AND state = 'open'",
+                   AND (state = 'open' OR (answered_by IS NOT NULL \
+                     AND holder_pix IS DISTINCT FROM $3))",
             )
             .bind(&pseudonym.system)
             .bind(&pseudonym.value)

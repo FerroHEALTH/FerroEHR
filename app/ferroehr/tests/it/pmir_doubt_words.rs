@@ -33,7 +33,7 @@ use ferroehr::service::ehr::scope::Unscoped;
 use ferroehr::service::ehr_index::types::SubjectRef;
 
 /// The two apart, the doubtful pseudonym at the first, and no word of a question yet.
-async fn without_a_word(svc: &FerroEhrService) -> Two {
+pub(crate) async fn without_a_word(svc: &FerroEhrService) -> Two {
     let two = Two::as_one(svc).await;
     let apart = [
         states(&two.first, &["NAT-A"], &[&two.doubtful]),

@@ -319,3 +319,24 @@ pub async fn keep_restricted(
     .await?;
     Ok(())
 }
+
+/// Ends the restriction the document `vo_id` of `ehr_id` had because of the patient it was
+/// moved to, once it is moved back: its earlier versions are not that patient's. The marks
+/// are the caller's to refresh.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn release(
+    tx: &mut PgConnection,
+    (ehr_id, vo_id): (EhrId, VoId),
+) -> Result<(), StorageError> {
+    sqlx::query(
+        "UPDATE restriction SET lifted_at = now() \
+          WHERE ehr_id = $1 AND vo_id = $2 AND follows IS NOT NULL AND lifted_at IS NULL",
+    )
+    .bind(ehr_id)
+    .bind(vo_id)
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
+}

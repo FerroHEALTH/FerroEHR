@@ -23,6 +23,7 @@ use ihe_iti::pmir::feed::PatientIdentity;
 use sqlx::{Connection as _, PgConnection};
 use uuid::Uuid;
 
+use super::in_doubt::answer::waits_for;
 use super::plan::{self, Identity};
 use super::receive::{Answer, Origin, identities, state};
 use super::subscribe::Subscription;
@@ -270,7 +271,10 @@ impl FerroEhrService {
             return Ok(Stated::Unanswered);
         };
         let known = plan::identity(tx, patient).await?.unwrap_or_default();
-        if !plan::differs(tx, &known, &own).await? && !self.fills(tx, &known, &own).await? {
+        if !plan::differs(tx, &known, &own).await?
+            && !self.fills(tx, &known, &own).await?
+            && !waits_for(tx, patient).await?
+        {
             return Ok(Stated::Same);
         }
         Ok(match self.concerned(tx, registry, &known, own).await? {

@@ -23,15 +23,18 @@ use crate::pmir_refusals::receive;
 use ferroehr::error::ServiceError;
 use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
-use ferroehr::service::demographic::identity_feed::in_doubt::sorting::SortedRecord;
+use ferroehr::service::demographic::identity_feed::in_doubt::sorting::{Sorted, SortedRecord};
 use ferroehr::service::demographic::identity_feed::undone::moving::Order;
 use ferroehr::service::ehr::scope::Unscoped;
 use ferroehr::service::ehr_index::types::SubjectRef;
 use ferroehr::service::version_update::WriteRequest;
 use ferroehr::versioning::committer::with_committer;
 
+/// Who says whose a document is, by name and role.
+pub(crate) const DECIDER: &str = "J. de Vries, data steward";
+
 /// Writes a document into `ehr`; its version.
-async fn document(svc: &FerroEhrService, ehr: EhrId) -> ObjectVersionId {
+pub(crate) async fn document(svc: &FerroEhrService, ehr: EhrId) -> ObjectVersionId {
     let body = composition("a finding");
     let written = svc
         .create_composition(ehr, uv(&body, "249", None))
@@ -41,17 +44,28 @@ async fn document(svc: &FerroEhrService, ehr: EhrId) -> ObjectVersionId {
 }
 
 /// The object a version is of.
-fn object(version: &ObjectVersionId) -> Uuid {
+pub(crate) fn object(version: &ObjectVersionId) -> Uuid {
     let (object, _) = version.value().split_once("::").expect("three parts");
     object.parse().expect("a UUID")
 }
 
 /// Moves `objects` of `ehr` to the record `to`.
-async fn moves(
+pub(crate) async fn moves(
     svc: &FerroEhrService,
     ehr: EhrId,
     objects: &[Uuid],
     to: Option<EhrId>,
+) -> Result<SortedRecord, ServiceError> {
+    moves_signed(svc, ehr, objects, to, false).await
+}
+
+/// [`moves`], with the word on a document somebody attested or signed.
+pub(crate) async fn moves_signed(
+    svc: &FerroEhrService,
+    ehr: EhrId,
+    objects: &[Uuid],
+    to: Option<EhrId>,
+    even_if_signed: bool,
 ) -> Result<SortedRecord, ServiceError> {
     let order = Order {
         objects,
@@ -59,18 +73,26 @@ async fn moves(
         reason: "of the other patient",
         even_if_from_a_system: false,
     };
-    let work = svc.sort_record_in_doubt(ehr, order);
+    let sorted = Sorted {
+        order,
+        decided_by: DECIDER,
+        even_if_signed,
+    };
+    let work = svc.sort_record_in_doubt(ehr, sorted);
     Box::pin(with_committer(Some(operator()), work)).await
 }
 
 /// Says that no document stands in `ehr` any more.
-async fn empties(svc: &FerroEhrService, ehr: EhrId) -> Result<SortedRecord, ServiceError> {
-    let work = svc.record_in_doubt_is_empty(ehr, "each is moved");
+pub(crate) async fn empties(
+    svc: &FerroEhrService,
+    ehr: EhrId,
+) -> Result<SortedRecord, ServiceError> {
+    let work = svc.record_in_doubt_is_empty(ehr, (DECIDER, "each is moved"));
     Box::pin(with_committer(Some(operator()), work)).await
 }
 
 /// The first document of `record` as it is now in the record it was moved to.
-async fn moved(
+pub(crate) async fn moved(
     svc: &FerroEhrService,
     pool: &sqlx::PgPool,
     record: &SortedRecord,
@@ -96,7 +118,7 @@ async fn moved(
 }
 
 /// Whether a clinician is refused the document `vo_id` of `ehr` for a restriction.
-async fn withheld(svc: &FerroEhrService, ehr: EhrId, vo_id: VoId) -> bool {
+pub(crate) async fn withheld(svc: &FerroEhrService, ehr: EhrId, vo_id: VoId) -> bool {
     matches!(
         svc.read_composition_raw(ehr, vo_id, None).await,
         Err(ServiceError::Restricted(_))
@@ -105,27 +127,34 @@ async fn withheld(svc: &FerroEhrService, ehr: EhrId, vo_id: VoId) -> bool {
 
 /// A document in the record of two patients, who are taken apart with the answer that
 /// nobody can tell whose the record is, and the record of the second one's own.
-async fn nobodys(svc: &FerroEhrService) -> (Two, Uuid, EhrId) {
+pub(crate) async fn nobodys(svc: &FerroEhrService) -> (Two, Uuid, EhrId) {
     let two = Two::as_one(svc).await;
     let document = object(&document(svc, two.ehr).await);
+    let own = nobody_can_tell(svc, &two).await;
+    (two, document, own)
+}
+
+/// Takes the patients of `two` apart with the answer that nobody can tell whose the record
+/// is; the record of the second one's own.
+pub(crate) async fn nobody_can_tell(svc: &FerroEhrService, two: &Two) -> EhrId {
     receive(svc, "apart", &two.at_neither(Some(("open", ASKED)))).await;
     applied(svc).await;
     let own = own_record(svc, &two.of_second).await;
     let neither = two.at_neither(Some(("neither", ANSWERED)));
     receive(svc, "neither", &neither).await;
     applied(svc).await;
-    (two, document, own)
+    own
 }
 
 /// A new record under `pseudonym`.
-async fn own_record(svc: &FerroEhrService, pseudonym: &str) -> EhrId {
+pub(crate) async fn own_record(svc: &FerroEhrService, pseudonym: &str) -> EhrId {
     let own = create_ehr_subject(svc, &SubjectRef::person(pseudonym, CLINICAL)).await;
     svc.settle_records_in_doubt().await.expect("settled");
     own
 }
 
 /// Whether who opens `ehr` is told that it is in doubt.
-async fn told(svc: &FerroEhrService, ehr: EhrId) -> bool {
+pub(crate) async fn told(svc: &FerroEhrService, ehr: EhrId) -> bool {
     record_notices(svc, ehr).await.in_doubt_since.is_some()
 }
 
@@ -164,7 +193,7 @@ async fn a_document_goes_to_a_restricted_patient_and_stays_restricted() {
 }
 
 /// How many restrictions in force name the document `object`.
-async fn restrictions_of(pool: &sqlx::PgPool, object: Uuid) -> i64 {
+pub(crate) async fn restrictions_of(pool: &sqlx::PgPool, object: Uuid) -> i64 {
     sqlx::query_scalar(
         "SELECT count(*) FROM clinical.restriction WHERE vo_id = $1 AND lifted_at IS NULL",
     )
@@ -358,7 +387,7 @@ async fn a_change_and_a_deletion_say_that_the_record_is_in_doubt() {
         .update_composition(
             two.ehr,
             VoId(object(&first)),
-            uv(&body, "251", Some(&first)),
+            uv(&body, "251", Some(first.value())),
         )
         .await
         .expect("changed");

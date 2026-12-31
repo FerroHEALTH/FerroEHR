@@ -237,8 +237,7 @@ impl FerroEhrService {
     /// obligation (Art. 17(3)(b)). The deletion register keeps the EHR's id,
     /// the instant and the request id, for the existence check.
     ///
-    /// It answers since when nobody knows whose a record is that can be of the same patient:
-    /// documents of theirs can stand in that one, which this erasure does not reach (#8847).
+    /// It answers since when a record it does not reach can hold documents of theirs (#8847).
     ///
     /// NOTE: ITS-REST `operations/admin_ehr_delete.yaml` answers `404` for an
     /// unknown id, so `ehr_id_does_not_exist` maps to `NotFound`.
