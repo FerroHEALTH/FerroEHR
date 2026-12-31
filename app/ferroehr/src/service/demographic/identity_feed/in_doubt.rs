@@ -222,7 +222,7 @@ impl FerroEhrService {
     /// [`Self::settle_records_in_doubt`] after an act that is done already: a failure
     /// is logged, and the next look does it.
     pub(in crate::service) async fn settle_doubt_after(&self) {
-        if let Err(error) = self.settle_records_in_doubt().await {
+        if let Err(error) = Box::pin(self.settle_records_in_doubt()).await {
             tracing::warn!(
                 error = %crate::error::ErrorChain::new(&error),
                 "the records in doubt could not be told; they are looked into again"

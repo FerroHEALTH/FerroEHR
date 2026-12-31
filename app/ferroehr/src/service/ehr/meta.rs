@@ -21,7 +21,7 @@
 )]
 
 use crate::ids::{EhrId, VoId};
-use crate::service::ehr::access_judge::told;
+use crate::service::ehr::doubt::told;
 use crate::service::response::{RawServiceResponse, ReadBody, ResourceMeta, ServiceResponse};
 use crate::storage::error::StorageError;
 use crate::storage::stored_text::{HEAD, StoredText};

@@ -9,6 +9,7 @@
 
 use ihe_iti::pmir::server::notification::Notice;
 use serde_json::json;
+use sqlx::Connection as _;
 use uuid::Uuid;
 
 use crate::ehr_index_ihe::CLINICAL;
@@ -20,6 +21,7 @@ use crate::pmir_operator::retry;
 use crate::pmir_person::{consumer, declared, expected, states, versions};
 use crate::pmir_refusals::{receive, trc};
 use crate::pmir_registry::decided;
+use ferroehr::db::acquire::acquire;
 use ferroehr::ids::EhrId;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::ehr_index::types::SubjectRef;
@@ -332,7 +334,9 @@ async fn upgraded(db: &testkit::TestDb) {
     let head = "UPDATE pmir_identity i\n";
     let (_, rest) = migration.split_once(head).expect("the fill");
     let (fill, _) = rest.split_once(";\n").expect("its end");
-    let mut tx = db.pool().begin().await.expect("a transaction");
+    let pool = db.pool();
+    let mut conn = acquire(&pool).await.expect("a connection");
+    let mut tx = conn.begin().await.expect("a transaction");
     for statement in [
         "SET LOCAL search_path = party, ext, public".to_owned(),
         "UPDATE pmir_identity SET announced = '[]'".to_owned(),

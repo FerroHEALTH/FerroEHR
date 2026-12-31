@@ -17,7 +17,7 @@ use uuid::Uuid;
 use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
-use crate::service::ehr::access_judge::doubt_told;
+use crate::service::ehr::doubt::doubt_told;
 use crate::service::write::{ATTEMPTS, Contended, MOVED, Materials};
 use crate::storage::version_repo::fence::FenceHeld;
 use crate::storage::version_repo::gate::{self, Ask, Gate, Shape};

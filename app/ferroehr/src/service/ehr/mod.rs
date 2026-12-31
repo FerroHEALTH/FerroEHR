@@ -54,6 +54,7 @@ mod create_commit;
 pub(in crate::service) mod created;
 mod directory;
 mod directory_commit;
+pub mod doubt;
 mod episodes;
 mod folder_refs;
 mod head_archetypes;

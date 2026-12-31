@@ -188,8 +188,11 @@ pub struct Follows {
     pub source: Uuid,
 }
 
-/// The restrictions of a whole EHR that a record does not have yet: those of each patient
-/// it can be of while it is at none, and those its patient had when the answer named them.
+/// The restrictions of a whole EHR that a record has to follow and does not have yet.
+///
+/// They are those of each patient it can be of while it is at none, and those its patient
+/// had when the answer named them.
+///
 /// One an operator lifted after the answer stays lifted.
 ///
 /// # Errors
