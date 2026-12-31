@@ -55,6 +55,15 @@ enum Whose {
     Anothers,
 }
 
+/// The refusal of a pseudonym at `check`, which the log names without a value.
+fn held_at(check: &'static str) -> ApplyError {
+    tracing::warn!(
+        check,
+        "a pseudonym of an ITI-93 message is another patient's"
+    );
+    ApplyError::Refused(Refusal::PseudonymHeld)
+}
+
 /// `pseudonym` as a record subject reference.
 fn reference(pseudonym: &Identifier) -> SubjectRef {
     (pseudonym.system.clone(), pseudonym.value.clone())
@@ -205,7 +214,7 @@ impl Work<'_> {
                     Whose::Own | Whose::Nobodys if Some(declarer) != exclude => {
                         own.insert(declarer);
                     }
-                    Whose::Anothers => return Err(ApplyError::Refused(Refusal::PseudonymHeld)),
+                    Whose::Anothers => return Err(held_at("holder")),
                     _ => {}
                 }
             }
@@ -348,7 +357,7 @@ impl Work<'_> {
                 && !named(brought, subject)
         });
         if foreign {
-            Err(ApplyError::Refused(Refusal::PseudonymHeld))
+            Err(held_at("unclaimed"))
         } else {
             Ok(())
         }
@@ -410,7 +419,7 @@ impl Work<'_> {
         let mut declarers = declarers.into_iter();
         let declarer = match (declarers.next(), declarers.next()) {
             (None, _) if owner::borrowed(tx, pix, holder).await? => {
-                return Err(ApplyError::Refused(Refusal::PseudonymHeld));
+                return Err(held_at("borrowed"));
             }
             (None, _) => {
                 let brought = plan::moved_into(tx, pix).await?.standing;
@@ -418,7 +427,7 @@ impl Work<'_> {
                 return self.put(holder, pseudonym).await;
             }
             (Some(declarer), None) => declarer,
-            (Some(_), Some(_)) => return Err(ApplyError::Refused(Refusal::PseudonymHeld)),
+            (Some(_), Some(_)) => return Err(held_at("declared-twice")),
         };
         let subject = [reference(pseudonym)];
         match self.whose(tx, declarer, pix, None).await? {
@@ -432,9 +441,7 @@ impl Work<'_> {
                 self.withhold(tx, (declarer, holder), &subject).await?;
                 Self::remember(tx, declarer, holder, &subject).await
             }
-            Whose::Nobodys | Whose::Own | Whose::Anothers => {
-                Err(ApplyError::Refused(Refusal::PseudonymHeld))
-            }
+            Whose::Nobodys | Whose::Own | Whose::Anothers => Err(held_at("declared-elsewhere")),
         }
     }
 

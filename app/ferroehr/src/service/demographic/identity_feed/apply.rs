@@ -15,6 +15,8 @@
 //! specification governs the apply: our own design (PMIR 1.6.0
 //! §2:3.93.4.1.3).
 
+mod parts;
+mod stopped;
 mod work;
 
 use std::sync::Arc;
@@ -58,6 +60,11 @@ pub enum Applied {
     Applied(String),
     /// The message was refused and keeps its splits.
     Refused(String, Refusal),
+    /// The message was refused whole and is worked in part by part.
+    TakenApart(String),
+    /// The upgrade put the message back, and a later one about its patients was applied: it is
+    /// refused as it was.
+    Overtaken(String),
 }
 
 /// Why a message did not apply on this turn.
@@ -66,20 +73,23 @@ pub(super) enum ApplyError {
     /// It cannot be applied as it states.
     #[error(transparent)]
     Refused(Refusal),
-    /// The store or a concurrent write stopped it; it applies on a later turn.
+    /// A concurrent commit stopped it, with the SQLSTATE of the database.
+    #[error("a concurrent commit stopped it")]
+    Stopped(#[source] ServiceError, String),
+    /// The store stopped it; it applies on a later turn.
     #[error(transparent)]
     Transient(ServiceError),
 }
 
 impl From<StorageError> for ApplyError {
     fn from(error: StorageError) -> Self {
-        Self::Transient(error.into())
+        Self::from(ServiceError::from(error))
     }
 }
 
 impl From<sqlx::Error> for ApplyError {
     fn from(error: sqlx::Error) -> Self {
-        Self::Transient(ServiceError::from(StorageError::from(error)))
+        Self::from(StorageError::from(error))
     }
 }
 
@@ -94,6 +104,9 @@ impl From<Resolved> for ApplyError {
 
 impl From<ServiceError> for ApplyError {
     fn from(error: ServiceError) -> Self {
+        if let Some(sqlstate) = stopped::sqlstate(&error) {
+            return Self::Stopped(error, sqlstate);
+        }
         match error {
             ServiceError::Storage(_)
             | ServiceError::Database(_)
@@ -132,6 +145,7 @@ type ClaimRow = (
     String,
     sqlx::types::Json<Vec<FeedEvent>>,
     jiff_sqlx::Timestamp,
+    Option<String>,
 );
 
 /// A message claimed for apply.
@@ -142,6 +156,8 @@ pub(super) struct Claimed {
     sequence: i64,
     /// How many attempts ended before this one.
     attempts: i32,
+    /// Why an earlier release refused it, when the upgrade put it back.
+    before: Option<String>,
     /// Whether it was found by reading back.
     read_back: bool,
     sender: FeedSender,
@@ -211,6 +227,15 @@ impl FerroEhrService {
                 self.release(&message.message_id).await?;
                 return Err(error);
             }
+            if let Some(before) = &message.before
+                && self.is_overtaken(&message).await?
+            {
+                if self.take_apart(&message).await? {
+                    return Ok(Some(Applied::TakenApart(message.message_id)));
+                }
+                self.refuse(&message.message_id, before).await?;
+                return Ok(Some(Applied::Overtaken(message.message_id)));
+            }
             if let Err(error) = self.grants.confirm().await {
                 self.release(&message.message_id).await?;
                 return Err(ServiceError::exception(format!(
@@ -250,8 +275,14 @@ impl FerroEhrService {
             match applied {
                 Ok(()) => Ok(Some(Applied::Applied(message.message_id))),
                 Err(ApplyError::Refused(refusal)) => {
-                    self.refuse(&message.message_id, refusal).await?;
-                    Ok(Some(Applied::Refused(message.message_id, refusal)))
+                    self.give_way(message, refusal).await.map(Some)
+                }
+                Err(ApplyError::Stopped(error, sqlstate)) => {
+                    if self.count_stopped(&message.message_id, &sqlstate).await? {
+                        self.give_way(message, Refusal::Commit).await.map(Some)
+                    } else {
+                        Err(error)
+                    }
                 }
                 Err(ApplyError::Transient(error)) => {
                     self.release(&message.message_id).await?;
@@ -262,6 +293,15 @@ impl FerroEhrService {
         .await
     }
 
+    /// Takes `message` apart, which was refused for `refusal`, or else marks it refused.
+    async fn give_way(&self, message: Claimed, refusal: Refusal) -> Result<Applied, ServiceError> {
+        if self.take_apart(&message).await? {
+            return Ok(Applied::TakenApart(message.message_id));
+        }
+        self.refuse(&message.message_id, refusal.code()).await?;
+        Ok(Applied::Refused(message.message_id, refusal))
+    }
+
     /// Takes the lease on the oldest message still to apply.
     async fn claim(&self, replica: Uuid) -> Result<Option<Claimed>, ServiceError> {
         let mut conn = acquire(&self.demographic_pool).await?;
@@ -269,10 +309,10 @@ impl FerroEhrService {
             "UPDATE pmir_message m SET leased_by = $1, \
                      leased_until = now() + make_interval(secs => $2) \
                  WHERE m.message_id = (SELECT message_id FROM pmir_message \
-                     WHERE state = 'received' ORDER BY sequence LIMIT 1) \
+                     WHERE state = 'received' ORDER BY sequence, part LIMIT 1) \
                    AND (m.leased_until IS NULL OR m.leased_until < now() OR m.leased_by = $1) \
                  RETURNING m.message_id, m.sequence, m.attempts, m.origin, m.issuer, m.client_id, m.events, \
-                   now()",
+                   now(), m.reason",
         )
         .bind(replica)
         .bind(LEASE_SECONDS)
@@ -280,15 +320,18 @@ impl FerroEhrService {
         .await
         .map_err(StorageError::from)?;
         Ok(row.map(
-            |(message_id, sequence, attempts, origin, issuer, client_id, events, at)| Claimed {
-                message_id,
-                sequence,
-                attempts,
-                read_back: origin == Origin::ReadBack.code(),
-                sender: FeedSender { issuer, client_id },
-                events: events.0,
-                holders: Holders::default(),
-                at,
+            |(message_id, sequence, attempts, origin, issuer, client_id, events, at, before)| {
+                Claimed {
+                    message_id,
+                    sequence,
+                    attempts,
+                    before,
+                    read_back: origin == Origin::ReadBack.code(),
+                    sender: FeedSender { issuer, client_id },
+                    events: events.0,
+                    holders: Holders::default(),
+                    at,
+                }
             },
         ))
     }
@@ -319,8 +362,8 @@ impl FerroEhrService {
         Ok(())
     }
 
-    /// Marks `message_id` refused for `refusal`; its splits stay.
-    async fn refuse(&self, message_id: &str, refusal: Refusal) -> Result<(), ServiceError> {
+    /// Marks `message_id` refused for `reason`; its splits stay.
+    async fn refuse(&self, message_id: &str, reason: &str) -> Result<(), ServiceError> {
         let mut conn = acquire(&self.demographic_pool).await?;
         sqlx::query(
             "UPDATE pmir_message SET state = 'refused', reason = $2, refused_at = now(), \
@@ -328,13 +371,13 @@ impl FerroEhrService {
              WHERE message_id = $1 AND state = 'received'",
         )
         .bind(message_id)
-        .bind(refusal.code())
+        .bind(reason)
         .execute(&mut *conn)
         .await
         .map_err(StorageError::from)?;
         tracing::error!(
             message_id,
-            reason = refusal.code(),
+            reason,
             "an ITI-93 message is refused: what it splits stays unresolved until it is settled"
         );
         self.pmir_refused_count().await?;
@@ -541,7 +584,7 @@ impl FerroEhrService {
     /// Marks `message` applied, which keeps nothing of what it said.
     async fn done(tx: &mut sqlx::PgConnection, message: &Claimed) -> Result<(), ApplyError> {
         sqlx::query(
-            "UPDATE pmir_message SET state = 'applied', events = NULL, settled_at = now(), \
+            "UPDATE pmir_message SET state = 'applied', events = NULL, reason = NULL, settled_at = now(), \
              attempts = attempts + 1, leased_by = NULL, leased_until = NULL \
              WHERE message_id = $1",
         )

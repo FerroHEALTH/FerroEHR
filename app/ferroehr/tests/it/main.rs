@@ -249,6 +249,7 @@ mod pmir_late;
 mod pmir_no_holder;
 mod pmir_one_number;
 mod pmir_operator;
+mod pmir_parts;
 mod pmir_person;
 mod pmir_read_back;
 mod pmir_refusals;

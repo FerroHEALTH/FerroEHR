@@ -166,7 +166,7 @@ impl FerroEhrService {
         let mut conn = acquire(&self.demographic_pool).await?;
         let rows: Vec<RefusedRow> = sqlx::query_as(
             "SELECT message_id, reason, received_at, refused_at, attempts, identities \
-             FROM pmir_message WHERE state = 'refused' ORDER BY sequence",
+             FROM pmir_message WHERE state = 'refused' ORDER BY sequence, part",
         )
         .fetch_all(&mut *conn)
         .await
@@ -299,7 +299,7 @@ impl FerroEhrService {
             Self::withhold_splits(&mut tx, message_id, &events.0).await?;
         }
         sqlx::query(
-            "UPDATE pmir_message SET state = 'received', reason = NULL, \
+            "UPDATE pmir_message SET state = 'received', reason = NULL, stopped = 0, \
              leased_by = NULL, leased_until = NULL WHERE message_id = $1",
         )
         .bind(message_id)

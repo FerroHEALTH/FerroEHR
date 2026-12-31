@@ -2674,7 +2674,13 @@ with no `DV_IDENTIFIER` type, an ambiguous binding, an identifier on a `PERSON` 
 identity is bound to (what else that message says is worked in), a
 pseudonym of another `PERSON`, a record subject or identifier with no live `PERSON` to hold it or a refused
 commit refuses the message: it keeps its splits and is logged, and
-the next message applies. An operator then acts on it (#5725,
+the next message applies. A message that names patients nothing ties is then
+taken apart (#8865, `identity_feed::apply::parts`): each part, the patients a
+merge, its undoing, a question, a number, a pseudonym or one `PERSON` ties, is
+a row of its own at the same `sequence`, applied or refused by itself, and the
+first keeps the `MessageHeader.id`. A commit that a concurrent one stopped
+(`23505`, `40001`, `40P01`) is tried again, five times at most, and the row
+keeps the class of the database (#8866). An operator then acts on it (#5725,
 `identity_feed::operator`, `ferroehr pmir`): a retry puts it back to `received`
 at its own `sequence`, so it applies next, under the
 transaction-level advisory lock every apply holds, and is refused when an

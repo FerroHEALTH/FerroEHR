@@ -124,17 +124,18 @@ How to move a running deployment to a new release, and how long a release is sup
   a professional. A document that names its clinician as a performer is right as it is.
   The query misses a system whose identifier has no type; ask for that one by its issuer. It
   also misses a version that a later one has replaced.
-- **With an identity feed, upgrade FerroEHR before FerroPIX v0.0.80, and retry what v6.0.0-rc21
-  refused.** When a steward took two patients apart, v6.0.0-rc21 refused the message as
+- **With an identity feed, upgrade FerroEHR before FerroPIX v0.0.80, and read afterwards what is
+  still refused.** When a steward took two patients apart, v6.0.0-rc21 refused the message as
   `pseudonym-held`, and the record they shared went on opening by the first one's number.
-  Stop every server of v6.0.0-rc21 before the first newer one starts. Then run
-  `ferroehr pmir list --operator <name>`, and retry each message refused as `pseudonym-held`,
-  the oldest first: `ferroehr pmir retry <id> --operator <name>`. **Until you do, such a
-  record still shows one patient's results at the other.** Afterwards the list names the
-  records that wait for a steward:
+  Stop every server of v6.0.0-rc21 before the first newer one starts. The new one works each
+  refused message in once more by itself, the oldest first, for every patient it can. One
+  refused as `unanswered` waits for your retry. **Until that is done, such a record still
+  shows one patient's results at the other.** Then read
+  `ferroehr pmir list --operator <name>`: it names what is still refused, and the records
+  that wait for a steward:
   [a record in doubt](installation/config-integrations.md#a-record-in-doubt).
 - **With an identity feed, a message refused as `contested` is applied by itself after the
-  upgrade**, unless a later message about one of its patients was applied since. The server
+  upgrade**, but for a patient a later message was applied about since. The server
   asks the Registry for each of its patients first. Read
   `ferroehr pmir list --operator <name>` afterwards: `numbers_of_two` names who still has
   [a number of two patients](installation/config-integrations.md#a-number-of-two-patients).
