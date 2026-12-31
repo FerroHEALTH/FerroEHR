@@ -19,6 +19,8 @@
 
 use std::fmt;
 use std::str::FromStr;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
@@ -245,6 +247,8 @@ pub struct BlobStore {
     bucket: String,
     backend: &'static str,
     limits: Limits,
+    /// Whether the log says already that the backend refuses this server's key.
+    refusal_told: Arc<AtomicBool>,
 }
 
 impl fmt::Debug for BlobStore {
@@ -310,6 +314,24 @@ impl BlobStore {
             bucket,
             backend,
             limits,
+            refusal_told: Arc::default(),
+        }
+    }
+
+    /// Says in the log, once for this store, that the backend refused this server's
+    /// key where `error` says so: S3 answers `403` for a missing object to a key that
+    /// may not list the bucket, so such a key never learns that an image is lost.
+    fn tell_refusal(&self, error: &opendal::Error) {
+        if error.kind() == ErrorKind::PermissionDenied
+            && !self.refusal_told.swap(true, Ordering::Relaxed)
+        {
+            tracing::warn!(
+                backend = self.backend,
+                bucket = self.bucket,
+                "the object store refused to say whether it holds an image, so reads and commits \
+                 that ask for one can fail; the server's key needs the right to read the bucket's \
+                 objects and to list the bucket"
+            );
         }
     }
 
@@ -367,10 +389,13 @@ impl BlobStore {
         let started = Instant::now();
         let answer = self.length_of(key).instrument(span.clone()).await;
         span.record("elapsed_ms", elapsed_ms(started));
-        answer.map_err(|source| BlobError {
-            op: BlobOp::Exists,
-            key: Some(*key),
-            source: Box::new(source),
+        answer.map_err(|source| {
+            self.tell_refusal(&source);
+            BlobError {
+                op: BlobOp::Exists,
+                key: Some(*key),
+                source: Box::new(source),
+            }
         })
     }
 
@@ -552,6 +577,7 @@ impl BlobStore {
         E: From<MultimediaError>,
     {
         let failed = |source| {
+            self.tell_refusal(&source);
             E::from(MultimediaError::Store(BlobError {
                 op: BlobOp::Read,
                 key: Some(*key),

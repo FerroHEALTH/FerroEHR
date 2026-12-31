@@ -512,6 +512,31 @@ async fn a_missing_bucket_is_an_error_and_never_a_missing_blob() {
     }
 }
 
+/// A key that may not list the bucket learns of no lost blob: the backend answers `403`
+/// to the listing, or as S3 does to the stat itself. The log says it once.
+#[tokio::test]
+async fn a_key_without_the_right_to_list_is_told_and_learns_of_no_lost_blob() {
+    for status in [404, 403] {
+        let server = stub_server::MockServer::start().await;
+        wiremock::Mock::given(lists)
+            .respond_with(wiremock::ResponseTemplate::new(403))
+            .with_priority(1)
+            .mount(&server)
+            .await;
+        wiremock::Mock::given(wiremock::matchers::any())
+            .respond_with(wiremock::ResponseTemplate::new(status))
+            .mount(&server)
+            .await;
+        let store = BlobStore::from_params(s3(Some(&server.uri()), true)).expect("builds");
+        let key = key_of(b"k");
+        assert!(!store.refusal_told.load(Ordering::Relaxed));
+        let error = store.length(&key).await.expect_err("no answer");
+        assert!(error.is_refused(), "{status}: {error:?}");
+        assert!(store.refusal_told.load(Ordering::Relaxed), "{status}");
+        assert!(read_all(&store, &key).await.is_err(), "{status}");
+    }
+}
+
 /// A GCS store with a service account key signs with it: a key whose private
 /// key cannot sign fails the request, and nothing goes out unsigned.
 #[tokio::test]
