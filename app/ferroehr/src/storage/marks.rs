@@ -271,9 +271,9 @@ pub async fn refresh_restriction_marks(
     Ok(())
 }
 
-/// Takes the marks of the restrictions of `ehr_id` off the rows a write of its `EHR_STATUS`
-/// or `EHR_ACCESS` asks, for the replay after a restore. The register keeps each
-/// restriction, and [`refresh_restriction_marks`] computes the marks from it again.
+/// Takes the restriction marks off the rows a write of an `EHR_STATUS` or `EHR_ACCESS` asks.
+///
+/// The replay after a restore writes both. The register keeps each restriction, and [`refresh_restriction_marks`] computes the marks from it again.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
