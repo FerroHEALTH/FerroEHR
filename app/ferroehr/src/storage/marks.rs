@@ -324,20 +324,6 @@ pub async fn held_by_a_replay(pool: &PgPool, ehr_id: EhrId) -> Result<bool, Stor
     .await?)
 }
 
-/// How many erased EHRs a replay after a restore held for a person and are still here, also
-/// once their act is closed.
-///
-/// # Errors
-/// [`StorageError::Database`] on a driver failure.
-pub async fn erased_and_here(pool: &PgPool) -> Result<u64, StorageError> {
-    let here: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM withdrawal w JOIN ehr e ON e.id = w.object_id WHERE w.held",
-    )
-    .fetch_one(&mut *acquire(pool).await?)
-    .await?;
-    Ok(here.unsigned_abs())
-}
-
 /// The register rows of one EHR, newest request first.
 ///
 /// # Errors

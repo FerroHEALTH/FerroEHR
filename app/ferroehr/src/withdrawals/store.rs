@@ -318,7 +318,7 @@ impl Store {
         if !self.clinical() {
             return Ok(0);
         }
-        Ok(crate::storage::marks::erased_and_here(&self.pool).await?)
+        Ok(crate::storage::dump_repo::marks::erased_and_here(&self.pool).await?)
     }
 
     /// How the journal stands to a store that holds what `known` says.

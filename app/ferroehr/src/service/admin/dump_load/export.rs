@@ -275,7 +275,7 @@ impl FerroEhrService {
         Ok(Dumped {
             progress: done,
             marked,
-            erased_before: crate::storage::marks::erased_and_here(&self.pool).await?,
+            erased_before: crate::storage::dump_repo::marks::erased_and_here(&self.pool).await?,
         })
     }
 

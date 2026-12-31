@@ -11,9 +11,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use jiff_sqlx::Timestamp;
 use serde::{Deserialize, Serialize};
-use sqlx::{PgConnection, Row as _};
+use sqlx::{PgConnection, PgPool, Row as _};
 use uuid::Uuid;
 
+use crate::db::acquire::acquire;
 use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
 use crate::storage::{access_delay, marks};
@@ -548,4 +549,18 @@ pub async fn not_in_force(
         .iter()
         .find(|(object, of_object)| **of_object != rows.of_object(VoId(**object)))
         .map(|(object, _)| format!("the marks on {object}")))
+}
+
+/// How many erased EHRs a replay after a restore held for a person and are still here, also
+/// once their act is closed.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn erased_and_here(pool: &PgPool) -> Result<u64, StorageError> {
+    let here: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM withdrawal w JOIN ehr e ON e.id = w.object_id WHERE w.held",
+    )
+    .fetch_one(&mut *acquire(pool).await?)
+    .await?;
+    Ok(here.unsigned_abs())
 }

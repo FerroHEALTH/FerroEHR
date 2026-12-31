@@ -251,8 +251,8 @@ records to you, `dump` waits until each act is closed. A record you have not era
 in the archive under its restriction, and the dump says how many there are. Erase them, remove the
 archive, and dump again.
 
-6.0.0-rc15 to rc21 know no marks and refuse an archive of this version as damaged (`missing field
-`segments``). Load it with this version or a later one.
+6.0.0-rc15 to rc21 know no marks and refuse an archive of this version as damaged: the message
+names the missing field `segments`. Load it with this version or a later one.
 
 The location must not hold an archive yet: a dump never writes over one, and a
 second dump into a location is refused while the first runs. The
