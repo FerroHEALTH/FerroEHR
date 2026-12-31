@@ -125,6 +125,63 @@ async fn survivor_stands(conn: &mut PgConnection, wait: &Wait) -> Result<(), Ser
     )))
 }
 
+/// Stores the approval of `wait` as it was shown with `digest`, in the name of `operator`, in
+/// the place of one that was refused; the message it is worked in as.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+async fn store(
+    tx: &mut PgConnection,
+    wait: &Wait,
+    operator: &str,
+    digest: &str,
+) -> Result<String, StorageError> {
+    let event = FeedEvent {
+        kind: ChangeKind::Approved,
+        pseudonyms: wait
+            .pseudonym()
+            .map(|(system, value)| Identifier { system, value })
+            .into_iter()
+            .collect(),
+        replaced_by: wait.survivor_pix.clone(),
+        ..FeedEvent::unanswered(wait.pix_id.clone())
+    };
+    let identities: Vec<&str> = std::iter::once(wait.pix_id.as_str())
+        .chain(wait.survivor_pix.as_deref())
+        .collect();
+    let message_id = format!("approval-{}", Uuid::now_v7());
+    sqlx::query(
+        "UPDATE pmir_message SET state = 'settled', events = NULL, decision = 'discard', \
+                decision_reason = $2, settled_at = now() \
+         WHERE approves = $1 AND state = 'refused'",
+    )
+    .bind(wait.id)
+    .bind(format!("approved anew by the message {message_id}"))
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO pmir_message (message_id, issuer, client_id, events, identities, \
+                                   origin, approves, decided_by, approved_digest) \
+         SELECT $1, m.issuer, m.client_id, $2, $3, $4, w.id, $5, $7 FROM pmir_waiting w \
+           JOIN pmir_message m ON m.message_id = w.message_id WHERE w.id = $6",
+    )
+    .bind(&message_id)
+    .bind(sqlx::types::Json([&event]))
+    .bind(&identities)
+    .bind(Origin::Approval.code())
+    .bind(operator)
+    .bind(wait.id)
+    .bind(digest)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("SELECT pg_notify($1, $2)")
+        .bind(CHANNEL)
+        .bind(&message_id)
+        .execute(&mut *tx)
+        .await?;
+    Ok(message_id)
+}
+
 impl FerroEhrService {
     /// What waits as `id`, for the administrator who decides on it.
     ///
@@ -274,52 +331,7 @@ impl FerroEhrService {
             drop(conn);
             return Ok(Decided::Changed(Box::new(self.pmir_waiting_one(id).await?)));
         }
-        let event = FeedEvent {
-            kind: ChangeKind::Approved,
-            pseudonyms: wait
-                .pseudonym()
-                .map(|(system, value)| Identifier { system, value })
-                .into_iter()
-                .collect(),
-            replaced_by: wait.survivor_pix.clone(),
-            ..FeedEvent::unanswered(wait.pix_id.clone())
-        };
-        let identities: Vec<&str> = std::iter::once(wait.pix_id.as_str())
-            .chain(wait.survivor_pix.as_deref())
-            .collect();
-        let message_id = format!("approval-{}", Uuid::now_v7());
-        sqlx::query(
-            "UPDATE pmir_message SET state = 'settled', events = NULL, decision = 'discard', \
-                    decision_reason = $2, settled_at = now() \
-             WHERE approves = $1 AND state = 'refused'",
-        )
-        .bind(id)
-        .bind(format!("approved anew by the message {message_id}"))
-        .execute(&mut *tx)
-        .await
-        .map_err(StorageError::from)?;
-        sqlx::query(
-            "INSERT INTO pmir_message (message_id, issuer, client_id, events, identities, \
-                                       origin, approves, decided_by, approved_digest) \
-             SELECT $1, m.issuer, m.client_id, $2, $3, $4, w.id, $5, $7 FROM pmir_waiting w \
-               JOIN pmir_message m ON m.message_id = w.message_id WHERE w.id = $6",
-        )
-        .bind(&message_id)
-        .bind(sqlx::types::Json([&event]))
-        .bind(&identities)
-        .bind(Origin::Approval.code())
-        .bind(&operator)
-        .bind(id)
-        .bind(digest)
-        .execute(&mut *tx)
-        .await
-        .map_err(StorageError::from)?;
-        sqlx::query("SELECT pg_notify($1, $2)")
-            .bind(CHANNEL)
-            .bind(&message_id)
-            .execute(&mut *tx)
-            .await
-            .map_err(StorageError::from)?;
+        let message_id = store(&mut tx, &wait, &operator, digest).await?;
         let record = self.party_record(
             EventActionCode::Update,
             format!("{OBJECT}:{id}"),
