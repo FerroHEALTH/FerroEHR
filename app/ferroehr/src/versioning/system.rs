@@ -161,7 +161,7 @@ fn judge_inserted(
     match judged {
         Ok(()) => Ok(None),
         Err(refused) if facts.performer_identifiers.is_empty() => Err(refused),
-        Err(refused) => judge_relayed(grants, facts).map_err(|_| refused),
+        Err(refused) => judge_relayed(grants, facts).or(Err(refused)),
     }
 }
 
