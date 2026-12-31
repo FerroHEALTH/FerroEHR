@@ -596,9 +596,17 @@ async fn a_grant_without_the_terms_of_its_operation_is_refused_at_commit() {
         (
             vec![
                 origin("device"),
-                named("device_identifier_issuer", &text("")),
+                named("device_identifier_issuer", &text(" ")),
             ],
             "has a blank professional_identifier_issuer or device_identifier_issuer",
+        ),
+        // RM `DV_TEXT`, Valid_value: no DV_TEXT is empty.
+        (
+            vec![
+                origin("device"),
+                named("device_identifier_issuer", &text("")),
+            ],
+            "Invariant Valid_value failed on type DV_TEXT",
         ),
         (
             vec![

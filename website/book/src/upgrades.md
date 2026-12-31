@@ -53,7 +53,8 @@ How to move a running deployment to a new release, and how long a release is sup
   WHERE v/commit_audit/committer/name = 'lab-relay'
   ```
 
-  They read the latest version of each document. A clinician whose issuer never came yet
+  They read the latest version of each document. A row without an issuer stands for the
+  documents that name nobody by a number there. A clinician whose issuer never came yet
   is not in the answer: the first act of one is refused with `422`, and the text names the
   issuer to add. An issuer that comes with the type `device` needs step 1. Leave it out of
   the list when it comes with that type alone.
@@ -71,7 +72,7 @@ How to move a running deployment to a new release, and how long a release is sup
 
   <!-- relay-devices -->
   ```text
-  SELECT e/ehr_id/value AS ehr, c/uid/value AS version,
+  SELECT e/ehr_id/value AS ehr, c/uid/value AS document,
     v/commit_audit/time_committed/value AS stored
   FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c
   WHERE v/commit_audit/committer/name = 'lab-relay' AND c/composer/identifiers/type = 'device'

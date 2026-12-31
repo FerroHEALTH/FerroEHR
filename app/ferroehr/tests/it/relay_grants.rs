@@ -197,7 +197,8 @@ async fn the_page_finds_the_issuers_a_relay_stored() {
         found,
         [
             vec![json!([SENDERS, "device"]), json!([PROFESSIONALS, null])],
-            vec![json!([PROFESSIONALS, null])]
+            // The first act names no performer.
+            vec![json!([PROFESSIONALS, null]), json!([null, null])]
         ]
     );
 }
