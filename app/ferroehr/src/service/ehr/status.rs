@@ -378,7 +378,7 @@ impl FerroEhrService {
             Ok(parts) => Some(
                 self.accept_body(
                     Kind::EhrStatus,
-                    (Some(ehr_id), held),
+                    (Some(an_ehr_id), held),
                     &mut content,
                     parts.incomplete,
                 )
