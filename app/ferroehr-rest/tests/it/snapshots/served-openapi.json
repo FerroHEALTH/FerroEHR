@@ -2004,6 +2004,16 @@
               }
             }
           },
+          "409": {
+            "description": "The EHR was erased, and a replay after a restore holds it, because a document in it is another person's or may be. The restriction of the whole EHR stays until the act of the withdrawal journal is closed with `ferroehr recovery close --journal`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "415": {
             "description": "The request `Content-Type` is not `application/json`.",
             "content": {

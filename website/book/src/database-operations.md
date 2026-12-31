@@ -1091,6 +1091,14 @@ Decide on each, one record at a time:
 Something done after the restore stays as it is until you close it so: `--reason changed-since`
 when it holds, or `by-hand-next` when the line of the journal does. No clock decides it.
 
+**What a test shows, and what only the code says.** A test of FerroEHR restores a backup and
+replays the journal for each of these: a backup from before a move, from the middle of one and from
+after it, also under a restriction; a document that moved on to another patient; a line of
+v6.0.0-rc21; an extract of what was made and erased after the backup; and the identity feed. No test
+restores a backup for these, which follow from reading the code: a document that moved twice before
+its last record was erased, a newer dump loaded after the replay, the images of a moved document,
+and a replay that was stopped between two of its steps. Look at them yourself when they are yours.
+
 **Three things no journal line says.** Look at them before you let people in:
 
 - **A merge of two patients that was undone after the backup.** The restore puts it back, and
