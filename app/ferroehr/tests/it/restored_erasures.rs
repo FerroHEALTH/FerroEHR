@@ -192,7 +192,7 @@ impl Backup {
     }
 
     /// Whether the journal has no line for the document, as v6.0.0-rc21 wrote it: the line
-    /// of the EHR alone reaches it then, before anything lifts the restriction.
+    /// of the EHR alone reaches it then.
     fn by_rc21(self) -> bool {
         matches!(self, Self::HalfWayAndHeld | Self::MovedAndHeld)
     }
@@ -257,11 +257,12 @@ async fn erased_after(backup: Backup) {
     }
     journalled(&db, &place, "clinical").await;
     if backup.held() {
-        // What was done on the other record last comes after the erasure in the journal, so
-        // the restriction of the backup is in force when the replay erases.
-        svc.set_research_objection(b, true, None)
+        // The other person asks for a restriction of the whole record after the erasure. The
+        // line comes after that of the erasure, so one of the two is in force all the time
+        // the replay tries.
+        svc.restrict_processing(b, None, "gdpr-18-1-a", None)
             .await
-            .expect("an objection");
+            .expect("restricted");
         journalled(&db, &place, "clinical").await;
         let lines = journal(&place, "clinical").read(1).expect("it reads");
         let last = lines
