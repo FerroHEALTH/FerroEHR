@@ -21,6 +21,7 @@ use crate::access_eval::condition::RequestAccess;
 use crate::access_eval::procedure::{Outcome, Verdict};
 use crate::error::refusal::{Clash, Missing, Refusal};
 use crate::ids::EhrId;
+use crate::service::ehr::accept::object_of;
 use crate::service::response::ResourceMeta;
 use openehr_rm::prelude::EhrStatus;
 use serde_json::Value;
@@ -368,7 +369,7 @@ impl FerroEhrService {
         let mut resolved =
             self.resolve_write(&request, change_type::MODIFICATION, "EHR_STATUS update");
         let preceding = request.preceding;
-        let target = (Some(an_ehr_id), super::accept::object_of(preceding.as_ref()));
+        let target = (Some(an_ehr_id), object_of(preceding.as_ref()));
         let mut content = request.data;
         let promoted = SubjectColumns::of_body(&content)?;
         let subject = promoted.subject();
