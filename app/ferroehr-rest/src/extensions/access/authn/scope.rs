@@ -22,7 +22,7 @@ use ferroehr::system_log::binding::BindingRecord;
 use ferroehr::versioning::committer::CommitterIdentity;
 
 use super::{Authenticator, Principal, grants, party, record};
-use crate::extensions::access::pep::reads_of;
+use crate::extensions::access::pep::composition_reads;
 
 /// What the request of an admitted caller runs under.
 pub(super) struct Admitted {
@@ -57,7 +57,7 @@ where
     let sink: FacilitySink = Arc::default();
     let scope = RequestScope::default()
         .with_roles(principal.roles.clone())
-        .with_composition_reads(reads_of(&principal))
+        .with_composition_reads(composition_reads)
         .with_caller(principal)
         .with_binding(binding.clone())
         .with_facilities(Arc::clone(&sink))

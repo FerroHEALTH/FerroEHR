@@ -81,7 +81,9 @@ fn not_taken(uri: &str) -> ServiceError {
 /// The templates whose documents the running request's credential reads; `None`
 /// outside a request.
 fn reads() -> Option<CompositionReads> {
-    crate::request_scope::read(|scope| scope.composition_reads.clone()).flatten()
+    crate::request_scope::read(|scope| scope.composition_reads)
+        .flatten()
+        .map(|asked| asked())
 }
 
 /// Refuses a write one of whose images, of the notes `noted`, is being deleted.

@@ -138,13 +138,16 @@ pub async fn noted(pool: &PgPool, uris: &[String]) -> Result<Vec<Noted>, Storage
 
 /// The condition that the version of the row `b` is a COMPOSITION of a template
 /// read: `$3` whether every version is, `$4` the template ids and `$5` the
-/// patterns ([`CompositionReads::bounds`]).
+/// patterns (`CompositionReads::bounds`).
+///
+/// A scalar subquery stays one lookup by the key of the version for each row, where
+/// PostgreSQL may turn an `EXISTS` into a scan of every version.
 macro_rules! version_read {
     () => {
-        "($3 OR EXISTS (SELECT 1 FROM version v \
-          WHERE v.vo_id = b.vo_id AND v.sys_version = b.sys_version \
-          AND v.kind = 'COMPOSITION' \
-          AND (v.template_id = ANY($4) OR v.template_id ~ ANY($5))))"
+        "($3 OR (SELECT v.kind = 'COMPOSITION' \
+          AND (v.template_id = ANY($4) OR v.template_id ~ ANY($5)) \
+          FROM version v WHERE v.tier = b.tier AND v.vo_id = b.vo_id \
+          AND v.sys_version = b.sys_version))"
     };
 }
 
@@ -185,7 +188,7 @@ pub async fn named_by(
 const NAMING: i64 = 200;
 
 /// [`naming`]: `$1` the EHR, `$2` the URIs, `$3` to `$5` the templates read
-/// ([`CompositionReads::bounds`]), `$6` the most objects per URI.
+/// (`CompositionReads::bounds`), `$6` the most objects per URI.
 pub const NAMING_OBJECTS: &str = concat!(
     "SELECT n.uri, o.vo_id FROM unnest($2::text[]) AS n(uri) \
      CROSS JOIN LATERAL ( \

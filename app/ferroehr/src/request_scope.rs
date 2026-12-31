@@ -50,8 +50,9 @@ pub struct RequestScope {
     pub(crate) patient: Option<Uuid>,
     /// The capabilities of the caller.
     pub(crate) capabilities: Option<Arc<Capabilities>>,
-    /// The templates whose COMPOSITIONs the caller's credential reads.
-    pub(crate) composition_reads: Option<CompositionReads>,
+    /// Says which templates the caller's credential reads COMPOSITIONs of, asked by
+    /// the few writes that need it.
+    pub(crate) composition_reads: Option<fn() -> CompositionReads>,
 }
 
 impl fmt::Debug for RequestScope {
@@ -134,10 +135,10 @@ impl RequestScope {
         self
     }
 
-    /// This scope of a caller whose credential reads the COMPOSITIONs of the
-    /// templates `reads`.
+    /// This scope with `reads`, which says within it the templates the caller's
+    /// credential reads COMPOSITIONs of.
     #[must_use]
-    pub fn with_composition_reads(mut self, reads: CompositionReads) -> Self {
+    pub fn with_composition_reads(mut self, reads: fn() -> CompositionReads) -> Self {
         self.composition_reads = Some(reads);
         self
     }

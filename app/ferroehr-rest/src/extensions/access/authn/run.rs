@@ -13,11 +13,12 @@ use axum::body::{Body, Bytes};
 use axum::extract::{MatchedPath, Request, State};
 use axum::middleware::Next;
 use axum::response::{IntoResponse as _, Response};
-use ferroehr::aql::sql::composition_reads::CompositionReads;
 use ferroehr::party_binding::grants::operation::Operation;
 use ferroehr::system_log::event::ActorAuthentication;
 use ferroehr::telemetry::stage::{self, Stage};
 use ferrohealth_smart::resource::Access;
+
+use crate::extensions::access::pep::composition_reads;
 
 use super::{
     AuthLayer, Authenticated, Principal, gates, grants, portal, purpose, record, refusal, scope,
@@ -134,7 +135,7 @@ async fn served(layer: AuthLayer, req: Request, mut next: Next) -> Response {
     if !auth.enabled() {
         let scope = ferroehr::request_scope::RequestScope::current()
             .without_caller()
-            .with_composition_reads(CompositionReads::Every);
+            .with_composition_reads(composition_reads);
         return ferroehr::request_scope::run(scope, next.run(req)).await;
     }
     // Each part of the request is moved into the run before it is awaited, so this future keeps
