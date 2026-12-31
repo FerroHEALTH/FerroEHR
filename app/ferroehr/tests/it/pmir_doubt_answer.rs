@@ -77,9 +77,10 @@ async fn an_operator_says_that_nobody_can_tell() {
     let own = own_record(&svc, &two.of_second).await;
     assert!(told(&svc, own).await, "one of theirs can stand there");
     leaves_out(&svc, &two, "the-next").await;
-    moves(&svc, two.ehr, &[document], Some(own))
+    let record = moves(&svc, two.ehr, &[document], Some(own))
         .await
         .expect("its documents can be moved");
+    assert_eq!(record.to_do, Some(ToDo::NobodyCanTell), "the answer stays");
 }
 
 #[tokio::test]

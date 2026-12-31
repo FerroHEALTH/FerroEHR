@@ -349,13 +349,19 @@ async fn a_move_is_in_the_access_log_of_both_records() {
 async fn an_erasure_says_that_a_record_in_doubt_can_hold_more() {
     let db = testkit::db().await.expect("testkit database");
     let svc = consumer(&db).await;
-    let (two, _, own) = nobodys(&svc).await;
+    let (_, _, own) = nobodys(&svc).await;
     let stranger = own_record(&svc, &unknown()).await;
     let said = svc.admin_ehr_delete(stranger).await.expect("erased");
     assert_eq!(said, None);
     let said = svc.admin_ehr_delete(own).await.expect("erased");
     assert!(said.is_some(), "documents of theirs can stand in the other");
+}
 
+#[tokio::test]
+async fn the_erasure_of_a_person_says_that_a_record_in_doubt_can_hold_more() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let (two, _, _) = nobodys(&svc).await;
     let person: VoId = sqlx::query_scalar(
         "SELECT holder_id FROM party.binding_record_subject WHERE subject_id = $1",
     )
