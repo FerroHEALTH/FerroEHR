@@ -383,13 +383,12 @@ impl MultimediaEngine {
                 Ok(_) => {
                     fetched.insert(key, text.finish());
                 }
-                Err(MultimediaError::Store(error))
-                    if error.is_not_found() && !self.store.exists(&key).await? =>
-                {
-                    lost.push(key);
-                }
+                Err(MultimediaError::Store(error)) if error.is_not_found() => lost.push(key),
                 Err(error) => return Err(error),
             }
+        }
+        if !lost.is_empty() {
+            self.store.bucket_answers().await?;
         }
         offload::apply_expand(canonical, fetched, &self.store);
         Ok(lost)

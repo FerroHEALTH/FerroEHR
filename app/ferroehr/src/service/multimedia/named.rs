@@ -9,8 +9,8 @@
 //! document of the same EHR that holds it, and the object store has to hold it;
 //! any other write brings the bytes. One that carries on an image its object
 //! named before is stored and says when the image is gone, so a lost image never
-//! blocks a correction. A new image is as long as the document says. No openEHR spec governs where an image is kept: our own
-//! design.
+//! blocks a correction. A new image is as long as the document says. No openEHR
+//! spec governs where an image is kept: our own design.
 
 use std::collections::{BTreeMap, BTreeSet};
 

@@ -47,7 +47,8 @@ impl utoipa::IntoParams for ExpandMultimedia {
                      and integrity fields remain alongside it). A no-op when the body \
                      holds no external media. An image the object store has lost stays \
                      as its reference, and `ferroehr-notices: image-missing=<count>` \
-                     counts such images; an error when the store does not answer or \
+                     counts such images. An image whose uri names another bucket \
+                     is not counted. An error when the store does not answer or \
                      an image fails its integrity check.",
                 ))
                 .required(Required::False)

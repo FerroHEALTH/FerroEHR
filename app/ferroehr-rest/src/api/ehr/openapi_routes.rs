@@ -452,7 +452,9 @@ guarded_handler! {
                   description = "OUR EXTENSION (no openEHR spec governs it): \
                                  `image-missing=<count>` counts, on a read with \
                                  `expand_multimedia=true`, the images the object store \
-                                 has lost; absent when it holds every one."),
+                                 has lost; absent when it counts none. An \
+                                 image whose `uri` names another bucket is \
+                                 not counted."),
              ),
              example = json!(stored(examples::ehr_status(true), examples::EHR_STATUS, 2))),
             answers::MalformedVersionUid,
@@ -922,7 +924,9 @@ guarded_handler! {
                   description = "OUR EXTENSION (no openEHR spec governs it): \
                                  `image-missing=<count>` counts, on a read with \
                                  `expand_multimedia=true`, the images the object store \
-                                 has lost; absent when it holds every one."),
+                                 has lost; absent when it counts none. An \
+                                 image whose `uri` names another bucket is \
+                                 not counted."),
              ),
              example = json!(examples::second_version(
                  examples::EHR_STATUS,
@@ -985,7 +989,9 @@ guarded_handler! {
                   description = "OUR EXTENSION (no openEHR spec governs it): \
                                  `image-missing=<count>` counts, on a read with \
                                  `expand_multimedia=true`, the images the object store \
-                                 has lost; absent when it holds every one."),
+                                 has lost; absent when it counts none. An \
+                                 image whose `uri` names another bucket is \
+                                 not counted."),
              ),
              example = json!(examples::second_version(
                  examples::EHR_STATUS,
@@ -1340,7 +1346,9 @@ guarded_handler! {
                      description = "OUR EXTENSION (no openEHR spec governs it): \
                                     `image-missing=<count>` counts, on a read with \
                                     `expand_multimedia=true`, the images the object store \
-                                    has lost; absent when it holds every one."),
+                                    has lost; absent when it counts none. An \
+                                    image whose `uri` names another bucket is \
+                                    not counted."),
                 ),
                 content(
                     (serde_json::Value = "application/json", example = json!(stored(
@@ -2093,7 +2101,9 @@ guarded_handler! {
                   description = "OUR EXTENSION (no openEHR spec governs it): \
                                  `image-missing=<count>` counts, on a read with \
                                  `expand_multimedia=true`, the images the object store \
-                                 has lost; absent when it holds every one."),
+                                 has lost; absent when it counts none. An \
+                                 image whose `uri` names another bucket is \
+                                 not counted."),
              ),
              example = json!(examples::second_version(
                  examples::COMPOSITION,
@@ -2190,7 +2200,9 @@ guarded_handler! {
                   description = "OUR EXTENSION (no openEHR spec governs it): \
                                  `image-missing=<count>` counts, on a read with \
                                  `expand_multimedia=true`, the images the object store \
-                                 has lost; absent when it holds every one."),
+                                 has lost; absent when it counts none. An \
+                                 image whose `uri` names another bucket is \
+                                 not counted."),
              ),
              example = json!(examples::second_version(
                  examples::COMPOSITION,
@@ -2317,7 +2329,9 @@ guarded_handler! {
                   description = "OUR EXTENSION (no openEHR spec governs it): \
                                  `image-missing=<count>` counts, on a read with \
                                  `expand_multimedia=true`, the images the object store \
-                                 has lost; absent when it holds every one."),
+                                 has lost; absent when it counts none. An \
+                                 image whose `uri` names another bucket is \
+                                 not counted."),
              ),
              example = json!(stored(examples::directory(), examples::DIRECTORY, 2))),
             (status = 204, description = "The addressed directory version is \
@@ -3055,7 +3069,9 @@ guarded_handler! {
                   description = "OUR EXTENSION (no openEHR spec governs it): \
                                  `image-missing=<count>` counts, on a read with \
                                  `expand_multimedia=true`, the images the object store \
-                                 has lost; absent when it holds every one."),
+                                 has lost; absent when it counts none. An \
+                                 image whose `uri` names another bucket is \
+                                 not counted."),
              ),
              example = json!(stored(examples::directory(), examples::DIRECTORY, 2))),
             (status = 204, description = "The addressed version is logically \

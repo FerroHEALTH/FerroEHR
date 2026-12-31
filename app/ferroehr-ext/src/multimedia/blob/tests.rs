@@ -512,6 +512,28 @@ async fn a_missing_bucket_is_an_error_and_never_a_missing_blob() {
     }
 }
 
+/// A read asks the bucket once whether it is there, however many images it lost.
+#[tokio::test]
+async fn a_read_lists_the_bucket_once_for_all_its_lost_images() {
+    let server = empty_bucket_server().await;
+    let store = BlobStore::from_params(s3(Some(&server.uri()), true)).expect("builds");
+    let mut lost: Vec<BlobKey> = [b"a", b"b", b"c"].map(|name| key_of(name)).to_vec();
+    lost.sort_unstable();
+    let mut document = serde_json::Value::Array(
+        lost.iter()
+            .map(|key| {
+                serde_json::json!({ "_type": "DV_MULTIMEDIA",
+                    "uri": { "_type": "DV_URI", "value": store.uri_for(key) } })
+            })
+            .collect(),
+    );
+    let engine = crate::multimedia::MultimediaEngine::from_parts(store, 1);
+    let answer = engine.expand(&mut document).await.expect("an answer");
+    assert_eq!(answer, lost);
+    let requests = server.received_requests().await.expect("recording is on");
+    assert_eq!(requests.iter().filter(|request| lists(request)).count(), 1);
+}
+
 /// A key that may not list the bucket learns of no lost blob: the backend answers `403`
 /// to the listing, or as S3 does to the stat itself. The log says it once.
 #[tokio::test]

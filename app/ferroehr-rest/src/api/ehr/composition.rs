@@ -326,8 +326,10 @@ pub(crate) async fn get(state: AppState, parts: RequestParts) -> Result<Response
     } = read;
     // A read by version id whose `If-None-Match` names the version answers
     // `304` once judged (RFC 9110 §15.4.5); the version never changes (RM
-    // common master06 §Version Identification).
+    // common master06 §Version Identification). An expanded read answers in full:
+    // an image the object store had lost can be back.
     if addressed
+        && !super::expand_requested(parts.query.as_deref())?
         && let Some(meta) = &meta
         && let Some(mut resp) = negotiate::resource::not_modified(h, meta, Tree::Ehr)
     {
