@@ -147,6 +147,10 @@ impl FerroEhrService {
         if answered {
             number::add(&mut tx, &claims).await?;
             self.commit_act_recorded(tx, Vec::new()).await?;
+            drop(conn);
+            if !claims.is_empty() {
+                self.settle_doubt_after().await;
+            }
         }
         Ok(Asked::One)
     }
