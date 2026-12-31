@@ -68,6 +68,12 @@ pub(crate) fn set_import_notices(resp: &mut Response, notices: &ImportNotices) {
     tell(resp, told);
 }
 
+/// Set the [`H_NOTICES`] header of the erasure of an EHR to the doubt about a record that
+/// can hold documents of the same patient, and stays. Our own design (#8847).
+pub(crate) fn set_erasure_notices(resp: &mut Response, in_doubt_since: Option<jiff::Timestamp>) {
+    tell(resp, in_doubt(in_doubt_since).into_iter().collect());
+}
+
 /// Count in the [`H_NOTICES`] header of an expanded read the `missing` images of its
 /// body the object store has lost; none sets no header. Our own design (#8826).
 pub(crate) fn set_missing_images(resp: &mut Response, missing: usize) {

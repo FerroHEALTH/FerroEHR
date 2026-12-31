@@ -394,7 +394,7 @@ impl FerroEhrService {
     /// Notes on each of `documents` that waits and could be moved that another RM
     /// release defines its content, which a commit here would refuse. A move that
     /// began has its copy to finish and is not asked again.
-    pub(super) async fn bar_another_release(
+    pub(in crate::service::demographic::identity_feed) async fn bar_another_release(
         &self,
         documents: &mut [Document],
     ) -> Result<(), ServiceError> {
@@ -442,7 +442,11 @@ impl FerroEhrService {
 
     /// The audit of one of the two writes of a move: the person who ordered it,
     /// and `description`.
-    fn moving_audit(&self, change_type: &str, description: &str) -> UpdateAudit {
+    pub(in crate::service::demographic::identity_feed) fn moving_audit(
+        &self,
+        change_type: &str,
+        description: &str,
+    ) -> UpdateAudit {
         UpdateAudit::UpdateAudit(UpdateAuditData {
             _type: None,
             system_id: None,

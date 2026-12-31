@@ -328,7 +328,7 @@ impl FerroEhrService {
     ///
     /// # Errors
     /// The [`Self::record_resend`] refusal.
-    async fn counted(
+    pub(in crate::service) async fn counted(
         &self,
         ehr_id: Option<EhrId>,
         committed: Committed,

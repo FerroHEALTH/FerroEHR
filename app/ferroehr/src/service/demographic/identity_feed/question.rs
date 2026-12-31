@@ -377,7 +377,10 @@ pub(super) async fn hold(
                    AS p (pix) ORDER BY p.pix) ELSE EXCLUDED.without END, \
                since = CASE WHEN q.state = EXCLUDED.state AND NOT EXCLUDED.stated \
                  THEN q.since ELSE EXCLUDED.since END, \
-               stated = EXCLUDED.stated \
+               stated = EXCLUDED.stated, \
+               emptied_at = CASE WHEN q.state = EXCLUDED.state THEN q.emptied_at END, \
+               emptied_by = CASE WHEN q.state = EXCLUDED.state THEN q.emptied_by END, \
+               emptied_reason = CASE WHEN q.state = EXCLUDED.state THEN q.emptied_reason END \
              WHERE (EXCLUDED.stated AND (NOT q.stated OR q.since < EXCLUDED.since \
                    OR (q.since = EXCLUDED.since AND q.state = EXCLUDED.state))) \
                 OR (NOT EXCLUDED.stated AND NOT q.stated)",

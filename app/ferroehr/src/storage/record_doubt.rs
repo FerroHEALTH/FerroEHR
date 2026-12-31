@@ -13,7 +13,7 @@ use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::db::acquire::acquire;
-use crate::ids::EhrId;
+use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
 use crate::storage::marks::refresh_restriction_marks;
 
@@ -30,7 +30,7 @@ pub enum Standing {
     Nobody,
     /// In doubt no longer: the answer named its patient.
     Answered,
-    /// Another one of the patient the answer named.
+    /// Another one of the patient the answer named, or who keeps the one in doubt.
     Holder,
 }
 
@@ -231,7 +231,7 @@ pub async fn restrictions_to_follow(conn: &mut PgConnection) -> Result<Vec<Follo
            JOIN ehr x ON x.subject_namespace = d.namespace \
                      AND x.subject_id IN (d.value, upper(d.value)) AND x.id <> p.id) w \
          WHERE NOT EXISTS (SELECT FROM restriction h \
-                 WHERE h.ehr_id = w.ehr_id AND h.follows = w.source \
+                 WHERE h.ehr_id = w.ehr_id AND h.follows = w.source AND h.vo_id IS NULL \
                    AND (h.lifted_at IS NULL OR (w.answered AND h.lifted_at >= w.told_at))) \
          ORDER BY w.ehr_id, w.id",
     )
@@ -244,6 +244,8 @@ pub async fn restrictions_to_follow(conn: &mut PgConnection) -> Result<Vec<Follo
 ///
 /// The time they end at is of the clock `told_at` is read from.
 ///
+/// That of a document moved to a restricted patient ends with theirs alone.
+///
 /// A patient deleted at the Registry has no `PERSON` there any more, so a record that is at
 /// none, or whose patient is not known, keeps what it follows.
 ///
@@ -255,11 +257,13 @@ pub async fn restrictions_that_end(
     Ok(sqlx::query_as(
         "SELECT f.ehr_id, array_agg(f.id), now() FROM restriction f \
          WHERE f.follows IS NOT NULL AND f.lifted_at IS NULL \
+           AND NOT (f.vo_id IS NOT NULL AND EXISTS (SELECT FROM restriction r \
+                 WHERE r.id = f.follows AND r.lifted_at IS NULL)) \
            AND NOT EXISTS (SELECT FROM restriction r \
                  JOIN ehr p ON p.id = r.ehr_id JOIN ehr x ON x.id = f.ehr_id \
                  JOIN record_doubt d ON d.namespace = x.subject_namespace \
                       AND d.value = lower(x.subject_id) \
-                WHERE r.id = f.follows AND r.lifted_at IS NULL \
+                WHERE r.id = f.follows AND r.lifted_at IS NULL AND f.vo_id IS NULL \
                   AND (d.standing IN ('closed', 'nobody') OR (d.standing = 'answered' AND COALESCE( \
                        (SELECT bool_or(o.namespace = p.subject_namespace \
                                        AND o.value = lower(p.subject_id)) \
@@ -288,4 +292,30 @@ pub async fn follow(tx: &mut PgConnection, one: &Follows) -> Result<(), StorageE
     .execute(&mut *tx)
     .await?;
     refresh_restriction_marks(tx, one.ehr_id).await
+}
+
+/// Restricts the document `vo_id` of `ehr_id` for as long as the EHR `to` it is moved to is
+/// restricted as a whole: its earlier versions stay where they were. The marks are the
+/// caller's to refresh.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn keep_restricted(
+    tx: &mut PgConnection,
+    (ehr_id, vo_id): (EhrId, VoId),
+    to: EhrId,
+) -> Result<(), StorageError> {
+    sqlx::query(
+        "INSERT INTO restriction (id, ehr_id, vo_id, ground, note, follows) \
+         SELECT gen_random_uuid(), $1, $2, r.ground, \
+                'the document is moved to a patient who is restricted', r.id \
+           FROM restriction r \
+          WHERE r.ehr_id = $3 AND r.vo_id IS NULL AND r.lifted_at IS NULL",
+    )
+    .bind(ehr_id)
+    .bind(vo_id)
+    .bind(to)
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
 }

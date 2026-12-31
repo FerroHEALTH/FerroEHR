@@ -119,7 +119,10 @@ macro_rules! delete_ehrs {
                  ) r GROUP BY r.ehr_id) \
          SELECT x.id, CASE WHEN h.refusing THEN 'refusing' WHEN EXISTS (SELECT 1 \
                  FROM restriction c WHERE c.ehr_id = ANY($1) AND c.lifted_at IS NULL) \
-                 THEN 'restricted' WHEN EXISTS (SELECT 1 FROM s) THEN 'moved' ELSE '' END, a.ids FROM x CROSS JOIN withdrawal_head h \
+                 THEN 'restricted' WHEN EXISTS (SELECT 1 FROM s) THEN 'moved' ELSE '' END, a.ids, \
+                (SELECT min(b.since) FROM ehr y JOIN record_doubt b ON b.value = lower(y.subject_id) \
+                   AND b.namespace = y.subject_namespace \
+                  WHERE y.id = x.id AND b.standing IN ('own', 'kept', 'closed', 'nobody')) FROM x CROSS JOIN withdrawal_head h \
               LEFT JOIN a ON a.ehr_id = x.id"
     };
 }
@@ -148,6 +151,7 @@ pub async fn delete_ehrs(
         commit_audits: Vec::new(),
         restricted: false,
         moved: false,
+        in_doubt_since: None,
     };
     for row in &rows {
         match row.try_get(1)? {
@@ -158,6 +162,9 @@ pub async fn delete_ehrs(
         deleted.ehr_ids.push(row.try_get(0)?);
         let audits: Option<Vec<Uuid>> = row.try_get(2)?;
         deleted.commit_audits.extend(audits.unwrap_or_default());
+        let since: Option<jiff_sqlx::Timestamp> = row.try_get(3)?;
+        let since = since.map(jiff_sqlx::Timestamp::to_jiff);
+        deleted.in_doubt_since = deleted.in_doubt_since.into_iter().chain(since).min();
     }
     Ok(deleted)
 }
@@ -175,6 +182,8 @@ pub struct Deleted {
     pub restricted: bool,
     /// Whether a move into one of them was settled, where none was `restricted`.
     pub moved: bool,
+    /// Since when one of them, or another record of its patient, was in doubt.
+    pub in_doubt_since: Option<jiff::Timestamp>,
 }
 
 /// How many restrictions of processing are in force in `ehr_ids` and on the documents that

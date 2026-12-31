@@ -10,6 +10,8 @@
 //! every start and every round of the applier, which also sees what the erasure of an EHR
 //! leaves behind. No specification governs it: our own design.
 
+pub mod sorting;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use opentelemetry::KeyValue;
@@ -73,8 +75,9 @@ struct Row {
     id: Uuid,
     namespace: String,
     value: String,
-    /// The state it is stored with, and `unnamed` for an answer that says whose it is not,
-    /// and nothing yet of whose it is.
+    /// The state it is stored with, `unnamed` for an answer that says whose it is not, and
+    /// nothing yet of whose it is, and `emptied` once an operator said that the documents of
+    /// one nobody can place are moved.
     state: String,
     patients: Vec<String>,
     since: jiff_sqlx::Timestamp,
@@ -114,6 +117,7 @@ impl Row {
     fn to_do(&self) -> Option<ToDo> {
         match self.state.as_str() {
             "nobody" => Some(ToDo::NobodyCanTell),
+            "emptied" => None,
             _ if self.erased => Some(ToDo::StillToErase),
             "open" => Some(ToDo::Open),
             "unnamed" if self.standing() != Standing::Answered => Some(ToDo::Open),
@@ -125,7 +129,8 @@ impl Row {
 
 /// The questions, oldest first.
 const QUESTIONS: &str = "SELECT q.id, q.namespace, q.value, q.patients, q.since, q.stated, \
-       CASE WHEN q.state = 'decided' AND q.holder_pix IS NULL THEN 'unnamed' ELSE q.state END AS state, \
+       CASE WHEN q.state = 'decided' AND q.holder_pix IS NULL THEN 'unnamed' \
+            WHEN q.emptied_at IS NOT NULL THEN 'emptied' ELSE q.state END AS state, \
        ARRAY(SELECT i.person_id FROM pmir_identity i \
               WHERE i.person_id IS NOT NULL AND i.pix_id = ANY (CASE \
                 WHEN q.state = 'decided' AND q.holder_pix IS NOT NULL THEN ARRAY[q.holder_pix] \
@@ -194,8 +199,15 @@ impl FerroEhrService {
         let mut forgotten: Vec<Uuid> = Vec::new();
         for row in &rows {
             let recorded = held.contains(&row.subject());
-            if !recorded && (row.erased || matches!(row.state.as_str(), "unnamed" | "nobody")) {
+            if !recorded
+                && (row.erased || matches!(row.state.as_str(), "unnamed" | "nobody" | "emptied"))
+            {
                 forgotten.push(row.id);
+                continue;
+            }
+            // NOTE: our own design (#8847), nothing of a patient stands in it any more, so it
+            // concerns neither of them; the question stays, as the Registry says it again.
+            if row.state == "emptied" {
                 continue;
             }
             let doubt = |namespace: &str, value: &str, standing: Standing| Doubt {
@@ -214,10 +226,15 @@ impl FerroEhrService {
             if !recorded {
                 continue;
             }
-            let own = row.persons.iter().filter_map(|person| owners.get(person));
-            for (namespace, value) in own.flatten() {
-                if *namespace != row.namespace || *value != row.value.to_lowercase() {
-                    doubts.insert(doubt(namespace, value, others));
+            let itself = (row.namespace.clone(), row.value.to_lowercase());
+            for theirs in row.persons.iter().filter_map(|person| owners.get(person)) {
+                // Another record of the patient who keeps this one is in no doubt by it.
+                let others = match standing {
+                    Standing::Kept if theirs.contains(&itself) => Standing::Holder,
+                    _ => others,
+                };
+                for subject in theirs.iter().filter(|subject| **subject != itself) {
+                    doubts.insert(doubt(&subject.0, &subject.1, others));
                 }
             }
         }

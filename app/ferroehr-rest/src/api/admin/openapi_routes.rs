@@ -181,12 +181,20 @@ guarded_handler! {
                                           parameters has been physically deleted \
                                           (i.e. hard-delete).\" \
                                           (`responses/204_deleted_hard.yaml`) — \
-                                          synchronous and bodyless. No response \
-                                          header: the released response file \
+                                          synchronous and bodyless. No released \
+                                          response header: the released response file \
                                           declares none, a physically deleted EHR \
                                           has no surviving version to tag, and \
                                           §\"Deprecated headers\" deprecates \
-                                          `Location` on `DELETE`."),
+                                          `Location` on `DELETE`.",
+             headers(
+                 ("ferroehr-notices" = String,
+                  description = "OUR EXTENSION: `record-in-doubt=<date>`: nobody knew \
+                                 since then which of two patients this EHR, or another \
+                                 one, is of. Documents of this patient can stand in \
+                                 the other one, which is not erased. Absent when that \
+                                 does not hold.")
+             )),
             (status = 400, description = "`ehr_id` is not a well-formed UUID \
                                           (rejected before any deletion). The \
                                           released operation declares no `400`, so \

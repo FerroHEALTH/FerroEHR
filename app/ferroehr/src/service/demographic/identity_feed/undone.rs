@@ -44,7 +44,7 @@ use crate::versioning::object_version_id::{TreeId, object_version_id};
 
 /// The most versions one answer names; the undecided come first, so what is
 /// left out shows once those named are decided on.
-const VERSIONS: i64 = 500;
+pub(in crate::service::demographic::identity_feed) const VERSIONS: i64 = 500;
 
 /// How long an open review waits before the server looks into it again.
 const LOOK_AGAIN: std::time::Duration = std::time::Duration::from_mins(10);
@@ -162,7 +162,10 @@ pub struct Written {
 impl Written {
     /// The connected system that wrote it, other than this server `own`: the one its
     /// `FEEDER_AUDIT` names, or the client that committed it for no person.
-    fn connected_system(&self, own: &str) -> Option<String> {
+    pub(in crate::service::demographic::identity_feed) fn connected_system(
+        &self,
+        own: &str,
+    ) -> Option<String> {
         self.originating_system_id
             .clone()
             .filter(|system| system != own)
@@ -708,7 +711,9 @@ impl FerroEhrService {
 ///
 /// # Errors
 /// [`ServiceError::BadRequest`] for an empty or overlong one.
-fn reasoned(reason: &str) -> Result<&str, ServiceError> {
+pub(in crate::service::demographic::identity_feed) fn reasoned(
+    reason: &str,
+) -> Result<&str, ServiceError> {
     let reason = reason.trim();
     if reason.is_empty() || reason.chars().count() > REASON_LIMIT {
         return Err(ServiceError::precondition(format!(
@@ -722,7 +727,7 @@ fn reasoned(reason: &str) -> Result<&str, ServiceError> {
 ///
 /// # Errors
 /// [`StorageError::BodyInflate`] when a stored body does not inflate.
-fn documents(
+pub(in crate::service::demographic::identity_feed) fn documents(
     versions: Vec<WrittenVersion>,
     records: &BTreeMap<EhrId, Side>,
 ) -> Result<Vec<Document>, StorageError> {

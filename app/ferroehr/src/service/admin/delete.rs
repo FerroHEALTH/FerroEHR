@@ -101,6 +101,13 @@ fn held_back(error: StorageError) -> ServiceError {
     ServiceError::Conflict(Refusal::new(Clash::State, message).with_source(error))
 }
 
+/// What was known of an erased EHR.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Erased {
+    /// Since when it, or another record of its patient, was in doubt.
+    pub(super) in_doubt_since: Option<jiff::Timestamp>,
+}
+
 /// What an erasure does with a restriction of processing that is in force.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Restrictions {
@@ -230,6 +237,9 @@ impl FerroEhrService {
     /// obligation (Art. 17(3)(b)). The deletion register keeps the EHR's id,
     /// the instant and the request id, for the existence check.
     ///
+    /// It answers since when nobody knows whose a record is that can be of the same patient:
+    /// documents of theirs can stand in that one, which this erasure does not reach (#8847).
+    ///
     /// NOTE: ITS-REST `operations/admin_ehr_delete.yaml` answers `404` for an
     /// unknown id, so `ehr_id_does_not_exist` maps to `NotFound`.
     ///
@@ -240,17 +250,20 @@ impl FerroEhrService {
     ///   processing, or a document that was moved into this EHR, or was to be, is in the one
     ///   it was moved from.
     /// - `exception` — a database fault mid-transaction (rolled back).
-    pub async fn admin_ehr_delete(&self, ehr_id: EhrId) -> Result<(), ServiceError> {
-        if self.erase_ehr(ehr_id, Restrictions::HoldBack).await? {
-            return Ok(());
+    pub async fn admin_ehr_delete(
+        &self,
+        ehr_id: EhrId,
+    ) -> Result<Option<jiff::Timestamp>, ServiceError> {
+        match self.erase_ehr(ehr_id, Restrictions::HoldBack).await? {
+            Some(erased) => Ok(erased.in_doubt_since),
+            None => Err(ServiceError::not_found(
+                Missing::Ehr,
+                format!("EHR {ehr_id}"),
+            )),
         }
-        Err(ServiceError::not_found(
-            Missing::Ehr,
-            format!("EHR {ehr_id}"),
-        ))
     }
 
-    /// Erases one EHR and answers whether the store had it.
+    /// Erases one EHR and answers what was known of it; `None` when the store had none.
     ///
     /// # Errors
     /// - `conflict` (`409`) — as [`Self::admin_ehr_delete`], a restriction only for
@@ -260,14 +273,14 @@ impl FerroEhrService {
         &self,
         ehr_id: EhrId,
         restrictions: Restrictions,
-    ) -> Result<bool, ServiceError> {
+    ) -> Result<Option<Erased>, ServiceError> {
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await?;
-        let (removed, candidate_blobs, records) =
+        let (removed, candidate_blobs, records, erased) =
             self.erase_ehrs(&mut tx, &[ehr_id], restrictions).await?;
         if removed.is_empty() {
             // Rolls back: nothing was written, so the audit capture is discarded.
-            return Ok(false);
+            return Ok(None);
         }
         self.commit_act_recorded(tx, records).await?;
         drop(conn);
@@ -276,7 +289,7 @@ impl FerroEhrService {
         // that no *surviving* version still references (content-addressed dedup
         // means a blob shared with another EHR or a party must be kept).
         self.gc_unreferenced_blobs(candidate_blobs).await;
-        Ok(true)
+        Ok(Some(erased))
     }
 
     /// Erases the content of the document `vo_id` in the record it was moved from, whose
@@ -398,7 +411,7 @@ impl FerroEhrService {
             let erased = self
                 .erase_ehrs(&mut tx, chunk, Restrictions::HoldBack)
                 .await;
-            let (removed, candidate_blobs, mut records) =
+            let (removed, candidate_blobs, mut records, _) =
                 erased.map_err(|error| stopped_after(deleted, error))?;
             records.extend(removed.iter().map(|&ehr_id| {
                 self.mark_record(EventActionCode::Delete, ehr_id, None, "ehr-delete")
@@ -432,7 +445,7 @@ impl FerroEhrService {
         tx: &mut PgConnection,
         ehr_ids: &[EhrId],
         restrictions: Restrictions,
-    ) -> Result<(Vec<EhrId>, Vec<String>, Vec<AuditEvent>), ServiceError> {
+    ) -> Result<(Vec<EhrId>, Vec<String>, Vec<AuditEvent>, Erased), ServiceError> {
         let moved = moved_documents::lock_ehrs(&mut *tx, ehr_ids).await?;
         let none_moved = moved.is_none();
         let moved = moved.unwrap_or_default();
@@ -463,6 +476,9 @@ impl FerroEhrService {
                  send it again",
             ));
         }
+        let erased = Erased {
+            in_doubt_since: deleted.in_doubt_since,
+        };
         let removed = deleted.ehr_ids;
         erasure::delete_commit_audits(&mut *tx, &deleted.commit_audits)
             .await
@@ -471,7 +487,7 @@ impl FerroEhrService {
         let blobs = self.want_blobs(&mut *tx, &blobs).await?;
         self.write_erase_tombstones(&mut *tx, &removed).await?;
         let records = self.moved_documents_erased(tx, &moved).await?;
-        Ok((removed, blobs, records))
+        Ok((removed, blobs, records, erased))
     }
 
     /// The externalized blob URIs the given EHRs' versions reference, read
@@ -612,7 +628,7 @@ impl FerroEhrService {
     ///   demographic PARTY root (`party_id_does_not_exist`; a
     ///   `PARTY_RELATIONSHIP` or unknown id is also this failure).
     /// - `exception` — a database fault mid-transaction (rolled back).
-    pub async fn physical_party_delete(&self, party_id: VoId) -> Result<(), ServiceError> {
+    pub async fn physical_party_delete(&self, party_id: VoId) -> Result<bool, ServiceError> {
         let mut conn = self.recorded_conn(&self.demographic_pool).await?;
         let mut tx = conn.begin().await?;
 
@@ -685,10 +701,15 @@ impl FerroEhrService {
             .await
             .map_err(held_back)?;
         // Before the binding rows go, which say whose an identifier was.
-        sqlx::query("SELECT pmir_forget($1)")
-            .bind(&vo_ids)
-            .execute(&mut *tx)
-            .await?;
+        let in_doubt: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT FROM pmir_question q JOIN pmir_identity i ON i.pix_id = ANY (q.patients) \
+                    WHERE i.person_id = ANY ($1) AND q.emptied_at IS NULL \
+                      AND (q.state <> 'decided' OR q.holder_pix IS NULL)) AS in_doubt, \
+                    pmir_forget($1)",
+        )
+        .bind(&vo_ids)
+        .fetch_one(&mut *tx)
+        .await?;
         crate::party_binding::store::erase(&mut tx, &vo_ids).await?;
 
         self.write_party_erase_tombstone(&mut tx, party_id, kind.as_deref(), &vo_ids)
@@ -715,7 +736,7 @@ impl FerroEhrService {
         // party shared with a clinical record survives.
         self.gc_unreferenced_blobs(candidate_blobs).await;
         self.settle_doubt_after().await;
-        Ok(())
+        Ok(in_doubt)
     }
 
     /// Appends one erasure tombstone per erased EHR, inside the transaction that
