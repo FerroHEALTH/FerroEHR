@@ -19,10 +19,12 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::fixtures::{change_type, if_match, object, written_vo};
+use crate::policy_grants;
 use ferroehr::ids::VoId;
 use ferroehr::party_binding::check::{
     Administrator, BasicUser, CheckError, CheckInput, Expected, Origin,
 };
+use ferroehr::party_binding::grants::operation::{GrantCeiling, Operation};
 use ferroehr::party_binding::{BindingMapping, IdentifierSelector};
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::jit;
@@ -515,6 +517,26 @@ async fn a_key_just_in_time_creation_introduced_passes_on_a_jit_issuer() {
     let table = report.side_table.expect("no duplicate stands");
     assert_eq!(table.provisional.len(), 1, "{table:?}");
     assert_eq!(table.provisional[0].party, created.0);
+}
+
+#[tokio::test]
+async fn the_check_lists_the_provisional_persons_no_grant_names() {
+    let (_db, svc) = service().await;
+    let svc = svc.with_grant_ceiling(GrantCeiling::new(Operation::ALL));
+    let created = jit_created(&svc, policy_grants::LOGIN, None).await;
+    let mut input = input();
+    input.jit_issuers = vec![ferrohealth_secret::secret_url::SecretUrl::new(
+        policy_grants::LOGIN,
+    )];
+    policy_grants::admit_first_logins(&svc, false).await;
+    let report = svc.check_binding(&input).await.expect("the check runs");
+    let listed: Vec<Uuid> = report.unnamed.iter().map(|person| person.party).collect();
+    assert_eq!(listed, [created.0], "of any age");
+    assert_eq!(report.provenance[0].by, Some(Origin::Jit));
+
+    policy_grants::admit_first_logins(&svc, true).await;
+    let report = svc.check_binding(&input).await.expect("the check runs");
+    assert_eq!(report.unnamed, [], "a grant names the group of the issuer");
 }
 
 #[tokio::test]

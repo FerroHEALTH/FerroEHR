@@ -225,6 +225,13 @@ The report is a JSON document on stdout:
   than `[authz.party_binding] provisional_report_after` days ago (default 30)
   and that SCIM or an administrator has not completed, by container id and
   creation time, oldest first, with no name or other personal data;
+- `unnamed`: the provisional `PERSON`s of any age that a first login created and
+  whose issuer has no `create_at_login` grant in force that
+  [names who its professionals are](../policy-examples.md#just-in-time-admission).
+  The list goes by the issuer alone. FerroEHR does not keep which grant or `fhirUser`
+  created a `PERSON`, so the list can hold a professional, and it is empty as soon as one
+  grant names a group, a role or an identity provider of that issuer. To see every `PERSON`
+  that a first login created, take the entries of `provenance` with `by` = `jit`;
 - `side_table.unadopted`: the key-bearing `PERSON`s that perform no
   professional `ROLE`, which `adopt` has not reached;
 - `side_table.basic_users`: every `[[authz.party_binding.basic_user]]` with

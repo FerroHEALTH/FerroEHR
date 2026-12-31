@@ -48,7 +48,8 @@ pub enum PartyBindingCmd {
     /// will make of them: the keys per issuer, duplicates, inactive and
     /// abandoned persons, the provisional persons just-in-time creation
     /// left incomplete for longer than `[authz.party_binding]
-    /// provisional_report_after`, key-bearing persons with no
+    /// provisional_report_after`, those whose issuer has no grant that
+    /// names its professionals, key-bearing persons with no
     /// professional `ROLE`, the mapped Basic users, and the committer that
     /// introduced each key. It exits non-zero on a duplicate, a missing
     /// person or a key whose committer fails the provenance rule.
@@ -268,6 +269,7 @@ pub async fn prepare(
         .context("reading the policy grants")?;
     service.grants().log_agreements();
     service.grants().log_unlisted_relays();
+    service.grants().log_unnamed_admissions();
     service
         .grants()
         .spawn_refresher(std::time::Duration::from_secs(60));
