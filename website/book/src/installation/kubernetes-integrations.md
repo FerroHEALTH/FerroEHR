@@ -147,7 +147,7 @@ ferropix:
     trust:
       issuer: [{issuer: pix, clients: [hospital-source]}]
     pseudonym_domain:
-      - {namespace: urn:oid:2.999.7.1, name: Clinical domain, consumer_client_ids: [ferroehr]}
+      - {namespace: urn:oid:2.999.7.1, name: Clinical domain, consumer_client_ids: [ferroehr], subscriber_client_ids: [ferroehr]}
 config:
   privacy:
     subject_namespaces: [urn:oid:2.999.7.1]

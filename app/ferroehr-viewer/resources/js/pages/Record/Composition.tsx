@@ -25,6 +25,7 @@ import { DraftNote } from '@/components/DraftNote';
 import { FailureNote } from '@/components/FailureNote';
 import { LeftOutNote } from '@/components/LeftOutNote';
 import { RecordHeader } from '@/components/RecordHeader';
+import { StoredImages } from '@/components/StoredImage';
 import { useViewerMessages } from '@/lang';
 import { useCommitter } from '@/lib/committer';
 import { compositionHref, recordHref } from '@/lib/ehr';
@@ -256,7 +257,13 @@ export default function RecordComposition({
                                                 <TabsTrigger value="document">{t.document}</TabsTrigger>
                                             </TabsList>
                                             <TabsContent value="reading" className="pt-4">
-                                                <ReadingView reading={reading} />
+                                                <StoredImages
+                                                    ehrId={ehrId}
+                                                    uid={composition.value.uid}
+                                                    content={reading.content}
+                                                >
+                                                    <ReadingView reading={reading} />
+                                                </StoredImages>
                                             </TabsContent>
                                             <TabsContent value="document" className="pt-4">
                                                 <DocumentView

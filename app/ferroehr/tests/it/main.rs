@@ -257,6 +257,7 @@ mod pmir_registry;
 mod pmir_shared;
 mod pmir_subscription;
 mod pmir_undone;
+mod pmir_undone_twice;
 mod policy_elements;
 mod policy_fixtures;
 mod policy_grants;

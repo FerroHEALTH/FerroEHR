@@ -195,6 +195,14 @@ pub(super) struct Placed {
 }
 
 impl Placed {
+    /// The pseudonym as an identifier of the feed.
+    pub(super) fn pseudonym(&self) -> Identifier {
+        Identifier {
+            system: self.subject.0.clone(),
+            value: self.subject.1.clone(),
+        }
+    }
+
     /// Whether the patient `pix` can have it by what is held.
     fn can_be_of(&self, pix: &str) -> bool {
         match &self.holder {
@@ -503,10 +511,7 @@ pub(super) fn settled(pix: &str, pseudonyms: &[Identifier], held: &[Placed]) -> 
     for one in held.iter().filter(|one| one.holder.as_deref() == Some(pix)) {
         let listed: Vec<SubjectRef> = theirs.iter().map(reference).collect();
         if !named(&listed, &one.subject) {
-            theirs.push(Identifier {
-                system: one.subject.0.clone(),
-                value: one.subject.1.clone(),
-            });
+            theirs.push(one.pseudonym());
         }
     }
     theirs
