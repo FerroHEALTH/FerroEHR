@@ -7,9 +7,9 @@
 //! A **retry** puts the message back at its own arrival position, so the one
 //! apply path applies it next under its lease, with the configuration and
 //! grants then in force. It is refused when a message received after it
-//! that names one of its identities has applied since: each announcement
-//! states an identity's whole identifier set, so applying the older one
-//! would roll the identity back. A **settlement** closes the message without
+//! that names one of its patients was applied, refused or settled since: each
+//! announcement states a patient's whole identifier set, so applying the older
+//! one could roll the patient back. A **settlement** closes the message without
 //! applying it, by an explicit decision with a reason: `discard` keeps its
 //! splits, so what the Registry announced as split stays unresolved, and
 //! `lift-splits` removes them, so those identifiers and record subjects
@@ -24,11 +24,12 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use super::apply::APPLY_LOCK;
+use super::apply::parts::overtaking;
 use super::in_doubt::RecordInDoubt;
 use super::number::NumberOfTwo;
 use super::receive::CHANNEL;
 use super::standing::Standing;
-use super::{FeedEvent, Refusal};
+use super::{ChangeKind, FeedEvent};
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
@@ -166,7 +167,7 @@ impl FerroEhrService {
         let mut conn = acquire(&self.demographic_pool).await?;
         let rows: Vec<RefusedRow> = sqlx::query_as(
             "SELECT message_id, reason, received_at, refused_at, attempts, identities \
-             FROM pmir_message WHERE state = 'refused' ORDER BY sequence",
+             FROM pmir_message WHERE state = 'refused' ORDER BY sequence, part",
         )
         .fetch_all(&mut *conn)
         .await
@@ -243,7 +244,7 @@ impl FerroEhrService {
     /// # Errors
     /// [`ServiceError::NotFound`] for no such message,
     /// [`ServiceError::Conflict`] for a message that is not refused or that a
-    /// later applied message about one of its identities supersedes,
+    /// later one supersedes, which names one of its patients and is not still to apply,
     /// [`ServiceError::BadRequest`] outside a request naming its operator,
     /// and [`ServiceError`] when the store or the audit trail refuses.
     pub async fn pmir_retry(&self, message_id: &str) -> Result<Retried, ServiceError> {
@@ -272,26 +273,16 @@ impl FerroEhrService {
                  is retried"
             )));
         }
-        let superseding: Option<String> = sqlx::query_scalar(
-            "SELECT message_id FROM pmir_message WHERE state = 'applied' AND sequence > $1 \
-               AND identities && $2 \
-               AND NOT EXISTS (SELECT 1 FROM pmir_message own WHERE own.message_id = $3 \
-                 AND own.reason = $4) \
-             ORDER BY sequence LIMIT 1",
-        )
-        .bind(sequence)
-        .bind(&identities)
-        .bind(message_id)
-        .bind(Refusal::Unanswered.code())
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(StorageError::from)?;
-        if let Some(later) = superseding {
-            return Err(ServiceError::conflict(format!(
-                "the ITI-93 message {later}, received after {message_id}, has applied a newer \
-                 state of one of its identities: applying {message_id} now would roll that \
-                 identity back, so settle it"
-            )));
+        // NOTE: our own design (#8342), a retry of the patients without an answer reads every tied
+        // patient back and applies nothing the message says, so no later one supersedes it.
+        let reads_back = events.as_ref().is_some_and(|events| {
+            let mut events = events.0.iter();
+            events.any(|event| event.kind == ChangeKind::Unanswered)
+        });
+        if !reads_back
+            && let Some((later, state)) = overtaking(&mut tx, sequence, &identities).await?
+        {
+            return Err(overtaken(message_id, &later, &state));
         }
         // NOTE: our own design (#8840), an answer v6.0.0-rc21 refused is held from here on, so its
         // restriction is in force before it opens a record (GDPR Art. 18).
@@ -299,7 +290,7 @@ impl FerroEhrService {
             Self::withhold_splits(&mut tx, message_id, &events.0).await?;
         }
         sqlx::query(
-            "UPDATE pmir_message SET state = 'received', reason = NULL, \
+            "UPDATE pmir_message SET state = 'received', reason = NULL, stopped = 0, \
              leased_by = NULL, leased_until = NULL WHERE message_id = $1",
         )
         .bind(message_id)
@@ -466,6 +457,28 @@ fn missing(message_id: &str) -> ServiceError {
         Missing::VersionedObject,
         format!("no ITI-93 message {message_id} is stored"),
     )
+}
+
+/// The conflict of a retry of `message_id`, which the message `later` in `state` overtook,
+/// with what works its patients in all the same.
+fn overtaken(message_id: &str, later: &str, state: &str) -> ServiceError {
+    let again = "`ferroehr pmir read-back` reads every patient tied here, and the Registry has \
+                 to announce anybody else again";
+    let next = match state {
+        "refused" => format!(
+            "retry {later} first; when it is refused again, {again}: settle {message_id} only \
+             after that"
+        ),
+        "settled" => format!("{again}: settle {message_id} only after that"),
+        _ => format!(
+            "when {message_id} names somebody else too, have the Registry announce them again; \
+             then settle {message_id}"
+        ),
+    };
+    ServiceError::conflict(format!(
+        "the ITI-93 message {later}, received after {message_id}, names one of its patients and \
+         is {state}: applying {message_id} now could put back what changed since. To go on: {next}"
+    ))
 }
 
 #[cfg(test)]

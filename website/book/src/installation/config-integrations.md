@@ -455,14 +455,17 @@ To put one right, once the last replica of the earlier release has stopped:
    of another patient may have been written into it while they were tied. Commit a
    version without what is not its patient's. Do this before step 4: while the `PERSON`
    declares the other patient's pseudonym, their message is refused as `pseudonym-held`.
-4. Retry the refused messages (`ferroehr pmir retry <id> --operator <name>`), the oldest
-   first, as the list shows them. A retry of the `shared-person-` one reads the patient
+4. Retry the refused messages (`ferroehr pmir retry <id> --operator <name>`): for each
+   patient the newest one that names them. FerroEHR refuses the retry of an older one with a
+   conflict that names the later message and says how to go on: step 5. A retry of the `shared-person-` one reads the patient
    still tied at the Registry. It does not read the untied patient: have the Registry
    announce them. Until each refused message is applied or settled, what it
    closed stays closed.
    Was the other patient merged into a third one meanwhile, the references to the record
    went along: have the Registry undo that merge after step 2, and make it again.
-5. A message that a later one superseded cannot be retried. Settle it with
+5. A message cannot be retried once a later one names one of its patients. Work its
+   patients in as the table under "A retry is refused once" says, and only
+   then settle it with
    `ferroehr pmir settle <id> --decision lift-splits --reason <text> --operator <name>`.
    **Do this only when the `PERSON` carries its own patient's identifiers alone.** Lifted
    earlier, the wrong identifier opens the record again. It is closed within five
@@ -611,14 +614,21 @@ in the container the server runs in:
 
 | Step | Command |
 |---|---|
-| List the refused messages, and since when the feed is not whole: each with its refusal code, receipt and refusal time, apply attempts, the Registry's `Patient.id`s it names and the `PERSON`s it keeps split, as counts; no identifier value | `ferroehr pmir list --operator <name>` |
+| List the refused messages, and since when the feed is not whole. A message that names several patients is refused only for the ones FerroEHR cannot work in, with those a merge, a question, a number or a pseudonym ties to them; everybody else in it is applied. A further refused part has the id of its message with a number behind it, such as `<id>:2`. Each is listed with its refusal code, receipt and refusal time, apply attempts, the Registry's `Patient.id`s it names and the `PERSON`s it keeps split, as counts; no identifier value | `ferroehr pmir list --operator <name>` |
 | Retry a message once its cause is fixed, such as a `[[pix.identifier_domain]]` entry or a grant added: it goes back to its arrival position and a running instance applies it next | `ferroehr pmir retry <id> --operator <name>` |
 | Settle it without applying it: `discard` keeps its splits, `lift-splits` removes them so its identifiers and record subjects resolve as before the message; the reason is recorded | `ferroehr pmir settle <id> --decision <decision> --reason <text> --operator <name>` |
 
-A retry is refused once a message received after it that names one of
-the same identities has applied: applying the older announcement would roll
-the identity back, so settle it instead. A discarded message can still have
-its splits lifted. No step applies a message by the operator's choice of
+A retry is refused once a message received after it that names one of the same patients
+was applied, refused or settled: the older announcement could put back what changed
+since. The conflict names the later message, and its state says what to do:
+
+| The later message | What to do |
+|---|---|
+| applied | Its patients stand as it says. When the older message names somebody else too, have the Registry announce them again. Then settle the older one |
+| refused | Retry the later one first. Applied: the row above. Refused again: the row below |
+| settled, or refused again | Have the patients worked in anew: `ferroehr pmir read-back --operator <name>` reads every patient who is tied here, and finds a merge too. It does not read one who is not tied: have the Registry announce them again. Settle the older message only after that, because it is the last copy of what was said |
+
+A discarded message can still have its splits lifted. No step applies a message by the operator's choice of
 `PERSON`, identifier or survivor; an identity conflict is corrected at the
 Registry, whose next message applies. Every list (one record per message),
 retry and settlement is an access record naming the operator and
