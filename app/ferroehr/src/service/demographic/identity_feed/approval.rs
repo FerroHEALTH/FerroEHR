@@ -121,6 +121,27 @@ const WAITING: &str = "SELECT id, pix_id, person_id, survivor_pix, survivor_pers
        value, message_id, since \
      FROM pmir_waiting WHERE $1::uuid IS NULL OR id = $1 ORDER BY since, id";
 
+/// Refuses the approval of a merge whose survivor is merged into another patient by now: the
+/// administrator was told of a `PERSON` that has no records any more.
+///
+/// # Errors
+/// [`ServiceError::Conflict`] then, and [`ServiceError`] when the store does not answer.
+async fn survivor_stands(conn: &mut PgConnection, wait: &Wait) -> Result<(), ServiceError> {
+    let Some(survivor) = wait.survivor_pix.as_deref() else {
+        return Ok(());
+    };
+    let known = plan::identity(conn, survivor).await?;
+    let Some(onward) = known.and_then(|identity| identity.merged_into) else {
+        return Ok(());
+    };
+    Err(ServiceError::conflict(format!(
+        "{} cannot be approved: the Registry has merged {survivor} into {onward} since, and \
+         nothing was moved. Have the Registry state that {} is merged into {onward}, which waits \
+         in its place, or undo the merge of {survivor}, after which this one can be approved",
+        wait.id, wait.pix_id
+    )))
+}
+
 /// The patient `identity` with the `PERSON` `person`.
 async fn party(
     conn: &mut PgConnection,
@@ -334,7 +355,8 @@ impl FerroEhrService {
     ///
     /// # Errors
     /// [`ServiceError::NotFound`] when nothing waits as `id`, [`ServiceError::Conflict`]
-    /// when an approval of it is still to be applied, retried or settled,
+    /// when an approval of it is still to be applied, retried or settled, or when its
+    /// survivor is merged into another patient by now,
     /// [`ServiceError::BadRequest`] outside a request naming its operator, and
     /// [`ServiceError`] when a store or the audit trail refuses.
     pub async fn pmir_approve(&self, id: Uuid) -> Result<Approved, ServiceError> {
@@ -367,6 +389,7 @@ impl FerroEhrService {
                  one is applied next, and a refused one is retried or settled"
             )));
         }
+        survivor_stands(&mut tx, &wait).await?;
         let event = FeedEvent {
             kind: ChangeKind::Approved,
             pseudonyms: wait

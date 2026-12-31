@@ -8,6 +8,7 @@
 use ihe_iti::pmir::server::notification::Notice;
 use uuid::Uuid;
 
+use crate::caller_facts::as_client;
 use crate::ehr_index_ihe::CLINICAL;
 use crate::fixtures::{if_match, object};
 use crate::patient_index::{NATIONAL, identifier, patient};
@@ -15,7 +16,7 @@ use crate::pmir_apart::unknown;
 use crate::pmir_operator::list;
 use crate::pmir_person::{Patient, consumer, states, versions};
 use crate::pmir_refusals::{CLIENT, OTHER, apply, fhir_patient, receive, trc};
-use crate::policy_fixtures::{as_admin, as_client, create};
+use crate::policy_fixtures::{as_admin, create};
 use ferroehr::error::ServiceError;
 use ferroehr::ids::VoId;
 use ferroehr::service::FerroEhrService;

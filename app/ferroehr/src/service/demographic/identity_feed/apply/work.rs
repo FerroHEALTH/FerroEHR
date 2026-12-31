@@ -459,6 +459,35 @@ impl Work<'_> {
         Ok(())
     }
 
+    /// Whether the patient `own` waits to be merged into `pix`, also when the one they wait
+    /// for is merged on into `pix`, by now or in this message, or waits for them.
+    async fn waits_into(
+        &self,
+        tx: &mut PgConnection,
+        own: &str,
+        pix: &str,
+    ) -> Result<bool, ApplyError> {
+        let mut seen = BTreeSet::new();
+        let mut next = waiting::survivor_of(tx, own).await?;
+        while let Some(one) = next {
+            if one == pix {
+                return Ok(true);
+            }
+            let here = owner::line(&self.message.events, &one).next();
+            next = match here {
+                Some(survivor) => Some(survivor.to_owned()),
+                None => match plan::identity(tx, &one).await?.and_then(|k| k.merged_into) {
+                    Some(survivor) => Some(survivor),
+                    None => waiting::survivor_of(tx, &one).await?,
+                },
+            };
+            if !seen.insert(one) {
+                break;
+            }
+        }
+        Ok(false)
+    }
+
     /// Whether the merge of the first of `pair` into the second, each with their `PERSON`,
     /// waits for an administrator: one of the two has a sign-in or a representation, and
     /// nobody approved it. Both are bound to their own `PERSON` then, and nothing moves.

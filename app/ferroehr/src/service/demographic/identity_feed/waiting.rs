@@ -221,6 +221,25 @@ pub(super) async fn keep_pseudonyms(
     Ok(())
 }
 
+/// The `PERSON`s of the patients who wait to be merged into the patient `pix`, also when the
+/// one they wait for is merged on into that one or waits for them.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+async fn waiting_into(conn: &mut PgConnection, pix: &str) -> Result<Vec<Uuid>, StorageError> {
+    Ok(sqlx::query_scalar(
+        "WITH RECURSIVE step (pix_id, next) AS ( \
+           SELECT pix_id, merged_into FROM pmir_identity WHERE merged_into IS NOT NULL \
+           UNION ALL SELECT pix_id, survivor_pix FROM pmir_waiting WHERE survivor_pix IS NOT NULL), \
+         line (pix_id) AS (SELECT $1::text \
+           UNION SELECT s.pix_id FROM line l JOIN step s ON s.next = l.pix_id) \
+         SELECT p.person_id FROM pmir_waiting p JOIN line l ON l.pix_id = p.survivor_pix",
+    )
+    .bind(pix)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
 /// `stated` without what of it waits: the numbers and pseudonyms that stay with a patient
 /// who waits to be merged into this one, and the pseudonyms this one waits for. `None`
 /// when it states the merge that waits.
@@ -234,22 +253,20 @@ pub(super) async fn without_waiting(
     if is_restated(conn, stated).await? {
         return Ok(None);
     }
+    let persons = waiting_into(conn, &stated.id).await?;
     let numbers: Vec<SubjectRef> = sqlx::query_as(
-        "SELECT b.issuer, b.value FROM pmir_waiting w \
-           JOIN binding_patient_identifier b ON b.holder_id = w.person_id \
-         WHERE w.survivor_pix = $1 AND b.sign_in IS NOT TRUE",
+        "SELECT issuer, value FROM binding_patient_identifier \
+         WHERE holder_id = ANY($1) AND sign_in IS NOT TRUE",
     )
-    .bind(&stated.id)
+    .bind(&persons)
     .fetch_all(&mut *conn)
     .await?;
     let pseudonyms: Vec<SubjectRef> = sqlx::query_as(
-        "SELECT s.namespace, s.subject_id FROM pmir_waiting w \
-           JOIN binding_record_subject s ON s.holder_id = w.person_id \
-         WHERE w.survivor_pix = $1 \
-         UNION SELECT namespace, value FROM pmir_waiting \
-         WHERE pix_id = $1 AND value IS NOT NULL",
+        "SELECT namespace, subject_id FROM binding_record_subject WHERE holder_id = ANY($2) \
+         UNION SELECT namespace, value FROM pmir_waiting WHERE pix_id = $1 AND value IS NOT NULL",
     )
     .bind(&stated.id)
+    .bind(&persons)
     .fetch_all(&mut *conn)
     .await?;
     let mut stated = stated.clone();

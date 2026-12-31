@@ -9,16 +9,22 @@
 use ihe_iti::pmir::server::notification::Notice;
 use uuid::Uuid;
 
+use crate::caller_facts::{care_of, day, interval, relate_as, team};
+use crate::ehr_index_ihe::CLINICAL;
 use crate::patient_index::{NATIONAL, sorted};
 use crate::pmir_apart::{merges, opens};
 use crate::pmir_operator::read_back;
 use crate::pmir_person::{Patient, consumer, declared, expected, states, versions};
 use crate::pmir_read_back::read_all;
-use crate::pmir_refusals::merged;
+use crate::pmir_refusals::{CLIENT, merged};
 use crate::pmir_registry::registry;
 use crate::pmir_signed_in::{LOGIN, carries, person, worked_in};
+use crate::policy_fixtures::create;
 use ferroehr::ids::VoId;
+use ferroehr::party_binding::grants::caller::care_of::CareOf;
 use ferroehr::service::FerroEhrService;
+use ferroehr::service::demographic::types::PartyKind;
+use ferroehr::storage::access_projection::EhrSubject;
 
 /// Why a patient is protected.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -354,4 +360,50 @@ async fn reading_back_finds_no_difference_in_what_waits() {
             .expect("the messages count");
     assert_eq!(stored, 0, "nothing to work in");
     pair.assert_apart(&db, &svc).await;
+}
+
+/// A care team goes by whom a record is of and who is under its care: neither changes while
+/// the merge of `held` waits, so it reaches Ben's record and not Eva's, as before.
+async fn keeps_the_care_team(held: (Held, Held)) {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let pair = Pair::known(&db, &svc, held).await;
+    let (ward, _) = create(&svc, PartyKind::Group, &team())
+        .await
+        .expect("the team commits");
+    let stay = care_of(
+        VoId(pair.ben_person),
+        ward,
+        &interval(&day(0), Some(&day(30))),
+    );
+    relate_as(&svc, CLIENT, &stay)
+        .await
+        .expect("Ben is admitted");
+    let carers = async |patient: &Patient| {
+        let subject = EhrSubject::new(CLINICAL, patient.pseudonym.as_str());
+        svc.grants().refresh().await.expect("the copy reads");
+        let person = svc.grants().person_of(&subject).await.expect("it resolves");
+        let person = person.expect("a PERSON");
+        let cared = svc.grants().under_care_of(person).await;
+        let cared = cared.expect("the care relationships read");
+        cared.iter().map(CareOf::carer).collect::<Vec<Uuid>>()
+    };
+    assert_eq!(carers(&pair.ben).await, [ward.0], "before");
+    assert_eq!(carers(&pair.eva).await, Vec::<Uuid>::new(), "before");
+
+    worked_in(&svc, "merge", &pair.merge(&["NAT-EVA", "NAT-BEN"])).await;
+
+    assert_eq!(waiting(&db).await, 1, "for an administrator");
+    assert_eq!(carers(&pair.ben).await, [ward.0], "after");
+    assert_eq!(carers(&pair.eva).await, Vec::<Uuid>::new(), "after");
+}
+
+#[tokio::test]
+async fn a_care_team_keeps_its_patient_while_a_merge_into_a_sign_in_waits() {
+    keeps_the_care_team((Held::SignIn, Held::Nothing)).await;
+}
+
+#[tokio::test]
+async fn a_care_team_keeps_its_patient_while_a_merge_of_a_sign_in_waits() {
+    keeps_the_care_team((Held::Nothing, Held::SignIn)).await;
 }

@@ -161,7 +161,7 @@ impl Work<'_> {
             Whose::Merged
         } else if merging == Some(owner.as_str()) || self.message.events.iter().any(merges_here) {
             Whose::Merging
-        } else if waiting::survivor_of(tx, &owner).await?.as_deref() == Some(pix) {
+        } else if self.waits_into(tx, &owner, pix).await? {
             Whose::Waiting
         } else {
             Whose::Anothers

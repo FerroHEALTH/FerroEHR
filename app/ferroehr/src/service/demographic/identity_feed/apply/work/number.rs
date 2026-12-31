@@ -13,7 +13,7 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::super::super::number::{self, Claim};
-use super::super::super::owner::stands_for;
+use super::super::super::owner::{line, stands_for};
 use super::super::super::plan::Row;
 use super::super::super::{
     ChangeKind, FeedEvent, Identifier, LeftOut, Refusal, body, owner, plan, waiting,
@@ -325,28 +325,27 @@ impl Work<'_> {
         let Some(own) = plan::identity_of(tx, from).await? else {
             return Ok(Hold::Nobodys);
         };
-        let survivor = waiting::survivor_of(tx, &own).await?;
-        if survivor.as_deref() == Some(pix) {
+        if self.waits_into(tx, &own, pix).await? {
             return Ok(Hold::Waits);
         }
         let merged = plan::identity(tx, &own)
             .await?
             .is_some_and(|identity| identity.merged_into.is_some());
         // NOTE: our own design (#8867), the merge may be worked in after its survivor is announced.
-        let merges_here = |event: &FeedEvent| {
-            event.kind == ChangeKind::Merge
-                && event.id == own
-                && event.replaced_by.as_deref() == Some(pix)
-        };
-        if !merged && self.message.events.iter().any(merges_here) {
-            let to = plan::identity(tx, pix)
-                .await?
-                .and_then(|known| known.person);
-            let pair: Vec<Uuid> = std::iter::once(from).chain(to).collect();
-            if waiting::is_protected(tx, &pair).await? {
+        if !merged && own != pix && stands_for(&self.message.events, &own) == pix {
+            let mut persons = vec![from];
+            for one in line(&self.message.events, &own) {
+                persons.extend(
+                    plan::identity(tx, one)
+                        .await?
+                        .and_then(|known| known.person),
+                );
+            }
+            if waiting::is_protected(tx, &persons).await? {
                 return Ok(Hold::Waits);
             }
         }
+        let survivor = waiting::survivor_of(tx, &own).await?;
         let speaks = survivor.as_ref().unwrap_or(&own);
         let gives_up = merged
             || self.message.events.iter().any(|event| {

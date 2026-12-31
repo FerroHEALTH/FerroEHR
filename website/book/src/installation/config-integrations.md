@@ -806,6 +806,10 @@ it states by then. The approval keeps who gave it and when. When the Registry un
 waits, it leaves the list. When it undoes an approved one, each record goes back to its patient
 without an administrator.
 
+When the patient somebody waits for is merged into a third one meanwhile, the numbers of the one
+who waits stay where they were, and `approve` refuses and names the third one. Have the Registry
+state the merge into that one, which then waits in its place, or have it undo the other merge.
+
 The `pmir_waiting` gauge counts them, the alert `PatientMergeWaits` reads it, and
 `pmir_refused_messages` does not count them.
 
