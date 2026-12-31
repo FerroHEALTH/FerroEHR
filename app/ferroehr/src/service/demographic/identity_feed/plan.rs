@@ -22,7 +22,7 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::body::{SubjectRef, named};
-use super::question::Held;
+use super::question::Placed;
 use super::{ChangeKind, FeedEvent, Identifier, Refusal};
 use crate::party_binding::grants::caller::patient::{self, CarriedRow};
 use crate::storage::error::StorageError;
@@ -501,7 +501,7 @@ pub(super) async fn moved_into(
 /// [`StorageError::Database`] on a driver failure.
 pub(super) async fn declared_astray(
     conn: &mut PgConnection,
-    held: &Held,
+    held: &Placed,
 ) -> Result<Vec<Uuid>, StorageError> {
     Ok(sqlx::query_scalar(
         "WITH RECURSIVE line (pix_id, person_id, merged_into) AS ( \

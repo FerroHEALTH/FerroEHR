@@ -26,7 +26,7 @@ use super::super::body::{self, SubjectRef, named};
 use super::super::demographics::Demographics;
 use super::super::owner::{self, Announced};
 use super::super::plan;
-use super::super::question::{self, Held};
+use super::super::question::{self, Placed};
 use super::super::receive::Origin;
 use super::super::{ChangeKind, FeedEvent, Identifier, Refusal};
 use super::{ApplyError, Claimed};
@@ -73,7 +73,7 @@ pub(super) struct Work<'a> {
     released_types: BTreeMap<String, String>,
     withheld: Vec<Uuid>,
     /// The pseudonyms whose patient the Registry changed, of the patients of the message.
-    held: Vec<Held>,
+    held: Vec<Placed>,
     /// Whether this apply undid a merge.
     undid: bool,
     /// For an identity this apply unmerged that had no `PERSON` when it was

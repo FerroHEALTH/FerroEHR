@@ -179,7 +179,7 @@ impl State {
 
 /// A pseudonym whose patient the Registry changed, as the store holds it.
 #[derive(Debug, Clone)]
-pub(super) struct Held {
+pub(super) struct Placed {
     /// The pseudonym.
     pub(super) subject: SubjectRef,
     /// Who has it; `None` for nobody.
@@ -324,7 +324,7 @@ async fn announced(
 pub(super) async fn hold(
     conn: &mut PgConnection,
     events: &[FeedEvent],
-) -> Result<Vec<Held>, StorageError> {
+) -> Result<Vec<Placed>, StorageError> {
     let mut all = stated(events);
     all.extend(left_out(conn, events).await?);
     for said in &all {
@@ -366,7 +366,7 @@ pub(super) async fn hold(
     .await?;
     Ok(rows
         .into_iter()
-        .map(|(namespace, value, holder, stated)| Held {
+        .map(|(namespace, value, holder, stated)| Placed {
             subject: (namespace, value),
             holder,
             stated,
@@ -421,7 +421,7 @@ pub(super) async fn keep_announced(
 /// each one the Registry said is somebody else's or nobody's, and with each one held for
 /// them. One FerroEHR concluded from a silence stays, so a `PERSON` that declares it
 /// refuses the message.
-pub(super) fn settled(pix: &str, pseudonyms: &[Identifier], held: &[Held]) -> Vec<Identifier> {
+pub(super) fn settled(pix: &str, pseudonyms: &[Identifier], held: &[Placed]) -> Vec<Identifier> {
     let mut theirs: Vec<Identifier> = pseudonyms
         .iter()
         .filter(|pseudonym| {
