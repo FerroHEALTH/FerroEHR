@@ -55,7 +55,7 @@ pub(in crate::service) mod created;
 mod directory;
 mod directory_commit;
 mod episodes;
-mod folder_refs;
+pub(in crate::service) mod folder_refs;
 mod head_archetypes;
 pub(in crate::service) mod kind_rules;
 mod latest_heads;

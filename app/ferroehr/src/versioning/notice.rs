@@ -236,7 +236,7 @@ impl CommitNotices {
 }
 
 /// What the answer of an import counts over the versions it stored.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ImportNotices {
     /// The versions whose operational template this CDR does not hold.
     pub template_missing: usize,
@@ -246,6 +246,14 @@ pub struct ImportNotices {
     pub not_checked: usize,
     /// The images the object store does not hold.
     pub image_missing: usize,
+    /// The references the caller may read that a `FOLDER` lost to the import
+    /// (#8603).
+    pub references_dropped: usize,
+    /// The `FOLDER`s that got a new latest version where this server judges what a
+    /// caller may read: whether another reference went is not told.
+    pub references_not_judged: usize,
+    /// The version before the import of each `FOLDER` of `references_dropped`.
+    pub former_folders: Vec<String>,
 }
 
 impl ImportNotices {

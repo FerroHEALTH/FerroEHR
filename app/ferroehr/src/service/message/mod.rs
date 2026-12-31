@@ -32,6 +32,7 @@ mod import_beside;
 mod import_commit_rules;
 mod import_containers;
 mod import_erased;
+mod import_folders;
 pub mod import_policy;
 mod import_scope;
 mod import_singletons;
@@ -45,7 +46,7 @@ use crate::system_log::event::{AuditEvent, EventActionCode, EventOutcome, Object
 use crate::versioning::notice::ImportNotices;
 
 /// What an import of a whole EHR stored.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Imported {
     /// The EHR the clone landed under.
     pub ehr_id: EhrId,

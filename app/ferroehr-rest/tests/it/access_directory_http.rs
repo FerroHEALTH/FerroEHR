@@ -644,3 +644,115 @@ fn members(value: &Value) -> Value {
         _ => Value::Null,
     }
 }
+
+/// The clinician's export of the EHR with its directory alone, as a second
+/// version that names `items`, and the import of it into the same EHR: the
+/// `ferroehr-notices` and the links of the answer.
+async fn imported_directory(
+    app: &Router,
+    ehr: &str,
+    exported: &str,
+    items: &[&str],
+) -> (Option<String>, Vec<String>) {
+    let mut extract: Value = serde_json::from_str(exported).expect("an EXTRACT");
+    let chapters = extract["chapters"].as_array_mut().expect("chapters");
+    for chapter in chapters {
+        let Some(held) = chapter["items"].as_array_mut() else {
+            continue;
+        };
+        held.retain(|it| it["item"]["_type"] == json!("X_VERSIONED_FOLDER"));
+        for it in held {
+            for version in it["item"]["versions"].as_array_mut().expect("versions") {
+                let first = version["uid"]["value"].as_str().expect("a uid").to_owned();
+                let second = first.strip_suffix("::1").expect("a first version");
+                version["preceding_version_uid"] =
+                    json!({ "_type": "OBJECT_VERSION_ID", "value": first });
+                version["uid"]["value"] = json!(format!("{second}::2"));
+                version["data"]["uid"] =
+                    json!({ "_type": "OBJECT_VERSION_ID", "value": format!("{second}::2") });
+                version["data"]["items"] = items.iter().map(|vo| item(vo)).collect();
+            }
+        }
+    }
+    let request = Request::builder()
+        .method("POST")
+        .uri(format!("{EXT}/message/import/{ehr}"))
+        .header(header::AUTHORIZATION, common::basic_credential("clinician"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(extract.to_string()))
+        .expect("a request");
+    let (status, headers, body) = common::send(app, request).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    crate::composition_notices_http::noticed(&headers)
+}
+
+/// An import that brings a directory without references it had says which of them
+/// its caller may read, and never that another went: the answer is that of an EHR
+/// that hides nothing, and the access log has the record (#8603).
+#[tokio::test]
+async fn an_import_tells_of_the_references_a_directory_lost_and_of_no_hidden_one() {
+    let (_db, pool, app) = Box::pin(app()).await;
+    let mut answers = Vec::new();
+    for hides in [false, true] {
+        let ehr = ehr(&app).await;
+        let seen = commit(&app, &ehr).await;
+        let other = commit(&app, &ehr).await;
+        let tree = if hides {
+            folder("record", &[&other, &seen], &[])
+        } else {
+            folder("record", &[&seen], &[])
+        };
+        let (status, first, body) = write(&app, &ehr, None, &tree).await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        mark(&app, &ehr, Some(&other), false).await;
+        let path = format!("{EXT}/message/export/{ehr}");
+        let (_, exported) = send(&app, "GET", &path, "clinician", None, None).await;
+        answers.push(imported_directory(&app, &ehr, &exported, &[&seen]).await);
+        let directory = first.split("::").next().expect("an object id");
+        let record = format!("directory-references-dropped:{directory}");
+        assert_eq!(
+            trail(&pool, &record, usize::from(hides)).await.len(),
+            usize::from(hides)
+        );
+    }
+    assert_eq!(
+        answers[0], answers[1],
+        "nothing hidden and something hidden"
+    );
+    assert_eq!(
+        answers[0],
+        (Some("references-not-judged=1".to_owned()), vec![])
+    );
+}
+
+/// The references an import took that its caller may read are counted, and the
+/// link leads to the version that still has them, without the hidden one (#8603).
+#[tokio::test]
+async fn an_import_links_the_directory_that_still_has_the_references() {
+    let (_db, _pool, app) = Box::pin(app()).await;
+    let ehr = ehr(&app).await;
+    let kept = commit(&app, &ehr).await;
+    let gone = commit(&app, &ehr).await;
+    let hidden = commit(&app, &ehr).await;
+    let tree = folder("record", &[&kept, &gone, &hidden], &[]);
+    let (status, first, body) = write(&app, &ehr, None, &tree).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    mark(&app, &ehr, Some(&hidden), false).await;
+    let path = format!("{EXT}/message/export/{ehr}");
+    let (_, exported) = send(&app, "GET", &path, "clinician", None, None).await;
+    let told = imported_directory(&app, &ehr, &exported, &[&kept]).await;
+    let former = format!("{BASE}/ehr/{ehr}/directory/{first}");
+    assert_eq!(
+        told,
+        (
+            Some("references-dropped=1, references-not-judged=1".to_owned()),
+            vec![format!(
+                "<{former}>; rel=\"https://ferroehr.eu/rel/former-directory\""
+            )]
+        )
+    );
+    let (status, body) = send(&app, "GET", &former, "clinician", None, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let served: Value = serde_json::from_str(&body).expect("a FOLDER");
+    assert_eq!(shape(&served), json!(["record", [kept, gone], []]));
+}

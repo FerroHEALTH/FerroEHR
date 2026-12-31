@@ -77,6 +77,7 @@ use crate::service::ehr::scope::ScopeJudge;
 use crate::service::message::Imported;
 use crate::service::message::import_containers::{clone_target, push_version};
 use crate::service::message::import_erased::id_taken;
+use crate::service::message::import_folders::Folders;
 use crate::service::message::received::Received;
 use crate::storage::ehr_repo;
 use crate::versioning::Kind;
@@ -279,6 +280,8 @@ impl FerroEhrService {
             .await?;
         let checking = self.check_beside(&containers, &parties).await?;
 
+        let by_object = self.folders_judged(an_ehr_id, &containers).await?;
+
         let audit = self.audit(change_type::CREATION, "EHR Extract import");
         let signing = self.signing_ctx();
         if !parties.is_empty() {
@@ -312,6 +315,7 @@ impl FerroEhrService {
         } else {
             None
         };
+        let folders = Folders::read(&mut tx, &containers, by_object).await?;
         commit_import(
             &mut tx,
             &signing,
@@ -341,8 +345,11 @@ impl FerroEhrService {
                 kept.unchanged_by(current.as_ref())?;
             }
         }
-        let notices = checking.recorded(&mut tx).await?;
-        let records = self.import_record(&mut tx, an_ehr_id, &landed).await;
+        let mut notices = checking.recorded(&mut tx).await?;
+        let mut records = self
+            .tell_dropped(&mut tx, an_ehr_id, folders, &mut notices)
+            .await?;
+        records.extend(self.import_record(&mut tx, an_ehr_id, &landed).await);
         self.commit_act_recorded(tx, records).await?;
         // NOTE: our own design (#5879), the connection goes back before the next read, as above.
         drop(conn);

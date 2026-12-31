@@ -101,6 +101,25 @@ ferroehr-notices: template-missing=2, template-refused=1, not-checked=1
 | `not-checked` | a code [nobody could check](../using-the-api/resources.md#codes-nobody-could-check), or one whose value set only your terminology server knows |
 | `image-missing` | an image the version names by a `uri` of this server's own bucket, which its [object store](s3-multimedia.md) does not hold; its list names the `uri` |
 
+**A directory can lose references.** A `FOLDER` names compositions by reference, and an
+import stores the version as the source wrote it. When that version replaces one this EHR
+holds, a reference that only this EHR had is no longer in the latest version. The
+composition itself and the earlier version of the directory stay.
+
+An import into an existing EHR (`204`) therefore counts two more things:
+
+| Kind | What it counts |
+|---|---|
+| `references-dropped` | the references that went and that you may read. A `Link` with `rel="https://ferroehr.eu/rel/former-directory"` leads to the version of the directory that still has them |
+| `references-not-judged` | the directories that got a new latest version. The server does not say whether such a directory also lost references that you may not read |
+
+`references-not-judged` is there on every such import, whether something you may not read
+went or not, so do not read it as a sign that something is hidden. To put references back,
+read the linked version, compare it with the current one and `PUT` the directory with what
+you want in it. The EHR's access log has a record `directory-references-dropped` with the
+id of the directory whenever a reference went, so somebody who may read the log finds the
+others. No openEHR specification says what an import does here: it is FerroEHR's own design.
+
 **The import asks no terminology server.** It stores everything in one transaction, and
 a slow server would hold that open. So a code of a value set that only the server knows
 gets the reason `server-not-asked`.

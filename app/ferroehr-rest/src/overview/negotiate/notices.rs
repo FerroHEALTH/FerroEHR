@@ -7,6 +7,7 @@
 //! design.
 
 use axum::response::Response;
+use ferroehr::ids::EhrId;
 use ferroehr::service::response::ResourceMeta;
 use ferroehr::storage::ehr_repo::RecordNotices;
 use ferroehr::versioning::notice::{CommitNotices, ImportNotices};
@@ -23,6 +24,9 @@ pub(crate) const H_NOTICES: &str = "ferroehr-notices";
 
 /// The relation type of the link to a version's notices (RFC 8288 §2.1.2).
 const NOTICES_RELATION: &str = "https://ferroehr.eu/rel/notices";
+
+/// The relation type of the link to a directory's version before an import.
+const FORMER_RELATION: &str = "https://ferroehr.eu/rel/former-directory";
 
 /// Set the [`H_NOTICES`] header of the commit `meta` describes, and a `Link`
 /// to the notices of each COMPOSITION version that has any. A commit with none sets
@@ -49,7 +53,7 @@ pub(crate) fn set_notices(resp: &mut Response, extensions_path: &str, meta: &Res
 /// Set the [`H_NOTICES`] header of an import to what it counts over the
 /// versions it stored. The versions list their own notices. Our own design
 /// (#8335).
-pub(crate) fn set_import_notices(resp: &mut Response, notices: ImportNotices) {
+pub(crate) fn set_import_notices(resp: &mut Response, notices: &ImportNotices) {
     set_counts(
         resp,
         &[
@@ -57,8 +61,27 @@ pub(crate) fn set_import_notices(resp: &mut Response, notices: ImportNotices) {
             ("template-refused", notices.template_refused),
             ("not-checked", notices.not_checked),
             ("image-missing", notices.image_missing),
+            ("references-dropped", notices.references_dropped),
+            ("references-not-judged", notices.references_not_judged),
         ],
     );
+}
+
+/// Link the version before the import of each `FOLDER` of `ehr_id` that lost a
+/// reference the caller may read, by its `directory` address under `base_path`.
+/// Our own design (#8603).
+pub(crate) fn link_former_folders(
+    resp: &mut Response,
+    base_path: &str,
+    ehr_id: EhrId,
+    notices: &ImportNotices,
+) {
+    for uid in &notices.former_folders {
+        let link = format!("<{base_path}/ehr/{ehr_id}/directory/{uid}>; rel=\"{FORMER_RELATION}\"");
+        if let Ok(link) = HeaderValue::from_str(&link) {
+            resp.headers_mut().append(header::LINK, link);
+        }
+    }
 }
 
 /// Set the [`H_NOTICES`] header to each kind of `counted` with something to
