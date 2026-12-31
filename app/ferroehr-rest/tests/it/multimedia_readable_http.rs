@@ -12,6 +12,7 @@ use std::sync::Arc;
 use axum::Router;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
+use ferroehr::service::FerroEhrService;
 use ferroehr_ext::multimedia::MultimediaEngine;
 use ferroehr_ext::multimedia::blob::{BlobKey, BlobStore};
 use http::{HeaderMap, StatusCode};
@@ -28,12 +29,19 @@ use crate::multimedia_spool_http::{TEMPLATE_ID, THRESHOLD, media, opt_xml, raw, 
 /// The assembled router over a store in memory, with the template of the
 /// documents.
 async fn app() -> (testkit::TestDb, sqlx::PgPool, Router, Arc<MultimediaEngine>) {
+    app_with(|svc| svc).await
+}
+
+/// [`app`] whose service is changed by `change` before it serves.
+pub(crate) async fn app_with(
+    change: impl FnOnce(FerroEhrService) -> FerroEhrService,
+) -> (testkit::TestDb, sqlx::PgPool, Router, Arc<MultimediaEngine>) {
     let engine = Arc::new(MultimediaEngine::from_parts(
         BlobStore::in_memory("media"),
         THRESHOLD,
     ));
     let offloads = Arc::clone(&engine);
-    let (db, pool, app) = Box::pin(app_changed(|svc| svc.with_multimedia(offloads))).await;
+    let (db, pool, app) = Box::pin(app_changed(|svc| change(svc.with_multimedia(offloads)))).await;
     let path = format!("{BASE}/definition/template/adl1.4");
     let template = Some(("application/xml", opt_xml()));
     let (status, said) = send(&app, "POST", &path, "root", None, template).await;
@@ -42,7 +50,7 @@ async fn app() -> (testkit::TestDb, sqlx::PgPool, Router, Arc<MultimediaEngine>)
 }
 
 /// The template's example with `image` for every image.
-async fn document(app: &Router, image: &Value) -> Value {
+pub(crate) async fn document(app: &Router, image: &Value) -> Value {
     let path =
         format!("{BASE}/definition/template/adl1.4/{TEMPLATE_ID}/example?detail_level=complete");
     let (status, example) = send(app, "GET", &path, "clinician", None, None).await;
@@ -54,7 +62,11 @@ async fn document(app: &Router, image: &Value) -> Value {
 
 /// The clinician's commit of [`document`] with `image`: the status, the headers
 /// and the body.
-async fn commit(app: &Router, ehr: &str, image: &Value) -> (StatusCode, HeaderMap, String) {
+pub(crate) async fn commit(
+    app: &Router,
+    ehr: &str,
+    image: &Value,
+) -> (StatusCode, HeaderMap, String) {
     let body = document(app, image).await;
     let request = common::req("POST", format!("{BASE}/ehr/{ehr}/composition"))
         .auth(common::basic_credential("clinician"))
@@ -64,7 +76,7 @@ async fn commit(app: &Router, ehr: &str, image: &Value) -> (StatusCode, HeaderMa
 }
 
 /// The clinician's commit of `body` over the version `preceding`.
-async fn change(
+pub(crate) async fn change(
     app: &Router,
     ehr: &str,
     preceding: &str,

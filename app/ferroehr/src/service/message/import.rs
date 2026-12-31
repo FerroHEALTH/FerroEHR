@@ -77,7 +77,6 @@ use crate::service::ehr::scope::ScopeJudge;
 use crate::service::message::Imported;
 use crate::service::message::import_containers::{clone_target, push_version};
 use crate::service::message::import_erased::id_taken;
-use crate::service::message::import_folders::Folders;
 use crate::service::message::received::Received;
 use crate::storage::ehr_repo;
 use crate::versioning::Kind;
@@ -314,7 +313,7 @@ impl FerroEhrService {
         } else {
             None
         };
-        let folders = Folders::read(&mut tx, &containers, by_object).await?;
+        let folders = self.folders_before(&mut tx, &containers, by_object).await?;
         commit_import(
             &mut tx,
             &signing,

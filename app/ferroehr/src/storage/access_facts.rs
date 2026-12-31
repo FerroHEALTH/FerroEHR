@@ -95,6 +95,13 @@ impl HeadFacts {
     pub fn admitted(&self) -> bool {
         crate::access_eval::condition::admits(self.ehr_id, &self.revision, &self.item())
     }
+
+    /// Whether the settings of the object's EHR are others than those the running
+    /// request judged it on.
+    fn moved(&self) -> bool {
+        self.ehr_id
+            .is_some_and(|ehr_id| crate::access_eval::condition::stale(ehr_id, &self.revision))
+    }
 }
 
 /// Whether the running request may read the version `stored`, judged by what its row
@@ -364,31 +371,35 @@ pub struct Unread {
 
 /// The objects among `vo_ids` the running request is not served
 /// ([`served_objects`]), each under the EHDS Art. 3(3) delay where it holds on
-/// the object's EHR, and those the store does not hold.
+/// the object's EHR, and those the store does not hold; `None` where the settings of
+/// an EHR are others than those the request judged it on, so no answer holds.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn unread_objects(
     conn: &mut sqlx::PgConnection,
     vo_ids: &[VoId],
-) -> Result<Unread, StorageError> {
+) -> Result<Option<Unread>, StorageError> {
     use crate::system_log::access_context::{AccessDelay, access_delay, access_delay_enforced_on};
     let delayed = access_delay() != AccessDelay::Off;
     let (facts, mut withheld) = facts_and_withheld(conn, vo_ids, delayed).await?;
+    if facts.iter().any(HeadFacts::moved) {
+        return Ok(None);
+    }
     for facts in &facts {
         if !facts.ehr_id.is_some_and(access_delay_enforced_on) {
             withheld.remove(&facts.vo_id);
         }
     }
     let held: BTreeSet<VoId> = facts.iter().map(|facts| facts.vo_id).collect();
-    Ok(Unread {
+    Ok(Some(Unread {
         hidden: &held - &served(&facts, &withheld),
         unknown: vo_ids
             .iter()
             .copied()
             .filter(|vo_id| !held.contains(vo_id))
             .collect(),
-    })
+    }))
 }
 
 /// The facts of `vo_ids`, and which of them are withheld from the person when
@@ -485,9 +496,18 @@ pub struct RefusedVersions {
     ordinals: BTreeSet<(VoId, i32)>,
     /// Each by its object and the rest of its `OBJECT_VERSION_ID`.
     tails: BTreeSet<(VoId, String)>,
+    /// Whether one is among them because the settings of its EHR moved.
+    moved: bool,
 }
 
 impl RefusedVersions {
+    /// Whether the settings of an EHR are others than those the running request judged
+    /// it on, so a version may be among them that neither settings refuse.
+    #[must_use]
+    pub fn moved(&self) -> bool {
+        self.moved
+    }
+
     /// Whether the version of `vo_id` at `ordinal` is among them.
     #[must_use]
     pub fn at(&self, vo_id: VoId, ordinal: i32) -> bool {
@@ -537,6 +557,7 @@ pub async fn refused_versions(
     let mut refused = RefusedVersions::default();
     for (ordinal, tail, facts) in version_facts(conn, vo_ids).await? {
         if !facts.admitted() {
+            refused.moved |= facts.moved();
             refused.ordinals.insert((facts.vo_id, ordinal));
             refused.tails.insert((facts.vo_id, tail));
         }

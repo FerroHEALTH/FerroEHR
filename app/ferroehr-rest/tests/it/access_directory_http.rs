@@ -31,7 +31,7 @@ fn item(vo: &str) -> Value {
 }
 
 /// A `FOLDER` named `name`.
-fn folder(name: &str, items: &[&str], folders: &[Value]) -> Value {
+pub(crate) fn folder(name: &str, items: &[&str], folders: &[Value]) -> Value {
     let mut folder = json!({
         "_type": "FOLDER",
         "archetype_node_id": "openEHR-EHR-FOLDER.generic.v1",
@@ -50,7 +50,7 @@ fn folder(name: &str, items: &[&str], folders: &[Value]) -> Value {
 
 /// The names and references of the tree `folder`, each folder as its name,
 /// its references and its sub-folders.
-fn shape(folder: &Value) -> Value {
+pub(crate) fn shape(folder: &Value) -> Value {
     let list = |member: &str| folder[member].as_array().cloned().unwrap_or_default();
     json!([
         folder["name"]["value"],
@@ -80,7 +80,7 @@ async fn read(app: &Router, ehr: &str, path: &str) -> Value {
 /// The clinician's write of the directory: a `POST`, or with `preceding` a
 /// `PUT` over that version. Answers the status, the new version uid and the
 /// body.
-async fn write(
+pub(crate) async fn write(
     app: &Router,
     ehr: &str,
     preceding: Option<&str>,
@@ -645,16 +645,27 @@ fn members(value: &Value) -> Value {
     }
 }
 
-/// The clinician's export of the EHR with its directory alone, as a second
-/// version that names `items`, or whose `data` is what was exported for `None`,
-/// and the import of it into the same EHR: the `ferroehr-notices` and the links
-/// of the answer.
+/// [`import_directory`], which lands: the `ferroehr-notices` and the links of the answer.
 async fn imported_directory(
     app: &Router,
     ehr: &str,
     exported: &str,
     items: Option<&[&str]>,
 ) -> (Option<String>, Vec<String>) {
+    let (status, headers, body) = import_directory(app, ehr, exported, items).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    crate::composition_notices_http::noticed(&headers)
+}
+
+/// The clinician's export of the EHR with its directory alone, as a second
+/// version that names `items`, or whose `data` is what was exported for `None`,
+/// and the answer to the import of it into the same EHR.
+pub(crate) async fn import_directory(
+    app: &Router,
+    ehr: &str,
+    exported: &str,
+    items: Option<&[&str]>,
+) -> (StatusCode, http::HeaderMap, String) {
     let mut extract: Value = serde_json::from_str(exported).expect("an EXTRACT");
     let chapters = extract["chapters"].as_array_mut().expect("chapters");
     for chapter in chapters {
@@ -685,9 +696,7 @@ async fn imported_directory(
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(extract.to_string()))
         .expect("a request");
-    let (status, headers, body) = common::send(app, request).await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
-    crate::composition_notices_http::noticed(&headers)
+    common::send(app, request).await
 }
 
 /// An import that brings a directory without references it had says which of them

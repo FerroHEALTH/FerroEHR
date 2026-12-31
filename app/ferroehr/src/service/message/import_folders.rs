@@ -13,13 +13,14 @@
 //! tells whenever one went. RM EHR Extract does not
 //! speak of it: our own design.
 
+use std::collections::BTreeSet;
+
 use sqlx::PgConnection;
 
 use crate::error::ServiceError;
-use crate::ids::EhrId;
+use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
-use crate::service::ehr::folder_refs::references_gone;
-use crate::storage::access_facts::unread_objects;
+use crate::service::ehr::folder_refs::{named_in, references_gone};
 use crate::storage::version_repo::folder::{CurrentFolder, current_folder};
 use crate::system_log::access_context::{AccessDelay, access_delay};
 use crate::system_log::event::{AuditEvent, EventActionCode};
@@ -34,8 +35,9 @@ const DROPPED: &str = "directory-references-dropped";
 /// The `FOLDER`s an import brings a version of, as the store holds them before.
 #[derive(Debug)]
 pub(super) struct Folders {
-    /// Whether the caller's access to the EHR is decided per object.
-    by_object: bool,
+    /// The objects they name that the caller does not read, by the settings from before
+    /// the import, which can bring others.
+    unread: BTreeSet<VoId>,
     /// The latest version of each one the store holds and has not deleted.
     former: Vec<CurrentFolder>,
 }
@@ -97,16 +99,10 @@ impl FerroEhrService {
                     DROPPED,
                 ));
             }
-            let seen = if folders.by_object {
-                let unread = unread_objects(&mut *tx, &gone).await?;
-                gone.iter()
-                    .filter(|vo_id| {
-                        !unread.hidden.contains(vo_id) && !unread.unknown.contains(vo_id)
-                    })
-                    .count()
-            } else {
-                gone.len()
-            };
+            let seen = gone
+                .iter()
+                .filter(|vo_id| !folders.unread.contains(vo_id))
+                .count();
             if seen > 0 {
                 notices.references_dropped += seen;
                 notices.former_folders.push(former.version_uid());
@@ -114,23 +110,39 @@ impl FerroEhrService {
         }
         Ok(())
     }
-}
 
-impl Folders {
     /// Reads on `tx`, before the import lands, the `FOLDER`s of `containers` the
-    /// store holds.
+    /// store holds and, `by_object`, which of the objects they name the caller reads.
+    /// An object the import brings itself is no secret to its caller.
     ///
     /// # Errors
-    /// The read of a tree.
-    pub(super) async fn read(
+    /// The read of a tree, and as [`Self::unread_of`].
+    pub(super) async fn folders_before(
+        &self,
         tx: &mut PgConnection,
         containers: &[ImportContainer],
         by_object: bool,
-    ) -> Result<Self, ServiceError> {
+    ) -> Result<Folders, ServiceError> {
         let mut former = Vec::new();
         for container in containers.iter().filter(|c| c.kind == Kind::Folder) {
             former.extend(current_folder(&mut *tx, container.vo_id).await?);
         }
-        Ok(Self { by_object, former })
+        let mut named = BTreeSet::new();
+        if by_object {
+            for folder in &former {
+                named.extend(named_in(&folder.body)?);
+            }
+        }
+        if named.is_empty() {
+            return Ok(Folders {
+                unread: named,
+                former,
+            });
+        }
+        let asked: Vec<VoId> = named.into_iter().collect();
+        let found = self.unread_of(tx, &asked).await?;
+        let brought: BTreeSet<VoId> = containers.iter().map(|c| c.vo_id).collect();
+        let unread = &found.hidden | &(&found.unknown - &brought);
+        Ok(Folders { unread, former })
     }
 }

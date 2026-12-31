@@ -1,0 +1,1 @@
+- A request that runs while the access settings of its EHR change is no longer refused for its content, and no longer loses a reference. A write that names an image could answer `422`, and a directory could be read without a reference its caller reads. Such a request is now answered `503` with `Retry-After` and stores nothing: send it again (#8838).

@@ -239,3 +239,40 @@ async fn an_expanded_version_holds_the_bytes_of_its_content_alone() {
         assert_eq!(view.get("data"), None, "the view is served as it is stored");
     }
 }
+
+/// `versioned_ehr_status` is expanded as `versioned_composition` is (#8838).
+#[tokio::test]
+async fn an_expanded_version_of_an_ehr_status_holds_the_bytes_of_its_content_alone() {
+    let images = Images::new().await;
+    let of_ehr = format!("{BASE}/ehr/{}", images.world.ehr);
+    let read = async |path: String| {
+        let request = req("GET", path)
+            .auth(images.world.bearer(ALL))
+            .accept("application/json");
+        let (status, headers, said) = common::send(&images.world.app, request.build()).await;
+        assert_eq!(status, StatusCode::OK, "{said}");
+        let body: Value = serde_json::from_str(&said).expect("a JSON body");
+        (etag_uid(&headers), body)
+    };
+    let (first, mut status) = read(format!("{of_ehr}/ehr_status")).await;
+    let image = named(&images.uri);
+    status["feeder_audit"] = with_image(SECOND, &image)["feeder_audit"].clone();
+    let member = viewing(modification(&first, &status), &image);
+    let (answer, _, said) = images.commit(ALL, &member).await;
+    assert_eq!(answer, StatusCode::CREATED, "{said}");
+
+    let uid = next(&first);
+    let versions = format!("{of_ehr}/versioned_ehr_status/version");
+    for path in [
+        format!("{versions}/{uid}?expand_multimedia=true"),
+        format!("{versions}?expand_multimedia=true"),
+    ] {
+        let (served, version) = read(path).await;
+        assert_eq!(served, uid);
+        let content = &version["data"]["feeder_audit"]["original_content"];
+        assert!(content["data"].is_string(), "the content has its bytes");
+        let view = &version["attestations"][0]["attested_view"];
+        assert_eq!(view["uri"]["value"], json!(images.uri));
+        assert_eq!(view.get("data"), None, "the view is served as it is stored");
+    }
+}
