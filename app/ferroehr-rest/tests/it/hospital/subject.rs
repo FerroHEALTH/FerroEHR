@@ -228,7 +228,7 @@ async fn in_doubt(world: &World, standing: &str) {
 const IN_DOUBT: &str = "record-in-doubt=2026-12-30";
 
 /// The clinician who treats Eva and Eva herself learn that results may be missing, and
-/// one without a relationship or in an emergency does not (#8840).
+/// one without a relationship, one she restricts and one in an emergency do not (#8840).
 #[tokio::test]
 async fn who_opens_the_record_is_told_that_another_one_is_in_doubt() {
     let world = Box::pin(world()).await;
@@ -244,9 +244,11 @@ async fn who_opens_the_record_is_told_that_another_one_is_in_doubt() {
         assert_eq!(notices(&clinician).as_deref(), Some(IN_DOUBT), "{route}");
         let own = call(&world.app, &patient, "GET", &route, None, None).await;
         assert_eq!(notices(&own).as_deref(), Some(IN_DOUBT), "{route}");
-        let refused = read(&world, "gina", &route).await;
-        assert_ne!(refused.status, StatusCode::OK, "{}", refused.body);
-        assert_eq!(notices(&refused), None, "{route}: no relationship");
+        for caller in ["bakker", "gina"] {
+            let refused = read(&world, caller, &route).await;
+            assert_ne!(refused.status, StatusCode::OK, "{}", refused.body);
+            assert_eq!(notices(&refused), None, "{caller} at {route}");
+        }
         let emergency = call(&world.app, "bakker", "GET", &route, Some("ETREAT"), None).await;
         assert_eq!(emergency.status, StatusCode::OK, "{}", emergency.body);
         assert_eq!(notices(&emergency), None, "{route}: a justification");
@@ -268,7 +270,7 @@ async fn who_asks_for_a_record_that_is_not_there_is_told_that_one_is_in_doubt() 
     in_doubt(&world, "own").await;
     for (caller, purpose, told) in [
         ("jansen", "TREAT", Some(IN_DOUBT)),
-        ("gina", "TREAT", None),
+        ("bakker", "TREAT", None),
         ("bakker", "ETREAT", None),
     ] {
         let missing = call(&world.app, caller, "GET", &route, Some(purpose), None).await;
