@@ -8,13 +8,13 @@ import { DRAFTS_EHR, draftedRows } from '../drafts.ts';
 
 /** The archetype each other clinical list of a record reads, with the fixture that holds its rows. */
 const LISTS: [string, string][] = [
-    ['OBSERVATION.blood_pressure.v2', 'vital-blood-pressure.json'],
-    ['OBSERVATION.pulse.v2', 'vital-pulse.json'],
-    ['OBSERVATION.body_temperature.v2', 'vital-temperature.json'],
-    ['OBSERVATION.respiration.v2', 'vital-respiration.json'],
-    ['OBSERVATION.pulse_oximetry.v1', 'vital-spo2.json'],
-    ['OBSERVATION.acvpu.v1', 'vital-consciousness.json'],
-    ['OBSERVATION.news2.v1', 'vital-news2.json'],
+    ['OBSERVATION.blood_pressure.', 'vital-blood-pressure.json'],
+    ['OBSERVATION.pulse.', 'vital-pulse.json'],
+    ['OBSERVATION.body_temperature.', 'vital-temperature.json'],
+    ['OBSERVATION.respiration.', 'vital-respiration.json'],
+    ['OBSERVATION.pulse_oximetry.', 'vital-spo2.json'],
+    ['OBSERVATION.acvpu.', 'vital-consciousness.json'],
+    ['OBSERVATION.news2.', 'vital-news2.json'],
 ];
 
 /** An invented record with more problems than the viewer reads, none of them active. */
