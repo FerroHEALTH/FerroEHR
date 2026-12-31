@@ -121,30 +121,36 @@ pub(in crate::storage::version_repo) const UNREAD_PARAMS: usize = 8;
 /// when `$first + 3` holds, as `party_binding::request::write_held` judges a
 /// gate read's. Its access fences are [`fence_at_own`]'s.
 fn unread_held(sql: &mut SqlText, ehr: Token, first: usize) {
-    sql.push("COALESCE((")
-        .leading(first)
-        .push(
-            "::jsonb IS NULL OR COALESCE((SELECT ar.revision FROM access_revision_of ar \
+    sql.push(
+        "NOT EXISTS (SELECT FROM ehr s JOIN record_doubt q ON q.value = lower(s.subject_id) \
+           AND q.namespace = s.subject_namespace AND q.standing IN ('kept', 'closed', 'nobody') \
+         WHERE s.id = ",
+    )
+    .token(ehr)
+    .push(") AND COALESCE((")
+    .leading(first)
+    .push(
+        "::jsonb IS NULL OR COALESCE((SELECT ar.revision FROM access_revision_of ar \
              WHERE ar.ehr_id = ",
-        )
-        .token(ehr)
-        .push(")::jsonb, '[null, null, null]'::jsonb) = ")
-        .leading(first)
-        .push("::jsonb) AND (NOT ")
-        .leading(first + 5)
-        .push("::bool OR (SELECT (pr.grants < ")
-        .leading(first + 2)
-        .push("::bigint OR ")
-        .leading(first + 2)
-        .push("::bigint IS NULL) AND NOT (pr.facts_behind AND ")
-        .leading(first + 3)
-        .push("::bool) AND (pr.bindings < ")
-        .leading(first + 4)
-        .push("::bigint OR ")
-        .leading(first + 4)
-        .push("::bigint IS NULL) FROM party_door.party_revisions(")
-        .leading(first + 1)
-        .push("::pg_snapshot) pr)), false)");
+    )
+    .token(ehr)
+    .push(")::jsonb, '[null, null, null]'::jsonb) = ")
+    .leading(first)
+    .push("::jsonb) AND (NOT ")
+    .leading(first + 5)
+    .push("::bool OR (SELECT (pr.grants < ")
+    .leading(first + 2)
+    .push("::bigint OR ")
+    .leading(first + 2)
+    .push("::bigint IS NULL) AND NOT (pr.facts_behind AND ")
+    .leading(first + 3)
+    .push("::bool) AND (pr.bindings < ")
+    .leading(first + 4)
+    .push("::bigint OR ")
+    .leading(first + 4)
+    .push("::bigint IS NULL) FROM party_door.party_revisions(")
+    .leading(first + 1)
+    .push("::pg_snapshot) pr)), false)");
 }
 
 /// Writes to `sql` whether the access fences of the digests at the leading

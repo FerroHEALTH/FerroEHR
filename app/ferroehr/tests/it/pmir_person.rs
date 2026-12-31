@@ -107,7 +107,7 @@ pub(crate) async fn versions(db: &testkit::TestDb) -> i64 {
 }
 
 /// `persons` in the order [`declared`] answers them.
-fn expected(persons: &[&[&str]]) -> Vec<Vec<String>> {
+pub(crate) fn expected(persons: &[&[&str]]) -> Vec<Vec<String>> {
     let mut persons: Vec<Vec<String>> = persons
         .iter()
         .map(|person| person.iter().map(|id| (*id).to_owned()).collect())

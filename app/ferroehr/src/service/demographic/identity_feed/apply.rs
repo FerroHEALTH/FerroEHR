@@ -366,7 +366,8 @@ impl FerroEhrService {
             holders,
             ..message.clone()
         };
-        self.apply_message(&confirmed, &concerned).await
+        self.apply_message(&confirmed, &message.events, &concerned)
+            .await
     }
 
     /// Holds that every earlier message is settled, and that none about an identity of
@@ -408,13 +409,19 @@ impl FerroEhrService {
         Ok(())
     }
 
-    /// Applies `message` in one transaction, unless another one about an identity of
+    /// Applies `message`, received as `told`, in one transaction, unless another one about an identity of
     /// `concerned` was applied since it was claimed.
     async fn apply_message(
         &self,
         message: &Claimed,
+        told: &[FeedEvent],
         concerned: &[String],
     ) -> Result<(), ApplyError> {
+        // NOTE: our own design (#8840), a restriction of the patient an answer names is in
+        // force on the record before the message opens it by their number (GDPR Art. 18).
+        if self.has_a_question(concerned).await? {
+            Box::pin(self.settle_records_in_doubt()).await?;
+        }
         let mut conn = self
             .recorded_conn(&self.demographic_pool)
             .await
@@ -443,7 +450,7 @@ impl FerroEhrService {
         if message.reads_again() {
             standing::read_again(&mut tx).await?;
         } else {
-            work.work_in(&mut tx).await?;
+            work.work_in(&mut tx, told).await?;
         }
         let withheld = work.withheld();
         let undid = work.undid();
@@ -501,6 +508,7 @@ impl FerroEhrService {
         if undid {
             self.mark_undone_by(&message.message_id).await;
         }
+        self.settle_doubt_after().await;
         Ok(())
     }
 }
@@ -562,6 +570,7 @@ async fn applier(service: Arc<FerroEhrService>, replica: Uuid, registry: Subscri
                 "the undone merges could not be looked into; they are looked into again"
             );
         }
+        service.settle_doubt_after().await;
         if let Err(error) = service.pmir_refused_count().await {
             tracing::warn!(
                 error = %crate::error::ErrorChain::new(&error),

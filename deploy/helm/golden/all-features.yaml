@@ -541,6 +541,7 @@ data:
       consumer_client_ids = ["ferroehr"]
       name = "Clinical domain"
       namespace = "urn:oid:2.999.7.1"
+      subscriber_client_ids = ["ferroehr"]
     
     [server]
       base_path = ""
@@ -1349,7 +1350,7 @@ spec:
         helm.sh/chart: ferropix-0.6.18
         app.kubernetes.io/component: server
       annotations:
-        checksum/config: eb71f2d7c69b8a77c6fb52dc2ad4e37c975bb231a3fe7744c351523e6536c670
+        checksum/config: a28fb2e248b533ca1592ff44f5c7c23edefd29872b06a5d36dd1423c924f6215
     spec:
       serviceAccountName: ferroehr-ferropix
       automountServiceAccountToken: false

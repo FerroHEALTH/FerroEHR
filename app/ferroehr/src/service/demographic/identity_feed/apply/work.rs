@@ -26,6 +26,7 @@ use super::super::body::{self, SubjectRef, named};
 use super::super::demographics::Demographics;
 use super::super::owner::{self, Announced};
 use super::super::plan;
+use super::super::question::{self, Placed};
 use super::super::receive::Origin;
 use super::super::{ChangeKind, FeedEvent, Identifier, Refusal};
 use super::{ApplyError, Claimed};
@@ -71,6 +72,8 @@ pub(super) struct Work<'a> {
     added: BTreeSet<(Uuid, String, String)>,
     released_types: BTreeMap<String, String>,
     withheld: Vec<Uuid>,
+    /// The pseudonyms whose patient the Registry changed, of the patients of the message.
+    held: Vec<Placed>,
     /// Whether this apply undid a merge.
     undid: bool,
     /// For an identity this apply unmerged that had no `PERSON` when it was
@@ -91,6 +94,7 @@ impl<'a> Work<'a> {
             added: BTreeSet::new(),
             released_types: BTreeMap::new(),
             withheld: Vec::new(),
+            held: Vec::new(),
             undid: false,
             freed: BTreeMap::new(),
         }
@@ -412,10 +416,8 @@ impl Work<'_> {
         self.merges_into(tx, event).await?;
         let known = plan::identity(tx, &event.id).await?;
         let bound = known.as_ref().is_some_and(|known| known.person.is_some());
-        let pseudonyms: &[Identifier] = match event.kind {
-            ChangeKind::Delete => &[],
-            _ => &event.pseudonyms,
-        };
+        let event = &self.settled(event);
+        let pseudonyms = event.pseudonyms.as_slice();
         self.admit(pseudonyms)?;
         let holder = if bound || pseudonyms.is_empty() {
             let announced = Announced::by(event, &self.message.events, &self.message.holders);
@@ -457,6 +459,9 @@ impl Work<'_> {
             .await?;
         } else {
             Self::bind(tx, &event.id, Some(holder), None).await?;
+            if !pseudonyms.is_empty() {
+                question::keep_announced(tx, &event.id, pseudonyms).await?;
+            }
         }
         Ok(())
     }

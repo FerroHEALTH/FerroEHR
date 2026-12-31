@@ -1,0 +1,295 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The records a pseudonym in question concerns (#8840): what the clinical store is
+//! told of them, what an operator is shown, and when a question is forgotten.
+//!
+//! The questions stand in the party store (`question`). The party store is
+//! read first and the clinical store written after it, never both at once, so each
+//! message that changes a question is followed by a look, and so is the erasure of a party,
+//! every start and every round of the applier, which also sees what the erasure of an EHR
+//! leaves behind. No specification governs it: our own design.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use opentelemetry::KeyValue;
+use serde::Serialize;
+use uuid::Uuid;
+
+use super::body::SubjectRef;
+use crate::db::acquire::acquire;
+use crate::error::ServiceError;
+use crate::ids::EhrId;
+use crate::service::FerroEhrService;
+use crate::storage::access_projection::EhrSubject;
+use crate::storage::error::StorageError;
+use crate::storage::record_doubt::{self, Doubt, Standing};
+use crate::storage::subject_ehrs::ehrs_of_subjects;
+use crate::telemetry::metrics::OTHER_PATIENT_RESTRICTED;
+
+/// What a person has to do about a record a pseudonym was in question for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ToDo {
+    /// Nobody knows yet whose it is: a steward of the Registry answers it.
+    Open,
+    /// Nobody can tell whose it is: somebody moves its documents.
+    NobodyCanTell,
+    /// It is of a patient who was erased while nobody knew that.
+    StillToErase,
+}
+
+/// A record whose pseudonym was taken from a patient and that waits for a person.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RecordInDoubt {
+    /// The record.
+    pub ehr_id: EhrId,
+    /// What it waits for.
+    pub to_do: ToDo,
+    /// Since when that holds.
+    pub since: jiff::Timestamp,
+    /// The Registry's `Patient.id`s of the patients it can be of.
+    pub patients: Vec<String>,
+    /// Whether the Registry said so, or left the pseudonym out without a word.
+    pub stated: bool,
+    /// Whether the record stays open for its patient while another one it can be of has a
+    /// restriction in force.
+    pub other_patient_restricted: bool,
+}
+
+/// One question as the party store holds it.
+#[derive(sqlx::FromRow)]
+struct Row {
+    id: Uuid,
+    namespace: String,
+    value: String,
+    /// The state it is stored with, and `unnamed` for an answer that says whose it is not,
+    /// and nothing yet of whose it is.
+    state: String,
+    patients: Vec<String>,
+    since: jiff_sqlx::Timestamp,
+    stated: bool,
+    /// The `PERSON`s of the patients it can be of; of its patient alone once the answer
+    /// named them.
+    persons: Vec<Uuid>,
+    /// Whether the Registry still knows the patient it opens for, so that their own word can
+    /// come; `None` when it opens for nobody.
+    known: Option<bool>,
+    /// Whether whoever it can be of, or is of, was erased.
+    erased: bool,
+}
+
+impl Row {
+    fn subject(&self) -> SubjectRef {
+        (self.namespace.clone(), self.value.clone())
+    }
+
+    /// Whether its subject reference is one of `subjects`, whose values are in lower case.
+    fn is_among(&self, subjects: &BTreeSet<SubjectRef>) -> bool {
+        subjects.contains(&(self.namespace.clone(), self.value.to_lowercase()))
+    }
+
+    /// What the record under it is to the question.
+    fn standing(&self) -> Standing {
+        match self.state.as_str() {
+            "nobody" => Standing::Nobody,
+            _ if self.known.is_none() => Standing::Closed,
+            "open" => Standing::Kept,
+            "unnamed" if self.known == Some(true) => Standing::Kept,
+            _ => Standing::Answered,
+        }
+    }
+
+    /// What a person has to do about the record; `None` when nothing.
+    fn to_do(&self) -> Option<ToDo> {
+        match self.state.as_str() {
+            "nobody" => Some(ToDo::NobodyCanTell),
+            _ if self.erased => Some(ToDo::StillToErase),
+            "open" => Some(ToDo::Open),
+            "unnamed" if self.standing() != Standing::Answered => Some(ToDo::Open),
+            _ => None,
+        }
+    }
+}
+
+/// The questions, oldest first.
+const QUESTIONS: &str = "SELECT q.id, q.namespace, q.value, q.patients, q.since, q.stated, \
+       CASE WHEN q.state = 'decided' AND q.holder_pix IS NULL THEN 'unnamed' ELSE q.state END AS state, \
+       ARRAY(SELECT i.person_id FROM pmir_identity i \
+              WHERE i.person_id IS NOT NULL AND i.pix_id = ANY (CASE \
+                WHEN q.state = 'decided' AND q.holder_pix IS NOT NULL THEN ARRAY[q.holder_pix] \
+                WHEN q.state = 'decided' THEN ARRAY(SELECT unnest(q.patients) EXCEPT SELECT unnest(q.without)) \
+                ELSE q.patients END)) AS persons, \
+       (SELECT bool_or(EXISTS (SELECT FROM pmir_identity i WHERE i.person_id = b.holder_id)) \
+          FROM binding_record_subject b \
+         WHERE b.namespace = q.namespace AND lower(b.subject_id) = lower(q.value) \
+           AND NOT EXISTS (SELECT FROM pmir_suppression s \
+                 WHERE s.kind = 'subject' AND s.holder_id = b.holder_id \
+                   AND s.namespace = b.namespace AND lower(s.value) = lower(b.subject_id))) AS known, \
+       (SELECT coalesce(bool_and(i.erased_at IS NOT NULL AND i.person_id IS NULL), false) \
+          FROM unnest(CASE WHEN q.holder_pix IS NOT NULL THEN ARRAY[q.holder_pix] \
+                 WHEN q.state = 'decided' THEN ARRAY(SELECT unnest(q.patients) EXCEPT SELECT unnest(q.without)) \
+                 ELSE q.patients END) p (pix) \
+               LEFT JOIN pmir_identity i ON i.pix_id = p.pix) AS erased \
+     FROM pmir_question q ORDER BY q.id";
+
+impl FerroEhrService {
+    /// Tells the clinical store which records the open questions concern, forgets the
+    /// questions nobody has to answer any more, and counts what waits for a person.
+    ///
+    /// # Errors
+    /// [`ServiceError`] when a store does not answer; the next look does it.
+    pub async fn settle_records_in_doubt(&self) -> Result<(), ServiceError> {
+        let rows = self.questions().await?;
+        let mut owners: BTreeMap<Uuid, Vec<SubjectRef>> = BTreeMap::new();
+        let persons: Vec<Uuid> = rows
+            .iter()
+            .flat_map(|row| row.persons.iter().copied())
+            .collect::<BTreeSet<Uuid>>()
+            .into_iter()
+            .collect();
+        if !persons.is_empty() {
+            for (subject, person) in self.subject_references(&persons).await? {
+                let subject = (subject.namespace, subject.id.to_lowercase());
+                owners.entry(person).or_default().push(subject);
+            }
+        }
+        let asked: Vec<SubjectRef> = rows.iter().map(Row::subject).collect();
+        let held = {
+            let mut conn = acquire(&self.pool).await?;
+            record_doubt::with_a_record(&mut conn, &asked).await?
+        };
+        let mut doubts: BTreeSet<Doubt> = BTreeSet::new();
+        let mut forgotten: Vec<Uuid> = Vec::new();
+        for row in &rows {
+            let recorded = held.contains(&row.subject());
+            if !recorded && (row.erased || matches!(row.state.as_str(), "unnamed" | "nobody")) {
+                forgotten.push(row.id);
+                continue;
+            }
+            let doubt = |namespace: &str, value: &str, standing: Standing| Doubt {
+                question: row.id,
+                namespace: namespace.to_owned(),
+                value: value.to_lowercase(),
+                standing,
+                since: row.since.to_jiff(),
+            };
+            let standing = row.standing();
+            let others = match standing {
+                Standing::Answered => Standing::Holder,
+                _ => Standing::Own,
+            };
+            doubts.insert(doubt(&row.namespace, &row.value, standing));
+            if !recorded {
+                continue;
+            }
+            let own = row.persons.iter().filter_map(|person| owners.get(person));
+            for (namespace, value) in own.flatten() {
+                if *namespace != row.namespace || *value != row.value.to_lowercase() {
+                    doubts.insert(doubt(namespace, value, others));
+                }
+            }
+        }
+        {
+            let mut conn = acquire(&self.pool).await?;
+            record_doubt::replace(&mut conn, &doubts).await?;
+        }
+        self.follow_restrictions().await?;
+        if !forgotten.is_empty() {
+            let mut conn = acquire(&self.demographic_pool).await?;
+            sqlx::query("DELETE FROM pmir_question WHERE id = ANY ($1)")
+                .bind(&forgotten)
+                .execute(&mut *conn)
+                .await
+                .map_err(StorageError::from)?;
+        }
+        let beside = {
+            let mut conn = acquire(&self.pool).await?;
+            record_doubt::beside_a_restriction(&mut conn).await?
+        };
+        for restricted in [false, true] {
+            let waiting = rows
+                .iter()
+                .filter(|row| row.to_do().is_some() && held.contains(&row.subject()))
+                .filter(|row| row.is_among(&beside) == restricted)
+                .count();
+            crate::telemetry::metrics::metrics()
+                .pmir_records_in_doubt
+                .record(
+                    u64::try_from(waiting).unwrap_or(u64::MAX),
+                    &[KeyValue::new(OTHER_PATIENT_RESTRICTED, restricted)],
+                );
+        }
+        Ok(())
+    }
+
+    /// [`Self::settle_records_in_doubt`] after an act that is done already: a failure
+    /// is logged, and the next look does it.
+    pub(in crate::service) async fn settle_doubt_after(&self) {
+        if let Err(error) = Box::pin(self.settle_records_in_doubt()).await {
+            tracing::warn!(
+                error = %crate::error::ErrorChain::new(&error),
+                "the records in doubt could not be told; they are looked into again"
+            );
+        }
+    }
+
+    /// Whether a pseudonym was in question for one of the Registry's `identities`.
+    ///
+    /// # Errors
+    /// [`ServiceError`] when the store does not answer.
+    pub(super) async fn has_a_question(&self, identities: &[String]) -> Result<bool, ServiceError> {
+        let mut conn = acquire(&self.demographic_pool).await?;
+        Ok(
+            sqlx::query_scalar("SELECT EXISTS (SELECT FROM pmir_question WHERE patients && $1)")
+                .bind(identities)
+                .fetch_one(&mut *conn)
+                .await
+                .map_err(StorageError::from)?,
+        )
+    }
+
+    /// The questions the party store holds.
+    async fn questions(&self) -> Result<Vec<Row>, ServiceError> {
+        let mut conn = acquire(&self.demographic_pool).await?;
+        Ok(sqlx::query_as(QUESTIONS)
+            .fetch_all(&mut *conn)
+            .await
+            .map_err(StorageError::from)?)
+    }
+
+    /// The records whose pseudonym was in question and that wait for a person, the
+    /// oldest question first.
+    ///
+    /// # Errors
+    /// [`ServiceError`] when a store does not answer.
+    pub(super) async fn records_in_doubt(&self) -> Result<Vec<RecordInDoubt>, ServiceError> {
+        let rows = self.questions().await?;
+        let asked: Vec<EhrSubject> = rows
+            .iter()
+            .map(|row| EhrSubject::new(row.namespace.as_str(), row.value.as_str()))
+            .collect();
+        let held: BTreeMap<EhrSubject, EhrId> = ehrs_of_subjects(&self.pool, &asked)
+            .await?
+            .into_iter()
+            .collect();
+        let beside = {
+            let mut conn = acquire(&self.pool).await?;
+            record_doubt::beside_a_restriction(&mut conn).await?
+        };
+        Ok(rows
+            .into_iter()
+            .zip(asked)
+            .filter_map(|(row, subject)| {
+                Some(RecordInDoubt {
+                    other_patient_restricted: row.is_among(&beside),
+                    ehr_id: *held.get(&subject)?,
+                    to_do: row.to_do()?,
+                    since: row.since.to_jiff(),
+                    patients: row.patients,
+                    stated: row.stated,
+                })
+            })
+            .collect())
+    }
+}

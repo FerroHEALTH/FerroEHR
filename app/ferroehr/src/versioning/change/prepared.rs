@@ -121,6 +121,7 @@ pub(super) fn prepare(
         deleted: None,
         subject_moved: false,
         notices: notice::CommitNotices::of(&r.notices),
+        in_doubt_since: None,
     };
     Ok(Prepared {
         r,

@@ -714,6 +714,7 @@ impl FerroEhrService {
         // reference it again. The scan covers both domains, so a blob this
         // party shared with a clinical record survives.
         self.gc_unreferenced_blobs(candidate_blobs).await;
+        self.settle_doubt_after().await;
         Ok(())
     }
 

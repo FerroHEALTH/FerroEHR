@@ -124,6 +124,20 @@ How to move a running deployment to a new release, and how long a release is sup
   a professional. A document that names its clinician as a performer is right as it is.
   The query misses a system whose identifier has no type; ask for that one by its issuer. It
   also misses a version that a later one has replaced.
+- **With an identity feed, upgrade FerroEHR before FerroPIX v0.0.80, and retry what v6.0.0-rc21
+  refused.** When a steward took two patients apart, v6.0.0-rc21 refused the message as
+  `pseudonym-held`, and the record they shared went on opening by the first one's number.
+  Stop every server of v6.0.0-rc21 before the first newer one starts. Then run
+  `ferroehr pmir list --operator <name>`, and retry each message refused as `pseudonym-held`,
+  the oldest first: `ferroehr pmir retry <id> --operator <name>`. **Until you do, such a
+  record still shows one patient's results at the other.** Afterwards the list names the
+  records that wait for a steward:
+  [a record in doubt](installation/config-integrations.md#a-record-in-doubt).
+- **With an identity feed from FerroPIX, look whether it brings pseudonyms.** FerroPIX sends them,
+  and the word that one is in question, only to a client named in the domain's
+  `subscriber_client_ids`, which is empty by default. Name FerroEHR's client there after this
+  upgrade, in the console of FerroPIX or over its operator API: a changed configuration file does
+  not reach a domain it holds already ([`[pix]`](installation/config-integrations.md#pix)).
 - **First in v6.0.0-rc22: look at the provisional professionals once**, if you allow
   `create_at_login`. A professional is created at the first login only by a grant that names
   who they are ([Just-in-time admission](policy-examples.md#just-in-time-admission)).

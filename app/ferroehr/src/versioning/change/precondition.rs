@@ -13,7 +13,7 @@ use sqlx::PgConnection;
 
 use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
-use crate::storage::version_repo::gate::{Gate, Target};
+use crate::storage::version_repo::gate::{Closed, Gate, Target};
 use crate::versioning::object_version_id::{TreeId, VersionIdError, components, object_version_id};
 
 /// The `409 Conflict` for a content write to a deactivated EHR
@@ -27,6 +27,26 @@ pub(crate) fn not_modifiable_error(ehr_id: EhrId) -> ServiceError {
         "EHR {ehr_id} is not modifiable (EHR_STATUS.is_modifiable = false); its \
          contents cannot be created, updated or deleted (RM ehr master04 §EHR Active \
          Status). Set EHR_STATUS.is_modifiable = true to reactivate it."
+    ))
+}
+
+/// The `409 Conflict` for a new document in a record of which nobody knows yet whose it
+/// is, or nobody can tell any more (#8840). A document that stands there is still changed and
+/// deleted.
+///
+/// No openEHR spec governs it: our own design.
+pub(crate) fn closed_error(ehr_id: EhrId, closed: Closed) -> ServiceError {
+    let why = match closed {
+        Closed::InDoubt => {
+            "nobody knows yet which of two patients it is of; it takes new documents again once \
+             the Patient Identity Registry says so"
+        }
+        Closed::Nobodys => "nobody can tell whose it is, so have somebody move its documents",
+    };
+    ServiceError::conflict(format!(
+        "EHR {ehr_id} takes no new document: {why}. Write the document to the record of the \
+         patient it is about, which the patient's own number opens. If they have none yet, \
+         create it."
     ))
 }
 

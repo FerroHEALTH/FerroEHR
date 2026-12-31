@@ -22,6 +22,7 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::body::{SubjectRef, named};
+use super::question::Placed;
 use super::{ChangeKind, FeedEvent, Identifier, Refusal};
 use crate::party_binding::grants::caller::patient::{self, CarriedRow};
 use crate::storage::error::StorageError;
@@ -491,6 +492,37 @@ pub(super) async fn moved_into(
         }
     }
     Ok(moved)
+}
+
+/// Those of `declarers`, the `PERSON`s that declare the pseudonym `held`, that do not
+/// have it: once its holder is named, or nobody can have it, each one that is not of the
+/// holder, and else those of the patients whose own word says so. A patient's `PERSON`s
+/// are those of their identity and of the survivors it stands merged into.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(super) async fn declared_astray(
+    conn: &mut PgConnection,
+    held: &Placed,
+    declarers: &[Uuid],
+) -> Result<Vec<Uuid>, StorageError> {
+    Ok(sqlx::query_scalar(
+        "WITH RECURSIVE line (pix_id, person_id, merged_into, has) AS ( \
+           SELECT pix_id, person_id, merged_into, pix_id IS NOT DISTINCT FROM $2 \
+             FROM pmir_identity WHERE pix_id = $2 OR pix_id = ANY ($3) \
+           UNION SELECT i.pix_id, i.person_id, i.merged_into, l.has FROM pmir_identity i \
+             JOIN line l ON i.pix_id = l.merged_into) \
+         SELECT d.id FROM unnest($1::uuid[]) d (id) \
+         WHERE NOT EXISTS (SELECT FROM line l WHERE l.has AND l.person_id = d.id) \
+           AND ($4 OR EXISTS (SELECT FROM line l WHERE NOT l.has AND l.person_id = d.id)) \
+         ORDER BY d.id",
+    )
+    .bind(declarers)
+    .bind(&held.holder)
+    .bind(&held.without)
+    .bind(held.holder.is_some() || held.nobodys)
+    .fetch_all(&mut *conn)
+    .await?)
 }
 
 /// The one `DV_IDENTIFIER.type` the patient `PERSON`s carry identifiers of

@@ -2647,7 +2647,10 @@ marks the message applied and clears its identifiers, and writes the access
 record naming `pmir-message:<id>`. The physical deletion of a `PERSON` takes it, its
 identifiers and its record subjects out of this register and marks its identities
 `erased_at`: the feed makes no `PERSON` for one again, and binds it to one somebody
-registers (#8686). A merge moves the merged `PERSON`'s
+registers (#8686). A pseudonym the Registry takes from a patient, or asks about, is a row
+of `pmir_question` from receipt on, and the look after each change of one writes the
+subject references it concerns into the clinical `record_doubt`, which the gate and the
+notices of a record read (#8840). A merge moves the merged `PERSON`'s
 record subjects onto the survivor's; an unmerge, read from `active` true with
 no `replaced-by` link, moves the recorded ones back from the `PERSON` that
 holds them by then, through every merge that followed; an update makes the

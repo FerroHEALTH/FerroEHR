@@ -265,6 +265,34 @@ identifier already, it takes the pseudonym and none is made. The new
 application asks the index, unless you set [`pix.demographics`](#pix). A pseudonym that another patient's
 `PERSON` declares is never moved, but by a merge and its revert.
 
+**FerroPIX sends no pseudonym until you name FerroEHR's client.** It puts the pseudonyms of a
+domain, and the question whose one is, only in the feed of a client in the domain's
+`subscriber_client_ids`. Name the client of `[pix.endpoint]` there, and in
+`consumer_client_ids` or `reader_client_ids` as well:
+
+```toml
+[[pseudonym_domain]]
+namespace = "urn:oid:2.999.7.1"
+name = "Clinical domain"
+consumer_client_ids = ["ferroehr"]
+subscriber_client_ids = ["ferroehr"]
+```
+
+- **What you miss without it.** FerroEHR makes no `PERSON` for an announced patient, and a
+  merge or a link of a patient it has no `PERSON` for reaches no record. It never hears that
+  a pseudonym is in question: the record goes on opening, and nobody is told that documents
+  in it can be another patient's ([A record in doubt](#a-record-in-doubt)). Nothing is refused
+  and `ferroehr pmir list` shows nothing of it.
+- **How to see it.** Read `GET /operator/pseudonym-domains` at FerroPIX: the domain has to name
+  FerroEHR's client in `subscriber_client_ids`, and the domain's page in its console shows the
+  same list. In FerroEHR, a patient who has a pseudonym at FerroPIX and whom no application
+  registered here stays without a `PERSON`.
+- **A FerroPIX that runs already keeps the lists in its store.** It reads
+  `[[pseudonym_domain]]` only for a domain it does not have, so changing its configuration
+  file changes nothing. Change the domain in its console, or with
+  `PATCH /operator/pseudonym-domains/{id}`, which takes the three lists together and a
+  `reason`. FerroPIX then sends the pseudonyms that exist already.
+
 **Names in FerroEHR are your choice.** By default the feed writes no name, date
 of birth or sex: the index knows who is behind a pseudonym, and FerroEHR does not.
 With `pix.demographics = true` the feed also writes the name, the date of birth and
@@ -374,7 +402,11 @@ nobody's or their own, never to another patient's:
   taken for the new holder's. If the Registry may not know a patient by an identifier on
   their `PERSON`, put that right before you switch the feed on.
 - A pseudonym announced for a patient whose `PERSON` declares another one of the domain,
-  which neither the message nor a merge explains, is refused as `pseudonym-held`.
+  which neither the message, the Registry nor a merge explains, is refused as
+  `pseudonym-held`.
+- A pseudonym the Registry announced for a patient before and leaves out of a later
+  message is taken off their `PERSON`, from receipt on: see
+  [a record in doubt](#a-record-in-doubt).
 - A merge into a patient without a `PERSON` leaves the merged patient's own with them,
   and the undoing gives it back. A pseudonym announced for the survivor meanwhile is
   refused as `pseudonym-held`: have the Registry undo the merge and make it again, and
@@ -637,6 +669,82 @@ client_secret_file = "/run/secrets/pix-client"
 is stored, the binding of an identity to its `PERSON`, the split at receipt,
 the refusals and their retry and settlement. PMIR 1.6.0 §2:3.93.4.1.3 leaves a Consumer's handling of a
 message to its capabilities.
+
+### A record in doubt
+
+A pseudonym can be of either of two patients who were held for one person while it was
+made. The record under it is in doubt until a steward answers at the index. FerroPIX says
+so in its messages, and says whether the pseudonym stays with its patient meanwhile. From
+another index a pseudonym counts as in doubt once it is left out of its patient's list.
+What one patient's message says is about that patient: the pseudonym leaves another one
+only when theirs says so, or when the index names who has it or says that nobody can tell.
+
+| Until the answer | The pseudonym stays with its patient | It is at neither patient |
+|---|---|---|
+| The record in doubt | opens by that patient's number and takes new documents | opens by neither number, from the receipt of the message on, and takes no new document (`409`) |
+| A document that stands in it | can be changed and deleted | can be changed and deleted |
+| A restriction of processing on the whole record of the other patient | does not close it: [read what that means](#a-restriction-and-a-record-in-doubt) | holds for it too, as a row of its own in the register, and ends with the one it follows |
+| An erasure of one of the two | the other patient's leaves it; their own erases it with every document in it, also one that is the other patient's, so ask the steward first | leaves it, since it can be the other one's |
+
+Both patients' own records, and the record in doubt where it opens, say `record-in-doubt`
+with the day
+([what holds of the whole record](../using-the-api/resources.md#what-holds-of-the-whole-record)):
+documents there can be another patient's, and documents of the patient can be missing.
+
+The answer comes from the index. When it is one patient's, the record opens by that
+patient's number. When the index says `neither`, nobody can tell any more whose it is, and
+documents of both can stand in it. It opens for nobody and takes no new document, the
+notice stays at both patients, and so does a restriction it follows, for as long as the
+record exists: have somebody move its documents. FerroEHR has no command yet that ends it
+afterwards, which comes with [#8847](https://github.com/FerroHEALTH/FerroEHR/issues/8847).
+
+When the index deletes the patient who has the record, the question ends and the record
+stays as it is. **Documents of the other patient can still stand in it, and nobody is told
+any more.** When it deletes the other one, or either one while the record is at neither,
+the question stays until somebody answers.
+
+#### A restriction and a record in doubt
+
+A record its patient still has stays open for their care when the *other* patient has a
+restriction of processing. **Documents of the restricted patient can stand in it until the
+steward answers.** `ferroehr pmir list` marks it with `other_patient_restricted`, so ask
+the steward first about these. When the answer is that the record is the restricted
+patient's, the restriction is in force on it before it opens by their number, and ends
+when theirs is lifted. After the answer you can lift it on this record alone. Tell the
+patient first (GDPR Art. 18(3)).
+
+While the record is at neither patient, or nobody can tell whose it is, a lift on it does
+not last: it answers `204`, and the restriction is back at once. It ends with the patient's
+own.
+
+The ground is GDPR Art. 18(2): restricted data may be processed "for the protection of the
+rights of another natural or legal person", here the care of the patient who has the
+record. The controller tells the restricted patient so.
+
+A restriction that stood on the record before the two were taken apart stays on that
+record alone. The patient who gets a new record has none there, although it may be theirs:
+have an operator look, and restrict that record too.
+
+#### A Registry that does not say what is in question
+
+Without the extension in its messages a question ends when a later message states the
+pseudonym for a patient. FerroEHR has no command that ends it: ask the Registry to send
+that patient again. The erasure of one of the two patients does not yet say in its answer
+that a record in doubt can hold documents of theirs, so read `ferroehr pmir list` first.
+Both come with [#8847](https://github.com/FerroHEALTH/FerroEHR/issues/8847).
+
+#### What waits for a person
+
+`ferroehr pmir list --operator <name>` shows under `records_in_doubt` what waits for a
+person. The `pmir_records_in_doubt` gauge counts it, with the label
+`other_patient_restricted`, and the alerts `RecordInDoubt` and
+`RecordInDoubtOfRestrictedPatient` in `docker/observability/alerts.yml` read it:
+
+| `to_do` | What to do |
+|---|---|
+| `open` | look with a clinician whose results they are, and have a steward answer it at the index |
+| `nobody-can-tell` | nobody can tell whose it is: have somebody move its documents |
+| `still-to-erase` | the record is of a patient who was erased meanwhile: erase it (`DELETE /admin/ehr/{ehr_id}`) |
 
 ## `[record.change_feed]`
 

@@ -1,0 +1,50 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The restriction a record gets because a patient it can be of has one (#8840).
+//!
+//! What either patient had restricted (GDPR Art. 18, `docs/law/eu/gdpr/text.html`) may
+//! stand in a record that opens for neither of them. It gets a row of its own in the
+//! register, which names the one it follows and ends with it, or once the record turns
+//! out to be somebody else's. A record its patient still has stays open for their care.
+//! No openEHR spec governs it: our own design.
+
+use crate::db::acquire::acquire;
+use crate::error::ServiceError;
+use crate::service::FerroEhrService;
+use crate::service::admin::marks::RESTRICTION;
+use crate::storage::{marks, record_doubt};
+use crate::system_log::event::EventActionCode;
+
+impl FerroEhrService {
+    /// Gives each record the restrictions of the patients it can be of, or was found to be
+    /// of, and ends the ones that follow nothing any more. Doing it twice changes nothing.
+    ///
+    /// # Errors
+    /// `exception` for a failure of the store, and the refusal of an access record that
+    /// cannot be written; what was done before stays done.
+    pub(in crate::service) async fn follow_restrictions(&self) -> Result<(), ServiceError> {
+        let (missing, ended) = {
+            let mut conn = acquire(&self.pool).await?;
+            (
+                record_doubt::restrictions_to_follow(&mut conn).await?,
+                record_doubt::restrictions_that_end(&mut conn).await?,
+            )
+        };
+        for one in missing {
+            let mut conn = self.recorded_conn(&self.pool).await?;
+            let mut tx = conn.begin().await.map_err(ServiceError::Database)?;
+            record_doubt::follow(&mut tx, &one).await?;
+            let record = self.mark_record(EventActionCode::Create, one.ehr_id, None, RESTRICTION);
+            self.commit_act_recorded(tx, vec![record]).await?;
+        }
+        for (ehr_id, ids, at) in ended {
+            let held = marks::restrictions(&self.pool, ehr_id).await?;
+            for mut row in held.into_iter().filter(|row| ids.contains(&row.id)) {
+                row.lifted_at = Some(at.to_jiff());
+                self.put_restriction(row).await?;
+            }
+        }
+        Ok(())
+    }
+}

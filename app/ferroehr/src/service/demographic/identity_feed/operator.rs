@@ -23,10 +23,11 @@
 use serde::Serialize;
 use uuid::Uuid;
 
-use super::Refusal;
 use super::apply::APPLY_LOCK;
+use super::in_doubt::RecordInDoubt;
 use super::receive::CHANNEL;
 use super::standing::Standing;
+use super::{FeedEvent, Refusal};
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
@@ -105,6 +106,8 @@ impl Decision {
 pub struct RefusedList {
     /// The refused messages still to settle, oldest first.
     pub messages: Vec<RefusedMessage>,
+    /// The records whose pseudonym was in question and that wait for a person.
+    pub records_in_doubt: Vec<RecordInDoubt>,
     /// Whether the feed is whole, and the last period it was not.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub feed: Option<Standing>,
@@ -138,6 +141,15 @@ type RefusedRow = (
     Option<jiff_sqlx::Timestamp>,
     i32,
     Vec<String>,
+);
+
+/// The state, the sequence, the identities and the events of a stored message, which one that
+/// is done with keeps no more.
+type Stored = (
+    String,
+    i64,
+    Vec<String>,
+    Option<sqlx::types::Json<Vec<FeedEvent>>>,
 );
 
 impl FerroEhrService {
@@ -197,6 +209,7 @@ impl FerroEhrService {
         drop(conn);
         Ok(RefusedList {
             messages: listed,
+            records_in_doubt: self.records_in_doubt().await?,
             feed: self.pmir_standing().await?,
         })
     }
@@ -240,15 +253,15 @@ impl FerroEhrService {
             .execute(&mut *tx)
             .await
             .map_err(StorageError::from)?;
-        let row: Option<(String, i64, Vec<String>)> = sqlx::query_as(
-            "SELECT state, sequence, identities FROM pmir_message \
+        let row: Option<Stored> = sqlx::query_as(
+            "SELECT state, sequence, identities, events FROM pmir_message \
              WHERE message_id = $1 FOR UPDATE",
         )
         .bind(message_id)
         .fetch_optional(&mut *tx)
         .await
         .map_err(StorageError::from)?;
-        let (state, sequence, identities) = row.ok_or_else(|| missing(message_id))?;
+        let (state, sequence, identities, events) = row.ok_or_else(|| missing(message_id))?;
         if state != "refused" {
             return Err(ServiceError::conflict(format!(
                 "the ITI-93 message {message_id} is {state}, not refused: only a refused message \
@@ -275,6 +288,11 @@ impl FerroEhrService {
                  state of one of its identities: applying {message_id} now would roll that \
                  identity back, so settle it"
             )));
+        }
+        // NOTE: our own design (#8840), an answer v6.0.0-rc21 refused is held from here on, so its
+        // restriction is in force before it opens a record (GDPR Art. 18).
+        if let Some(events) = events {
+            Self::withhold_splits(&mut tx, message_id, &events.0).await?;
         }
         sqlx::query(
             "UPDATE pmir_message SET state = 'received', reason = NULL, \
