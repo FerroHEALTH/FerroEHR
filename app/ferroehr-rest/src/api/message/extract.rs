@@ -301,7 +301,8 @@ guarded_handler! {
                                  `references-dropped=<count>` counts the references a \
                                  FOLDER lost to the import that the caller may read, \
                                  and `references-not-judged=<count>` the FOLDERs that \
-                                 got a new latest version, on every such import: \
+                                 got a new latest version, on every such import \
+                                 where this server decides what a caller may read: \
                                  whether another reference went is not told."),
                  ("Link" = String,
                   description = "OUR EXTENSION: one link per FOLDER counted in \

@@ -65,12 +65,15 @@ subsequent commit of that same body re-offloads cleanly.
 ## A document that names an image without bringing it
 
 A document can carry the `uri` of an image alone, as a read without
-`expand_multimedia` returns it. For a URI of this server's own bucket FerroEHR asks
-the object store before it stores the document:
+`expand_multimedia` returns it. For a URI of this server's own bucket FerroEHR looks
+at what you may read, and then asks the object store, before it stores the document:
 
-- **The store holds the image:** the document is stored.
-- **The store does not hold it:** the answer is `422` and nothing is stored. Send the
-  image as `data`, without `uri`.
+- **You may read a document of the same EHR that holds the image,** or another version of
+  the same CONTRIBUTION brings it: the document is stored.
+- **For any other image** the answer is `422` and nothing is stored, whether the object
+  store holds it or not. Send the image as `data`, without `uri`. That also holds for a
+  document of a new EHR and for a party.
+- **The store has lost it:** a document that names it anew is a `422` too.
 - **An earlier version of the same document names it too,** and the store has lost it: the
   new version is stored, so a correction never fails for a lost image. The answer says
   `ferroehr-notices: image-missing=1`, and the
@@ -81,7 +84,8 @@ the object store before it stores the document:
 
 A URI of any other place is a reference outside the record (RM `DV_MULTIMEDIA.uri`).
 FerroEHR stores it as it is and does not look there. When the object store gives no answer
-for a newly named image, the commit is refused with `503`. No openEHR specification governs
+for a newly named image, the commit is refused with `503` and a `Retry-After` of 30 seconds. An
+import follows its own rule ([Messaging](messaging.md)). No openEHR specification governs
 where an image is kept: this is FerroEHR's own design.
 
 If the object store is unreachable, both halves of the path fail loudly rather
