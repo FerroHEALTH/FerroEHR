@@ -207,21 +207,25 @@ async fn what_a_refused_part_splits_stays_closed() {
     let svc = consumer(&db).await;
     let of = holder(&svc).await;
     let known = Patient::registered(&svc).await;
-    let both = states(&known.pix, &["NAT-1", "NAT-2"], &[&known.pseudonym]);
+    let both = states(&known.pix, &["NAT-KEPT", "NAT-LEFT"], &[&known.pseudonym]);
     receive(&svc, "known", &[both]).await;
     applied(&svc).await;
-    assert_ne!(trc(&svc, NATIONAL, "NAT-2").await, [], "it opens");
+    assert_ne!(trc(&svc, NATIONAL, "NAT-LEFT").await, [], "it opens");
 
     let others = alone(2);
-    let less = states(&known.pix, &["NAT-1"], &[&known.pseudonym, &of.pseudonym]);
+    let less = states(
+        &known.pix,
+        &["NAT-KEPT"],
+        &[&known.pseudonym, &of.pseudonym],
+    );
     let mut load = told(&others);
     load.push(less);
     receive(&svc, "load", &load).await;
-    assert_eq!(trc(&svc, NATIONAL, "NAT-2").await, [], "from receipt");
+    assert_eq!(trc(&svc, NATIONAL, "NAT-LEFT").await, [], "from receipt");
     turns(&svc).await;
 
     assert_refused(&svc, &[&[&known.pix]]).await;
-    assert_eq!(trc(&svc, NATIONAL, "NAT-2").await, [], "still closed");
+    assert_eq!(trc(&svc, NATIONAL, "NAT-LEFT").await, [], "still closed");
     assert_worked_in(&db, &others).await;
 }
 
