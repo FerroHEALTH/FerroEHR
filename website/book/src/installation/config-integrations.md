@@ -648,6 +648,8 @@ A pseudonym can be of either of two patients who were held for one person while 
 made. The record under it is in doubt until a steward answers at the index. FerroPIX says
 so in its messages, and says whether the pseudonym stays with its patient meanwhile. From
 another index a pseudonym counts as in doubt once it is left out of its patient's list.
+What one patient's message says is about that patient: the pseudonym leaves another one
+only when theirs says so, or when the index names who has it or says that nobody can tell.
 
 | Until the answer | The pseudonym stays with its patient | It is at neither patient |
 |---|---|---|
@@ -662,9 +664,15 @@ with the day
 documents there can be another patient's, and documents of the patient can be missing.
 
 The answer comes from the index. When it is one patient's, the record opens by that
-patient's number. When it is nobody's, it opens for nobody and takes no new document.
+patient's number. When the index says `neither`, nobody can tell any more whose it is, and
+documents of both can stand in it. It opens for nobody and takes no new document, the
+notice stays at both patients, and so does a restriction it follows, for as long as the
+record exists: have somebody move its documents. FerroEHR has no command yet that ends it
+afterwards, which comes with [#8847](https://github.com/FerroHEALTH/FerroEHR/issues/8847).
+
 When the index deletes the patient who has the record, the question ends and the record
-stays as it is. When it deletes the other one, or either one while the record is at neither,
+stays as it is. **Documents of the other patient can still stand in it, and nobody is told
+any more.** When it deletes the other one, or either one while the record is at neither,
 the question stays until somebody answers.
 
 #### A restriction and a record in doubt
@@ -675,6 +683,14 @@ steward answers.** `ferroehr pmir list` marks it with `other_patient_restricted`
 the steward first about these. When the answer is that the record is the restricted
 patient's, the restriction is in force on it before it opens by their number, and ends
 when theirs is lifted.
+
+The ground is GDPR Art. 18(2): restricted data may be processed "for the protection of the
+rights of another natural or legal person", here the care of the patient who has the
+record. The controller tells the restricted patient so.
+
+A restriction that stood on the record before the two were taken apart stays on that
+record alone. The patient who gets a new record has none there, although it may be theirs:
+have an operator look, and restrict that record too.
 
 #### A Registry that does not say what is in question
 
@@ -694,7 +710,7 @@ person. The `pmir_records_in_doubt` gauge counts it, with the label
 | `to_do` | What to do |
 |---|---|
 | `open` | look with a clinician whose results they are, and have a steward answer it at the index |
-| `belongs-to-nobody` | decide what becomes of the record |
+| `nobody-can-tell` | nobody can tell whose it is: have somebody move its documents |
 | `still-to-erase` | the record is of a patient who was erased meanwhile: erase it (`DELETE /admin/ehr/{ehr_id}`) |
 
 ## `[record.change_feed]`

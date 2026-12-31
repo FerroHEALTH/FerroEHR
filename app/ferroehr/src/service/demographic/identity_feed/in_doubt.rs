@@ -33,8 +33,8 @@ use crate::telemetry::metrics::OTHER_PATIENT_RESTRICTED;
 pub enum ToDo {
     /// Nobody knows yet whose it is: a steward of the Registry answers it.
     Open,
-    /// It is of none of the patients: somebody decides what becomes of it.
-    BelongsToNobody,
+    /// Nobody can tell whose it is: somebody moves its documents.
+    NobodyCanTell,
     /// It is of a patient who was erased while nobody knew that.
     StillToErase,
 }
@@ -67,12 +67,15 @@ struct Row {
     patients: Vec<String>,
     since: jiff_sqlx::Timestamp,
     stated: bool,
-    /// The `PERSON`s of the patients it can be of.
+    /// The `PERSON`s of the patients it can be of; of its patient alone once the answer
+    /// named them.
     persons: Vec<Uuid>,
-    /// The `PERSON` of the patient the answer named.
-    holders: Vec<Uuid>,
+    /// Whether the answer says whose it is not, and nothing yet of whose it is.
+    unnamed: bool,
     /// Whether it opens for whoever a `PERSON` declares it for.
     opens: bool,
+    /// Whether that is a patient the Registry still knows, whose own word can come.
+    awaited: bool,
     /// Whether whoever it can be of, or is of, was erased.
     erased: bool,
 }
@@ -87,21 +90,24 @@ impl Row {
         subjects.contains(&(self.namespace.clone(), self.value.to_lowercase()))
     }
 
-    /// The `PERSON`s whose records the question concerns.
-    fn concerned(&self) -> &[Uuid] {
+    /// What the record under it is to the question.
+    fn standing(&self) -> Standing {
         match self.state.as_str() {
-            "open" => &self.persons,
-            "decided" => &self.holders,
-            _ => &[],
+            "nobody" => Standing::Nobody,
+            _ if !self.opens => Standing::Closed,
+            "open" => Standing::Kept,
+            _ if self.unnamed && self.awaited => Standing::Kept,
+            _ => Standing::Answered,
         }
     }
 
     /// What a person has to do about the record; `None` when nothing.
     fn to_do(&self) -> Option<ToDo> {
         match self.state.as_str() {
-            "nobody" => Some(ToDo::BelongsToNobody),
+            "nobody" => Some(ToDo::NobodyCanTell),
             _ if self.erased => Some(ToDo::StillToErase),
             "open" => Some(ToDo::Open),
+            _ if self.unnamed && self.standing() != Standing::Answered => Some(ToDo::Open),
             _ => None,
         }
     }
@@ -109,17 +115,23 @@ impl Row {
 
 /// The questions, oldest first.
 const QUESTIONS: &str = "SELECT q.id, q.namespace, q.value, q.state, q.patients, q.since, q.stated, \
+       q.state = 'decided' AND q.holder_pix IS NULL AS unnamed, \
        ARRAY(SELECT i.person_id FROM pmir_identity i \
-              WHERE i.pix_id = ANY (q.patients) AND i.person_id IS NOT NULL) AS persons, \
-       ARRAY(SELECT i.person_id FROM pmir_identity i \
-              WHERE i.pix_id = q.holder_pix AND i.person_id IS NOT NULL) AS holders, \
+              WHERE i.person_id IS NOT NULL AND i.pix_id = ANY (CASE \
+                WHEN q.state = 'decided' AND q.holder_pix IS NOT NULL THEN ARRAY[q.holder_pix] \
+                WHEN q.state = 'decided' THEN ARRAY(SELECT unnest(q.patients) EXCEPT SELECT unnest(q.without)) \
+                ELSE q.patients END)) AS persons, \
+       EXISTS (SELECT FROM binding_record_subject b JOIN pmir_identity i ON i.person_id = b.holder_id \
+                WHERE b.namespace = q.namespace AND lower(b.subject_id) = lower(q.value)) AS awaited, \
        EXISTS (SELECT FROM binding_record_subject b \
                 WHERE b.namespace = q.namespace AND lower(b.subject_id) = lower(q.value) \
                   AND NOT EXISTS (SELECT FROM pmir_suppression s \
                         WHERE s.kind = 'subject' AND s.holder_id = b.holder_id \
                           AND s.namespace = b.namespace AND lower(s.value) = lower(b.subject_id))) AS opens, \
        (SELECT coalesce(bool_and(i.erased_at IS NOT NULL AND i.person_id IS NULL), false) \
-          FROM unnest(CASE WHEN q.holder_pix IS NULL THEN q.patients ELSE ARRAY[q.holder_pix] END) p (pix) \
+          FROM unnest(CASE WHEN q.holder_pix IS NOT NULL THEN ARRAY[q.holder_pix] \
+                 WHEN q.state = 'decided' THEN ARRAY(SELECT unnest(q.patients) EXCEPT SELECT unnest(q.without)) \
+                 ELSE q.patients END) p (pix) \
                LEFT JOIN pmir_identity i ON i.pix_id = p.pix) AS erased \
      FROM pmir_question q ORDER BY q.id";
 
@@ -134,7 +146,7 @@ impl FerroEhrService {
         let mut owners: BTreeMap<Uuid, Vec<SubjectRef>> = BTreeMap::new();
         let persons: Vec<Uuid> = rows
             .iter()
-            .flat_map(|row| row.concerned().iter().copied())
+            .flat_map(|row| row.persons.iter().copied())
             .collect::<BTreeSet<Uuid>>()
             .into_iter()
             .collect();
@@ -153,7 +165,7 @@ impl FerroEhrService {
         let mut forgotten: Vec<Uuid> = Vec::new();
         for row in &rows {
             let recorded = held.contains(&row.subject());
-            if !recorded && (row.erased || row.state == "nobody") {
+            if !recorded && (row.erased || row.unnamed || row.state == "nobody") {
                 forgotten.push(row.id);
                 continue;
             }
@@ -164,24 +176,16 @@ impl FerroEhrService {
                 standing,
                 since: row.since.to_jiff(),
             };
-            let standing = match row.state.as_str() {
-                "nobody" => Standing::Nobody,
-                _ if !row.opens => Standing::Closed,
-                "open" => Standing::Kept,
-                _ => Standing::Answered,
-            };
+            let standing = row.standing();
             let others = match standing {
                 Standing::Answered => Standing::Holder,
                 _ => Standing::Own,
             };
             doubts.insert(doubt(&row.namespace, &row.value, standing));
-            if standing == Standing::Nobody || !recorded {
+            if !recorded {
                 continue;
             }
-            let own = row
-                .concerned()
-                .iter()
-                .filter_map(|person| owners.get(person));
+            let own = row.persons.iter().filter_map(|person| owners.get(person));
             for (namespace, value) in own.flatten() {
                 if *namespace != row.namespace || *value != row.value.to_lowercase() {
                     doubts.insert(doubt(namespace, value, others));

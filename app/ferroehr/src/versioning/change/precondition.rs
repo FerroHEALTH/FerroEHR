@@ -31,7 +31,7 @@ pub(crate) fn not_modifiable_error(ehr_id: EhrId) -> ServiceError {
 }
 
 /// The `409 Conflict` for a new document in a record of which nobody knows yet whose it
-/// is, or that is of nobody (#8840). A document that stands there is still changed and
+/// is, or nobody can tell any more (#8840). A document that stands there is still changed and
 /// deleted.
 ///
 /// No openEHR spec governs it: our own design.
@@ -41,7 +41,7 @@ pub(crate) fn closed_error(ehr_id: EhrId, closed: Closed) -> ServiceError {
             "nobody knows yet which of two patients it is of; it takes new documents again once \
              the Patient Identity Registry says so"
         }
-        Closed::Nobodys => "the Patient Identity Registry says that it is of nobody",
+        Closed::Nobodys => "nobody can tell whose it is, so have somebody move its documents",
     };
     ServiceError::conflict(format!(
         "EHR {ehr_id} takes no new document: {why}. Write the document to the record of the \

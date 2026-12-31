@@ -282,6 +282,9 @@ impl FerroEhrService {
             }
         }
         let stored = self.pmir_store(sender, feed.message_id(), &events).await?;
+        if stored && !matches!(self.has_a_question(&identities(&events)).await, Ok(false)) {
+            self.settle_doubt_after().await;
+        }
         let response = ResponseId::new(&Uuid::now_v7().to_string())
             .map_err(|e| ServiceError::internal("minting the response message id", e))?;
         Ok(Received {

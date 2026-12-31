@@ -23,11 +23,11 @@
 use serde::Serialize;
 use uuid::Uuid;
 
-use super::Refusal;
 use super::apply::APPLY_LOCK;
 use super::in_doubt::RecordInDoubt;
 use super::receive::CHANNEL;
 use super::standing::Standing;
+use super::{FeedEvent, Refusal};
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
@@ -244,15 +244,16 @@ impl FerroEhrService {
             .execute(&mut *tx)
             .await
             .map_err(StorageError::from)?;
-        let row: Option<(String, i64, Vec<String>)> = sqlx::query_as(
-            "SELECT state, sequence, identities FROM pmir_message \
+        let row: Option<(String, i64, Vec<String>, sqlx::types::Json<Vec<FeedEvent>>)> =
+            sqlx::query_as(
+                "SELECT state, sequence, identities, events FROM pmir_message \
              WHERE message_id = $1 FOR UPDATE",
-        )
-        .bind(message_id)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(StorageError::from)?;
-        let (state, sequence, identities) = row.ok_or_else(|| missing(message_id))?;
+            )
+            .bind(message_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(StorageError::from)?;
+        let (state, sequence, identities, events) = row.ok_or_else(|| missing(message_id))?;
         if state != "refused" {
             return Err(ServiceError::conflict(format!(
                 "the ITI-93 message {message_id} is {state}, not refused: only a refused message \
@@ -280,6 +281,9 @@ impl FerroEhrService {
                  identity back, so settle it"
             )));
         }
+        // NOTE: our own design (#8840), an answer v6.0.0-rc21 refused is held from here on, so its
+        // restriction is in force before it opens a record (GDPR Art. 18).
+        Self::withhold_splits(&mut tx, message_id, &events.0).await?;
         sqlx::query(
             "UPDATE pmir_message SET state = 'received', reason = NULL, \
              leased_by = NULL, leased_until = NULL WHERE message_id = $1",

@@ -95,8 +95,36 @@ pub struct Ask<'a> {
 pub enum Closed {
     /// Nobody knows yet which patient it is of.
     InDoubt,
-    /// It is of none of the patients it could be of.
+    /// Nobody can tell any more which patient it is of.
     Nobodys,
+}
+
+impl Closed {
+    /// Why a record of `standing` in `record_doubt` takes no new document; `None` when it
+    /// takes them.
+    fn of(standing: &str) -> Option<Self> {
+        match standing {
+            "closed" => Some(Self::InDoubt),
+            "nobody" => Some(Self::Nobodys),
+            _ => None,
+        }
+    }
+
+    /// Why the EHR `ehr_id` takes no new document, read on `tx`, which holds its row.
+    ///
+    /// # Errors
+    /// [`StorageError::Database`] on a driver failure.
+    pub async fn read(tx: &mut PgConnection, ehr_id: EhrId) -> Result<Option<Self>, StorageError> {
+        let standing: Option<String> = sqlx::query_scalar(
+            "SELECT q.standing FROM ehr e JOIN record_doubt q ON q.value = lower(e.subject_id) \
+               AND q.namespace = e.subject_namespace \
+             WHERE e.id = $1 AND q.standing IN ('closed', 'nobody') LIMIT 1",
+        )
+        .bind(ehr_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        Ok(standing.as_deref().and_then(Self::of))
+    }
 }
 
 /// The EHR and the targets as one gate read found them.
@@ -501,14 +529,8 @@ pub async fn read(conn: &mut PgConnection, ask: Ask<'_>) -> Result<Gate, Storage
         is_modifiable,
         closed: doubt
             .as_ref()
-            .and_then(|(standing, _)| match standing.as_str() {
-                "closed" => Some(Closed::InDoubt),
-                "nobody" => Some(Closed::Nobodys),
-                _ => None,
-            }),
-        in_doubt_since: doubt
-            .filter(|(standing, _)| standing != "nobody")
-            .map(|(_, since)| since),
+            .and_then(|(standing, _)| Closed::of(standing)),
+        in_doubt_since: doubt.map(|(_, since)| since),
         restriction,
         now,
         policy: first.try_get("policy_revision")?,

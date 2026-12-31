@@ -186,8 +186,22 @@ pub(super) struct Placed {
     pub(super) subject: SubjectRef,
     /// Who has it; `None` for nobody.
     pub(super) holder: Option<String>,
+    /// The patients whose own word says that they do not have it.
+    pub(super) without: Vec<String>,
+    /// Whether nobody has it, for good.
+    pub(super) nobodys: bool,
     /// Whether the Registry said so.
     stated: bool,
+}
+
+impl Placed {
+    /// Whether the patient `pix` can have it by what is held.
+    fn can_be_of(&self, pix: &str) -> bool {
+        match &self.holder {
+            Some(holder) => holder == pix,
+            None => !self.nobodys && !self.without.iter().any(|one| one == pix),
+        }
+    }
 }
 
 /// What one message says of one pseudonym, over all its patients.
@@ -197,6 +211,8 @@ struct Said {
     state: State,
     holder: Option<String>,
     patients: BTreeSet<String>,
+    /// The patients whose own word it is that they do not have it.
+    without: Vec<String>,
     /// When the Registry says it was asked or decided; `None` when it says nothing.
     since: Option<jiff::Timestamp>,
 }
@@ -207,6 +223,9 @@ fn reference(pseudonym: &Identifier) -> SubjectRef {
 }
 
 /// What the extensions of `events` say, the newest word of each pseudonym.
+///
+/// A word is about the `Patient` that carries it: `open` without the pseudonym and
+/// `other-patient` say that this one does not have it, and nothing of who does.
 fn stated(events: &[FeedEvent]) -> Vec<Said> {
     let mut newest: BTreeMap<SubjectRef, jiff::Timestamp> = BTreeMap::new();
     for question in events.iter().flat_map(|event| &event.questions) {
@@ -237,9 +256,15 @@ fn stated(events: &[FeedEvent]) -> Vec<Said> {
                 });
                 (State::Open, has.map(|(event, _)| event.id.clone()))
             };
+            let without = words.iter().filter(|(event, word)| match word {
+                Word::OtherPatient => true,
+                Word::Open => !event.pseudonyms.iter().any(|one| reference(one) == subject),
+                Word::ThisPatient | Word::Neither => false,
+            });
             Said {
                 state,
                 holder,
+                without: without.map(|(event, _)| event.id.clone()).collect(),
                 patients: words.iter().map(|(event, _)| event.id.clone()).collect(),
                 since: Some(since),
                 subject,
@@ -286,6 +311,7 @@ async fn left_out(
                 state: holder.map_or(State::Open, |_| State::Decided),
                 holder: holder.map(|holder| holder.id.clone()),
                 patients: others.map(|other| other.id.clone()).collect(),
+                without: vec![event.id.clone()],
                 since: None,
                 subject,
             });
@@ -333,14 +359,18 @@ pub(super) async fn hold(
         let patients: Vec<&str> = said.patients.iter().map(String::as_str).collect();
         sqlx::query(
             "INSERT INTO pmir_question AS q \
-               (id, namespace, value, state, holder_pix, patients, since, stated) \
-             VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, now()), $7 IS NOT NULL) \
+               (id, namespace, value, state, holder_pix, patients, without, since, stated) \
+             VALUES ($1, $2, $3, $4, $5, $6, $8, COALESCE($7, now()), $7 IS NOT NULL) \
              ON CONFLICT (namespace, lower(value)) DO UPDATE SET \
                state = EXCLUDED.state, \
                holder_pix = CASE WHEN q.stated AND q.since = EXCLUDED.since AND q.state = EXCLUDED.state \
                  THEN COALESCE(EXCLUDED.holder_pix, q.holder_pix) ELSE EXCLUDED.holder_pix END, \
                patients = ARRAY(SELECT DISTINCT p.pix FROM unnest(q.patients || EXCLUDED.patients) \
                  AS p (pix) ORDER BY p.pix), \
+               without = CASE WHEN q.state = EXCLUDED.state AND q.stated = EXCLUDED.stated \
+                    AND (NOT q.stated OR q.since = EXCLUDED.since) \
+                 THEN ARRAY(SELECT DISTINCT p.pix FROM unnest(q.without || EXCLUDED.without) \
+                   AS p (pix) ORDER BY p.pix) ELSE EXCLUDED.without END, \
                since = CASE WHEN q.state = EXCLUDED.state AND NOT EXCLUDED.stated \
                  THEN q.since ELSE EXCLUDED.since END, \
                stated = EXCLUDED.stated \
@@ -355,14 +385,16 @@ pub(super) async fn hold(
         .bind(&said.holder)
         .bind(&patients)
         .bind(said.since.map(jiff_sqlx::ToSqlx::to_sqlx))
+        .bind(&said.without)
         .execute(&mut *conn)
         .await?;
     }
     answered(conn, events).await?;
     ended(conn, events).await?;
     let named: Vec<&str> = events.iter().map(|event| event.id.as_str()).collect();
-    let rows: Vec<(String, String, Option<String>, bool)> = sqlx::query_as(
-        "SELECT namespace, value, holder_pix, stated FROM pmir_question WHERE patients && $1 \
+    let rows: Vec<(String, String, Option<String>, Vec<String>, String, bool)> = sqlx::query_as(
+        "SELECT namespace, value, holder_pix, without, state, stated FROM pmir_question \
+         WHERE patients && $1 \
          ORDER BY id",
     )
     .bind(&named)
@@ -370,11 +402,15 @@ pub(super) async fn hold(
     .await?;
     Ok(rows
         .into_iter()
-        .map(|(namespace, value, holder, stated)| Placed {
-            subject: (namespace, value),
-            holder,
-            stated,
-        })
+        .map(
+            |(namespace, value, holder, without, state, stated)| Placed {
+                subject: (namespace, value),
+                holder,
+                without,
+                nobodys: state == State::Nobody.code(),
+                stated,
+            },
+        )
         .collect())
 }
 
@@ -403,8 +439,8 @@ async fn answered(conn: &mut PgConnection, events: &[FeedEvent]) -> Result<(), S
     Ok(())
 }
 
-/// Ends each open question about a pseudonym that the `PERSON` of a patient `events` delete
-/// declares. The Registry says no last word on it, and the record stays that `PERSON`'s. One
+/// Ends each question that names nobody about a pseudonym the `PERSON` of a patient `events`
+/// delete declares. The Registry says no last word on it, and the record stays that `PERSON`'s. One
 /// the other patient is deleted of goes on, since nobody has said whose the record is.
 async fn ended(conn: &mut PgConnection, events: &[FeedEvent]) -> Result<(), StorageError> {
     let deleted: Vec<&str> = events
@@ -417,7 +453,8 @@ async fn ended(conn: &mut PgConnection, events: &[FeedEvent]) -> Result<(), Stor
     }
     sqlx::query(
         "DELETE FROM pmir_question q USING pmir_identity i, binding_record_subject b \
-         WHERE q.state = 'open' AND i.pix_id = ANY ($1) AND i.pix_id = ANY (q.patients) \
+         WHERE (q.state = 'open' OR (q.state = 'decided' AND q.holder_pix IS NULL)) \
+           AND i.pix_id = ANY ($1) \
            AND b.holder_id = i.person_id AND b.namespace = q.namespace \
            AND lower(b.subject_id) = lower(q.value)",
     )
@@ -455,7 +492,7 @@ pub(super) fn settled(pix: &str, pseudonyms: &[Identifier], held: &[Placed]) -> 
         .filter(|pseudonym| {
             held.iter()
                 .find(|one| named(std::slice::from_ref(&one.subject), &reference(pseudonym)))
-                .is_none_or(|one| !one.stated || one.holder.as_deref() == Some(pix))
+                .is_none_or(|one| !one.stated || one.can_be_of(pix))
         })
         .cloned()
         .collect();

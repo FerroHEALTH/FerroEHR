@@ -18,12 +18,15 @@ CREATE TABLE pmir_question (
     namespace  text NOT NULL,
     value      text NOT NULL,
     -- 'open' while nobody knows whose it is, 'decided' once the Registry named its
-    -- patient, 'nobody' once it is of none of them.
+    -- patient, 'nobody' once nobody can tell any more.
     state      text NOT NULL,
-    -- The Registry's Patient.id of who has it; NULL for nobody.
+    -- The Registry's Patient.id of who has it; NULL for nobody, and while the Registry has
+    -- not said it.
     holder_pix text,
     -- The Patient.ids of everyone it can be of.
     patients   text[] NOT NULL,
+    -- Those of them whose own Patient says that they do not have it.
+    without    text[] NOT NULL,
     -- When it was asked or decided: by the Registry's own word, else when the message
     -- that left it out was received.
     since      timestamptz NOT NULL,
@@ -66,9 +69,10 @@ CREATE FUNCTION pmir_identity_forgotten() RETURNS trigger
     AS $$
 BEGIN
     NEW.announced := '[]';
-    UPDATE pmir_question SET patients = array_remove(patients, NEW.pix_id)
+    UPDATE pmir_question SET patients = array_remove(patients, NEW.pix_id),
+                             without = array_remove(without, NEW.pix_id)
      WHERE patients @> ARRAY[NEW.pix_id] AND state = 'decided'
-       AND holder_pix IS DISTINCT FROM NEW.pix_id;
+       AND (holder_pix <> NEW.pix_id OR NEW.pix_id = ANY (without));
     RETURN NEW;
 END;
 $$;

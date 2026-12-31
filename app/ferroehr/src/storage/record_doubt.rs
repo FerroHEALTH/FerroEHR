@@ -26,7 +26,7 @@ pub enum Standing {
     Kept,
     /// It opens for no patient: in doubt, or its answer is not worked in yet.
     Closed,
-    /// Of none of the patients.
+    /// Nobody can tell any more which of the patients it is of.
     Nobody,
     /// In doubt no longer: the answer named its patient.
     Answered,
@@ -144,7 +144,7 @@ pub async fn since(
 ) -> Result<Option<jiff::Timestamp>, StorageError> {
     let since: Option<jiff_sqlx::Timestamp> = sqlx::query_scalar(
         "SELECT min(since) FROM record_doubt \
-         WHERE namespace = $1 AND value = lower($2) AND standing IN ('own', 'kept', 'closed')",
+         WHERE namespace = $1 AND value = lower($2) AND standing IN ('own', 'kept', 'closed', 'nobody')",
     )
     .bind(namespace)
     .bind(value)
@@ -204,11 +204,11 @@ pub async fn restrictions_to_follow(conn: &mut PgConnection) -> Result<Vec<Follo
                 x.id AS ehr_id, r.ground, r.id AS source, d.told_at, d.standing = 'answered' AS answered \
            FROM record_doubt d \
            JOIN record_doubt o ON o.question = d.question \
-                AND (d.standing, o.standing) IN (('closed', 'own'), ('answered', 'holder')) \
+                AND (d.standing, o.standing) IN (('closed', 'own'), ('nobody', 'own'), ('answered', 'holder')) \
            JOIN ehr p ON p.subject_namespace = o.namespace \
                      AND p.subject_id IN (o.value, upper(o.value)) \
            JOIN restriction r ON r.ehr_id = p.id AND r.vo_id IS NULL AND r.lifted_at IS NULL \
-                AND (d.standing = 'closed' OR r.requested_at <= d.told_at) \
+                AND (d.standing <> 'answered' OR r.requested_at <= d.told_at) \
            JOIN ehr x ON x.subject_namespace = d.namespace \
                      AND x.subject_id IN (d.value, upper(d.value)) AND x.id <> p.id) w \
          WHERE NOT EXISTS (SELECT FROM restriction h \
@@ -240,7 +240,7 @@ pub async fn restrictions_that_end(
                  JOIN record_doubt d ON d.namespace = x.subject_namespace \
                       AND d.value = lower(x.subject_id) \
                 WHERE r.id = f.follows AND r.lifted_at IS NULL \
-                  AND (d.standing = 'closed' OR (d.standing = 'answered' AND COALESCE( \
+                  AND (d.standing IN ('closed', 'nobody') OR (d.standing = 'answered' AND COALESCE( \
                        (SELECT bool_or(o.namespace = p.subject_namespace \
                                        AND o.value = lower(p.subject_id)) \
                           FROM record_doubt o \

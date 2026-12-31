@@ -193,7 +193,7 @@ const shell: ShellWords = {
         undoneMerge: 'Dit dossier was tot {since} samengevoegd met dat van een andere patiënt',
         undoneMergeLine:
             'Documenten uit die tijd kunnen van iemand anders zijn. Controleer ze met de patiënt voordat u erop vertrouwt.',
-        inDoubt: 'Van sommige documenten is sinds {since} niet bekend van wie ze zijn',
+        inDoubt: 'Van sommige oudere documenten is nog niet bekend van wie ze zijn (gevraagd op {since})',
         inDoubtLine:
             'Documenten hier kunnen van een andere patiënt zijn, en documenten van deze patiënt kunnen ontbreken. Vraag het de patiënt en controleer de bron.',
     },
