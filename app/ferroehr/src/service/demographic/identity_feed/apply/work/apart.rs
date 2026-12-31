@@ -12,8 +12,8 @@
 use sqlx::PgConnection;
 
 use super::super::super::body::{SubjectRef, declares, named};
-use super::super::super::{plan, question};
 use super::super::super::{ChangeKind, FeedEvent, Refusal, owner};
+use super::super::super::{plan, question};
 use super::super::ApplyError;
 use super::Work;
 
