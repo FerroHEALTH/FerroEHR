@@ -74,7 +74,8 @@ An image counts as lost only when the store answers that it does not hold it, an
 server can list the bucket. When the store does not answer, when the bucket itself is
 missing, and when the bytes of an image do not match its digest, the read answers `500`.
 So the server's key needs the right to list the bucket (`s3:ListBucket`, or `List` in an
-Azure SAS token).
+Azure SAS token). Without it no image counts as lost: the read answers `500`, and the log
+says once that the object store refused the server's key.
 
 After a restore, look at which images are missing:
 
