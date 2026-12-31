@@ -103,7 +103,7 @@ pub(crate) async fn moved(
     };
     assert!(document.deleted, "it is deleted where it stood");
     let decided = document.decided.as_ref().expect("a move");
-    assert_eq!(decided.to_ehr_id, Some(to.0));
+    assert_eq!(decided.to_ehr_id, Some(to.0), "the record it went to");
     let became = decided.moved_to.as_deref().expect("the copy");
     let became = VoId(object(&became.parse().expect("a version id")));
     if !restricted(pool, to).await {
@@ -112,7 +112,7 @@ pub(crate) async fn moved(
             .await
             .expect("it is read there");
         let body = read.into_value_response().expect("a body").body;
-        assert_eq!(body["name"]["value"], "a finding");
+        assert_eq!(body["name"]["value"], "a finding", "what it says");
     }
     became
 }
