@@ -28,6 +28,7 @@ pub async fn rows(
         .persistent(false)
         .fetch_all(&mut *tx)
         .await?;
+    // NOTE: our own design (#5762), the end of a transaction that only reads: nothing is written.
     tx.commit().await?;
     Ok(rows)
 }

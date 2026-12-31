@@ -209,10 +209,11 @@ async fn clients(
                 .into());
             }
             Ok(Err(_)) | Err(_) => {
-                tracing::info!(
+                tracing::warn!(
                     key = address.key,
                     clients = held.len(),
-                    "the check of the session settings goes on with the connections it was given"
+                    "the check of the session settings is weaker: it was given fewer connections \
+                     than it asked for, so a pooler of several processes may not be seen"
                 );
                 break;
             }

@@ -11,8 +11,11 @@ How to move a running deployment to a new release, and how long a release is sup
   transaction mode and statement mode do not keep them. Give the pooler at least
   `[database] connection_budget` server connections for each instance. `ferroehr db migrate`
   and the server check this before they change anything and end with exit status `78` and the
-  key to change. With the new release at hand, `ferroehr db verify` makes the same check and
-  writes nothing: when it names a missing migration, the check has passed ([What a connection pooler must
+  key to change. `ferroehr db migrate` checks the addresses it prepares the schema on and not
+  the serving ones: when only those go through a pooler, it passes and the new server then
+  refuses. So run `ferroehr db verify` of the new release with the server's configuration
+  first. It checks every `url` and `migrate_url` and writes nothing, and when it names a
+  missing migration, the check has passed ([What a connection pooler must
   keep](installation/several-instances.md#what-a-connection-pooler-must-keep)).
 - **First in v6.0.0-rc22, and before you go to 6.0.0: the grants of each system that
   relays what people did.** A `commit_composition` grant with the origin `relay` now lists
