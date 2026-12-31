@@ -640,15 +640,16 @@ async fn under_pixm_a_contact_points_request_makes_no_pix_call() {
 /// What a caller is told whose number is one of more than one patient.
 pub(crate) const SHARED: &str = "states this patient number for more than one patient";
 
-/// The patient index states the number `id` for each of `patients` as well.
-pub(crate) async fn stated_for(pool: &sqlx::PgPool, id: &str, patients: &[&str]) {
+/// The patient index states the number `id` of the domain `issuer` for each of `patients`
+/// as well.
+pub(crate) async fn stated_for(pool: &sqlx::PgPool, (issuer, id): (&str, &str), patients: &[&str]) {
     for patient in patients {
         sqlx::query(
             "INSERT INTO party.pmir_number_claim (id, issuer, value, identifier_type, pix_id) \
              VALUES ($1, $2, $3, 'NI', $4)",
         )
         .bind(uuid::Uuid::now_v7())
-        .bind(NAMESPACE)
+        .bind(issuer)
         .bind(id)
         .bind(patient)
         .execute(pool)
@@ -666,7 +667,7 @@ async fn a_contact_point_opens_no_record_by_a_number_of_two_patients() {
     let mine = patient_ehr(&svc, "SYNTHETIC-1").await;
     let theirs = patient_ehr(&svc, "SYNTHETIC-2").await;
     let pool = db.pool();
-    stated_for(&pool, "SYNTHETIC-1", &["pix-a", "pix-b"]).await;
+    stated_for(&pool, (NAMESPACE, "SYNTHETIC-1"), &["pix-a", "pix-b"]).await;
     let credential = token(Some("SYNTHETIC-1"), PROVIDER, &json!({}));
     for ehr in [&mine, &theirs] {
         let (status, body) = send(&app, "GET", &format!("/ehr/{ehr}"), &credential, None).await;
@@ -680,14 +681,7 @@ async fn a_contact_point_opens_no_record_by_a_number_of_two_patients() {
         }
     }
     crate::party_binding_http::refusal_rows(&pool, "refused-trc-patient-mismatch", 2).await;
-    let noted: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM audit.audit_event \
-         WHERE binding_detail -> 'patient-number' = '[\"shared\"]'::jsonb",
-    )
-    .fetch_one(&pool)
-    .await
-    .expect("the access log reads");
-    assert_eq!(noted, 2, "the audit says why");
+    crate::party_binding_http::shared_number_rows(&pool, 2).await;
 
     sqlx::query("DELETE FROM party.pmir_number_claim")
         .execute(&pool)
@@ -695,4 +689,23 @@ async fn a_contact_point_opens_no_record_by_a_number_of_two_patients() {
         .expect("the index states it for one");
     let (status, body) = send(&app, "GET", &format!("/ehr/{mine}"), &credential, None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+/// Whether the number is one of two patients costs a contact point's request one statement.
+#[tokio::test]
+async fn a_contact_points_request_reads_once_whether_its_number_is_of_two_patients() {
+    let (db, svc, app) = serve(eprescription(24)).await;
+    let mine = patient_ehr(&svc, "SYNTHETIC-1").await;
+    let pool = db.pool();
+    sqlx::query("CREATE EXTENSION IF NOT EXISTS pg_stat_statements")
+        .execute(&pool)
+        .await
+        .expect("pg_stat_statements: the testkit server loads it");
+    let read = "SELECT EXISTS (SELECT FROM pmir_number_claim c";
+    let before = crate::cold_start_burst::calls(&pool, read).await;
+    let credential = token(Some("SYNTHETIC-1"), PROVIDER, &json!({}));
+    let (status, body) = send(&app, "GET", &format!("/ehr/{mine}"), &credential, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let after = crate::cold_start_burst::calls(&pool, read).await;
+    assert_eq!(after - before, 1, "one read of the claims");
 }

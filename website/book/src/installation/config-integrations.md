@@ -722,18 +722,21 @@ typing error at one source. FerroEHR then applies the message without that numbe
 - **A caller who has the number and nothing else gets no record by it**: a MyHealth@EU
   [contact point](../identity-providers.md#the-myhealtheu-contact-point-route) and a
   credential that attests care under an agreement of `attested_care`. They cannot check
-  whose record it is. The refusal says why, also in place of an empty query result, and it
-  holds for the partner of the first patient too. A carer with a stored relation, an access
+  whose record it is. The refusal says why, also in place of an empty query result where
+  their access rests on care, and it holds for the partner of the first patient too. A carer with a stored relation, an access
   with a justification such as an emergency, and the patients themselves reach the record as
   before.
 - A number neither patient had here opens nobody's record while both have a `PERSON`. When
-  one of them has none, it opens the other one's record, with the notice.
+  one of them has none, it opens the other one's record, with the notice. There is no
+  notice when the Registry stated it for the one without a `PERSON` before the other one
+  got it: FerroEHR keeps no number of a patient it has no `PERSON` of.
 - When the patient who has it is merged into another one, the survivor keeps it, with the
   notice.
 
 `ferroehr pmir list --operator <name>` shows under `numbers_of_two` the domain, the
 patient whose record the number opens (`opens_for`, `ehr_ids`) and who else it is stated
-for (`also_stated_for`), and never the number. The `pmir_numbers_of_two` gauge counts
+for (`also_stated_for`), and never the number. `by_number_alone` is `refused`: a partner who
+has the number and nothing else gets no record by it. The `pmir_numbers_of_two` gauge counts
 them, and the alert `NumberOfTwoPatients` reads it. **Have a steward correct it at the
 Registry.** There is nothing to do in FerroEHR: once the Registry states the number for one
 of the two, that one has it after the next look of the feed, within some ten seconds.

@@ -283,6 +283,7 @@ impl FerroEhrService {
         let mut outcome = QueryOutcome::plain(result_set_json(aql, &executed, name, result));
         outcome.served_ehrs = served_ehrs;
         outcome.served_rows = served_rows;
+        outcome.may_leave_out = ehr_access.may_leave_out();
         outcome.served_origins = served_origins;
         outcome.origin_count = origin_count;
         outcome.accessed = Some(accessed);

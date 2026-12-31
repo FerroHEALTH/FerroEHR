@@ -415,6 +415,11 @@ async fn an_attestation_admits_only_for_its_subject_while_current_under_a_named_
     }
 }
 
+/// The patient index states the number of [`PATIENT`] for two others as well.
+async fn state_for_two(pool: &PgPool) {
+    crate::contact_point_http::stated_for(pool, (PATIENTS, PATIENT), &["pix-a", "pix-b"]).await;
+}
+
 /// The attested caller knows the patient by the number alone. One the patient index states
 /// for two patients admits nothing, and the refusal says why, until the
 /// index states it for one (#8857).
@@ -427,7 +432,7 @@ async fn an_attestation_by_a_number_of_two_patients_admits_nothing_and_says_so()
     let attested = token(&target, Some(PATIENT), 600);
     assert_eq!(read(&app, &target, &attested).await, StatusCode::OK);
 
-    crate::contact_point_http::stated_for(&pool, PATIENT, &["pix-a", "pix-b"]).await;
+    state_for_two(&pool).await;
     let request = common::req("GET", format!("{BASE}/ehr/{target}"))
         .auth(&attested)
         .accept("application/json");
@@ -435,12 +440,63 @@ async fn an_attestation_by_a_number_of_two_patients_admits_nothing_and_says_so()
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert!(body.contains(crate::contact_point_http::SHARED), "{body}");
     assert!(!body.contains(PATIENT), "no number in it: {body}");
+    crate::party_binding_http::shared_number_rows(&pool, 1).await;
 
     sqlx::query("DELETE FROM party.pmir_number_claim")
         .execute(&pool)
         .await
         .expect("the index states it for one");
     assert_eq!(read(&app, &target, &attested).await, StatusCode::OK);
+}
+
+/// The answer to an attested caller's query for the documents of the EHR of [`PATIENT`],
+/// which holds none, under `policy` over the agreement `ROLE` it names; `shared` when the
+/// patient index states the number for two others as well.
+async fn empty_query(policy: fn(Value) -> Value, shared: bool) -> (StatusCode, String) {
+    const QUERY: &str = "patient/aql-*.s";
+    let terms = agreement().also("read_scope", QUERY);
+    let (_db, pool, svc, app) = Box::pin(serve_under(false, None, terms)).await;
+    let target = patient_ehr(&svc, PATIENT).await;
+    let role = agreement_role(&pool).await;
+    commit(&svc, &policy(naming(&role, Some(FEDERATION)))).await;
+    if shared {
+        state_for_two(&pool).await;
+    }
+    let mut claims = claims_in_role(&target, Some(PATIENT), 600, None);
+    claims["scope"] = json!(format!("{READ} {QUERY}"));
+    let request = common::req("POST", format!("{BASE}/query/aql"))
+        .auth(&common::bearer(&claims))
+        .accept("application/json")
+        .header("openehr-ehr-id", &target)
+        .json(json!({ "q": "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c" }).to_string());
+    let (status, body) = common::send_body(&app, request.build()).await;
+    assert!(!body.contains(PATIENT), "no number in it: {body}");
+    (status, body)
+}
+
+/// An empty answer says that nothing is recorded. A caller who holds no record by a number
+/// of two patients is told so instead (#8857).
+#[tokio::test]
+async fn an_empty_query_by_a_number_of_two_patients_is_refused_with_its_reason() {
+    let care_only = |named| policy(Some(named));
+    let (status, body) = Box::pin(empty_query(care_only, false)).await;
+    assert_eq!(status, StatusCode::OK, "nothing is recorded: {body}");
+    let (status, body) = Box::pin(empty_query(care_only, true)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert!(body.contains(crate::contact_point_http::SHARED), "{body}");
+}
+
+/// Where the policy asks no care of the caller, the number opened nothing for them, and
+/// their empty answer is true.
+#[tokio::test]
+async fn an_empty_query_that_needs_no_care_is_answered_beside_a_number_of_two_patients() {
+    let no_care = |named| {
+        let mut body = policy(Some(named));
+        body.as_object_mut().map(|body| body.remove("rules"));
+        body
+    };
+    let (status, body) = Box::pin(empty_query(no_care, true)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
 }
 
 /// An attestation under an agreement the policy does not name admits

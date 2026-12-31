@@ -107,6 +107,11 @@ pub struct QueryOutcome {
     /// much was disclosed, counted where the rows are rather than re-read from
     /// the assembled document.
     pub served_rows: u64,
+    /// Whether the caller's access may have left out data the store holds, so no rows do not
+    /// say that there are none ([`AccessCondition::may_leave_out`]).
+    ///
+    /// [`AccessCondition::may_leave_out`]: crate::access_eval::condition::AccessCondition::may_leave_out
+    pub may_leave_out: bool,
     /// The distinct origins of the data the served rows came from (EHDS
     /// Annex II 3.2(e), #3212), capped; empty when no version row could be
     /// attributed (see `crate::aql::sql::ACCESS_EHR_PREFIX` for the shapes).
@@ -164,6 +169,7 @@ impl QueryOutcome {
             result_set,
             served_ehrs: Vec::new(),
             served_rows: 0,
+            may_leave_out: true,
             served_origins: Vec::new(),
             origin_count: 0,
             accessed: None,

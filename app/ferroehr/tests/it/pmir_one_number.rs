@@ -165,6 +165,7 @@ async fn a_number_of_two_patients_stays_with_the_one_who_has_it() {
     assert_eq!(number.opens_for.as_ref(), Some(&two.first.0));
     assert_eq!(number.also_stated_for, std::slice::from_ref(&two.second.0));
     assert_eq!(number.ehr_ids, [two.first.2]);
+    assert_eq!(number.by_number_alone, "refused", "what a partner gets");
     let wire = serde_json::to_string(&listed).expect("the list writes");
     assert!(!wire.contains("NAT-N"), "no number in it: {wire}");
     assert_eq!(left(&svc).await, 0, "nobody is left with it yet");

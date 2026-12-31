@@ -454,6 +454,25 @@ pub(crate) async fn refusal_rows(
     panic!("fewer than {count} {binding} records were stored");
 }
 
+/// Waits until `count` access records say that the patient's number is one of two.
+pub(crate) async fn shared_number_rows(pool: &sqlx::PgPool, count: i64) {
+    let mut noted = 0;
+    for _ in 0..50 {
+        noted = sqlx::query_scalar(
+            "SELECT count(*) FROM audit.audit_event \
+             WHERE binding_detail -> 'patient-number' = '[\"shared\"]'::jsonb",
+        )
+        .fetch_one(pool)
+        .await
+        .expect("the access log reads");
+        if noted >= count {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert_eq!(noted, count, "the audit says why");
+}
+
 /// Every refusal of the login binding becomes an access record through the
 /// gated path, carrying its binding code and the party it names (#5119).
 #[tokio::test]

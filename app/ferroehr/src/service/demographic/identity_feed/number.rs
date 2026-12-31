@@ -57,6 +57,9 @@ pub struct NumberOfTwo {
     pub ehr_ids: Vec<EhrId>,
     /// The Registry's `Patient.id`s of the other patients it is stated for.
     pub also_stated_for: Vec<String>,
+    /// What a caller gets who has the number and nothing else, a contact point or a partner
+    /// that attests care ([`FerroEhrService::stated_patient`]).
+    pub by_number_alone: &'static str,
 }
 
 /// One number of more than one patient as the party store holds it.
@@ -373,6 +376,7 @@ impl FerroEhrService {
                     opens_for: row.holder,
                     ehr_ids: ehrs.into_iter().collect(),
                     also_stated_for: row.claimants,
+                    by_number_alone: "refused",
                 }
             })
             .collect())
