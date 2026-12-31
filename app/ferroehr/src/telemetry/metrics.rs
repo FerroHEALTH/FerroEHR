@@ -93,6 +93,11 @@ pub const PMIR_UNDONE_MERGES_OPEN: &str = "pmir_undone_merges_open";
 /// For how long the PMIR feed may have missed changes, 0 while it is whole,
 /// sampled as a gauge.
 pub const PMIR_FEED_BEHIND: &str = "pmir_feed_behind";
+/// Whether the journal of withdrawals takes no act, 1 or 0 (`store`), sampled as a gauge.
+pub const WITHDRAWAL_JOURNAL_UNWRITABLE: &str = "withdrawal_journal_unwritable";
+/// Acts in force that wait for their line in the journal of withdrawals (`store`),
+/// sampled as a gauge.
+pub const WITHDRAWAL_JOURNAL_WAITING: &str = "withdrawal_journal_waiting";
 /// Process start time, unix seconds.
 pub const PROCESS_START_TIME: &str = "process_start_time";
 /// Build identity, always `1`, carrying `version`/`git_sha`/`rm_version`.
@@ -213,6 +218,10 @@ pub struct Metrics {
     pub pmir_undone_merges_open: Gauge<u64>,
     /// For how long the PMIR feed may have missed changes, 0 while it is whole.
     pub pmir_feed_behind: Gauge<u64>,
+    /// Whether the journal of withdrawals takes no act, 1 or 0.
+    pub withdrawal_journal_unwritable: Gauge<u64>,
+    /// Acts in force that wait for their line in the journal of withdrawals.
+    pub withdrawal_journal_waiting: Gauge<u64>,
 }
 
 impl Metrics {
@@ -359,6 +368,14 @@ impl Metrics {
                 .with_description(
                     "Seconds since when the patient identity feed may miss changes, 0 while whole",
                 )
+                .build(),
+            withdrawal_journal_unwritable: meter
+                .u64_gauge(WITHDRAWAL_JOURNAL_UNWRITABLE)
+                .with_description("1 while the journal of withdrawals takes no act, by store")
+                .build(),
+            withdrawal_journal_waiting: meter
+                .u64_gauge(WITHDRAWAL_JOURNAL_WAITING)
+                .with_description("Acts in force that the journal does not hold yet, by store")
                 .build(),
         }
     }

@@ -365,6 +365,49 @@ async fn a_new_result_is_withheld_from_the_person_until_a_professional_releases_
     );
 }
 
+/// Regulation (EU) 2025/327 Art. 3(1) and 3(3), GDPR Art. 18(3): what ends a delay or a
+/// restriction takes nothing from the person, so it waits for no journal of withdrawals
+/// ([recovery], our own design, #8361). What begins one does, and says it is not in force.
+#[tokio::test]
+async fn a_hold_and_a_restriction_end_while_the_journal_cannot_be_written() {
+    let (_db, pool, _svc, app) = app(true).await;
+    let (ehr, vo) = record(&app, &pool).await;
+    let person = patient(&ehr);
+    let document = json!({ "ehr_id": ehr, "vo_id": vo });
+    let hold = json!({ "ehr_id": ehr, "vo_id": vo, "note": "to discuss" });
+    let restriction = json!({ "ehr_id": ehr, "ground": "gdpr-18-1-a" });
+    let (status, answer) = admin(&app, "restriction", &restriction).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{answer}");
+    sqlx::query("UPDATE clinical.withdrawal_head SET kept = true, refusing = true")
+        .execute(&pool)
+        .await
+        .expect("the store notes it");
+
+    for (path, body) in [
+        ("access-delay/release", &document),
+        ("restriction/lift", &json!({ "ehr_id": ehr })),
+    ] {
+        let (status, answer) = admin(&app, path, body).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{path}: {answer}");
+    }
+    assert_eq!(read(&app, &ehr, &vo, &person).await, StatusCode::OK);
+    let noted: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM clinical.withdrawal_note WHERE object_id = $1::uuid",
+    )
+    .bind(&ehr)
+    .fetch_one(&pool)
+    .await
+    .expect("a count");
+    assert_eq!(noted, 2, "the line of each follows");
+
+    for (path, body) in [("access-delay", &hold), ("restriction", &restriction)] {
+        let (status, answer) = admin(&app, path, body).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{path}: {answer}");
+        assert!(answer.contains("NOT in force"), "{path}: {answer}");
+    }
+    assert_eq!(read(&app, &ehr, &vo, &person).await, StatusCode::OK);
+}
+
 /// A hold ends by itself at its limit (Art. 3(3): "for a limited period of
 /// time"): the person then reads the composition, and the expiry is recorded
 /// once.

@@ -26,7 +26,7 @@ use openehr_rm::draft::access_control::terminology::{
 };
 
 /// The process's provider with the shipped instruments installed on it.
-fn recorder() -> &'static Telemetry {
+pub(crate) fn recorder() -> &'static Telemetry {
     static TELEMETRY: OnceLock<Telemetry> = OnceLock::new();
     TELEMETRY.get_or_init(|| {
         let telemetry = Telemetry::new(
@@ -110,7 +110,7 @@ async fn ask(access: Arc<RequestAccess>, ehr_id: EhrId) -> Outcome {
 }
 
 /// The rendered value of the sample line starting `series`, or `0`.
-fn sample(rendered: &str, series: &str) -> u64 {
+pub(crate) fn sample(rendered: &str, series: &str) -> u64 {
     rendered
         .lines()
         .filter(|line| line.starts_with(series))

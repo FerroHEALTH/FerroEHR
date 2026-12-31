@@ -19,6 +19,7 @@ use crate::storage::error::StorageError;
 /// since a crash may have left its line.
 const EMPTY_WAITS: &str = "INSERT INTO withdrawal AS w (object_id) VALUES ($1) \
      ON CONFLICT (object_id) DO UPDATE SET waits = true, \
+         noted_at = CASE WHEN w.waits THEN w.noted_at ELSE now() END, \
          id = CASE WHEN w.waits THEN w.id ELSE gen_random_uuid() END";
 
 /// The newest line of an object, which a restored store may not hold to.
@@ -326,9 +327,12 @@ impl Store {
         )
         .execute(&mut *tx)
         .await?;
-        sqlx::query("UPDATE withdrawal SET number = NULL, waits = true")
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(
+            "UPDATE withdrawal SET number = NULL, waits = true, \
+                    noted_at = CASE WHEN waits THEN noted_at ELSE now() END",
+        )
+        .execute(&mut *tx)
+        .await?;
         sqlx::query(EMPTY_WAITS)
             .bind(EMPTY)
             .execute(&mut *tx)

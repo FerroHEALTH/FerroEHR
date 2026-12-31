@@ -24,8 +24,10 @@ use crate::policy_register::listen::Listened;
 use crate::system_log::chain_check::{ChainCheck, ChainCheckState};
 use crate::system_log::config::AuditPosture;
 use crate::system_log::sender::{AuditSender, DeliveryStatus};
+use crate::withdrawals::store::Waits;
 use ferrohealth_health::registry::{Check, HealthIndicator, Outcome};
 use sqlx::PgPool;
+use tokio::sync::watch;
 
 /// `db` — a bounded `SELECT 1` liveness ping. Required for readiness.
 #[derive(Debug)]
@@ -412,16 +414,16 @@ impl HealthIndicator for PolicyListenersHealth {
 /// openEHR spec governs this: our own design (#8361).
 #[derive(Debug)]
 pub struct WithdrawalJournalHealth {
-    behind: Arc<std::sync::atomic::AtomicBool>,
+    behind: watch::Receiver<Option<Waits>>,
     damaged: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl WithdrawalJournalHealth {
-    /// Constructs over what the copier of the journal last found: whether an act waits
-    /// that the journal does not take, and whether one of its lines is `damaged`.
+    /// Constructs over what the copier of the journal last found: what waits while the
+    /// journal takes no act, and whether one of its lines is `damaged`.
     #[must_use]
     pub const fn new(
-        behind: Arc<std::sync::atomic::AtomicBool>,
+        behind: watch::Receiver<Option<Waits>>,
         damaged: Arc<std::sync::atomic::AtomicBool>,
     ) -> Self {
         Self { behind, damaged }
@@ -435,11 +437,14 @@ impl HealthIndicator for WithdrawalJournalHealth {
 
     fn check(&self) -> Check<'_> {
         Box::pin(async move {
-            if self.behind.load(std::sync::atomic::Ordering::Acquire) {
-                Outcome::degraded(
-                    "the journal of withdrawals cannot be written: a new erasure, restriction, \
-                     hold or opt-out is refused until [recovery] journal_dir can be written",
-                )
+            let behind = *self.behind.borrow();
+            if let Some(waits) = behind {
+                Outcome::degraded(format!(
+                    "the journal of withdrawals cannot be written or does not answer: the erasure \
+                     of an EHR, a new restriction, hold or objection, and a change of access \
+                     settings, of the access policy or of an EHR's status are refused until \
+                     [recovery] journal_dir can be written. {waits}"
+                ))
             } else if self.damaged.load(std::sync::atomic::Ordering::Acquire) {
                 Outcome::degraded(
                     "a line of the journal of withdrawals does not read: every act is copied and \

@@ -12,8 +12,11 @@ use std::sync::Arc;
 
 use anyhow::Context as _;
 use ferroehr::config::FerroEhrConfig;
+use ferroehr::party_binding::grants::live::relays::RelayGrantsHealth;
 use ferroehr::policy_register::listen::{Listened, Listeners};
 use ferroehr::service::FerroEhrService;
+use ferroehr::telemetry::indicators::{LogRetentionHealth, PolicyListenersHealth};
+use ferrohealth_health::registry::HealthIndicator;
 
 /// Reads the operational-policy registers and the access policy, and starts
 /// the access policy's refresher.
@@ -31,6 +34,17 @@ pub async fn read(service: &FerroEhrService) -> anyhow::Result<()> {
         .context("reading the access policy")?;
     service.access_policy().spawn_refresher();
     Ok(())
+}
+
+/// The health of the policy this replica holds: its listeners, the relay grants and how
+/// long the access log is kept.
+#[must_use]
+pub fn health(service: &FerroEhrService) -> [Arc<dyn HealthIndicator>; 3] {
+    [
+        Arc::new(PolicyListenersHealth::new(service.policy_listeners())),
+        Arc::new(RelayGrantsHealth::new(Arc::clone(service.grants()))),
+        Arc::new(LogRetentionHealth::new(Arc::clone(service.access_policy()))),
+    ]
 }
 
 /// Starts one `LISTEN` session per database for every listened channel, so
