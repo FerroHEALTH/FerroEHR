@@ -198,8 +198,10 @@ pub async fn leave(
 
 /// Begins on `conn` to move the object `vo_id` of `ehr_id` for the merge `merge`,
 /// or takes up a move another request left half way; `None` when it is decided on
-/// otherwise, is moved, or is being moved, and when the EHR it goes to is gone: that row
-/// is held, so an erasure of it sees the move or the move sees the erasure (#8711).
+/// otherwise, is moved, or is being moved, and when the EHR it goes to is gone.
+///
+/// The row of that EHR is held, so an erasure of it sees the move or the move sees the
+/// erasure (#8711).
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -239,8 +241,9 @@ pub async fn begin_move(
 }
 
 /// Records on `conn` the version a moved object became, `done` once the one it
-/// was copied from is deleted, and gives the lease up when it is; `false` when the EHR it
-/// went to was erased meanwhile, which settled the move.
+/// was copied from is deleted, and gives the lease up when it is.
+///
+/// It answers `false` when the EHR it went to was erased meanwhile, which settled the move.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.

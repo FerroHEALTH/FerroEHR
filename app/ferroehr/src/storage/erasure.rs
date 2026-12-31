@@ -60,9 +60,10 @@ macro_rules! moved {
     };
 }
 
-/// Locks the rows of `ehr_ids`, and of the EHRs a document was moved into them from
-/// (`moved_into`, #8693, #8711), until the erasure ends, in one order, and answers those
-/// documents, but for the ones of `ehr_ids` themselves.
+/// Locks the rows of `ehr_ids`, and of the EHRs a document was moved into them from,
+/// until the erasure ends, in one order, and answers those documents (`moved_into`).
+///
+/// A document of an EHR that is erased itself is not among them (#8693, #8711).
 ///
 /// Every CONTRIBUTION holds the row of its EHR until it is committed
 /// (PostgreSQL, "Row-Level Locks": a foreign key takes `FOR KEY SHARE`), so a commit
@@ -178,9 +179,10 @@ pub async fn whole_documents(tx: &mut PgConnection, standing: &[VoId]) -> Result
 }
 
 /// Erases the content of the document `moved` in the record it was moved from, as the
-/// erasure of the EHR it went to does (`moved_document_erased`). A backup from before the
-/// move knows of none, so the row that says so is written first, under the nil id: no
-/// merge of the party domain has it.
+/// erasure of the EHR it went to does (`moved_document_erased`).
+///
+/// A backup from before the move knows of none, so the row that says so is written first,
+/// under the nil id: no merge of the party domain has it.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
