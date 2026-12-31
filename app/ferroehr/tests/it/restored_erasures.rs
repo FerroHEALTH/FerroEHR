@@ -171,11 +171,12 @@ enum Backup {
     UndoneAndHeld,
     /// When the document stood in both records.
     HalfWay,
-    /// The same, with a restriction on the document.
+    /// The same, with a restriction on the document, and a lost server of v6.0.0-rc21.
     HalfWayAndHeld,
     /// Once the document was moved.
     Moved,
-    /// The same, with a restriction on what is left where it was.
+    /// The same, with a restriction on what is left where it was, and a lost server of
+    /// v6.0.0-rc21.
     MovedAndHeld,
 }
 
@@ -188,6 +189,12 @@ impl Backup {
     /// Whether the move had ended by then.
     fn moved(self) -> bool {
         matches!(self, Self::Moved | Self::MovedAndHeld)
+    }
+
+    /// Whether the journal has no line for the document, as v6.0.0-rc21 wrote it: the line
+    /// of the EHR alone reaches it then, before anything lifts the restriction.
+    fn by_rc21(self) -> bool {
+        matches!(self, Self::HalfWayAndHeld | Self::MovedAndHeld)
     }
 
     /// Whether the document was under a restriction by then.
@@ -240,6 +247,14 @@ async fn erased_after(backup: Backup) {
         .await
         .expect("erased");
     assert_eq!(left(&db, &theirs).await, (0, 0), "{backup:?}: at first");
+    if backup.by_rc21() {
+        let noted = sqlx::query("DELETE FROM clinical.withdrawal_note WHERE object_id = $1")
+            .bind(moving.document)
+            .execute(&db.pool())
+            .await
+            .expect("the note goes");
+        assert_eq!(noted.rows_affected(), 1, "{backup:?}");
+    }
     journalled(&db, &place, "clinical").await;
     if backup.held() {
         // What was done on the other record last comes after the erasure in the journal, so

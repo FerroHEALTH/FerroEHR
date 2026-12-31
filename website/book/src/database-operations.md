@@ -1059,9 +1059,9 @@ when it holds, or `by-hand-next` when the line of the journal does. No clock dec
   `[pix]`, undo the merge by hand.
 - **An entry that was erased from the access log.** The restore brings it back. Ask the
   [audit repository](#without-a-journal-from-the-audit-repository) for these.
-- **A moved document whose record was erased under v6.0.0-rc21 or earlier, when its move had
-  stopped half way.** That release kept nothing that ties the two. Look at the open reviews of
-  undone merges.
+- **A moved document whose record was erased under v6.0.0-rc21 or earlier,** when its move had
+  stopped half way, or when the backup is from before the move and that release wrote the last line
+  of the journal. Nothing ties the two then. Look at the open reviews of undone merges.
 
 | What the server or the command says | What you do |
 |---|---|
