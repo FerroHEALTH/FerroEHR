@@ -341,3 +341,139 @@ async fn an_issuer_of_both_names_a_professional_by_the_type() {
         "COMPOSITION.composer",
     );
 }
+
+/// What the patient composed, as RM common §Referring to Demographic Entities
+/// from the Record names them, at no facility.
+fn of_the_patient(example: &Value) -> Value {
+    let mut act = example.clone();
+    act["composer"] = json!({ "_type": "PARTY_SELF" });
+    act["context"]
+        .as_object_mut()
+        .expect("a context")
+        .remove("health_care_facility");
+    act
+}
+
+/// What the mother of the patient composed.
+fn of_a_representative(example: &Value) -> Value {
+    let mut act = of_the_patient(example);
+    act["composer"] = json!({ "_type": "PARTY_RELATED", "name": "R. Invented",
+        "relationship": { "_type": "DV_CODED_TEXT", "value": "mother",
+            "defining_code": { "_type": "CODE_PHRASE", "code_string": "10",
+                "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" } } } });
+    act
+}
+
+/// The refusal of a commit as a `403`, its text.
+fn forbidden(committed: Result<impl std::fmt::Debug, ferroehr::error::ServiceError>) -> String {
+    let refused = committed.expect_err("a refusal");
+    assert!(
+        matches!(refused, ferroehr::error::ServiceError::Forbidden(_)),
+        "{refused:?}"
+    );
+    format!("{refused:?}")
+}
+
+/// EHDS Art. 5: what a person or their representative inserts is told apart as
+/// theirs.
+#[tokio::test]
+async fn a_person_grant_stores_what_the_patient_or_a_representative_inserted() {
+    let (_db, svc, ehr) = service().await;
+    let (example, template) = example(&svc).await;
+    let portal = granted(&svc, "portal", &template, &["person"]).await;
+    let relay = granted(&svc, "lab", &template, &["device", "relay"]).await;
+    for act in [of_the_patient(&example), of_a_representative(&example)] {
+        let committed = commit(&svc, ehr, Some(&portal), &act)
+            .await
+            .expect("an act of the person");
+        assert_eq!(
+            committed.notices,
+            ferroehr::versioning::notice::CommitNotices::default()
+        );
+        let refused = forbidden(commit(&svc, ehr, Some(&relay), &act).await);
+        assert!(refused.contains("whose origin is person"), "{refused}");
+    }
+    // The grant is for no professional's act.
+    let clinicians = vital_signs(&example, party("Dr A", PROFESSIONALS, "hp-1"), "ward-7");
+    forbidden(commit(&svc, ehr, Some(&portal), &clinicians).await);
+}
+
+#[tokio::test]
+async fn a_facility_a_person_act_names_is_one_of_the_grant() {
+    let (_db, svc, ehr) = service().await;
+    let (example, template) = example(&svc).await;
+    let portal = granted(&svc, "portal", &template, &["person"]).await;
+    let at = |facility| vital_signs(&example, json!({ "_type": "PARTY_SELF" }), facility);
+    commit(&svc, ehr, Some(&portal), &at("ward-7"))
+        .await
+        .expect("a facility of the grant");
+    unprocessable(
+        commit(&svc, ehr, Some(&portal), &at("elsewhere")).await,
+        "EVENT_CONTEXT.health_care_facility",
+    );
+}
+
+/// A professional performed what the patient composed: a relay stored it before
+/// there was a grant of the origin `person`.
+#[tokio::test]
+async fn a_performer_who_is_a_professional_still_makes_a_relayed_act() {
+    let (_db, svc, ehr) = service().await;
+    let (example, template) = example(&svc).await;
+    let lab = granted(&svc, "lab", &template, &["relay"]).await;
+    let mut act = vital_signs(&example, json!({ "_type": "PARTY_SELF" }), "ward-7");
+    act["context"]["participations"] = json!([{ "_type": "PARTICIPATION",
+        "function": { "_type": "DV_TEXT", "value": "performer" },
+        "performer": party("Dr B", PROFESSIONALS, "hp-2") }]);
+    commit(&svc, ehr, Some(&lab), &act)
+        .await
+        .expect("a performer of a listed issuer");
+}
+
+/// The type says whose identifier it is, also under an issuer the grant lists.
+#[tokio::test]
+async fn an_identifier_of_a_patient_or_a_representative_names_no_professional() {
+    let (_db, svc, ehr) = service().await;
+    let (example, template) = example(&svc).await;
+    let lab = granted(&svc, "lab-relay", &template, &["relay"]).await;
+    let of = |issuer| vital_signs(&example, party("One", issuer, "Patient/one"), "ward-7");
+    let mut stored = Vec::new();
+    for kind in ["Patient", "RelatedPerson"] {
+        let committed = commit(&svc, ehr, Some(&lab), &typed(of(PROFESSIONALS), kind))
+            .await
+            .expect("stored as before, with a notice");
+        assert_eq!(committed.notices.person_named_as_professional, 1, "{kind}");
+        assert_eq!(committed.notices.professional_not_judged, 0, "{kind}");
+        let uid = committed.version_uid();
+        let (notices, _) = svc
+            .composition_notices(ehr, uid.parse().expect("a version uid"))
+            .await
+            .expect("the notices of the version");
+        assert_eq!(
+            notices,
+            [Notice::PersonNamedAsProfessional { counted: true }]
+        );
+        stored.push(json!(uid));
+        unprocessable(
+            commit(&svc, ehr, Some(&lab), &typed(of(SENDERS), kind)).await,
+            "COMPOSITION.composer",
+        );
+    }
+    let committed = commit(
+        &svc,
+        ehr,
+        Some(&lab),
+        &typed(of(PROFESSIONALS), "Practitioner"),
+    )
+    .await
+    .expect("a professional's act");
+    assert_eq!(committed.notices.person_named_as_professional, 0);
+
+    let mut found = Vec::new();
+    for aql in queries("relay-persons") {
+        found.extend(rows(&svc, aql).await);
+    }
+    let mut documents: Vec<Value> = found.iter().map(|row| row[1].clone()).collect();
+    documents.sort_by_key(ToString::to_string);
+    stored.sort_by_key(ToString::to_string);
+    assert_eq!(documents, stored, "the page finds each and no other");
+}

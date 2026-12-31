@@ -1996,7 +1996,7 @@ qualifier codes `not_before` and `not_after` bound it finer than a day,
 `template` (a federation agreement's), `facility` (an element of a `DV_IDENTIFIER`, or a cluster of
 `issuer` with `identifier` or `identifier_prefix`), `subject_namespace`,
 `creating_system`, `origin`, `reader`, `binding_issuer` and `token_scope`
-scope it, `origin` (`relay` or `device`), `device_identifier_issuer` and
+scope it, `origin` (`relay`, `device` or `person`), `device_identifier_issuer` and
 `professional_identifier_issuer` qualify a `commit_composition` grant, and `role` and `scope` name what a
 `hold_roles` or `hold_scopes` grant gives; `acts_for` codes the acts-for
 relationship.
@@ -2874,7 +2874,8 @@ composer identifier of a `device_identifier_issuer` equal to
 `feeder_audit.originating_system_audit.system_id`; any other act under
 `relay`, naming the professional by an identifier of a
 `professional_identifier_issuer` and not of the type `device`, #8589) and covers the facility it names (EHDS
-Art. 13(4)). Which templates it commits is a controller rule (#5624). A `ROLE` whose grant lacks the terms its operation is checked by
+Art. 13(4)). What the
+patient or a representative composed (`PARTY_SELF`, `PARTY_RELATED`) needs the origin `person` and no facility (EHDS Art. 5, #8822). Which templates it commits is a controller rule (#5624). A `ROLE` whose grant lacks the terms its operation is checked by
 is `422` at its commit (`party_binding::grants::check_role`), the boot
 refusals the table had. The import grant of #5438 is held to its scope:
 `message_import_ehr` needs an `import_ehr` grant whose `subject_namespace` names the subject namespace of the

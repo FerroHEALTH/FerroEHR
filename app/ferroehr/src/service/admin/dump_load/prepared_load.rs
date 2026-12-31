@@ -9,9 +9,10 @@ use std::path::PathBuf;
 
 use uuid::Uuid;
 
+use super::marks::{NEWEST, WITH_MARKS};
 use super::{
     ARCHIVE_VERSION_FLOOR, ArchiveProgress, ArchiveReader, Declared, MANIFEST_ENTRY, Manifest,
-    one_at_a_time, unknown_format, unread_entry,
+    marks, one_at_a_time, unknown_format, unread_entry,
 };
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
@@ -26,6 +27,7 @@ pub struct PreparedLoad {
     pub(super) manifest: Manifest,
     pub(super) format: ExportFormat,
     pub(super) bring_back: BTreeSet<Uuid>,
+    pub(super) marks_unknown: bool,
 }
 
 impl PreparedLoad {
@@ -34,6 +36,14 @@ impl PreparedLoad {
     #[must_use]
     pub fn bringing_back(mut self, ids: impl IntoIterator<Item = Uuid>) -> Self {
         self.bring_back.extend(ids);
+        self
+    }
+
+    /// Loads, when `accepted`, an archive too that does not say which of its EHRs are under a
+    /// restriction, a hold or an objection. The access log then says so of each EHR.
+    #[must_use]
+    pub fn with_marks_unknown(mut self, accepted: bool) -> Self {
+        self.marks_unknown = accepted;
         self
     }
 }
@@ -58,6 +68,8 @@ pub struct Loaded {
     pub erased: Vec<DumpLoadFailReport>,
     /// The erased records the operator named and the archive held.
     pub brought_back: BTreeSet<Uuid>,
+    /// How many EHRs were stored from an archive that does not say which marks they carry.
+    pub marks_unknown: u64,
 }
 
 /// How a record of the archive stands here when its turn comes. One that is not here
@@ -108,7 +120,8 @@ impl FerroEhrService {
     ///   (`400`) — the container or the manifest is truncated or does not parse,
     ///   or it declares a logical format that names no `EXPORT_FORMAT` member.
     /// - `precondition_violation` (`400`) — the archive is of a version before
-    ///   6 (an `archive_version` below the floor this server reads).
+    ///   6 (an `archive_version` below the floor this server reads), or of a newer one
+    ///   than this server knows.
     pub fn prepare_load(file_sys_loc: &str) -> Result<PreparedLoad, ServiceError> {
         let dir = PathBuf::from(file_sys_loc);
         // The caller names no format, so the container is detected from what the
@@ -129,7 +142,19 @@ impl FerroEhrService {
                  {ARCHIVE_VERSION_FLOOR} and above: a FerroEHR version before 6 wrote it"
             )));
         }
-        let manifest: Manifest = serde_json::from_slice(&manifest_bytes).map_err(unread)?;
+        // A newer archive holds what this server would leave out in silence.
+        if archive_version > NEWEST {
+            return Err(ServiceError::precondition(format!(
+                "archive declares archive_version {archive_version}, and this server reads up to \
+                 {NEWEST}: a newer FerroEHR version wrote it, so load it with that one"
+            )));
+        }
+        let manifest: Manifest = if archive_version < WITH_MARKS {
+            marks::manifest_before(&manifest_bytes)
+        } else {
+            serde_json::from_slice(&manifest_bytes)
+        }
+        .map_err(unread)?;
 
         // The manifest's format member says which payload form the segments carry.
         let format: ExportFormat = manifest
@@ -143,6 +168,7 @@ impl FerroEhrService {
             manifest,
             format,
             bring_back: BTreeSet::new(),
+            marks_unknown: false,
         })
     }
 }

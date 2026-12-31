@@ -19,7 +19,7 @@ use serde_json::Value;
 
 use super::heads::heads;
 use super::{
-    ArchiveReader, DemographicRecord, EhrRecord, Manifest, resolve_versions, unread_entry,
+    ArchiveReader, DemographicRecord, EhrRecord, Manifest, marks, resolve_versions, unread_entry,
 };
 use crate::error::ServiceError;
 use crate::ids::EhrId;
@@ -52,7 +52,7 @@ impl FerroEhrService {
         manifest: &Manifest,
         format: ExportFormat,
     ) -> Result<Vec<(EhrId, Vec<ScopeCode>)>, ServiceError> {
-        let settings = refuse_unreadable_access_settings(archive, dir, &manifest.segments, format)?;
+        let settings = refuse_unreadable_access_settings(archive, dir, manifest, format)?;
         let landing = archived_parties(archive, dir, &manifest.demographic_segments)?;
         let mut named = Vec::new();
         for (ehr_id, settings) in &settings {
@@ -83,15 +83,16 @@ impl FerroEhrService {
 fn refuse_unreadable_access_settings(
     archive: &mut ArchiveReader,
     dir: &Path,
-    segments: &[String],
+    manifest: &Manifest,
     format: ExportFormat,
 ) -> Result<Vec<(EhrId, Value)>, ServiceError> {
     let mut in_force = Vec::new();
-    for segment in segments {
+    for segment in &manifest.ehr_segments {
         let bytes = archive.read(segment)?;
         let records: Vec<EhrRecord> =
             serde_json::from_slice(&bytes).map_err(|e| unread_entry(dir, segment, e))?;
         for mut record in records {
+            marks::refuse_lost(&record, manifest.archive_version, (dir, segment))?;
             record.versions.retain(|v| v.kind == "EHR_ACCESS");
             if format == ExportFormat::OpenehrCanonicalXml
                 && resolve_versions(archive, &mut record.versions).is_err()

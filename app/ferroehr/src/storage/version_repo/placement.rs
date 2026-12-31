@@ -239,6 +239,30 @@ pub async fn committer_of(
     .await?)
 }
 
+/// The committer of the version of `vo_id` at the ordinal `sys_version`, as its stored
+/// JSON text, or `None` when no such version exists.
+///
+/// No openEHR spec governs the SQL: our own design, as for [`committer_of`].
+///
+/// # Errors
+/// Returns [`StorageError::Database`] on a driver failure.
+pub async fn committer_party_of(
+    tx: &mut PgConnection,
+    vo_id: VoId,
+    sys_version: i32,
+) -> Result<Option<String>, StorageError> {
+    Ok(sqlx::query_scalar(
+        "SELECT a.committer::text \
+         FROM version v \
+         JOIN commit_audit a ON a.id = v.commit_audit_id \
+         WHERE v.vo_id = $1 AND v.sys_version = $2",
+    )
+    .bind(vo_id)
+    .bind(sys_version)
+    .fetch_optional(&mut *tx)
+    .await?)
+}
+
 /// The `_type` of the committer of one version of `vo_id`, `None` when it has none such.
 ///
 /// The version is the one `system` created with the trunk and branch numbers `tree`, or
