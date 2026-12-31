@@ -2214,3 +2214,28 @@ Read on the release branch of the FerroEHR release candidate 6.0.0-rc21.
 - The texts named above as not read, and the pages of the FerroHEALTH book about the EHR system.
 - The public sandbox serves 6.0.0-rc20 until this candidate is rolled onto it by hand after its release (`deploy/hosted/README.md`, #6717).
 - The performance verdict of a release candidate is advisory.
+
+## The review of 2027-01-01, for 6.0.0-rc22
+
+**Extent:** partial. Not every text in scope was read for this release.
+
+- **Read, changed lines alone, since 6.0.0-rc21:** the page on upgrades.
+- **Searched:** the earlier version numbers.
+- **Not read:** the other changed pages, the unchanged rest of this book, the `README.md`, `SECURITY.md`, the landing page, the READMEs of the `openehr-*` crates, the viewer's About section and footer, the labels of the images, the Helm chart's description and the pages of the public sandbox.
+
+Read on the release branch of the FerroEHR release candidate 6.0.0-rc22.
+
+### Changed on 2027-01-01, for 6.0.0-rc22
+
+- **The installation pins:** the [Kubernetes installation](../installation/kubernetes.md), [upgrades](../upgrades.md), the chart README and [verifying releases](../verifying-releases.md) name image 6.0.0-rc22.
+
+### Read and kept on 2027-01-01, for 6.0.0-rc22
+
+- What the page on upgrades says of FerroBRIDGE and FerroPIX, which rests on the release pages of the two.
+
+### Left open on 2027-01-01, for 6.0.0-rc22
+
+- The [control matrix](control-matrix.md) lists access logging for reads and queries as shipped (#3156), without the limit of the access log, since its rows are made from the tracker.
+- The texts named above as not read, and the pages of the FerroHEALTH book about the EHR system.
+- The public sandbox serves 6.0.0-rc21 until this candidate is rolled onto it by hand after its release (`deploy/hosted/README.md`, #6717).
+- The performance verdict of a release candidate is advisory.

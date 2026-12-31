@@ -1,98 +1,90 @@
-# 6.0.0-rc21
+# 6.0.0-rc22
 
-6.0.0-rc21 replaces 6.0.0-rc20. Everyone who runs a candidate should move to it: it closes security faults that every earlier candidate has, and rc20 gets no repair. It is a test build and no production release. Its security notices stand on the [advisories page](https://github.com/FerroHEALTH/FerroEHR/security/advisories).
+6.0.0-rc22 replaces 6.0.0-rc21. It is a test build and no production release. Everyone who runs a candidate should move to it; rc21 gets no repair.
 
-**Six things to know before you start:**
+**To know before you start:**
 
-1. **An application that queries needs a scope to read compositions.** A query its scopes do not cover answers `403`, where it answered no rows (#8752).
-2. **More of what a template says is checked.** Some records that were stored without a word are refused now. What is stored stays readable.
-3. **The first start can take long on a large store.** Five of its 13 migrations build an index beside the running commits. Start no server of rc20 meanwhile.
-4. **A system that feeds coded roles or organisations needs the right to** (#5621).
-5. **With FerroPIX from the chart or the compose files, look at the patient numbers whose last day is 31 December 2026,** before that day ends if you can (#8756).
-6. **On a PostgreSQL of your own, set `log_error_verbosity = terse`.** FerroEHR warns at start while it is missing. Templates and FLAT or STRUCTURED documents have a largest size now.
+1. **If FerroEHR receives messages from a patient index such as FerroPIX, and patients sign in here, this candidate does not work for you yet.** It refuses each message that changes the `PERSON` of such a patient, and the other patients in that message are not updated either. It was seen on rc21, and the code is the same here, so moving from rc21 makes it no worse. There is no way around it yet: see "Known gaps" below (#8867).
+2. **Stop every server of rc21 before the first new one starts, and copy the journal of withdrawals with the backup** if you keep one. No server of rc21 starts again on an upgraded database: the way back is the backup.
+3. **A system that writes what professionals did names their issuers.** Its `relay` grant needs a list. Without one this candidate goes on and warns; 6.0.0 refuses each such act (#8589).
+   **Do patients or their representatives write through that system, such as through the FHIR facade of FerroBRIDGE 0.0.50 or 0.0.51?** Then put the issuer of their tokens in the list too. A list without it refuses what they write with `422`, and a grant with the origin `person` does not change that for these releases (#8822).
+4. **An erasure waits for a restriction.** Where a restriction of processing is in force, the erasure of an EHR answers `409` and removes nothing (#8711).
+5. **If you allow `create_at_login`, look at your grants first.** The steps are on the page [Upgrades](https://ferroehr.eu/docs/dev/upgrades.html).
+6. **With FerroBRIDGE and FerroPIX from the chart,** FerroBRIDGE needs `system/Patient.rs` in FerroPIX, and FerroPIX needs a data steward, also at night.
+7. **A dump of rc21 or earlier is refused by `ferroehr load`,** because it does not say which records were restricted. Upgrade the source to rc22 and dump it again, or load it with `--marks-unknown` and set the marks again (#8828).
 
-What is new since 6.0.0-rc20:
+What is new since 6.0.0-rc21:
 
-- **For patients and those who act for them:** a patient who is also somebody's representative opens their own record again. They were refused with `403` (#8771).
-- **For operators: what was erased stays erased.** An older dump and an extract no longer bring an erased record or person back (#8695, #8719), and the register of the identity feed no longer names an erased person (#8686).
-- **For operators: the erasure of a record reads as much beside a large archive as beside a small one.** It could answer `503` each time (#8775, #8785).
-- **For operators: a result is not held back from the patient for longer than your longest time,** however often it is held (#8714).
-- **For doctors and nurses: the viewer shows allergies first,** also those recorded with version 2 of the allergy archetype. Before, a record that held only such allergies was shown as if the CDR had returned none (#8794).
-- **For doctors and nurses: the viewer says which value was refused,** or which of several changes, and it keeps a picked result in sight (#8760, #8761, #8279, #8762).
-- **For who builds on the API: records that fit their template are no longer refused** where an open slot stands beside a named entry, or where a template gives alternatives for one value (#8738, #8747, #8748, #8769). The example of a template now holds the empty SECTIONs the template demands; they were left out (#8800).
-- **For who builds on the API: some queries read far less.** They are a count or a list by a measured value (#8473), an equality on a text that can be read as a time (#8510), and a query under a policy that asks for a care relationship (#8755, #8767).
+- **For operators: what was erased stays erased after a restore,** with a journal of withdrawals: a record made and erased after the backup, a document that was moved before its erasure, and a patient of the identity feed (#8721, #8711, #8696).
+- **For operators: a restore with a changed and then restricted record ends.** Before, the server did not start (#8824).
+- **For operators: a journal on a volume that hangs is noticed** within five seconds, and the health page says how many acts wait (#8660).
+- **For patients: a hold on a result ends, and a restriction is lifted, also while the journal cannot be written.** Both were answered `503` (#8664).
+- **For doctors and nurses: the summary shows medication and vital signs of older archetype versions.** They were missing (#8796).
+- **For who builds on the API: a document that names a missing image is told** instead of stored without a word (#8712), and an import says when a directory lost references (#8603).
+- **For operators: a dump keeps the restriction, the hold and the objection of a record.** Before, the loaded record was open (#8828).
+- **For patients: what they or their representative write through another system is stored as theirs,** when that system has a grant with the origin `person`. Under that grant it replaces nothing a professional inserted; a system that also has `relay` or `device` can still delete any document (#8822).
+- **For doctors and nurses: the lists of the viewer say that the patient or a representative wrote a document** (#8834).
+- **For doctors and nurses: a document opens also when one of its images is lost** (#8826).
+- **For doctors and nurses: the viewer shows the images of a document,** and says when one is missing (#8817).
+- **For who builds on the API: a request during which the access settings of its EHR change is answered `503`,** when it names an image, or reads or writes a directory. Before, it could answer `422`, or lose a reference of the directory (#8838).
+
+**How fast it is:** at least as fast as 6.0.0-rc21, on one machine with 3 runs each (the median counts). A mix of queries, reads and commits did 1104.1 operations a second, where rc21 did 910.9, and 95 of 100 were answered within 14.4 ms, before 18.5 ms. Storing a composition went from 15.4 to 12.4 ms, and reading one from 9.9 to 8.2 ms (also for 95 of 100). Do not count on that gain: a run some hours earlier, before the last changes, found both equally fast (618.2 against 620.7 operations a second, run 52985997098). Every measure that has a limit stayed within it (run 53041845991).
 
 ### Before you upgrade
 
 1. **Run `ferroehr config check` of the new image** on your configuration.
-2. **Give every client with an `aql-` scope a scope to read,** `composition-<template>.r` for the templates it queries. It needs `composition-*.r` where it reads the EHR's own data or finds a patient by number. [Upgrades](https://ferroehr.eu/docs/dev/upgrades.html) lists the cases (#8752).
-3. **An application that withdraws a consent needs `composition-*.c`** beside `composition-*.u`: the access settings are written with a CONTRIBUTION now (#8418).
-4. **Save the source of each ADL 1.4 archetype you keep nowhere else,** while the old release runs. No address answers it afterwards (#8418).
-5. **Move a feed of coded roles to SCIM.** A feed of organisations goes on, but four kinds of its writes answer `403`. Look for two organisations with one identifier (#5621).
-6. **Look for records a template no longer admits.** The page on upgrades has the queries for [values](https://ferroehr.eu/docs/dev/upgrades.html#find-the-values-a-template-no-longer-admits), [names](https://ferroehr.eu/docs/dev/upgrades.html#find-the-nodes-under-a-name-the-template-does-not-give) and [internal references](https://ferroehr.eu/docs/dev/upgrades.html#find-the-templates-with-an-internal-reference). Try your senders against a copy.
-7. **Look at the patient numbers whose last day is 31 December 2026, before that day ends if you can.** In FerroPIX 0.0.77 a last day that was sent once stands: from the day after it, the number no longer finds the patient. Where it is only the expiry date of a card, have the source send the patient unchanged, with the first day of the number and no last day, once FerroPIX 0.0.76 or later runs. Do the same when the day is past. [The book](https://ferroehr.eu/docs/dev/upgrades.html#upgrade-ferropix-and-ferrobridge-in-order) says how to find them, also from an older FerroPIX (#8756).
-8. **If your store is large, time the start on a restored copy.**
-9. **Set `log_error_verbosity = terse` on a PostgreSQL of your own and reload it.** The compose files set it. With `csvlog` or `jsonlog` as `log_destination` it changes nothing: choose another destination, or keep that log as patient data. [The book](https://ferroehr.eu/docs/dev/installation/config-server.html#keeping-values-out-of-postgresqls-log) says how, also for a managed database.
-10. **Look for templates that are too large.** The limits are far above the templates we know. [Upgrades](https://ferroehr.eu/docs/dev/upgrades.html#find-the-templates-that-are-too-large) has a script to run on a restored copy.
+2. **Give a system that also sends what names no clinician a second grant with the origin `device`,** while rc21 still runs. That is so for FerroBRIDGE with `device_identifier_issuer`. Then ask with the two queries of [Upgrades](https://ferroehr.eu/docs/dev/upgrades.html) which issuers it named so far (#8589).
+3. **Write down which EHRs are under a restriction,** if you have erasures to do: lift one before the erasure, with the person who asked for it (#8711).
+4. **If you moved documents after an undone merge and then erased the last record,** know that the upgrade empties what was left of them in the first one. Only the backup brings it back (#8711).
+5. **Take [the order of the book](https://ferroehr.eu/docs/dev/upgrades.html#upgrade-ferropix-and-ferrobridge-in-order) for FerroBRIDGE 0.0.50 and FerroPIX 0.0.79.** The book lists what to give each of them before. Stop FerroEHR too before the backup of its step 2.
+6. **Save FerroSMART's database** if you run its overlay: 0.27.1 does not start on the database of 0.28.0 (#8848).
+7. **If you use `[pix]`, name FerroEHR's client in `subscriber_client_ids`** of its pseudonym domain in FerroPIX (from 0.0.72 on, empty by default). Without it the feed carries no pseudonym, so a patient who has no `PERSON` in FerroEHR gets none, and a merge or a split of such a patient moves nothing; a `PERSON` that carries the patient's hospital number is still followed. You see it in FerroPIX's console, on the page of the pseudonym domain: "Told in the feed" says "None". **Set it there,** or with `PATCH /operator/pseudonym-domains/{id}`. That takes all three lists and a reason, and each list replaces the one before, so name the clients that are in them again. In FerroPIX's configuration file it works only for a domain FerroPIX does not have yet; on one that runs already, the file changes nothing. FerroPIX then sends the pseudonyms that exist once, and FerroEHR makes the missing `PERSON`s. A subscription made before FerroPIX 0.0.72 has to be enabled again. This point was read in the code of FerroPIX 0.0.79 and not run.
 
 ### While you upgrade
 
-1. **If you run FerroBRIDGE or FerroPIX, take [the order of the book](https://ferroehr.eu/docs/dev/upgrades.html#upgrade-ferropix-and-ferrobridge-in-order).** Stop FerroBRIDGE first and wait until it is gone; check before that your HL7 v2 senders keep their messages. FerroPIX stays at its version until FerroEHR and FerroBRIDGE 0.0.49 are up. Then stop every FerroPIX, and start 0.0.77. No earlier one may run beside either (#8756).
-2. **Make a backup of each database, let it end, and try it.** Pause the chart's backup jobs: a running `pg_dump` ends the start with exit status `75`.
-3. **Set no `statement_timeout` on the migrator role.** One that is shorter than the build of an index ends it, at every start again.
-4. **Stop every server, then start new ones.** If you replace them one by one instead:
-   - start or restart no server of rc20 while an index is built;
-   - erase no EHR through a server of rc19 or earlier (#8693);
-   - lift no restriction and no hold through an old server while an EHR is erased (#8785).
-5. **Give `helm upgrade` a `--timeout` above the time of the start.** The migration job of the chart stops after ten minutes: raise `migrations.job.activeDeadlineSeconds` when your trial took longer.
-6. **Wait until `/health/readiness` answers `200`.** In our test on PostgreSQL 19 the whole step took 8 seconds over two million current versions, two million archived ones, two million archived attestations and 200,000 login keys, with the store in memory. The locks a commit takes waited 0.2 seconds at most (run 52722752335).
-   - **The index over the times of the day** reads the node table twice. For 12 million rows, 2.9 GB, it took 2.0 to 2.4 seconds in memory. Larger than memory it was not measured: as an estimate, take twice the size of `clinical.node_hot` over the read speed of your disk, so about 35 minutes for 500 GB at 500 MB a second.
-   - **The three indexes over the archive** took 1.2 to 2.2 seconds each for two million rows. As an estimate, expect 20 to 60 minutes for 100 million archived versions.
-   - **The other eight** took less than a second each.
-   - From a candidate before 6.0.0-rc20 the earlier migrations run too, and [some of them can take minutes](https://ferroehr.eu/docs/dev/upgrades.html).
+1. **Stop every server of rc21.** `helm upgrade` alone does not: it replaces them one by one. So scale the Deployment of FerroEHR to 0 first, and wait until its pods are gone. A server of rc21 that runs goes on beside the migrated database, but it does not start again there: it ends with `migration 49 was previously applied but is missing`. With a journal of withdrawals the stop is needed in any case: an old server beside a new one can leave the content of an erased record in the journal until `keep_days` has passed.
+2. **Then make a backup of each database, and let it end.** With `[recovery]`, copy the journal directory now too. Try in the days before whether you can restore such a backup.
+3. **Start the new servers,** and scale the Deployment back if Helm did not. **Wait until `/health/readiness` answers `200`.** In our test the four migrations took less than a tenth of a second, but for one: it grows with the patients the identity feed names without a person in FerroEHR, and took 8.5 seconds for two million of them, on PostgreSQL 19 (run 52964051369).
 
-To go back, restore the backup.
+**From 6.0.0-rc16 to rc20,** do also what the pages of the candidates in between ask. The database of each of rc16 to rc21 moves to this one directly; the steps for your configuration and your clients add up. The page of [6.0.0-rc21](https://github.com/FerroHEALTH/FerroEHR/releases/tag/v6.0.0-rc21) has the most of them: the scope to read for a client that queries, and the longer first start on a large store.
+
+**To go back,** restore the backup together with the copy of the journal. Keep the newer journal: it alone says what was withdrawn after the upgrade. Do each of these acts again by hand before you let anybody in.
 
 ### After the upgrade
 
-1. **Look once at who wrote the coded roles and the organisations.** [Two queries](https://ferroehr.eu/docs/dev/upgrades.html) list them with their committers. Delete a role nobody assigned (#5621).
-2. **Look for committers of erased records that an older release left in the shared table.** [The page on physical deletion](https://ferroehr.eu/docs/dev/operations-admin-apis.html#physical-deletion) has the query (#8692).
-3. **With images in an object store and a merge of two patients that was undone,** run `ferroehr db sweep-blobs --apply` once the last old server has stopped (#8693).
-4. **With FerroPIX,** run `ferropix matching unconfirmed` and have three groups of patients sent again: those whose number has an end, newborns of a multiple birth, and patients who are not of normal confidentiality.
-5. **Try one client of each kind.**
+1. **Add the list of issuers to each `relay` grant.** The log of the start and the health indicator `relay_grants` name those without one (#8589).
+2. **If you allow `create_at_login`, run `ferroehr party-binding check`** and follow the step on the page Upgrades.
+3. **With images in an object store,** run `ferroehr db sweep-blobs --apply` once (#8711).
+4. **Look for documents of patients that a relay stored as a professional's,** with the queries of the page Upgrades. Put your client's name for `lab-relay`. They miss an identifier without a type, and a document that also names a clinician is right as it is. If there are any others, give that system a grant with the origin `person` and run a release of it that writes them as the patient or a representative. Until then this candidate stores them as before, where the list has their issuer or there is none, and answers `ferroehr-notices: person-named-as-professional=1`; 6.0.0 refuses them with `422` (#8822).
 
 ### What your application notices
 
-**Refused now:**
-
-| It holds | The answer |
+| It does | The answer |
 |---|---|
-| A query that reads what the caller's scopes do not cover. **Before, it answered no rows** | `403` (#8752) |
-| A coded role, or one of four kinds of change to an organisation, from a caller who is no administrator | `403` (#5621) |
-| A quantity, a proportion, a count, a date, a time or a duration outside what the template states, where that was not checked | `422` (#8776, #8777, #8778, #8779) |
-| A node under a name that none of its siblings has in the template | `422` (#8757) |
-| A node beside an internal reference that the template has no place for | `422` (#8763) |
-| More entries than an open slot and the named entry beside it allow together | `422` (#8738) |
-| A FLAT or STRUCTURED read of a composition whose open slot holds an entry of the same archetype as a named one that is absent. **Before, it was shown under the name of the other** | `406` (#8736) |
-| A hold past the register's `max_delay`, or without a reason in `note` | `400` (#8714) |
-| An import of a party that was erased here | `409` (#8719) |
-| A template over its largest size: 32 MiB of copies in one ADL 2 template, or 128 MiB for a Web Template | `400` at a template upload, `422` at an archetype upload and where a stored one is used |
-| A FLAT or STRUCTURED document, or all of one CONTRIBUTION together, with more than 250,000 nodes, or a key with more than 128 segments | `400` |
-| An answer in FLAT or STRUCTURED over 64 MiB. Canonical JSON and XML still serve it | `406` |
-| A FLAT or STRUCTURED document, or all of one CONTRIBUTION together, whose copies of the names and labels of its template and of the texts in `ctx/` take more than 16 MiB | `400` |
-| The generated example of a template with more than 1,000 empty SECTIONs or, as a FLAT document, over 64 MiB, 250,000 nodes or 128 segments in one key, whose copied names and texts take more than 16 MiB, or that takes more than 4,000,000 steps to make | `422` |
+| Erases an EHR while a restriction of processing is in force in it, or on a document that was moved into it | `409`, nothing is removed (#8711) |
+| Writes a `relay` grant without `professional_identifier_issuer` | `422` (#8589) |
+| Writes, under a grant with the list, a composition whose composer and performers have no identifier of a listed issuer | `422`, and the text says why (#8589) |
+| Signs a professional in for the first time without a `fhirUser`, under a `create_at_login` grant with `admit_assurance` alone, or with a `fhirUser` that names a `Person` | `403`, `refused-unbound` (#8831) |
+| Writes a document that names an image this server does not hold | `422`: send the image as `data` without `uri` (#8712) |
+| Asks for an erasure, a restriction, a hold or an opt-out while the journal of withdrawals does not answer | `503`, and it is not in force (#8660) |
+| Writes a document that names an image, reads or writes a directory, or queries for a `FOLDER`, while the access settings of that EHR change | `503` with `Retry-After`, and nothing is stored: send it again (#8838) |
+| Writes, through a system, a composition composed by a `PARTY_SELF` or a `PARTY_RELATED` without a grant of the origin `person`, unless a `relay` grant fits and a performer is a professional | `403`, and the text names the origin (#8822) |
+| Names, through a system, somebody else than the EHR's subject in the `external_ref` of a `PARTY_SELF` composer, or anybody in an EHR without a subject | `422`: leave the reference out (#8822) |
 
-**Gone, without an alias** (#8418): `PUT {extensions}/ehr/{ehr_id}/ehr_access` and the read of an earlier version, the check before an import of an extract, the lists and sources of archetypes, and the upload of an ADL 2 archetype to an address of its own. ITS-REST, AQL or a command does each instead, except the source of an ADL 1.4 archetype. [Upgrades](https://ferroehr.eu/docs/dev/upgrades.html) names what to call.
+An import can answer `ferroehr-notices: references-dropped`, `references-not-judged` or `image-missing`. The change feed can carry the erasure of one document, with `"ehr_id": null` and its `vo_id`.
 
 ### Known gaps
 
-- **5.x gets no repair.** [The 5.x line has ended](https://github.com/FerroHEALTH/FerroEHR/blob/v6.0.0-rc21/SECURITY.md#supported-versions).
+- **A patient who can sign in here stops messages of the patient index** (#8867, in every candidate since rc1, seen in a run on rc21). If FerroEHR receives messages from a patient index and a patient can sign in here, FerroEHR refuses each message that changes this patient's `PERSON`. The whole message is refused, so the other patients in it are not updated either. `ferroehr pmir list --operator <name>` shows it with the reason `commit`; other faults have that reason too, and the server's log then says that the `PERSON` "is protected by the party binding". There is no way around it yet. Do not take the sign-in off the `PERSON` for it.
+- **Retrying an old message of the patient index can put back a pseudonym that no longer holds** (#8865, by reading, not run). It takes an operator's `ferroehr pmir retry`; nothing does it by itself. The older message is then applied as if it were still true, and the patient's number opens the record under the old pseudonym. FerroEHR refuses such a retry only when a later message about the patient was applied, and not even then when the older one was refused as `unanswered`. `ferroehr pmir list` shows refused messages alone, so before a retry look in the party database: `SELECT message_id, state, sequence, identities FROM party.pmir_message ORDER BY sequence`. If a row with a higher `sequence` names the same patient in `identities`, whatever its `state`, settle the older message with `--decision discard` and do not retry it. This goes before "the oldest first" in step 4 of the page on `[pix]`.
+- **5.x gets no repair.** [The 5.x line has ended](https://github.com/FerroHEALTH/FerroEHR/blob/v6.0.0-rc22/SECURITY.md#supported-versions).
+- **Two patients who were one in FerroPIX for a while (#8840):** use *Undo latest merge* there, and not *Take out*. With FerroPIX 0.0.79, *Take out* leaves the pseudonym with the first patient, so what was stored under it in that time opens at the first patient, also when it is of the second. Look at such a record by hand (read in the code, not run). Do not run a FerroPIX later than 0.0.79 with this candidate.
+- **What was erased can still come back in some rare ways (#8829),** such as an extract of an erased EHR that is imported under another id. Keep a list of what you erased.
+- A dump does not say that a merge of a record was undone (#8843).
+- **Item tags, the documents of a CONTRIBUTION, a revision history and an extract can still come incomplete, without a word,** when the access settings of the EHR change during the request (#8854, read in the code, not run).
 - The erasure of a party still reads the whole archive of the party store, and can answer `503` on a large one (#8785).
 - An image of an erased record can stay in the object store when it cannot be deleted, and only the log says so (#8718).
-- A document that names an image the object store does not hold is stored without a word (#8712).
-- A journal on a volume that hangs is not noticed (#8660), and a hold on a result cannot be released while the journal cannot be written (#8664).
-- **Some rules of a template are still not checked:** an open slot that demands several fillers takes one (#8751), a name outside a closed list is taken (#8766), a container the template says nothing about is not counted (#8768), and in ADL 2 the zone and the numbers of a date pattern are not looked at (#8787).
+- **Some rules of a template are not checked:** an open slot that demands several fillers takes one (#8751), a name outside a closed list is taken (#8766), a container the template says nothing about is not counted (#8768), and in ADL 2 the zone and the numbers of a date pattern are not looked at (#8787).
 - AQL takes `P12M` for less than `P1Y` (#8784).
 - Under `stable`, archetypes and templates are still judged by RM 1.2 (#8655).
 - A policy you make stricter while an import runs, or while a CONTRIBUTION with more than compositions is checked, does not decide that one (#8602).
-- An imported folder can lack a reference its client does not see. The object stays (#8603).

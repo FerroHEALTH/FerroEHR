@@ -59,7 +59,7 @@ helm install ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
   --set database.party.existingSecret=ferroehr-db-party \
   --set database.verifyExistingSecret=ferroehr-db-verify \
   --set migrations.job.existingSecret=ferroehr-db-migrate \
-  --set image.tag=6.0.0-rc21 \
+  --set image.tag=6.0.0-rc22 \
   --set ferropix.enabled=false --set config.record.subject_index=local
 ```
 
@@ -105,7 +105,7 @@ against.
 | | Selects | Pin with | Line |
 |---|---|---|---|
 | Chart version | templates, values schema, defaults | `--version 45.0.0-rc22` | SemVer over the chart's own contract |
-| Image tag | the server binary | `--set image.tag=6.0.0-rc21` (or `image.digest`) | the application's SemVer line |
+| Image tag | the server binary | `--set image.tag=6.0.0-rc22` (or `image.digest`) | the application's SemVer line |
 
 Always pin the image to an immutable version or, better, a `@sha256` digest,
 never `latest`. Pin the two deliberately: the `config` tree is passed through to
