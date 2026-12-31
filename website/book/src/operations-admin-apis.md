@@ -62,7 +62,7 @@ erasure requests and test-data cleanup.
 | Route | Success | Refusals |
 |---|---|---|
 | `DELETE {base}/admin/ehr/{ehr_id}` | **204**: the EHR and every resource it owns (compositions, `EHR_STATUS`, item tags, contributions, and all their historical versions) are physically gone | **400** malformed id (rejected before any deletion), **404** no EHR with that id, **409** something the server stores still refers to the EHR: nothing is removed and the message names it |
-| `DELETE {base}/admin/ehr/all` | **204**: bulk delete | **400** an id in the list is blank or no well-formed UUID, or the query string holds another parameter; the whole request is refused before anything is deleted |
+| `DELETE {base}/admin/ehr/all` | **204**: bulk delete | **400** an id in the list is blank or no well-formed UUID, or the query string holds another parameter; the whole request is refused before anything is deleted, **409** as for one EHR: EHRs are deleted 128 at a time, nothing of that batch is removed and the batches before it are gone |
 
 Three commands delete the rest, each with `--operator NAME`:
 
@@ -108,10 +108,12 @@ administrator's deletion is no change of its contents. The access log of the oth
 each document as `moved-document-erase:<id>`, or as
 `moved-document-erase-in-inactive-ehr:<id>` where that record is closed.
 
-**A restriction of processing on such a document stops the erasure with `409`**, and nothing is
-removed: who asked for it may need the data for a legal claim (GDPR Art. 18). The answer names
-the document and its EHR. Decide with that person, lift the restriction with
-`POST {ext}/admin/restriction/lift`, and send the erasure again.
+**A restriction of processing in the record a document was moved from stops the erasure with
+`409`**, on the document or on that whole EHR, also when the move had ended. Nothing is removed:
+who asked for it may need the data for a legal claim (GDPR Art. 18). The answer names the document
+and that EHR. Decide with that person, lift the restriction with
+`POST {ext}/admin/restriction/lift`, and send the erasure again. A replay after a restore does not
+ask again: it carries out an erasure that was done, whatever restriction the backup holds.
 
 **A dump that is loaded into another repository cannot tell.** An archive says nothing of a move
 between two patients, so an erasure there leaves the content in the record the document came

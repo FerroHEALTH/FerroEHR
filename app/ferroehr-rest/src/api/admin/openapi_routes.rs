@@ -124,7 +124,15 @@ guarded_handler! {
                                           syntactically invalid content\" \
                                           (`Requests_and_responses.md` §\"HTTP \
                                           status codes\")."),
-            AdminRefusal
+            AdminRefusal,
+            (status = 409, description = "A document that was moved into one of the EHRs \
+                                          after an undone merge, or was to be, is under \
+                                          a restriction of processing in the EHR it was \
+                                          moved from, or a stored row still refers to \
+                                          one of them. The message names it. Nothing of \
+                                          its batch of 128 EHRs is deleted; the batches \
+                                          before it are. No openEHR specification \
+                                          governs this: our own design.")
         )
     )]
     admin_ehr_delete_all => |state, parts| {
@@ -191,7 +199,14 @@ guarded_handler! {
                                           (`responses/404_unknown_ehr_id.yaml`), \
                                           distinct from the generic \
                                           `responses/404.yaml` the bulk route \
-                                          binds.")
+                                          binds."),
+            (status = 409, description = "A document that was moved into the EHR after \
+                                          an undone merge, or was to be, is under a \
+                                          restriction of processing in the EHR it was \
+                                          moved from, or a stored row still refers to \
+                                          the EHR. The message names it. Nothing is \
+                                          deleted. No openEHR specification governs \
+                                          this: our own design.")
         )
     )]
     admin_ehr_delete => |state, parts| {

@@ -101,18 +101,23 @@ fn held_back(error: StorageError) -> ServiceError {
     ServiceError::Conflict(Refusal::new(Clash::State, message).with_source(error))
 }
 
-/// The `409` of an erasure whose reach has the document `held`, which stands in another EHR
-/// under a restriction of processing.
+/// The `409` of an erasure whose reach has the document `held`, which was moved from another
+/// EHR, or was to be, and is there under a restriction of processing.
 ///
 /// NOTE: GDPR Art. 18(1)(b) and (c), who asked for the restriction may need the data kept,
 /// so the controller decides with them first.
 fn held_by_a_restriction(held: &Moved) -> ServiceError {
     ServiceError::conflict(format!(
-        "the erasure removed nothing: the move of the COMPOSITION {} into this EHR stopped half \
-         way, so it still stands in the EHR {}, where its processing is restricted. Decide with \
-         the person who asked for the restriction, lift it with POST admin/restriction/lift, and \
-         send the erasure again",
-        held.vo_id, held.ehr_id
+        "the erasure removed nothing: it takes the content of the COMPOSITION {} out of the EHR \
+         {} too, {}, and its processing is restricted there. Decide with the person who asked for \
+         the restriction, lift it with POST admin/restriction/lift, and send the erasure again",
+        held.vo_id,
+        held.ehr_id,
+        if held.stands {
+            "where it still stands because its move into this EHR stopped half way"
+        } else {
+            "from which it was moved into this one"
+        }
     ))
 }
 
@@ -191,8 +196,8 @@ impl FerroEhrService {
     /// # Errors
     /// - `versioned_object_does_not_exist` (`404`) — no EHR with that id
     ///   (`ehr_id_does_not_exist`).
-    /// - `conflict` (`409`) — a document that was to move into this EHR still stands in
-    ///   another one under a restriction of processing.
+    /// - `conflict` (`409`) — a document that was moved into this EHR, or was to be, is under
+    ///   a restriction of processing in the one it was moved from.
     /// - `exception` — a database fault mid-transaction (rolled back).
     pub async fn admin_ehr_delete(&self, ehr_id: EhrId) -> Result<(), ServiceError> {
         let mut conn = self.recorded_conn(&self.pool).await?;
@@ -297,6 +302,7 @@ impl FerroEhrService {
     /// in that EHR's access log beside the operation's own record.
     ///
     /// # Errors
+    /// - `conflict` (`409`) — as [`Self::admin_ehr_delete`]; the chunks before are committed.
     /// - `exception` — a database fault while deleting.
     /// - `service_overloaded` — the record of a removed EHR could not be written; its chunk is already committed.
     pub async fn admin_ehr_delete_all(
@@ -343,7 +349,7 @@ impl FerroEhrService {
     ///
     /// # Errors
     /// [`ServiceError::Conflict`] naming what holds the EHR back, or for a document that
-    /// was to move into one of them and stands under a restriction of processing, and
+    /// was moved into one of them and is restricted where it came from, and
     /// [`ServiceError::Storage`] when a statement fails.
     async fn erase_ehrs(
         &self,
@@ -351,11 +357,11 @@ impl FerroEhrService {
         ehr_ids: &[EhrId],
     ) -> Result<(Vec<EhrId>, Vec<String>, Vec<AuditEvent>), ServiceError> {
         let moved = erasure::lock_ehrs(&mut *tx, ehr_ids).await?;
-        let standing: Vec<&Moved> = moved.iter().filter(|document| document.stands).collect();
-        if let Some(held) = standing.iter().find(|document| document.restricted) {
+        if let Some(held) = moved.iter().find(|document| document.restricted) {
             return Err(held_by_a_restriction(held));
         }
-        let standing: Vec<VoId> = standing.iter().map(|document| document.vo_id).collect();
+        let standing = moved.iter().filter(|document| document.stands);
+        let standing: Vec<VoId> = standing.map(|document| document.vo_id).collect();
         erasure::whole_documents(&mut *tx, &standing).await?;
         #[cfg(feature = "multimedia")]
         let blobs = self.referenced_blob_uris(&mut *tx, ehr_ids).await?;

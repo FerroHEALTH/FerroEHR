@@ -746,7 +746,7 @@ impl FerroEhrService {
                     ObjectClass::Ehr,
                     id,
                 );
-                self.operate(by, act, self.admin_ehr_delete(ehr)).await?;
+                self.operate(by, act, self.erase_ehr_again(ehr)).await?;
             }
             Again::EraseParty(id) => {
                 let work = self.physical_party_delete(id);
