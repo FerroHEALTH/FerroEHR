@@ -163,7 +163,7 @@ impl Moving {
     }
 
     /// Its move stops after the copy.
-    async fn stops(&self, db: &testkit::TestDb, svc: &FerroEhrService) {
+    pub(crate) async fn stops(&self, db: &testkit::TestDb, svc: &FerroEhrService) {
         let open = review(svc).await;
         refuse_deletions(db).await;
         relocate(svc, &open, &[self.document], false)

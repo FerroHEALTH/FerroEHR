@@ -215,6 +215,37 @@ async fn a_document_that_left_the_erased_record_after_the_backup_is_kept() {
     assert_eq!(now, Some((a.ehr.0, true)));
 }
 
+/// Its move had stopped after the copy when the record it left was erased: the copy is the
+/// other person's by then, and the line of the erased record says so.
+#[tokio::test]
+async fn a_document_whose_move_stopped_after_its_copy_is_kept() {
+    let mut db = testkit::db().await.expect("testkit database");
+    let place = Place::new();
+    let svc = consumer(&db, true).await;
+    begun(&pool_of(&db, "clinical"), &place, "clinical").await;
+    let moving = Moving::undone(&svc).await;
+    let [a, b] = &moving.both;
+    journalled(&db, &place, "clinical").await;
+    drop(svc);
+    let copy = db.backup().await.expect("a backup");
+    let svc = consumer(&db, false).await;
+    moving.stops(&db, &svc).await;
+    let became: String = sqlx::query_scalar("SELECT moved_to FROM clinical.undone_merge_decision")
+        .fetch_one(&db.pool())
+        .await
+        .expect("the move");
+    svc.admin_ehr_delete(b.ehr).await.expect("erased");
+    journalled(&db, &place, "clinical").await;
+    let kept = Some((a.ehr.0, true));
+    assert_eq!(stands_in(&db, document(&became)).await, kept, "at first");
+
+    let done = restored(&copy, &place, "clinical").await;
+    assert_eq!(done, [Standing::Done], "the EHR");
+    assert_eq!(stands_in(&copy, moving.document).await, None);
+    let now = stands_in(&copy, document(&became)).await;
+    assert_eq!(now, kept, "after the restore");
+}
+
 /// The record it went to was opened after the backup, so it is lost, and the document is
 /// not: it stays in the erased record, which nobody is shown, and the plan names it.
 #[tokio::test]
@@ -357,6 +388,55 @@ async fn a_line_of_rc21_holds_a_record_a_document_was_moved_to() {
     assert_eq!(named, Some(vec![document(&became)]));
     held(&copy, a, document(&became)).await;
 }
+
+/// v6.0.0-rc21 erased the record and with it what had moved on from it. A journal that is
+/// begun anew, as for another key, does not say that nothing had.
+#[tokio::test]
+async fn a_line_written_anew_of_what_rc21_erased_says_that_nobody_knows() {
+    let mut db = testkit::db().await.expect("testkit database");
+    let place = Place::new();
+    let svc = consumer(&db, true).await;
+    begun(&pool_of(&db, "clinical"), &place, "clinical").await;
+    let moving = Moving::undone(&svc).await;
+    journalled(&db, &place, "clinical").await;
+    drop(svc);
+    let copy = db.backup().await.expect("a backup");
+    let svc = consumer(&db, false).await;
+    moving.ends(&svc).await;
+    let b = moving.both[1].ehr;
+    svc.admin_ehr_delete(b).await.expect("erased");
+    for sql in RC21_LEAVES {
+        sqlx::query(*sql).execute(&db.pool()).await.expect(sql);
+    }
+    let anew = Place::new();
+    let store = crate::journal_replay::opened(&pool_of(&db, "clinical"), &anew, "clinical");
+    store.begin_anew().await.expect("begun anew");
+    store.copy().await.expect("copied");
+
+    let stores = [crate::journal_replay::opened(
+        &pool_of(&copy, "clinical"),
+        &anew,
+        "clinical",
+    )];
+    let svc = plain(&copy);
+    let plan = svc.journal_plan(&stores).await.expect("the plan");
+    let digest = plan.digest().expect("a digest");
+    let by = crate::pmir_operator::operator();
+    let applied = Box::pin(svc.apply_journal(&by, &stores, &digest, plan.has_gap())).await;
+    let applied = applied.expect("applied");
+    let line = applied.stores[0]
+        .acts
+        .iter()
+        .find(|line| line.object_id == Some(b.0))
+        .expect("the line of the erased record");
+    assert_eq!(line.standing, Standing::ByHand);
+    let stands = stores[0].standing().await.expect("compares");
+    assert_eq!(stands, store::Standing::Held { ehrs: 1 });
+    held(&copy, b, moving.document).await;
+}
+
+/// What v6.0.0-rc21 leaves of an erased EHR: its row in the register, and no move.
+const RC21_LEAVES: &[&str] = &["DELETE FROM clinical.undone_merge_decision"];
 
 /// The merge was undone before the backup and nobody had decided on its documents, or it
 /// still stood: a document in either record may have moved since.
