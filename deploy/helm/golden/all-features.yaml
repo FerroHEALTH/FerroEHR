@@ -7,9 +7,9 @@ metadata:
   labels:
     app.kubernetes.io/name: ferropix
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "0.0.78"
+    app.kubernetes.io/version: "0.0.79"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: ferropix-0.6.17
+    helm.sh/chart: ferropix-0.6.18
 spec:
   podSelector:
     matchLabels:
@@ -288,9 +288,9 @@ metadata:
   labels:
     app.kubernetes.io/name: ferropix
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "0.0.78"
+    app.kubernetes.io/version: "0.0.79"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: ferropix-0.6.17
+    helm.sh/chart: ferropix-0.6.18
 spec:
   maxUnavailable: 1
   unhealthyPodEvictionPolicy: AlwaysAllow
@@ -388,9 +388,9 @@ metadata:
   labels:
     app.kubernetes.io/name: ferropix
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "0.0.78"
+    app.kubernetes.io/version: "0.0.79"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: ferropix-0.6.17
+    helm.sh/chart: ferropix-0.6.18
 automountServiceAccountToken: false
 
 ---
@@ -508,9 +508,9 @@ metadata:
   labels:
     app.kubernetes.io/name: ferropix
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "0.0.78"
+    app.kubernetes.io/version: "0.0.79"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: ferropix-0.6.17
+    helm.sh/chart: ferropix-0.6.18
 data:
   ferropix.toml: |
     profile = "production"
@@ -1221,9 +1221,9 @@ metadata:
   labels:
     app.kubernetes.io/name: ferropix
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "0.0.78"
+    app.kubernetes.io/version: "0.0.79"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: ferropix-0.6.17
+    helm.sh/chart: ferropix-0.6.18
     app.kubernetes.io/component: server
 spec:
   type: ClusterIP
@@ -1328,9 +1328,9 @@ metadata:
   labels:
     app.kubernetes.io/name: ferropix
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "0.0.78"
+    app.kubernetes.io/version: "0.0.79"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: ferropix-0.6.17
+    helm.sh/chart: ferropix-0.6.18
     app.kubernetes.io/component: server
 spec:
   replicas: 1
@@ -1344,9 +1344,9 @@ spec:
       labels:
         app.kubernetes.io/name: ferropix
         app.kubernetes.io/instance: ferroehr
-        app.kubernetes.io/version: "0.0.78"
+        app.kubernetes.io/version: "0.0.79"
         app.kubernetes.io/managed-by: Helm
-        helm.sh/chart: ferropix-0.6.17
+        helm.sh/chart: ferropix-0.6.18
         app.kubernetes.io/component: server
       annotations:
         checksum/config: eb71f2d7c69b8a77c6fb52dc2ad4e37c975bb231a3fe7744c351523e6536c670
@@ -1368,7 +1368,7 @@ spec:
       # probe below (Kubernetes documentation, Init Containers).
       initContainers:
         - name: migrate
-          image: "ghcr.io/ferrohealth/ferropix@sha256:724912d38d7de413cd8be0c3503f5e27dc3fdf7c78a708aedcaea1bd228b970f"
+          image: "ghcr.io/ferrohealth/ferropix@sha256:7d3e3e8329efc01d96bd549d0b8f3e9e25ccd4f1010fae049326997e2fc45862"
           imagePullPolicy: IfNotPresent
           args: ["db", "migrate"]
           env:
@@ -1405,7 +1405,7 @@ spec:
               mountPath: /tmp
       containers:
         - name: ferropix
-          image: "ghcr.io/ferrohealth/ferropix@sha256:724912d38d7de413cd8be0c3503f5e27dc3fdf7c78a708aedcaea1bd228b970f"
+          image: "ghcr.io/ferrohealth/ferropix@sha256:7d3e3e8329efc01d96bd549d0b8f3e9e25ccd4f1010fae049326997e2fc45862"
           imagePullPolicy: IfNotPresent
           args: ["serve"]
           env:
