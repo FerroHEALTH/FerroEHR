@@ -16,6 +16,7 @@ use crate::fixtures::create_ehr_subject;
 use crate::patient_index::NATIONAL;
 use crate::pmir_apart::{merges, unknown};
 use crate::pmir_no_holder::applied;
+use crate::pmir_operator::retry;
 use crate::pmir_person::{consumer, declared, expected, states, versions};
 use crate::pmir_refusals::{receive, trc};
 use crate::pmir_registry::decided;
@@ -312,5 +313,111 @@ async fn a_parting_told_again_changes_nothing() {
     applied(&svc).await;
 
     assert_eq!(versions(&db).await, written);
+    assert_eq!(two.reached(&svc).await, [vec![], vec![]]);
+}
+
+/// A state this version does not know settles nothing, so the pseudonym that is gone
+/// counts as in doubt.
+#[tokio::test]
+async fn a_state_nobody_knows_counts_as_in_doubt() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = Two::as_one(&svc).await;
+    two.assert_closes(&svc, &db, &two.at_neither(Some(("perhaps", ASKED))))
+        .await;
+}
+
+/// Runs what the migration does with the identities a store has when it is upgraded,
+/// over identities that hold nothing of it yet.
+async fn upgraded(db: &testkit::TestDb) {
+    let migration = include_str!("../../migrations/party/0047_pseudonym_in_question.sql");
+    let head = "UPDATE pmir_identity i\n";
+    let (_, rest) = migration.split_once(head).expect("the fill");
+    let (fill, _) = rest.split_once(";\n").expect("its end");
+    let mut tx = db.pool().begin().await.expect("a transaction");
+    for statement in [
+        "SET LOCAL search_path = party, ext, public".to_owned(),
+        "UPDATE pmir_identity SET announced = '[]'".to_owned(),
+        format!("{head}{fill}"),
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(statement))
+            .execute(&mut *tx)
+            .await
+            .expect("it runs");
+    }
+    tx.commit().await.expect("committed");
+}
+
+/// What the Registry announced last for `pix`, as the store holds it.
+async fn announced(db: &testkit::TestDb, pix: &str) -> serde_json::Value {
+    sqlx::query_scalar("SELECT announced FROM party.pmir_identity WHERE pix_id = $1")
+        .bind(pix)
+        .fetch_one(&db.pool())
+        .await
+        .expect("the identity")
+}
+
+#[tokio::test]
+async fn the_upgrade_takes_what_a_person_declares_for_announced() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = Two::as_one(&svc).await;
+    upgraded(&db).await;
+    assert_eq!(
+        announced(&db, &two.first).await,
+        json!([[CLINICAL, two.doubtful]])
+    );
+}
+
+/// The survivor's `PERSON` declares it while the merge stands, and an undone merge
+/// gives it back.
+#[tokio::test]
+async fn the_upgrade_leaves_out_what_a_merge_brought() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = Two::new(&svc).await;
+    receive(&svc, "each", &two.at_neither(None)).await;
+    applied(&svc).await;
+    let merged = [
+        merges(&two.second, &two.first),
+        states(&two.first, &["NAT-A", "NAT-B"], &[&two.of_first]),
+    ];
+    receive(&svc, "merged", &merged).await;
+    applied(&svc).await;
+
+    upgraded(&db).await;
+    assert_eq!(
+        announced(&db, &two.first).await,
+        json!([[CLINICAL, two.of_first]])
+    );
+}
+
+/// v6.0.0-rc21 refused the message that takes the two apart as `pseudonym-held`, and
+/// kept nothing of what it says of the question.
+#[tokio::test]
+async fn a_parting_refused_before_the_upgrade_applies_when_it_is_retried() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = Two::as_one(&svc).await;
+    receive(&svc, "apart", &two.at_neither(None)).await;
+    for statement in [
+        "UPDATE party.pmir_message SET state = 'refused', reason = 'pseudonym-held', \
+         refused_at = now(), attempts = 1 WHERE message_id = 'apart'",
+        "DELETE FROM party.pmir_question",
+    ] {
+        sqlx::query(statement)
+            .execute(&db.pool())
+            .await
+            .expect("the store as it was");
+    }
+    upgraded(&db).await;
+
+    retry(&svc, "apart").await.expect("queued again");
+    applied(&svc).await;
+
+    assert_eq!(
+        declared(&db).await,
+        expected(&[&[&two.of_first], &[&two.of_second]])
+    );
     assert_eq!(two.reached(&svc).await, [vec![], vec![]]);
 }

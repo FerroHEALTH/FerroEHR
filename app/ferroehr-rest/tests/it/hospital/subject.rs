@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 
 use crate::common::BASE;
 use crate::hospital::build::world;
+use crate::hospital::own_record::lookup;
 use crate::hospital::world::{Answer, World, call};
 
 /// The answer `caller` gets at `route`, asking to treat.
@@ -205,4 +206,71 @@ async fn who_opens_the_record_is_told_what_holds_of_the_whole_of_it() {
         .expect("restored");
     let back = read(&world, "jansen", &routes[0]).await;
     assert_eq!(notices(&back).as_deref(), Some(undone));
+}
+
+/// Tells the clinical store that a record can be that of Eva too,
+/// as a question of the Patient Identity Registry does.
+async fn in_doubt(world: &World) {
+    sqlx::query(
+        "INSERT INTO clinical.record_doubt (question, namespace, value, standing, since) \
+         VALUES ($1, 'demographic', lower($2), 'own', '2026-12-30T22:15:00Z')",
+    )
+    .bind(uuid::Uuid::now_v7())
+    .bind(&world.eva)
+    .execute(&world.pool)
+    .await
+    .expect("a question stands");
+}
+
+/// The day the question was asked, and nothing else of it.
+const IN_DOUBT: &str = "record-in-doubt=2026-12-30";
+
+/// The clinician who treats Eva and Eva herself learn that results may be missing, and
+/// one without a relationship or in an emergency does not (#8840).
+#[tokio::test]
+async fn who_opens_the_record_is_told_that_another_one_is_in_doubt() {
+    let world = Box::pin(world()).await;
+    in_doubt(&world).await;
+    let patient = format!("eva:{}", world.ehr);
+    for route in [
+        format!("{BASE}/ehr/{}", world.ehr),
+        format!("{BASE}/ehr/{}/ehr_status", world.ehr),
+        lookup(&world.eva),
+    ] {
+        let clinician = read(&world, "jansen", &route).await;
+        assert_eq!(clinician.status, StatusCode::OK, "{}", clinician.body);
+        assert_eq!(notices(&clinician).as_deref(), Some(IN_DOUBT), "{route}");
+        let own = call(&world.app, &patient, "GET", &route, None, None).await;
+        assert_eq!(notices(&own).as_deref(), Some(IN_DOUBT), "{route}");
+        let refused = read(&world, "gina", &route).await;
+        assert_ne!(refused.status, StatusCode::OK, "{}", refused.body);
+        assert_eq!(notices(&refused), None, "{route}: no relationship");
+        let emergency = call(&world.app, "bakker", "GET", &route, Some("ETREAT"), None).await;
+        assert_eq!(emergency.status, StatusCode::OK, "{}", emergency.body);
+        assert_eq!(notices(&emergency), None, "{route}: a justification");
+    }
+}
+
+/// A patient whose only record is the one in doubt has none that opens, and the `404`
+/// says why to those who could read theirs (#8840).
+#[tokio::test]
+async fn who_asks_for_a_record_that_is_not_there_is_told_that_one_is_in_doubt() {
+    let world = Box::pin(world()).await;
+    let ehr = world.ehr.parse::<EhrId>().expect("the EHR's id");
+    world.svc.admin_ehr_delete(ehr).await.expect("erased");
+    let route = lookup(&world.eva);
+    let nothing = read(&world, "jansen", &route).await;
+    assert_eq!(nothing.status, StatusCode::NOT_FOUND, "{}", nothing.body);
+    assert_eq!(notices(&nothing), None, "nothing is in doubt");
+
+    in_doubt(&world).await;
+    for (caller, purpose, told) in [
+        ("jansen", "TREAT", Some(IN_DOUBT)),
+        ("gina", "TREAT", None),
+        ("bakker", "ETREAT", None),
+    ] {
+        let missing = call(&world.app, caller, "GET", &route, Some(purpose), None).await;
+        assert_eq!(missing.status, StatusCode::NOT_FOUND, "{}", missing.body);
+        assert_eq!(notices(&missing).as_deref(), told, "{caller}");
+    }
 }

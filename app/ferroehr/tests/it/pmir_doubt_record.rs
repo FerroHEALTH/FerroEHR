@@ -8,7 +8,7 @@
 
 use sqlx::PgPool;
 
-use crate::fixtures::{composition, create_ehr_subject, uv};
+use crate::fixtures::{composition, create_ehr_subject, record_notices, uv};
 use crate::patient_index::NATIONAL;
 use crate::pmir_doubt::{ASKED, Two};
 use crate::pmir_no_holder::applied;
@@ -18,6 +18,7 @@ use ferroehr::error::ServiceError;
 use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::ehr_index::types::SubjectRef;
+use ferroehr::telemetry::metrics::PMIR_RECORDS_IN_DOUBT;
 
 /// The two, taken apart with the record under the doubtful pseudonym at neither.
 async fn apart(svc: &FerroEhrService) -> Two {
@@ -175,4 +176,37 @@ async fn a_record_that_turns_out_to_be_an_erased_patients_is_still_to_erase() {
 
     svc.admin_ehr_delete(two.ehr).await.expect("erased");
     assert_eq!(kept(&db.pool(), &two.doubtful).await, 0);
+}
+
+/// Results of theirs may stand in the record nobody opens now, whatever the other
+/// patient had restricted.
+#[tokio::test]
+async fn a_patient_is_told_of_the_doubt_while_the_other_ones_restriction_holds() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = apart(&svc).await;
+    let mut own = Vec::new();
+    for pseudonym in [&two.of_first, &two.of_second] {
+        let subject = SubjectRef::person(pseudonym, crate::ehr_index_ihe::CLINICAL);
+        own.push(create_ehr_subject(&svc, &subject).await);
+    }
+    svc.settle_records_in_doubt().await.expect("settled");
+    let [first, second] = own[..] else {
+        panic!("two records")
+    };
+    let before = record_notices(&svc, first).await.in_doubt_since;
+    assert_eq!(before, Some(ASKED.parse().expect("an instant")));
+
+    svc.restrict_processing(second, None, "gdpr-18-1-a", None)
+        .await
+        .expect("restricted");
+    assert!(restricted(&db.pool(), two.ehr).await);
+    assert_eq!(record_notices(&svc, first).await.in_doubt_since, before);
+}
+
+#[test]
+fn an_alert_says_that_a_record_waits_for_a_person() {
+    let alerts = include_str!("../../../../docker/observability/alerts.yml");
+    let rule = format!("expr: max({PMIR_RECORDS_IN_DOUBT}) > 0");
+    assert!(alerts.contains(&rule), "the alert reads the gauge");
 }
