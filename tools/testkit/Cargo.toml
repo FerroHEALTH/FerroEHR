@@ -20,7 +20,9 @@ publish = false
 # dev-dependency cycle, which cargo explicitly permits (dev-dependencies are
 # not part of the release dependency graph; see the Cargo book, "Specifying
 # Dependencies § Development dependencies").
-ferroehr = { path = "../../app/ferroehr" }
+# Without its features: a crate that is tested slim (`--no-default-features`) would
+# otherwise get them back through its dev-dependency on this one.
+ferroehr = { path = "../../app/ferroehr", default-features = false }
 
 # Wall-clock time (the clone-name time base + the sweep's grace window) comes
 # from the pinned time library, never `std::time::SystemTime`
