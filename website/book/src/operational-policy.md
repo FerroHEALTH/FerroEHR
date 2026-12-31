@@ -761,7 +761,7 @@ as a professional's.
 
 A `relay` grant that an earlier release candidate stored has no
 `professional_identifier_issuer`. In this candidate it goes on: any identifier
-with an issuer counts, except one of the type `device`. Each such commit answers
+with an issuer counts, one of the type `device` too. Each such commit answers
 `ferroehr-notices: professional-not-judged=1` and the version keeps the notice, the
 log of each start names the `ROLE`, and the health indicator `relay_grants` reads
 `DEGRADED`. FerroEHR 6.0.0 refuses those commits with `403`

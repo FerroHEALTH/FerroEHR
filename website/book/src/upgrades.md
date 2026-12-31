@@ -4,33 +4,33 @@ How to move a running deployment to a new release, and how long a release is sup
 
 <!-- toc -->
 
-- **First, before you start v6.0.0-rc22: the grants of each system that relays what people
-  did.** A `commit_composition` grant with the origin `relay` now lists whose numbers count
-  as a professional's. Until now a system that named only itself could stand in the record
+- **First in v6.0.0-rc22, and before you go to 6.0.0: the grants of each system that
+  relays what people did.** A `commit_composition` grant with the origin `relay` now lists
+  whose numbers count as a professional's. Until now a system that named only itself could stand in the record
   as the professional who acted.
-  - **From the first start of v6.0.0-rc22** an identifier of the type `device` names no
-    professional, under any grant. A grant without the list goes on for the rest: the log
-    of each start names its `ROLE`, the health indicator `relay_grants` reads `DEGRADED`
-    until every grant has a list, and each act stored under it answers `ferroehr-notices:
-    professional-not-judged=1`.
+  - **In v6.0.0-rc22** a grant without the list goes on, and nothing it stored before is
+    refused. The log of each start names its `ROLE`, the health indicator `relay_grants`
+    reads `DEGRADED` until every grant has a list, and each act stored under it answers
+    `ferroehr-notices: professional-not-judged=1`. Under a grant with a list an identifier
+    of the type `device` names no professional.
   - **In 6.0.0** a grant without the list names nobody: each such act is refused with
     `403`. An HL7 v2 or FHIR relay then stores nothing. Do every step before you go there.
 
   Take these steps in this order:
 
-  1. **Before the upgrade, add the origin `device`** when the system also sends what names
-     no clinician. That is so for FerroBRIDGE when a source sets `device_identifier_issuer`.
-     Give its `ROLE` a second `commit_composition` capability with the origin `device`, the
-     issuer under which the system names itself as `device_identifier_issuer`, and the
-     facilities of the first one. Without it every result, visit, allergy and vaccination
-     that names no clinician is refused with `422` from the first start, and FerroBRIDGE
-     keeps no copy of it.
+  1. **Add the origin `device`** when the system also sends what names no clinician. That
+     is so for FerroBRIDGE when a source sets `device_identifier_issuer`. Give its `ROLE` a
+     second `commit_composition` capability with the origin `device`, the issuer under
+     which the system names itself as `device_identifier_issuer`, and the facilities of the
+     first one. Do it before the list or in the same `PUT`. With a list and without this
+     capability, every result, visit, allergy and vaccination that names no clinician is
+     refused with `422`, and FerroBRIDGE keeps no copy of it.
   2. **Ask which issuers the system named so far**, with the two queries below. Put its
      client in the place of `lab-relay`, and send them as a user who may query every
      record.
-  3. **After the start, add the list.** Read the `ROLE`, add to its `relay` capability one
-     element `professional_identifier_issuer` for each issuer that gives numbers to health
-     professionals, as in [A system client](policy-examples.md#a-system-client), and `PUT`
+  3. **After the start of v6.0.0-rc22, add the list.** Read the `ROLE`, add to its
+     `relay` capability one element `professional_identifier_issuer` for each issuer that
+     gives numbers to health professionals, as in [A system client](policy-examples.md#a-system-client), and `PUT`
      it back with every capability it has. Copy an issuer exactly as the answer spells it:
      `2.999.8` and `urn:oid:2.999.8` are two issuers. A `ROLE` of an archetype of your own
      needs a place for that element first. From then on FerroEHR refuses to store a

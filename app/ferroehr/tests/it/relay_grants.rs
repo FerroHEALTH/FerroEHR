@@ -137,10 +137,13 @@ async fn a_grant_from_before_the_list_goes_on_and_says_so() {
     // A server that starts on that store.
     let svc = crate::fixtures::service_on(&db);
     let lab = system(&svc, "lab").await;
-    let act = vital_signs(&example, party("LAB", SENDERS, "LAB"), "ward-7");
+    let act = typed(
+        vital_signs(&example, party("LAB", SENDERS, "LAB"), "ward-7"),
+        "device",
+    );
     let committed = commit(&svc, ehr, Some(&lab), &act)
         .await
-        .expect("the relay goes on");
+        .expect("the relay goes on, also for what names no clinician");
     assert_eq!(committed.notices.professional_not_judged, 1);
     let uid = committed.version_uid().parse().expect("a version uid");
     let (notices, _) = svc
@@ -199,8 +202,7 @@ async fn the_page_finds_the_issuers_a_relay_stored() {
     );
 }
 
-/// The steps of the page, in its order: the origin `device` before the upgrade,
-/// and the list after the first start.
+/// The steps of the page, in its order: the origin `device`, then the list.
 #[tokio::test]
 async fn the_steps_of_the_page_lose_no_act() {
     let (db, svc, ehr) = service().await;
@@ -229,13 +231,15 @@ async fn the_steps_of_the_page_lose_no_act() {
     .await;
     without_list(&db).await;
 
-    // Without the first step the act of the system is refused from the first start.
+    // The first start of the candidate refuses nothing the relay stored before.
     let started = crate::fixtures::service_on(&db);
     let lab = system(&started, "lab-relay").await;
-    unprocessable(
-        commit(&started, ehr, Some(&lab), &systems).await,
-        "COMPOSITION.composer",
-    );
+    for act in [&systems, &clinicians] {
+        let committed = commit(&started, ehr, Some(&lab), act)
+            .await
+            .expect("nothing is lost at the first start");
+        assert_eq!(committed.notices.professional_not_judged, 1);
+    }
 
     let put = async |uid: &str, capabilities: &[Value]| {
         let mut write = WriteRequest::new(crate::typed_body::typed(&role_of(agent, capabilities)));
@@ -251,7 +255,15 @@ async fn the_steps_of_the_page_lose_no_act() {
         .expect("the ROLE commits");
         stored.meta.as_ref().expect("a version").uid.clone()
     };
-    // The first step, taken before the upgrade: the relay grant has no list yet.
+    // The list alone, without the first step, refuses what names no clinician.
+    let uid = put(&uid, std::slice::from_ref(&relay)).await;
+    let listed = crate::fixtures::service_on(&db);
+    let lab = system(&listed, "lab-relay").await;
+    unprocessable(
+        commit(&listed, ehr, Some(&lab), &systems).await,
+        "COMPOSITION.composer",
+    );
+    // The first step: the relay grant has no list yet.
     let uid = put(&uid, &[relay.clone(), device.clone()]).await;
     without_list(&db).await;
     let started = crate::fixtures::service_on(&db);
@@ -259,7 +271,7 @@ async fn the_steps_of_the_page_lose_no_act() {
     for (act, notices) in [(&systems, 0), (&clinicians, 1)] {
         let committed = commit(&started, ehr, Some(&lab), act)
             .await
-            .expect("nothing is lost at the first start");
+            .expect("nothing is lost beside the origin device");
         assert_eq!(committed.notices.professional_not_judged, notices);
     }
 

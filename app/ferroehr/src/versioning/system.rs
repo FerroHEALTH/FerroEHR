@@ -130,9 +130,9 @@ fn judge(
 ///
 /// A professional is named by an identifier of an issuer the grant lists as a
 /// `professional_identifier_issuer`, and never by one of the type `device`. A
-/// grant without a list admits any issuer. The act carries a notice where nobody
-/// judged whether it names a professional: under a grant without a list, and
-/// where the issuer numbers devices too and the identifier has no type.
+/// grant without a list admits any identifier with an issuer. The act carries a
+/// notice where nobody judged whether it names a professional: under a grant
+/// without a list, and where the issuer numbers devices too and the identifier has no type.
 fn judge_relayed(
     grants: &[Credentials<'_>],
     facts: &ContentFacts<'_>,
@@ -152,9 +152,10 @@ fn judge_relayed(
         .filter_map(|identifier| Some((issuer_of(identifier)?, is_typed(identifier))))
         .collect();
     // TODO(#8816): a grant without a list names nobody in 6.0.0, so `unlisted` goes.
-    let (unlisted, listing): (Vec<_>, Vec<_>) = relays.into_iter().partition(|grant| {
-        grant.texts(PROFESSIONAL_IDENTIFIER_ISSUER).is_empty() && !people.is_empty()
-    });
+    let is_issued = acting.iter().any(|identifier| identifier.issuer.is_some());
+    let (unlisted, listing): (Vec<_>, Vec<_>) = relays
+        .into_iter()
+        .partition(|grant| grant.texts(PROFESSIONAL_IDENTIFIER_ISSUER).is_empty() && is_issued);
     let naming: Vec<Credentials<'_>> = listing
         .into_iter()
         .filter(|grant| people.iter().any(|(issuer, _)| lists(*grant, issuer)))
@@ -631,6 +632,23 @@ mod tests {
         );
     }
 
+    /// What an old grant stored before the list it stores after: a result or a visit,
+    /// with its context, and an allergy or a vaccination kept without one.
+    #[test]
+    fn a_grant_without_a_list_stores_what_names_no_clinician() {
+        let open = listing(&[RELAY], &[]);
+        let mut system = party("urn:example:devices", "LAB");
+        system["identifiers"][0]["type"] = json!("device");
+        let feeder = json!({ "originating_system_audit": { "system_id": "LAB",
+            "location": party("urn:oid:2.999.1", "ward-7") } });
+        let mut with_context = at_ward(&system);
+        with_context["feeder_audit"] = feeder.clone();
+        let without_context = json!({ "composer": system, "feeder_audit": feeder });
+        for act in [with_context, without_context] {
+            assert_eq!(judge(&[open.credentials()], &act).ok(), Some(NOT_JUDGED));
+        }
+    }
+
     /// One issuer can number people and devices, as the issuer of a token does.
     #[test]
     fn the_type_tells_a_device_from_a_professional_of_one_issuer() {
@@ -648,9 +666,8 @@ mod tests {
         let open = listing(&[RELAY], &[]);
         let under =
             |relay: &Grant, kind| judge(&[relay.credentials(), device.credentials()], &of(kind));
-        for relay in [&listed, &open] {
-            assert!(refusal(under(relay, Some("device"))).contains("names a system"));
-        }
+        assert!(refusal(under(&listed, Some("device"))).contains("names a system"));
+        assert_eq!(under(&open, Some("device")).ok(), Some(NOT_JUDGED));
         assert_eq!(under(&listed, Some("practitioner")).ok(), Some(None));
         assert_eq!(under(&open, Some("practitioner")).ok(), Some(NOT_JUDGED));
         // Without a type nothing tells the two apart.
