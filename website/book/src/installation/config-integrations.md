@@ -265,6 +265,34 @@ identifier already, it takes the pseudonym and none is made. The new
 application asks the index, unless you set [`pix.demographics`](#pix). A pseudonym that another patient's
 `PERSON` declares is never moved, but by a merge and its revert.
 
+**FerroPIX sends no pseudonym until you name FerroEHR's client.** It puts the pseudonyms of a
+domain, and the question whose one is, only in the feed of a client in the domain's
+`subscriber_client_ids`. Name the client of `[pix.endpoint]` there, and in
+`consumer_client_ids` or `reader_client_ids` as well:
+
+```toml
+[[pseudonym_domain]]
+namespace = "urn:oid:2.999.7.1"
+name = "Clinical domain"
+consumer_client_ids = ["ferroehr"]
+subscriber_client_ids = ["ferroehr"]
+```
+
+- **What you miss without it.** FerroEHR makes no `PERSON` for an announced patient, and a
+  merge or a link of a patient it has no `PERSON` for reaches no record. It never hears that
+  a pseudonym is in question: the record goes on opening, and nobody is told that documents
+  in it can be another patient's ([A record in doubt](#a-record-in-doubt)). Nothing is refused
+  and `ferroehr pmir list` shows nothing of it.
+- **How to see it.** Read `GET /operator/pseudonym-domains` at FerroPIX: the domain has to name
+  FerroEHR's client in `subscriber_client_ids`, and the domain's page in its console shows the
+  same list. In FerroEHR, a patient who has a pseudonym at FerroPIX and whom no application
+  registered here stays without a `PERSON`.
+- **A FerroPIX that runs already keeps the lists in its store.** It reads
+  `[[pseudonym_domain]]` only for a domain it does not have, so changing its configuration
+  file changes nothing. Change the domain in its console, or with
+  `PATCH /operator/pseudonym-domains/{id}`, which takes the three lists together and a
+  `reason`. FerroPIX then sends the pseudonyms that exist already.
+
 **Names in FerroEHR are your choice.** By default the feed writes no name, date
 of birth or sex: the index knows who is behind a pseudonym, and FerroEHR does not.
 With `pix.demographics = true` the feed also writes the name, the date of birth and
