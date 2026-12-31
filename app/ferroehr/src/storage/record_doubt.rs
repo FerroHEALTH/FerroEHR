@@ -16,6 +16,7 @@ use crate::db::acquire::acquire;
 use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
 use crate::storage::marks::refresh_restriction_marks;
+use crate::versioning::Kind;
 
 /// What a record is to a question.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -193,14 +194,24 @@ pub async fn beside_a_restriction(
     Ok(rows.into_iter().collect())
 }
 
-/// A restriction a record has to get because a patient it can be of, or turned out to
-/// be of, has one.
+/// The id of the register row of a document that follows the restriction `r` of the patient
+/// `m` moved it to, the same each time.
+macro_rules! followed_document {
+    () => {
+        "encode(substring(sha256(convert_to(concat_ws('/', r.id, m.vo_id), 'UTF8')) FOR 16), 'hex')::uuid"
+    };
+}
+
+/// A restriction a record, or one document of it, has to get because a patient it can be
+/// of, or turned out to be of, has one.
 #[derive(Debug, sqlx::FromRow)]
 pub struct Follows {
     /// The id its register row gets, the same each time it is computed.
     pub id: Uuid,
     /// The record.
     pub ehr_id: EhrId,
+    /// The one document of it that is that patient's; `None` for the record as a whole.
+    pub vo_id: Option<VoId>,
     /// The ground of the restriction it follows.
     pub ground: String,
     /// The register row it follows.
@@ -210,15 +221,17 @@ pub struct Follows {
 /// The restrictions of a whole EHR that a record has to follow and does not have yet.
 ///
 /// They are those of each patient it can be of while it is at none, and those its patient
-/// had when the answer named them.
+/// had when the answer named them. A document that was moved out of a record in doubt to a
+/// restricted patient follows theirs in every record it passed, where its earlier versions
+/// are, also one asked for after the move.
 ///
 /// One an operator lifted after the answer stays lifted.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn restrictions_to_follow(conn: &mut PgConnection) -> Result<Vec<Follows>, StorageError> {
-    Ok(sqlx::query_as(
-        "SELECT w.id, w.ehr_id, w.ground, w.source FROM (SELECT DISTINCT encode(substring(sha256(convert_to(concat_ws('/', r.id, x.id, \
+    Ok(sqlx::query_as(concat!(
+        "(SELECT w.id, w.ehr_id, NULL::uuid AS vo_id, w.ground, w.source FROM (SELECT DISTINCT encode(substring(sha256(convert_to(concat_ws('/', r.id, x.id, \
                     extract(epoch FROM d.since)), 'UTF8')) FOR 16), 'hex')::uuid AS id, \
                 x.id AS ehr_id, r.ground, r.id AS source, d.told_at, d.standing = 'answered' AS answered \
            FROM record_doubt d \
@@ -232,9 +245,22 @@ pub async fn restrictions_to_follow(conn: &mut PgConnection) -> Result<Vec<Follo
                      AND x.subject_id IN (d.value, upper(d.value)) AND x.id <> p.id) w \
          WHERE NOT EXISTS (SELECT FROM restriction h \
                  WHERE h.ehr_id = w.ehr_id AND h.follows = w.source AND h.vo_id IS NULL \
-                   AND (h.lifted_at IS NULL OR (w.answered AND h.lifted_at >= w.told_at))) \
-         ORDER BY w.ehr_id, w.id",
-    )
+                   AND (h.lifted_at IS NULL OR (w.answered AND h.lifted_at >= w.told_at)))) \
+         UNION ALL \
+         (SELECT ",
+        followed_document!(),
+        ", m.ehr_id, m.vo_id, r.ground, r.id FROM restriction r \
+           CROSS JOIN LATERAL moved_into(ARRAY[r.ehr_id]) m \
+           JOIN undone_merge_decision u ON u.merge_id = m.merge_id AND u.vo_id = m.vo_id \
+          WHERE r.vo_id IS NULL AND r.lifted_at IS NULL \
+            AND EXISTS (SELECT FROM undone_merge_decision t \
+                  WHERE t.to_ehr_id = r.ehr_id AND t.said_by IS NOT NULL) \
+            AND u.said_by IS NOT NULL AND u.done_at IS NOT NULL AND m.ehr_id <> r.ehr_id \
+            AND NOT EXISTS (SELECT FROM restriction h \
+                  WHERE h.ehr_id = m.ehr_id AND h.vo_id = m.vo_id AND h.follows = r.id \
+                    AND h.lifted_at IS NULL)) \
+         ORDER BY 2, 1"
+    ))
     .fetch_all(&mut *conn)
     .await?)
 }
@@ -244,7 +270,7 @@ pub async fn restrictions_to_follow(conn: &mut PgConnection) -> Result<Vec<Follo
 ///
 /// The time they end at is of the clock `told_at` is read from.
 ///
-/// That of a document moved to a restricted patient ends with theirs alone.
+/// That of a document moved to a restricted patient ends with theirs, or with its way back.
 ///
 /// A patient deleted at the Registry has no `PERSON` there any more, so a record that is at
 /// none, or whose patient is not known, keeps what it follows.
@@ -281,14 +307,17 @@ pub async fn restrictions_that_end(
 /// [`StorageError::Database`] on a driver failure.
 pub async fn follow(tx: &mut PgConnection, one: &Follows) -> Result<(), StorageError> {
     sqlx::query(
-        "INSERT INTO restriction (id, ehr_id, ground, note, follows) \
-         VALUES ($1, $2, $3, 'a patient this record can be of is restricted', $4) \
+        "INSERT INTO restriction (id, ehr_id, vo_id, ground, note, follows) \
+         VALUES ($1, $2, $5, $3, CASE WHEN $5::uuid IS NULL \
+             THEN 'a patient this record can be of is restricted' \
+             ELSE 'the document is moved to a patient who is restricted' END, $4) \
          ON CONFLICT (id) DO UPDATE SET lifted_at = NULL, follows = EXCLUDED.follows",
     )
     .bind(one.id)
     .bind(one.ehr_id)
     .bind(&one.ground)
     .bind(one.source)
+    .bind(one.vo_id)
     .execute(&mut *tx)
     .await?;
     refresh_restriction_marks(tx, one.ehr_id).await
@@ -317,7 +346,7 @@ pub async fn carry_retention_hold(
 
 /// Restricts the document `vo_id` of `ehr_id` for as long as the EHR `to` it is moved to is
 /// restricted as a whole: its earlier versions stay where they were. The marks are the
-/// caller's to refresh.
+/// caller's to refresh, and [`restrictions_to_follow`] has the records it passed before.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -326,13 +355,15 @@ pub async fn keep_restricted(
     (ehr_id, vo_id): (EhrId, VoId),
     to: EhrId,
 ) -> Result<(), StorageError> {
-    sqlx::query(
+    sqlx::query(concat!(
         "INSERT INTO restriction (id, ehr_id, vo_id, ground, note, follows) \
-         SELECT gen_random_uuid(), $1, $2, r.ground, \
-                'the document is moved to a patient who is restricted', r.id \
-           FROM restriction r \
-          WHERE r.ehr_id = $3 AND r.vo_id IS NULL AND r.lifted_at IS NULL",
-    )
+         SELECT ",
+        followed_document!(),
+        ", $1, m.vo_id, r.ground, 'the document is moved to a patient who is restricted', r.id \
+           FROM restriction r CROSS JOIN (SELECT $2::uuid AS vo_id) m \
+          WHERE r.ehr_id = $3 AND r.vo_id IS NULL AND r.lifted_at IS NULL \
+         ON CONFLICT (id) DO UPDATE SET lifted_at = NULL"
+    ))
     .bind(ehr_id)
     .bind(vo_id)
     .bind(to)
@@ -360,4 +391,66 @@ pub async fn release(
     .execute(&mut *tx)
     .await?;
     Ok(())
+}
+
+/// How many documents stand in the record `ehr_id`: each `COMPOSITION` that is not deleted.
+///
+/// # Errors
+/// [`StorageError`] when no connection is free or the read fails.
+pub async fn standing_documents(pool: &PgPool, ehr_id: EhrId) -> Result<i64, StorageError> {
+    Ok(sqlx::query_scalar(
+        "SELECT count(*) FROM vo_head \
+          WHERE ehr_id = $1 AND kind = $2 AND lifecycle_state <> '523'",
+    )
+    .bind(ehr_id)
+    .bind(Kind::Composition.as_str())
+    .fetch_one(&mut *acquire(pool).await?)
+    .await?)
+}
+
+/// One document that was moved out of a record in doubt, or back into it.
+#[derive(Debug, sqlx::FromRow)]
+pub struct Sorted {
+    /// Whether it came back.
+    pub back: bool,
+    /// The document as the record in doubt names it.
+    pub object: Option<String>,
+    /// The other record; `None` once that is erased.
+    pub other: Option<EhrId>,
+    /// Who said whose it is, by name and role.
+    pub said_by: String,
+    /// Why; empty once the patient it went to is erased.
+    pub reason: String,
+    /// The operator.
+    pub operator: String,
+    /// When.
+    pub at: jiff_sqlx::Timestamp,
+}
+
+/// The moves out of the record `ehr_id` and back into it for `question`, the newest first
+/// and at most `limit`.
+///
+/// # Errors
+/// [`StorageError`] when no connection is free or the read fails.
+pub async fn moves_of(
+    pool: &PgPool,
+    (question, ehr_id): (Uuid, EhrId),
+    limit: i64,
+) -> Result<Vec<Sorted>, StorageError> {
+    Ok(sqlx::query_as(
+        "SELECT u.ehr_id <> $2 AS back, u.said_by, u.reason, u.decided_by AS operator, \
+                u.decided_at AS at, o.id AS other, \
+                CASE WHEN u.ehr_id = $2 THEN u.vo_id::text \
+                     ELSE split_part(u.moved_to, '::', 1) END AS object \
+           FROM undone_merge_decision u \
+           LEFT JOIN ehr o ON o.id = CASE WHEN u.ehr_id = $2 THEN u.to_ehr_id ELSE u.ehr_id END \
+          WHERE u.merge_id = $1 AND u.said_by IS NOT NULL AND u.done_at IS NOT NULL \
+            AND (u.ehr_id = $2 OR u.to_ehr_id = $2) \
+          ORDER BY u.decided_at DESC, u.vo_id LIMIT $3",
+    )
+    .bind(question)
+    .bind(ehr_id)
+    .bind(limit)
+    .fetch_all(&mut *acquire(pool).await?)
+    .await?)
 }

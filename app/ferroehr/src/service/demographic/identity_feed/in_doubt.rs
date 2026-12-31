@@ -11,6 +11,8 @@
 //! leaves behind. No specification governs it: our own design.
 
 pub(super) mod answer;
+mod asked;
+pub mod decision;
 pub mod sorting;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -87,7 +89,8 @@ struct Row {
     /// named them.
     persons: Vec<Uuid>,
     /// Whether the Registry still knows the patient it opens for, so that their own word can
-    /// come; `None` when it opens for nobody.
+    /// come; `None` when it opens for nobody. The `PERSON` of a patient an answer here says it
+    /// is not of does not count: the next reading back takes it from them.
     known: Option<bool>,
     /// Whether whoever it can be of, or is of, was erased.
     erased: bool,
@@ -131,7 +134,7 @@ impl Row {
 /// The questions, oldest first.
 const QUESTIONS: &str = "SELECT q.id, q.namespace, q.value, q.patients, q.since, q.stated, \
        CASE WHEN q.state = 'decided' AND q.holder_pix IS NULL THEN 'unnamed' \
-            WHEN q.emptied_at IS NOT NULL THEN 'emptied' ELSE q.state END AS state, \
+            WHEN q.emptied THEN 'emptied' ELSE q.state END AS state, \
        ARRAY(SELECT i.person_id FROM pmir_identity i \
               WHERE i.person_id IS NOT NULL AND i.pix_id = ANY (CASE \
                 WHEN q.state = 'decided' AND q.holder_pix IS NOT NULL THEN ARRAY[q.holder_pix] \
@@ -142,7 +145,9 @@ const QUESTIONS: &str = "SELECT q.id, q.namespace, q.value, q.patients, q.since,
          WHERE b.namespace = q.namespace AND lower(b.subject_id) = lower(q.value) \
            AND NOT EXISTS (SELECT FROM pmir_suppression s \
                  WHERE s.kind = 'subject' AND s.holder_id = b.holder_id \
-                   AND s.namespace = b.namespace AND lower(s.value) = lower(b.subject_id))) AS known, \
+                   AND s.namespace = b.namespace AND lower(s.value) = lower(b.subject_id)) \
+           AND NOT (q.answer IS NOT NULL AND EXISTS (SELECT FROM pmir_identity w \
+                 WHERE w.person_id = b.holder_id AND w.pix_id = ANY (q.without)))) AS known, \
        (SELECT coalesce(bool_and(i.erased_at IS NOT NULL AND i.person_id IS NULL), false) \
           FROM unnest(CASE WHEN q.holder_pix IS NOT NULL THEN ARRAY[q.holder_pix] \
                  WHEN q.state = 'decided' THEN ARRAY(SELECT unnest(q.patients) EXCEPT SELECT unnest(q.without)) \
@@ -246,11 +251,16 @@ impl FerroEhrService {
         self.follow_restrictions().await?;
         if !forgotten.is_empty() {
             let mut conn = acquire(&self.demographic_pool).await?;
-            sqlx::query("DELETE FROM pmir_question WHERE id = ANY ($1)")
-                .bind(&forgotten)
-                .execute(&mut *conn)
-                .await
-                .map_err(StorageError::from)?;
+            // The record is gone, so what was decided on it keeps nothing that can name its patient.
+            sqlx::query(
+                "WITH gone AS (DELETE FROM pmir_question WHERE id = ANY ($1) RETURNING id) \
+                 UPDATE pmir_question_decision d SET patient = NULL, reason = '' \
+                   FROM gone WHERE d.question = gone.id",
+            )
+            .bind(&forgotten)
+            .execute(&mut *conn)
+            .await
+            .map_err(StorageError::from)?;
         }
         let beside = {
             let mut conn = acquire(&self.pool).await?;

@@ -20,7 +20,7 @@ use ferroehr::service::demographic::identity_feed::in_doubt::sorting::SortedReco
 use ferroehr::versioning::committer::with_committer;
 
 /// Answers that the record of `two` is of the patient `holder`, or of nobody.
-async fn answers(
+pub(crate) async fn answers(
     svc: &FerroEhrService,
     two: &Two,
     holder: Option<&str>,
@@ -30,7 +30,7 @@ async fn answers(
 }
 
 /// The first patient's own message, which leaves the doubtful pseudonym out, as `id`.
-async fn leaves_out(svc: &FerroEhrService, two: &Two, id: &str) {
+pub(crate) async fn leaves_out(svc: &FerroEhrService, two: &Two, id: &str) {
     let first = states(&two.first, &["NAT-A"], &[&two.of_first]);
     receive(svc, id, &[first]).await;
     applied(svc).await;

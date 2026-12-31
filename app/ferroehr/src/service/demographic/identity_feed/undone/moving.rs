@@ -284,7 +284,7 @@ impl FerroEhrService {
                 merge,
                 (document.from, document.object),
                 (document.to, &document.version, document.despite.as_deref()),
-                by,
+                (by.0, None, by.1),
             )
             .await?
         };

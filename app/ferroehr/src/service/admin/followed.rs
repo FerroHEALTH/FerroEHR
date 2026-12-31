@@ -21,7 +21,7 @@ use crate::system_log::event::EventActionCode;
 
 impl FerroEhrService {
     /// Gives each record the restrictions of the patients it can be of, or was found to be
-    /// of, and ends the ones that follow nothing any more. Doing it twice changes nothing.
+    /// of, and each document those of the patient it was moved to, and ends the ones that follow nothing any more. Doing it twice changes nothing.
     ///
     /// # Errors
     /// `exception` for a failure of the store, and the refusal of an access record that
@@ -38,7 +38,8 @@ impl FerroEhrService {
             let mut conn = self.recorded_conn(&self.pool).await?;
             let mut tx = conn.begin().await.map_err(ServiceError::Database)?;
             record_doubt::follow(&mut tx, &one).await?;
-            let record = self.mark_record(EventActionCode::Create, one.ehr_id, None, RESTRICTION);
+            let created = EventActionCode::Create;
+            let record = self.mark_record(created, one.ehr_id, one.vo_id, RESTRICTION);
             self.commit_act_recorded(tx, vec![record]).await?;
         }
         for (ehr_id, ids, at) in ended {

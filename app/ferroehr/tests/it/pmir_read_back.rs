@@ -515,7 +515,7 @@ async fn a_merge_read_back_and_undone_since_is_never_made() {
 /// A Registry that never says whose a pseudonym is states the patient as before, so the
 /// reading back sees nothing new but for what a person answered here (#8847).
 #[tokio::test]
-async fn an_answer_a_person_gave_is_worked_in_by_a_read_back() {
+async fn an_answer_and_its_taking_back_are_worked_in_by_a_read_back() {
     let fed = fed().await;
     let (svc, pix) = (&reopened(&fed.db).await, fed.a.pix.as_str());
     let pseudonym: String = sqlx::query_scalar("SELECT subject_id FROM clinical.ehr WHERE id = $1")
@@ -554,4 +554,14 @@ async fn an_answer_a_person_gave_is_worked_in_by_a_read_back() {
     let turn = Box::pin(svc.pmir_apply_next(Uuid::now_v7(), &fed.subscription)).await;
     assert!(matches!(turn, Ok(Some(Applied::Applied(_)))), "{turn:?}");
     assert_eq!(trc(svc, NATIONAL, "NAT-A").await, [fed.a.ehr], "it opens");
+
+    let work = svc.withdraw_answer_in_doubt(fed.a.ehr, (DECIDER, "the wrong chart"));
+    Box::pin(with_committer(Some(operator()), work))
+        .await
+        .expect("taken back");
+    check(svc, &fed.subscription).await;
+    read_all(svc, &fed.subscription).await;
+    let turn = Box::pin(svc.pmir_apply_next(Uuid::now_v7(), &fed.subscription)).await;
+    assert!(matches!(turn, Ok(Some(Applied::Applied(_)))), "{turn:?}");
+    assert!(trc(svc, NATIONAL, "NAT-A").await.is_empty(), "at neither");
 }

@@ -38,7 +38,7 @@ use crate::service::FerroEhrService;
 use crate::storage::access_projection::EhrSubject;
 use crate::storage::error::StorageError;
 use crate::storage::subject_ehrs::ehrs_of_subjects;
-use crate::storage::undone_merge::{Decision, WrittenVersion, leave, written};
+use crate::storage::undone_merge::{Decision, Wanted, WrittenVersion, leave, written};
 use crate::system_log::event::EventActionCode;
 use crate::versioning::object_version_id::{TreeId, object_version_id};
 
@@ -190,8 +190,12 @@ pub struct Decided {
     pub decision: String,
     /// Why.
     pub reason: String,
-    /// Who decided.
+    /// The operator who decided, or carried it out.
     pub by: String,
+    /// Who said whose the document is, by name and role, for a move out of a record two
+    /// patients could be of.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decided_by: Option<String>,
     /// When.
     pub at: jiff::Timestamp,
     /// Whether it still has to be carried out: a move that stopped half way, which
@@ -215,6 +219,7 @@ impl From<Decision> for Decided {
             decision: decision.kind,
             reason: decision.reason,
             by: decision.by,
+            decided_by: decision.said_by,
             at: decision.at.to_jiff(),
             unfinished: !decision.done,
             to_ehr_id: decision.to_ehr_id.map(|ehr_id| ehr_id.0),
@@ -525,9 +530,13 @@ impl FerroEhrService {
         let mut versions = written(
             &self.pool,
             row.id,
-            &ehrs,
-            (row.stood_from, row.stood_until),
-            VERSIONS.saturating_add(1),
+            Wanted {
+                ehrs: &ehrs,
+                span: (row.stood_from, row.stood_until),
+                kind: None,
+                objects: None,
+                limit: Some(VERSIONS.saturating_add(1)),
+            },
         )
         .await?;
         let most = usize::try_from(VERSIONS).unwrap_or(usize::MAX);

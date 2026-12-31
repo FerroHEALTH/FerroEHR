@@ -44,12 +44,13 @@ pub enum DoubtCmd {
     /// here, both or neither. `back` undoes such a move. `empty` ends the doubt
     /// about the record. See with `record-in-doubt` first what a move leaves
     /// behind. For an index that asked nothing and never answers, `answer` says
-    /// whose the record is and `nobody` that nobody can tell.
+    /// whose the record is and `nobody` that nobody can tell; `withdraw` takes
+    /// such an answer back.
     SortRecord {
         /// The record.
         ehr_id: Uuid,
         /// The file with the decision, a JSON object of `decision` (`move`,
-        /// `back`, `empty`, `answer` or `nobody`), `decided_by` (the name and role of who said whose
+        /// `back`, `empty`, `answer`, `nobody` or `withdraw`), `decided_by` (the name and role of who said whose
         /// the documents are) and `reason`; for a move and a way back `objects`,
         /// as `record-in-doubt` lists them; and for a move `to` (the EHR of the
         /// patient they are about), `even_if_from_a_system` and
@@ -94,6 +95,8 @@ enum Sorting {
     },
     /// Nobody can tell whose the record is.
     Nobody { decided_by: String, reason: String },
+    /// The answer given here before does not hold.
+    Withdraw { decided_by: String, reason: String },
 }
 
 impl Sorting {
@@ -146,6 +149,9 @@ impl Sorting {
             }
             Self::Nobody { decided_by, reason } => {
                 Box::pin(service.answer_record_in_doubt(ehr_id, None, (decided_by, reason))).await
+            }
+            Self::Withdraw { decided_by, reason } => {
+                Box::pin(service.withdraw_answer_in_doubt(ehr_id, (decided_by, reason))).await
             }
         }
     }
@@ -206,8 +212,8 @@ pub(super) async fn run(
 }
 
 /// What a decision is, for a refusal of one that does not read.
-const DECISION: &str = "a decision: a JSON object of decision (move, back, empty, answer or \
-                        nobody), decided_by and reason, for a move and a way back objects, for a \
+const DECISION: &str = "a decision: a JSON object of decision (move, back, empty, answer, \
+                        nobody or withdraw), decided_by and reason, for a move and a way back objects, for a \
                         move to, even_if_from_a_system and even_if_signed, and for an answer patient";
 
 /// What a step on the record `ehr_id` is recorded as.
@@ -240,6 +246,7 @@ mod tests {
             r#"{"decision":"empty","decided_by":"a clinician","reason":"all moved"}"#,
             r#"{"decision":"answer","patient":"p","decided_by":"a clinician","reason":"theirs"}"#,
             r#"{"decision":"nobody","decided_by":"a clinician","reason":"of both"}"#,
+            r#"{"decision":"withdraw","decided_by":"a clinician","reason":"a mix-up"}"#,
         ] {
             assert!(read(taken).is_ok(), "{taken}");
         }
@@ -250,6 +257,7 @@ mod tests {
             r#"{"decision":"empty","reason":"nobody named"}"#,
             r#"{"decision":"answer","decided_by":"a clinician","reason":"no patient"}"#,
             r#"{"decision":"empty"}"#,
+            r#"{"decision":"withdraw","reason":"nobody named"}"#,
             r#"{"decision":"empty","objects":["OBJECT"],"decided_by":"a clinician","reason":"why"}"#,
             r#"{"decision":"leave","objects":["OBJECT"],"decided_by":"a clinician","reason":"why"}"#,
         ] {

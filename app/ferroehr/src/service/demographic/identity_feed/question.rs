@@ -337,7 +337,7 @@ async fn announced(
          JOIN binding_record_subject b ON b.holder_id = $2 AND b.namespace = a.subject ->> 0 \
            AND lower(b.subject_id) = lower(a.subject ->> 1) \
          WHERE i.pix_id = $1 AND NOT EXISTS (SELECT 1 FROM pmir_question q \
-           WHERE q.answered_by IS NOT NULL AND q.holder_pix = $1 \
+           WHERE q.answer = 'given' AND q.holder_pix = $1 \
              AND q.namespace = b.namespace AND lower(q.value) = lower(b.subject_id)) \
          ORDER BY b.ordinal",
     )
@@ -381,13 +381,12 @@ pub(super) async fn hold(
                since = CASE WHEN q.state = EXCLUDED.state AND NOT EXCLUDED.stated \
                  THEN q.since ELSE EXCLUDED.since END, \
                stated = EXCLUDED.stated, \
-               emptied_at = CASE WHEN q.state = EXCLUDED.state THEN q.emptied_at END, \
-               emptied_by = CASE WHEN q.state = EXCLUDED.state THEN q.emptied_by END, \
-               emptied_reason = CASE WHEN q.state = EXCLUDED.state THEN q.emptied_reason END, \
-               answered_by = NULL, answered_reason = NULL \
+               emptied = q.emptied AND q.state = EXCLUDED.state, \
+               answer = CASE WHEN q.state = EXCLUDED.state AND NOT EXCLUDED.stated \
+                 THEN q.answer END \
              WHERE (EXCLUDED.stated AND (NOT q.stated OR q.since < EXCLUDED.since \
                    OR (q.since = EXCLUDED.since AND q.state = EXCLUDED.state))) \
-                OR (NOT EXCLUDED.stated AND NOT q.stated AND q.answered_by IS NULL)",
+                OR (NOT EXCLUDED.stated AND NOT q.stated AND q.answer IS DISTINCT FROM 'given')",
         )
         .bind(Uuid::now_v7())
         .bind(&said.subject.0)
@@ -435,12 +434,11 @@ async fn answered(conn: &mut PgConnection, events: &[FeedEvent]) -> Result<(), S
         for pseudonym in &event.pseudonyms {
             sqlx::query(
                 "UPDATE pmir_question SET state = 'decided', holder_pix = $3, since = now(), \
-                   answered_by = NULL, answered_reason = NULL, \
-                   emptied_at = NULL, emptied_by = NULL, emptied_reason = NULL, \
+                   answer = NULL, emptied = false, \
                    patients = ARRAY(SELECT DISTINCT p.pix FROM unnest(patients || $3::text) \
                      AS p (pix) ORDER BY p.pix) \
                  WHERE namespace = $1 AND lower(value) = lower($2) AND NOT stated \
-                   AND (state = 'open' OR (answered_by IS NOT NULL \
+                   AND (state = 'open' OR (answer = 'given' \
                      AND holder_pix IS DISTINCT FROM $3))",
             )
             .bind(&pseudonym.system)

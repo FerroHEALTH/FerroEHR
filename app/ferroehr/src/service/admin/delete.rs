@@ -605,7 +605,7 @@ impl FerroEhrService {
         // Before the binding rows go, which say whose an identifier was.
         let in_doubt: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT FROM pmir_question q JOIN pmir_identity i ON i.pix_id = ANY (q.patients) \
-                    WHERE i.person_id = ANY ($1) AND q.emptied_at IS NULL \
+                    WHERE i.person_id = ANY ($1) AND NOT q.emptied \
                       AND (q.state <> 'decided' OR q.holder_pix IS NULL)) AS in_doubt, \
                     pmir_forget($1)",
         )

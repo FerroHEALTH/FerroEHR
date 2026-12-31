@@ -202,6 +202,7 @@ async fn migrations_apply_cleanly_and_idempotently() {
             "pmir_merge",
             "pmir_message",
             "pmir_question",
+            "pmir_question_decision",
             "pmir_subscription",
             "pmir_suppression",
             "scim_contact_erasure",

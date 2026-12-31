@@ -33,7 +33,7 @@ use ferroehr_ext::multimedia::MultimediaEngine;
 use ferroehr_ext::multimedia::blob::BlobStore;
 
 /// Takes `objects`, which were moved out of `ehr`, back into it.
-async fn takes_back(
+pub(crate) async fn takes_back(
     svc: &FerroEhrService,
     ehr: EhrId,
     objects: &[Uuid],
@@ -199,6 +199,94 @@ async fn the_erasure_of_the_wrong_patient_leaves_what_came_back() {
         matches!(refused, Err(ServiceError::Conflict(_))),
         "it is here already: {refused:?}"
     );
+}
+
+/// What a store still holds of the versions of `objects`: bodies and nodes.
+async fn content_of(pool: &sqlx::PgPool, objects: &[Uuid]) -> i64 {
+    sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM clinical.version \
+                  WHERE vo_id = ANY ($1) AND body IS NOT NULL) \
+              + (SELECT count(*) FROM clinical.node WHERE vo_id = ANY ($1))",
+    )
+    .bind(objects)
+    .fetch_one(pool)
+    .await
+    .expect("the versions")
+}
+
+/// A document that went to a patient, came back and went to them again is theirs in every
+/// record it passed, so their erasure leaves nothing of it.
+#[tokio::test]
+async fn the_erasure_after_a_second_move_leaves_nothing_anywhere() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let svc = consumer(&db).await;
+    let (two, document, own) = nobodys(&svc).await;
+    moves(&svc, two.ehr, &[document], Some(own))
+        .await
+        .expect("moved");
+    let record = takes_back(&svc, two.ehr, &[document])
+        .await
+        .expect("it comes back");
+    let again = standing(&record);
+    moves(&svc, two.ehr, &[again], Some(own))
+        .await
+        .expect("it was theirs");
+    let here = [document, again];
+    assert!(content_of(&pool, &here).await > 0, "the earlier versions");
+
+    svc.admin_ehr_delete(own).await.expect("erased");
+    assert_eq!(content_of(&pool, &here).await, 0, "nothing of theirs");
+    let left: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM clinical.undone_merge_decision \
+          WHERE ehr_id = $1 OR to_ehr_id = $1 OR reason <> ''",
+    )
+    .bind(own)
+    .fetch_one(&pool)
+    .await
+    .expect("the moves");
+    assert_eq!(left, 0, "no move names their record or says why");
+}
+
+/// A restriction the patient asks for after the move is one of their data, which stands in
+/// each record the document passed.
+#[tokio::test]
+async fn a_restriction_asked_for_later_finds_every_earlier_version() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let svc = consumer(&db).await;
+    let (two, document, wrong) = nobodys(&svc).await;
+    let right = own_record(&svc, &two.of_first).await;
+    let record = moves(&svc, two.ehr, &[document], Some(wrong))
+        .await
+        .expect("moved");
+    let passed = moved(&svc, &pool, &record, wrong).await;
+    let record = takes_back(&svc, two.ehr, &[document])
+        .await
+        .expect("it comes back");
+    let again = standing(&record);
+    moves(&svc, two.ehr, &[again], Some(right))
+        .await
+        .expect("it is the other one's");
+    restricts(&svc, wrong).await;
+    for object in [document, passed.0, again] {
+        assert_eq!(restrictions_of(&pool, object).await, 0, "not theirs");
+    }
+
+    restricts(&svc, right).await;
+    for object in [document, passed.0, again] {
+        assert_eq!(restrictions_of(&pool, object).await, 1, "{object}");
+    }
+    svc.settle_records_in_doubt().await.expect("the next look");
+    assert_eq!(restrictions_of(&pool, document).await, 1, "once");
+    svc.lift_restriction(right, None).await.expect("lifted");
+    for object in [document, passed.0, again] {
+        assert_eq!(
+            restrictions_of(&pool, object).await,
+            0,
+            "it ends with theirs"
+        );
+    }
 }
 
 #[tokio::test]

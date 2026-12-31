@@ -16,28 +16,25 @@
 //! a restricted patient stays restricted in both records. No openEHR spec governs the
 //! rest: our own design.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use serde::Serialize;
 use uuid::Uuid;
 
-use super::super::operator::operator;
 use super::super::undone::moving::{Barrier, Order};
-use super::super::undone::{Decided, Document, Side, VERSIONS, Written, documents, reasoned};
+use super::super::undone::{Decided, Written};
 use super::ToDo;
-use crate::db::acquire::acquire;
+use super::asked::{Asked, listed, what_to_do};
+use super::decision::{Decision, Said, Taken};
 use crate::error::ServiceError;
-use crate::error::refusal::Missing;
 use crate::ids::{EhrId, VoId};
 use crate::origins::DirectOrigin;
 use crate::service::FerroEhrService;
-use crate::storage::access_projection::EhrSubject;
 use crate::storage::error::StorageError;
 use crate::storage::left_behind::{LeftBehind, left_behind};
-use crate::storage::subject_ehrs::ehrs_of_subjects;
-use crate::storage::undone_merge::{begin_move, keep_move, written};
+use crate::storage::undone_merge::{begin_move, keep_move};
 use crate::storage::version_repo::read::VersionAt;
-use crate::storage::{ehr_repo, marks, record_doubt};
+use crate::storage::{marks, record_doubt};
 use crate::system_log::event::EventActionCode;
 use crate::versioning::Kind;
 use crate::versioning::audit::change_type;
@@ -50,9 +47,6 @@ use crate::versioning::restriction::moving;
 
 /// What an access record of an act on a record in doubt names beside the object.
 pub(super) const REGISTER: &str = "record-in-doubt";
-
-/// The most characters the name and role of whoever decided can have.
-const DECIDER_LIMIT: usize = 200;
 
 /// How the audit of each half of a move begins; the other version follows.
 const FROM: &str = "Moved out of a record two patients could be of, from ";
@@ -115,19 +109,11 @@ pub struct SortedRecord {
     pub move_to: Vec<OwnRecord>,
     /// Its documents, a moved or deleted one last.
     pub documents: Vec<DoubtfulDocument>,
-    /// Whether there are more versions than an answer names.
+    /// What was decided on it, the newest first.
+    pub decisions: Vec<Taken>,
+    /// Whether there are more versions or moves than an answer names. A document that is
+    /// not listed is moved by its id all the same.
     pub truncated: bool,
-}
-
-/// A record with the question about it.
-pub(super) struct Asked {
-    pub(super) question: Uuid,
-    pub(super) state: String,
-    /// Whether the Registry asked it, by its own word.
-    pub(super) stated: bool,
-    /// Whether it opens for a patient.
-    pub(super) held: bool,
-    pub(super) review: SortedRecord,
 }
 
 /// A move of the document `object`, as [`FerroEhrService::relocate`] makes it.
@@ -143,24 +129,6 @@ struct Moving<'a> {
     back: Option<(&'a str, VoId)>,
 }
 
-/// What to do about a document that `barrier` keeps here.
-const fn what_to_do(barrier: &Barrier) -> &'static str {
-    match barrier {
-        Barrier::WrittenByAConnectedSystem { .. } => {
-            "Have it moved in the system that wrote it. `even_if_from_a_system` moves it here all \
-             the same; a later correction from that system then meets a deleted document."
-        }
-        Barrier::OfAnotherRelease { .. } => {
-            "Write what it says into the patient's record in the form this server writes, then \
-             delete it here."
-        }
-        _ => {
-            "Neither patient has another record here. Create the EHR of the patient it is about \
-             first, by the number the index gives them."
-        }
-    }
-}
-
 impl FerroEhrService {
     /// The documents of the record `ehr_id`, which two patients can be of, or could be of
     /// before the Registry answered. It is recorded as read.
@@ -169,10 +137,19 @@ impl FerroEhrService {
     /// [`ServiceError::NotFound`] for a record no pseudonym was in question for, and
     /// [`ServiceError`] when a store does not answer.
     pub async fn record_in_doubt(&self, ehr_id: EhrId) -> Result<SortedRecord, ServiceError> {
-        let asked = self.asked_about(ehr_id).await?;
+        let asked = self.asked_about(ehr_id, None).await?;
+        let (decisions, more) = self.decisions_on(asked.question.id, ehr_id).await?;
         self.emit_mark_access(EventActionCode::Read, ehr_id, None, REGISTER)
             .await?;
-        Ok(asked.review)
+        Ok(SortedRecord {
+            ehr_id,
+            to_do: asked.question.to_do(),
+            patients: asked.question.patients,
+            move_to: asked.move_to,
+            documents: asked.documents,
+            decisions,
+            truncated: asked.truncated || more,
+        })
     }
 
     /// The latest version of the document `object` of the record `ehr_id`, for the person
@@ -187,7 +164,7 @@ impl FerroEhrService {
         ehr_id: EhrId,
         object: Uuid,
     ) -> Result<serde_json::Value, ServiceError> {
-        self.asked_about(ehr_id).await?;
+        self.question_about(ehr_id).await?;
         let read = self.read_composition_raw(ehr_id, VoId(object), None);
         let body = moving([ehr_id, ehr_id], read)
             .await?
@@ -214,32 +191,32 @@ impl FerroEhrService {
         sorted: Sorted<'_>,
     ) -> Result<SortedRecord, ServiceError> {
         let order = sorted.order;
-        let operator = operator()?;
-        let reason = decided(sorted.decided_by, order.reason)?;
+        let said = Said::by((sorted.decided_by, order.reason))?;
         if order.objects.is_empty() {
             return Err(ServiceError::precondition(
                 "name the documents to move in `objects`".to_owned(),
             ));
         }
-        let asked = self.asked_about(ehr_id).await?;
-        let to = destination(&asked.review.move_to, order.to)?;
         let objects: BTreeSet<Uuid> = order.objects.iter().copied().collect();
+        let asked = self.asked_about(ehr_id, Some(&objects)).await?;
+        let to = destination(&asked.move_to, order.to)?;
         self.has_no_restriction_of_its_own(ehr_id, &objects).await?;
         let mut checked = Vec::with_capacity(objects.len());
         for object in objects {
             checked.push(Moving {
-                question: asked.question,
+                question: asked.question.id,
                 from: ehr_id,
                 to,
                 object,
-                despite: check(&asked.review, object, &sorted)?,
+                despite: check(&asked, object, &sorted)?,
                 back: None,
             });
         }
         for one in checked {
-            let work = self.relocate(&one, (&operator, &reason));
+            let work = self.relocate(&one, &said);
             Box::pin(moving([ehr_id, to], work)).await?;
         }
+        self.settle_doubt_after().await;
         self.record_in_doubt(ehr_id).await
     }
 
@@ -260,19 +237,19 @@ impl FerroEhrService {
         &self,
         ehr_id: EhrId,
         objects: &[Uuid],
-        (decided_by, reason): (&str, &str),
+        why: (&str, &str),
     ) -> Result<SortedRecord, ServiceError> {
-        let operator = operator()?;
-        let reason = decided(decided_by, reason)?;
+        let said = Said::by(why)?;
         if objects.is_empty() {
             return Err(ServiceError::precondition(
                 "name the documents to take back in `objects`".to_owned(),
             ));
         }
-        let asked = self.asked_about(ehr_id).await?;
+        let objects: BTreeSet<Uuid> = objects.iter().copied().collect();
+        let asked = self.asked_about(ehr_id, Some(&objects)).await?;
         let mut checked = Vec::with_capacity(objects.len());
-        for object in objects.iter().copied().collect::<BTreeSet<_>>() {
-            let (from, became) = went_to(&asked.review, object)?;
+        for object in objects {
+            let (from, became) = went_to(&asked, object)?;
             let copy = object_of(became)?;
             self.has_no_restriction_of_its_own(from, &BTreeSet::from([copy]))
                 .await?;
@@ -284,7 +261,7 @@ impl FerroEhrService {
                 )));
             }
             checked.push(Moving {
-                question: asked.question,
+                question: asked.question.id,
                 from,
                 to: ehr_id,
                 object: copy,
@@ -292,13 +269,14 @@ impl FerroEhrService {
                 back: Some((became, VoId(object))),
             });
         }
-        if asked.state == "emptied" {
-            self.in_doubt_again(asked.question, ehr_id).await?;
+        if asked.question.state == "emptied" {
+            self.in_doubt_again(asked.question.id, ehr_id).await?;
         }
         for one in checked {
-            let work = self.relocate(&one, (&operator, &reason));
+            let work = self.relocate(&one, &said);
             Box::pin(moving([one.from, ehr_id], work)).await?;
         }
+        self.settle_doubt_after().await;
         self.record_in_doubt(ehr_id).await
     }
 
@@ -306,14 +284,11 @@ impl FerroEhrService {
     async fn in_doubt_again(&self, question: Uuid, ehr_id: EhrId) -> Result<(), ServiceError> {
         let mut conn = self.recorded_conn(&self.demographic_pool).await?;
         let mut tx = conn.begin().await.map_err(StorageError::from)?;
-        sqlx::query(
-            "UPDATE pmir_question SET emptied_at = NULL, emptied_by = NULL, \
-               emptied_reason = NULL WHERE id = $1",
-        )
-        .bind(question)
-        .execute(&mut *tx)
-        .await
-        .map_err(StorageError::from)?;
+        sqlx::query("UPDATE pmir_question SET emptied = false WHERE id = $1")
+            .bind(question)
+            .execute(&mut *tx)
+            .await
+            .map_err(StorageError::from)?;
         let record = self.mark_record(EventActionCode::Update, ehr_id, None, REGISTER);
         self.commit_act_recorded(tx, vec![record]).await?;
         drop(conn);
@@ -352,11 +327,10 @@ impl FerroEhrService {
     pub async fn record_in_doubt_is_empty(
         &self,
         ehr_id: EhrId,
-        (decided_by, reason): (&str, &str),
+        why: (&str, &str),
     ) -> Result<SortedRecord, ServiceError> {
-        let operator = operator()?;
-        let reason = decided(decided_by, reason)?;
-        let asked = self.asked_about(ehr_id).await?;
+        let said = Said::by(why)?;
+        let asked = self.question_about(ehr_id).await?;
         if asked.state != "nobody" {
             return Err(ServiceError::conflict(match asked.state.as_str() {
                 "emptied" => format!("somebody has ended the doubt about EHR {ehr_id} already"),
@@ -366,27 +340,20 @@ impl FerroEhrService {
                 ),
             }));
         }
-        let left = asked
-            .review
-            .documents
-            .iter()
-            .filter(|document| !document.deleted)
-            .count();
-        if left > 0 || asked.review.truncated {
+        let left = record_doubt::standing_documents(&self.pool, ehr_id).await?;
+        if left > 0 {
             return Err(ServiceError::conflict(format!(
-                "documents still stand in EHR {ehr_id} ({left} of those listed): move each to the \
-                 patient it is about first"
+                "documents still stand in EHR {ehr_id} ({left}): move each to the patient it is \
+                 about first"
             )));
         }
         let mut conn = self.recorded_conn(&self.demographic_pool).await?;
         let mut tx = conn.begin().await.map_err(StorageError::from)?;
         let ended = sqlx::query(
-            "UPDATE pmir_question SET emptied_at = now(), emptied_by = $2, emptied_reason = $3 \
-             WHERE id = $1 AND state = 'nobody' AND emptied_at IS NULL",
+            "UPDATE pmir_question SET emptied = true \
+              WHERE id = $1 AND state = 'nobody' AND NOT emptied",
         )
-        .bind(asked.question)
-        .bind(&operator)
-        .bind(&reason)
+        .bind(asked.id)
         .execute(&mut *tx)
         .await
         .map_err(StorageError::from)?;
@@ -395,6 +362,8 @@ impl FerroEhrService {
                 "the index or somebody here has said more about EHR {ehr_id} meanwhile: read it again"
             )));
         }
+        said.keep(&mut tx, asked.id, (Decision::Empty, None))
+            .await?;
         let record = self.mark_record(EventActionCode::Update, ehr_id, None, REGISTER);
         self.commit_act_recorded(tx, vec![record]).await?;
         drop(conn);
@@ -403,127 +372,9 @@ impl FerroEhrService {
         self.record_in_doubt(ehr_id).await
     }
 
-    /// The question about the record `ehr_id`, with its documents.
-    pub(super) async fn asked_about(&self, ehr_id: EhrId) -> Result<Asked, ServiceError> {
-        let none = || {
-            ServiceError::not_found(
-                Missing::Ehr,
-                format!("no pseudonym was in question for EHR {ehr_id}"),
-            )
-        };
-        let Some((Some(value), Some(namespace))) =
-            ehr_repo::ehr_subject_columns(&self.pool, ehr_id).await?
-        else {
-            return Err(none());
-        };
-        let subject = BTreeSet::from([(namespace, value.to_lowercase())]);
-        let row = self.questions().await?;
-        let row = row
-            .into_iter()
-            .find(|row| row.is_among(&subject))
-            .ok_or_else(none)?;
-        let move_to = self.own_records(&row.patients, ehr_id).await?;
-        let now = jiff::Timestamp::now();
-        let span = (
-            jiff_sqlx::Timestamp::from(jiff::Timestamp::UNIX_EPOCH),
-            jiff_sqlx::Timestamp::from(now + jiff::SignedDuration::from_hours(24)),
-        );
-        let mut versions = written(
-            &self.pool,
-            row.id,
-            &[ehr_id],
-            span,
-            VERSIONS.saturating_add(1),
-        )
-        .await?;
-        let most = usize::try_from(VERSIONS).unwrap_or(usize::MAX);
-        let truncated = versions.len() > most;
-        versions.truncate(most);
-        versions.retain(|version| version.kind == Kind::Composition.as_str());
-        let records = BTreeMap::from([(ehr_id, Side::Merged)]);
-        let mut found = documents(versions, &records)?;
-        self.bar_what_stays(&mut found, move_to.is_empty());
-        moving([ehr_id, ehr_id], self.bar_another_release(&mut found)).await?;
-        let mut left = left_behind(&self.pool, ehr_id).await?;
-        let documents = found.into_iter().map(|document| {
-            let left = left.remove(&VoId(document.object_id));
-            DoubtfulDocument::of(document, left)
-        });
-        Ok(Asked {
-            question: row.id,
-            stated: row.stated,
-            held: row.known.is_some(),
-            review: SortedRecord {
-                ehr_id,
-                to_do: row.to_do(),
-                move_to,
-                documents: documents.collect(),
-                truncated,
-                patients: row.patients,
-            },
-            state: row.state,
-        })
-    }
-
-    /// Notes on each of `documents` that stands here why it is not moved.
-    fn bar_what_stays(&self, documents: &mut [Document], nowhere: bool) {
-        let own = self.effective_system_id();
-        for document in documents.iter_mut().filter(|document| !document.deleted) {
-            document.not_movable = if nowhere {
-                Some(Barrier::NoOtherRecord)
-            } else {
-                document
-                    .versions
-                    .iter()
-                    .rev()
-                    .find_map(|version| version.connected_system(&own))
-                    .map(|system| Barrier::WrittenByAConnectedSystem { system })
-            };
-        }
-    }
-
-    /// The records of `patients` other than `ehr_id`.
-    async fn own_records(
-        &self,
-        patients: &[String],
-        ehr_id: EhrId,
-    ) -> Result<Vec<OwnRecord>, ServiceError> {
-        let known: Vec<(Uuid, String)> = {
-            let mut conn = acquire(&self.demographic_pool).await?;
-            sqlx::query_as(
-                "SELECT person_id, pix_id FROM pmir_identity \
-                 WHERE pix_id = ANY ($1) AND person_id IS NOT NULL ORDER BY pix_id",
-            )
-            .bind(patients)
-            .fetch_all(&mut *conn)
-            .await
-            .map_err(StorageError::from)?
-        };
-        let persons: Vec<Uuid> = known.iter().map(|(person, _)| *person).collect();
-        if persons.is_empty() {
-            return Ok(Vec::new());
-        }
-        let of_person: BTreeMap<Uuid, String> = known.into_iter().collect();
-        let declared = self.subject_references(&persons).await?;
-        let subjects: Vec<EhrSubject> = declared.keys().cloned().collect();
-        let mut records: BTreeMap<EhrId, String> = BTreeMap::new();
-        for (subject, held) in ehrs_of_subjects(&self.pool, &subjects).await? {
-            let patient = declared
-                .get(&subject)
-                .and_then(|person| of_person.get(person));
-            if let Some(patient) = patient.filter(|_| held != ehr_id) {
-                records.insert(held, patient.clone());
-            }
-        }
-        Ok(records
-            .into_iter()
-            .map(|(ehr_id, patient)| OwnRecord { patient, ehr_id })
-            .collect())
-    }
-
     /// Commits the latest version of a document in the EHR it goes to and deletes it where
     /// it stands, both or neither. A retention hold and the origin of the data go along.
-    async fn relocate(&self, one: &Moving<'_>, by: (&str, &str)) -> Result<(), ServiceError> {
+    async fn relocate(&self, one: &Moving<'_>, said: &Said) -> Result<(), ServiceError> {
         let (from, to, document) = (one.from, one.to, one.object);
         let object = VoId(document);
         let read = crate::versioning::read::read(
@@ -555,7 +406,7 @@ impl FerroEhrService {
             lifecycle_text: read.lifecycle_state_text,
             ..WriteEnvelope::default()
         };
-        let reason = by.1;
+        let reason = said.audited();
         let copying =
             self.moving_audit(change_type::CREATION, &format!("{FROM}{version}. {reason}"));
         let copying = self.commit_audit(Some(&copying), change_type::CREATION, "a move")?;
@@ -570,6 +421,11 @@ impl FerroEhrService {
         }
         let place = (from, object);
         let target = (to, version.as_str(), one.despite.as_deref());
+        let by = (
+            said.operator.as_str(),
+            Some(said.decided_by.as_str()),
+            said.reason.as_str(),
+        );
         if begin_move(&mut tx, one.question, place, target, by)
             .await?
             .is_none()
@@ -608,48 +464,18 @@ impl FerroEhrService {
     }
 }
 
-impl DoubtfulDocument {
-    fn of(document: Document, left_behind: Option<LeftBehind>) -> Self {
-        Self {
-            left_behind,
-            object_id: document.object_id,
-            deleted: document.deleted,
-            what_to_do: document.not_movable.as_ref().map(what_to_do),
-            not_movable: document.not_movable,
-            versions: document.versions,
-            decided: document.decided,
-        }
-    }
-}
-
-/// Why something was decided, with who decided it: what the audits and the register say.
-///
-/// # Errors
-/// [`ServiceError::BadRequest`] when either is empty or too long.
-pub(super) fn decided(decided_by: &str, reason: &str) -> Result<String, ServiceError> {
-    let reason = reasoned(reason)?;
-    let decided_by = decided_by.trim();
-    if decided_by.is_empty() || decided_by.chars().count() > DECIDER_LIMIT {
-        return Err(ServiceError::precondition(format!(
-            "name in `decided_by` who said whose the documents are, by name and role, in 1 to \
-             {DECIDER_LIMIT} characters"
-        )));
-    }
-    Ok(format!("Decided by {decided_by}. {reason}"))
-}
-
-/// The EHR and the version the document `object` of `review` was moved to.
+/// The EHR and the version the document `object` of `asked` was moved to.
 ///
 /// # Errors
 /// [`ServiceError::NotFound`] when the record has no such document, and
 /// [`ServiceError::Conflict`] when it was not moved from there.
-fn went_to(review: &SortedRecord, object: Uuid) -> Result<(EhrId, &str), ServiceError> {
-    listed(review, object)?
+fn went_to(asked: &Asked, object: Uuid) -> Result<(EhrId, &str), ServiceError> {
+    listed(asked, object)?
         .decided
         .as_ref()
         .filter(|decided| !decided.unfinished)
         .and_then(|decided| Some((EhrId(decided.to_ehr_id?), decided.moved_to.as_deref()?)))
-        .filter(|(to, _)| *to != review.ehr_id)
+        .filter(|(to, _)| *to != asked.ehr_id)
         .ok_or_else(|| {
             ServiceError::conflict(format!(
                 "{object} was not moved from here, so it is not taken back"
@@ -664,23 +490,6 @@ fn object_of(uid: &str) -> Result<Uuid, ServiceError> {
         .unwrap_or(uid)
         .parse()
         .map_err(|error| ServiceError::internal("read the version a document became", error))
-}
-
-/// The document `object` of `review`.
-///
-/// # Errors
-/// [`ServiceError::NotFound`] when the record has none.
-fn listed(review: &SortedRecord, object: Uuid) -> Result<&DoubtfulDocument, ServiceError> {
-    review
-        .documents
-        .iter()
-        .find(|document| document.object_id == object)
-        .ok_or_else(|| {
-            ServiceError::not_found(
-                Missing::Composition,
-                format!("COMPOSITION {object} in EHR {}", review.ehr_id),
-            )
-        })
 }
 
 /// The refusal of a move of `document`, which is not there any more.
@@ -708,19 +517,15 @@ fn destination(records: &[OwnRecord], named: Option<Uuid>) -> Result<EhrId, Serv
     }
 }
 
-/// The connected system that wrote the document `object` of `review`, when it is moved all
+/// The connected system that wrote the document `object` of `asked`, when it is moved all
 /// the same, as `sorted` says.
 ///
 /// # Errors
 /// [`ServiceError::NotFound`] when the record has no such document, and
 /// [`ServiceError::Conflict`] for one that is deleted, has a [`Barrier`], or is attested or
 /// signed without a word that it is moved all the same.
-fn check(
-    review: &SortedRecord,
-    object: Uuid,
-    sorted: &Sorted<'_>,
-) -> Result<Option<String>, ServiceError> {
-    let document = listed(review, object)?;
+fn check(asked: &Asked, object: Uuid, sorted: &Sorted<'_>) -> Result<Option<String>, ServiceError> {
+    let document = listed(asked, object)?;
     if document.deleted {
         return Err(ServiceError::conflict(format!(
             "{object} is moved or deleted already"

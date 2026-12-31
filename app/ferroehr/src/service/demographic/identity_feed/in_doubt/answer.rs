@@ -5,13 +5,14 @@
 //!
 //! A Registry without the extension leaves a pseudonym out of a patient's list and says no
 //! more, so the question FerroEHR concludes from that silence has nobody to answer it. The
-//! answer stands until the Registry announces the pseudonym for somebody else or says a word
-//! of the question itself. No openEHR spec governs it: our own design.
+//! answer stands until it is taken back here, or the Registry announces the pseudonym for
+//! somebody else or says a word of the question itself. No openEHR spec governs it: our own
+//! design.
 
 use sqlx::PgConnection;
 
-use super::super::operator::operator;
-use super::sorting::{REGISTER, SortedRecord, decided};
+use super::decision::{Decision, Said};
+use super::sorting::{REGISTER, SortedRecord};
 use crate::error::ServiceError;
 use crate::ids::EhrId;
 use crate::service::FerroEhrService;
@@ -35,22 +36,25 @@ impl FerroEhrService {
         &self,
         ehr_id: EhrId,
         holder: Option<&str>,
-        (decided_by, reason): (&str, &str),
+        why: (&str, &str),
     ) -> Result<SortedRecord, ServiceError> {
-        let operator = operator()?;
-        let reason = decided(decided_by, reason)?;
-        let asked = self.asked_about(ehr_id).await?;
-        if asked.stated || asked.state != "open" || asked.held {
+        let said = Said::by(why)?;
+        let asked = self.question_about(ehr_id).await?;
+        let held = asked.known.is_some();
+        if asked.stated || asked.state != "open" || held {
             return Err(ServiceError::conflict(if asked.stated {
                 format!("the index asked whose EHR {ehr_id} is: a steward answers it there")
-            } else if asked.held {
+            } else if held {
                 format!("EHR {ehr_id} opens for a patient, so nothing is to be answered here")
             } else {
-                format!("nobody asks any more whose EHR {ehr_id} is")
+                format!(
+                    "nobody asks any more whose EHR {ehr_id} is; `withdraw` takes back an answer \
+                     that was given here"
+                )
             }));
         }
         if let Some(holder) = holder
-            && !asked.review.patients.iter().any(|one| one == holder)
+            && !asked.patients.iter().any(|one| one == holder)
         {
             return Err(ServiceError::precondition(
                 "name in `patient` one of the record's `patients`".to_owned(),
@@ -62,15 +66,13 @@ impl FerroEhrService {
             "UPDATE pmir_question SET state = CASE WHEN $2::text IS NULL THEN 'nobody' \
                  ELSE 'decided' END, \
                holder_pix = $2, without = array_remove(patients, $2), since = now(), \
-               answered_by = $3, answered_reason = $4 \
+               answer = 'given' \
              WHERE id = $1 AND state = 'open' AND NOT stated \
                AND ($2::text IS NULL OR EXISTS (SELECT 1 FROM pmir_identity i \
                  WHERE i.pix_id = $2 AND i.person_id IS NOT NULL AND i.merged_into IS NULL))",
         )
-        .bind(asked.question)
+        .bind(asked.id)
         .bind(holder)
-        .bind(&operator)
-        .bind(&reason)
         .execute(&mut *tx)
         .await
         .map_err(StorageError::from)?;
@@ -80,6 +82,8 @@ impl FerroEhrService {
                  meanwhile: read it again"
             )));
         }
+        let kind = holder.map_or(Decision::Nobody, |_| Decision::Answer);
+        said.keep(&mut tx, asked.id, (kind, holder)).await?;
         if holder.is_some() {
             super::super::standing::read_again(&mut tx).await?;
         }
@@ -90,10 +94,54 @@ impl FerroEhrService {
         self.settle_records_in_doubt().await?;
         self.record_in_doubt(ehr_id).await
     }
+
+    /// Takes back what [`Self::answer_record_in_doubt`] said of the record `ehr_id`: it is
+    /// in doubt again, for each patient it can be of, and closed for new documents.
+    ///
+    /// Everybody is read back from the Registry, and the message this makes about the
+    /// patient the answer named takes the pseudonym from their `PERSON`.
+    ///
+    /// # Errors
+    /// [`ServiceError::BadRequest`] for an empty or overlong reason or decider, or outside a
+    /// request naming its operator, [`ServiceError::NotFound`] for no such record, and
+    /// [`ServiceError::Conflict`] when no answer given here stands.
+    pub async fn withdraw_answer_in_doubt(
+        &self,
+        ehr_id: EhrId,
+        why: (&str, &str),
+    ) -> Result<SortedRecord, ServiceError> {
+        let said = Said::by(why)?;
+        let asked = self.question_about(ehr_id).await?;
+        let mut conn = self.recorded_conn(&self.demographic_pool).await?;
+        let mut tx = conn.begin().await.map_err(StorageError::from)?;
+        let withdrawn = sqlx::query(
+            "UPDATE pmir_question SET state = 'open', holder_pix = NULL, without = patients, \
+               since = now(), answer = 'withdrawn', emptied = false \
+             WHERE id = $1 AND answer = 'given'",
+        )
+        .bind(asked.id)
+        .execute(&mut *tx)
+        .await
+        .map_err(StorageError::from)?;
+        if withdrawn.rows_affected() == 0 {
+            return Err(ServiceError::conflict(format!(
+                "no answer given here stands for EHR {ehr_id}: what the index said is changed there"
+            )));
+        }
+        said.keep(&mut tx, asked.id, (Decision::Withdraw, None))
+            .await?;
+        super::super::standing::read_again(&mut tx).await?;
+        let record = self.mark_record(EventActionCode::Update, ehr_id, None, REGISTER);
+        self.commit_act_recorded(tx, vec![record]).await?;
+        drop(conn);
+        tracing::info!("a person took back the answer whose a record in doubt is");
+        self.settle_records_in_doubt().await?;
+        self.record_in_doubt(ehr_id).await
+    }
 }
 
-/// Whether a person said that a pseudonym is of the patient `pix`, whose `PERSON` does not
-/// declare it yet.
+/// Whether the `PERSON` of the patient `pix` does not agree yet with what a person answered
+/// here: it lacks a pseudonym that is theirs, or declares one that is not.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -103,11 +151,13 @@ pub(in crate::service::demographic::identity_feed) async fn waits_for(
 ) -> Result<bool, StorageError> {
     Ok(sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM pmir_question q \
-            JOIN pmir_identity i ON i.pix_id = q.holder_pix AND i.person_id IS NOT NULL \
-           WHERE q.holder_pix = $1 AND q.answered_by IS NOT NULL \
-             AND NOT EXISTS (SELECT 1 FROM binding_record_subject b \
+            JOIN pmir_identity i ON i.pix_id = $1 AND i.person_id IS NOT NULL \
+            CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM binding_record_subject b \
                    WHERE b.holder_id = i.person_id AND b.namespace = q.namespace \
-                     AND lower(b.subject_id) = lower(q.value)))",
+                     AND lower(b.subject_id) = lower(q.value)) AS declared) d \
+           WHERE (q.holder_pix = $1 OR q.patients @> ARRAY[$1]) AND q.answer IS NOT NULL \
+             AND ((q.holder_pix = $1 AND NOT d.declared) \
+               OR ($1 = ANY (q.without) AND d.declared)))",
     )
     .bind(pix)
     .fetch_one(&mut *conn)
