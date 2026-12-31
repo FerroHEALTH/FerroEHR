@@ -185,10 +185,10 @@ pub async fn went_on(
     Ok(())
 }
 
-/// The documents that stand in `ehr_id` and may be another person's by now, where a line
-/// says that the EHR was erased and not what had moved on from it; `None` where nothing
-/// says that one may be, and an empty list where it cannot be named.
+/// The documents that stand in `ehr_id` and may be another person's by now.
 ///
+/// It is asked where a line says that the EHR was erased and not what had moved on from it.
+/// `None` where nothing says that one may be, and an empty list where it cannot be named.
 /// It is one that a move brought there or was to take away, any where an undone merge
 /// waits for a decision.
 ///

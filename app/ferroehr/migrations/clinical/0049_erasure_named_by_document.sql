@@ -63,6 +63,11 @@ BEGIN
 END
 $$;
 
+-- A replay that cannot tell whether a document in an erased EHR is another person's holds
+-- the EHR under a restriction and leaves it to a person. The server serves the others.
+ALTER TABLE withdrawal ADD COLUMN held boolean NOT NULL DEFAULT false;
+COMMENT ON COLUMN withdrawal.held IS 'Whether an owed erasure waits for a person with its EHR under a restriction as a whole, so it keeps no server from starting. Our own design (#8711).';
+
 -- A move that stopped half way is settled by the erasure too.
 DROP TRIGGER moved_document_erased ON undone_merge_decision;
 CREATE TRIGGER moved_document_erased AFTER UPDATE OF decision ON undone_merge_decision

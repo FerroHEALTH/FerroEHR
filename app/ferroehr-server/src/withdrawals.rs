@@ -9,13 +9,14 @@
 //! openEHR spec governs a restore: our own design (#8361).
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use anyhow::Context as _;
 use ferroehr::config::FerroEhrConfig;
 use ferroehr::db::domain::DomainPools;
 use ferroehr::telemetry::indicators::WithdrawalJournalHealth;
+use ferroehr::telemetry::metrics::metrics;
 use ferroehr::withdrawals::journal::Journal;
 use ferroehr::withdrawals::restore::keeps;
 use ferroehr::withdrawals::store::{CopyError, Standing, Store};
@@ -85,22 +86,39 @@ pub async fn even(
     config: &FerroEhrConfig,
     pools: &DomainPools,
 ) -> anyhow::Result<Option<[Store; 2]>> {
+    let compared = compared(config, pools).await?;
+    if let Some((stores, standings)) = &compared {
+        for (store, standing) in stores.iter().zip(standings) {
+            anyhow::ensure!(*standing == Standing::Even, "{}", store.told(*standing));
+        }
+    }
+    Ok(compared.map(|(stores, _)| stores))
+}
+
+/// The stores of an installation and how each stands to its journal, which begins here for
+/// an empty one; `None` without `[recovery]` and without a journal.
+async fn compared(
+    config: &FerroEhrConfig,
+    pools: &DomainPools,
+) -> anyhow::Result<Option<([Store; 2], [Standing; 2])>> {
     let Some(stores) = stores(config, pools).await? else {
         for pool in [&pools.clinical, &pools.party] {
             anyhow::ensure!(keeps(pool).await?.is_none(), NOT_NAMED);
         }
         return Ok(None);
     };
-    for store in &stores {
+    let mut standings = [Standing::Even; 2];
+    for (store, standing) in stores.iter().zip(&mut standings) {
         store.begin().await?;
-        let standing = store.standing().await?;
-        anyhow::ensure!(standing == Standing::Even, "{}", store.told(standing));
+        *standing = store.standing().await?;
     }
-    Ok(Some(stores))
+    Ok(Some((stores, standings)))
 }
 
-/// The watch over the stores of a server that starts ([`even`]); `None` without
-/// `[recovery]`.
+/// The watch over the stores of a server that starts; `None` without `[recovery]`.
+///
+/// It starts as [`even`] says, and also where all a replay left are erased EHRs that are
+/// held for a person: nobody is shown one, and every other patient is served.
 ///
 /// # Errors
 /// Those of [`even`], and a journal that does not take what waits.
@@ -108,10 +126,20 @@ pub async fn admitted(
     config: &FerroEhrConfig,
     pools: &DomainPools,
 ) -> anyhow::Result<Option<Watched>> {
-    let (Some(recovery), Some(stores)) = (&config.recovery, even(config, pools).await?) else {
+    let compared = compared(config, pools).await?;
+    let (Some(recovery), Some((stores, standings))) = (&config.recovery, compared) else {
         return Ok(None);
     };
-    for store in &stores {
+    let mut held = 0_u64;
+    for (store, standing) in stores.iter().zip(standings) {
+        match standing {
+            Standing::Even => {}
+            Standing::Held { ehrs } => {
+                held = held.saturating_add(ehrs);
+                tracing::warn!(held = ehrs, "{}", store.told(standing));
+            }
+            apart => anyhow::bail!("{}", store.told(apart)),
+        }
         store.copy().await?;
         let until = store.verify().await?;
         tracing::info!(
@@ -121,7 +149,7 @@ pub async fn admitted(
              one night, nothing here says what was withdrawn since"
         );
     }
-    Ok(Some(Watched::new(stores, recovery.keep_days.get())))
+    Ok(Some(Watched::new(stores, recovery.keep_days.get(), held)))
 }
 
 /// Copies what an operator's command withdrew, which no server may be there to do, to
@@ -141,6 +169,7 @@ pub fn health(watched: &Watched) -> Arc<dyn HealthIndicator> {
     Arc::new(WithdrawalJournalHealth::new(
         Arc::clone(&watched.behind),
         Arc::clone(&watched.damaged),
+        Arc::clone(&watched.held),
     ))
 }
 
@@ -188,16 +217,20 @@ pub struct Watched {
     behind: Arc<AtomicBool>,
     /// Whether the last full reading found a line that does not hold.
     damaged: Arc<AtomicBool>,
+    /// How many erased EHRs are held for a person.
+    held: Arc<AtomicU64>,
     keep_days: u16,
 }
 
 impl Watched {
-    /// The watch over `stores`, whose lines stay `keep_days`.
-    fn new(stores: [Store; 2], keep_days: u16) -> Self {
+    /// The watch over `stores`, whose lines stay `keep_days` and one of which has `held`
+    /// erased EHRs.
+    fn new(stores: [Store; 2], keep_days: u16, held: u64) -> Self {
         Self {
             stores,
             behind: Arc::default(),
             damaged: Arc::default(),
+            held: Arc::new(AtomicU64::new(held)),
             keep_days,
         }
     }
@@ -211,9 +244,11 @@ impl Watched {
             let mut verified = tokio::time::Instant::now();
             loop {
                 let mut behind = false;
+                let mut held = 0_u64;
                 for store in &self.stores {
                     match look(store).await {
                         Ok(Standing::Even) => {}
+                        Ok(Standing::Held { ehrs }) => held = held.saturating_add(ehrs),
                         Ok(apart) | Err(CopyError::Apart(apart)) => return store.told(apart),
                         Err(error) => {
                             behind = true;
@@ -227,6 +262,10 @@ impl Watched {
                     verified = tokio::time::Instant::now();
                 }
                 self.behind.store(behind, Ordering::Release);
+                if !behind {
+                    self.held.store(held, Ordering::Release);
+                    metrics().withdrawals_held.record(held, &[]);
+                }
                 if !behind && forgot.is_none_or(|at| at.elapsed() >= FORGET) {
                     self.forget().await;
                     forgot = Some(tokio::time::Instant::now());
@@ -293,7 +332,7 @@ async fn refuse(store: &Store, error: &CopyError) {
 async fn look(store: &Store) -> Result<Standing, CopyError> {
     store.copy().await?;
     let standing = store.standing().await?;
-    if standing == Standing::Even {
+    if matches!(standing, Standing::Even | Standing::Held { .. }) {
         store.set_refusing(false).await?;
     }
     Ok(standing)

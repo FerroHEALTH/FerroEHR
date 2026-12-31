@@ -290,6 +290,20 @@ impl Store {
         Ok(settled.rows_affected() > 0)
     }
 
+    /// Notes that the owed act `id` is an erased EHR that is held under a restriction until
+    /// a person decided ([`Standing::Held`]).
+    ///
+    /// # Errors
+    /// The statement fails.
+    pub async fn hold(&self, id: Uuid) -> Result<(), CopyError> {
+        // NOTE: our own design (#5762), the restriction itself is recorded where it is set.
+        sqlx::query("UPDATE withdrawal SET held = true WHERE id = $1 AND owed")
+            .bind(id)
+            .execute(&mut *acquire(&self.pool).await.map_err(StorageError::from)?)
+            .await?;
+        Ok(())
+    }
+
     /// The acts the store owes, off its own table: it needs no journal that reads.
     /// Each is its name and the EHR or the party it was about.
     ///

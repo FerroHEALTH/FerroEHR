@@ -114,6 +114,12 @@ pub enum Standing {
         /// The acts that are left.
         acts: u64,
     },
+    /// All a replay left are erased EHRs it holds for a person to decide on, each under a
+    /// restriction as a whole. The store and the journal agree otherwise (#8711).
+    Held {
+        /// The EHRs.
+        ehrs: u64,
+    },
 }
 
 impl std::fmt::Display for Standing {
@@ -169,6 +175,15 @@ impl std::fmt::Display for Standing {
                  apply its plan; close what you did by hand with `ferroehr recovery close --journal \
                  --acts FILE --reason REASON --operator NAME`"
             ),
+            Self::Held { ehrs } => write!(
+                f,
+                "a replay after a restore holds {ehrs} erased records under a restriction, \
+                 because a document in each is another person's or may be. The server serves the \
+                 others, and this command waits. Write the acts to a file with `ferroehr recovery \
+                 owed --plan FILE --operator NAME`, close them with `ferroehr recovery close \
+                 --journal --acts FILE --reason by-hand-next --operator NAME`, and do what the \
+                 book says under \"After a restore\""
+            ),
         }
     }
 }
@@ -219,14 +234,31 @@ impl Store {
         let mut conn = acquire(&self.pool).await.map_err(StorageError::from)?;
         let mut tx = sqlx::Connection::begin(&mut *conn).await?;
         let known = known(&mut tx).await?;
-        if !known.owed.is_empty() {
-            let acts = u64::try_from(known.owed.len()).unwrap_or(u64::MAX);
+        let acts = u64::try_from(known.owed.len()).unwrap_or(u64::MAX);
+        if acts > 0 && self.held(&mut tx).await? < acts {
             return Ok(Standing::Owed { acts });
         }
         // The lock is held to the end, so no other process writes a line meanwhile.
         let standing = self.compared(&known).await?;
         drop(tx);
-        Ok(standing)
+        Ok(match standing {
+            Standing::Even if acts > 0 => Standing::Held { ehrs: acts },
+            standing => standing,
+        })
+    }
+
+    /// How many owed acts are erased EHRs that wait for a person and are shown to nobody.
+    async fn held(&self, tx: &mut PgConnection) -> Result<u64, CopyError> {
+        if !self.clinical() {
+            return Ok(0);
+        }
+        let held: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM withdrawal w JOIN ehr e ON e.id = w.object_id \
+              WHERE w.owed AND w.held AND e.restricted_at IS NOT NULL",
+        )
+        .fetch_one(tx)
+        .await?;
+        Ok(held.unsigned_abs())
     }
 
     /// How the journal stands to a store that holds what `known` says.
@@ -323,8 +355,11 @@ impl Store {
     /// The statement fails.
     pub async fn waits(&self) -> Result<bool, CopyError> {
         let waits = if self.clinical() {
-            "SELECT EXISTS (SELECT 1 FROM withdrawal_note) \
-                 OR EXISTS (SELECT 1 FROM withdrawal WHERE waits) \
+            // What is noted on an EHR that is held has its line once a person closed it.
+            "SELECT EXISTS (SELECT 1 FROM withdrawal_note n WHERE NOT EXISTS ( \
+                        SELECT 1 FROM withdrawal w WHERE w.object_id = n.object_id AND w.held \
+                           AND w.owed)) \
+                 OR EXISTS (SELECT 1 FROM withdrawal WHERE waits AND NOT (held AND owed)) \
                  OR EXISTS (SELECT 1 FROM ehr_deletion WHERE NOT journaled)"
         } else {
             "SELECT EXISTS (SELECT 1 FROM withdrawal_note) \

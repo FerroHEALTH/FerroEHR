@@ -378,6 +378,9 @@ impl FerroEhrService {
                 };
                 let work = Box::pin(self.do_journal_act(store, act));
                 standing = self.operate(operator.clone(), recorded, work).await?;
+                if standing == Standing::ByHand {
+                    store.hold(act.id).await.map_err(failed(store))?;
+                }
             }
             if act.sealed.state.is_erased() && standing != Standing::ByHand {
                 self.register_erased(operator, store, act).await?;

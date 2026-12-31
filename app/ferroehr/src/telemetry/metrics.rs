@@ -93,6 +93,8 @@ pub const PMIR_UNDONE_MERGES_OPEN: &str = "pmir_undone_merges_open";
 /// For how long the PMIR feed may have missed changes, 0 while it is whole,
 /// sampled as a gauge.
 pub const PMIR_FEED_BEHIND: &str = "pmir_feed_behind";
+/// Erased EHRs a replay after a restore holds for a person to decide on, sampled as a gauge.
+pub const WITHDRAWALS_HELD: &str = "withdrawals_held";
 /// Process start time, unix seconds.
 pub const PROCESS_START_TIME: &str = "process_start_time";
 /// Build identity, always `1`, carrying `version`/`git_sha`/`rm_version`.
@@ -213,6 +215,8 @@ pub struct Metrics {
     pub pmir_undone_merges_open: Gauge<u64>,
     /// For how long the PMIR feed may have missed changes, 0 while it is whole.
     pub pmir_feed_behind: Gauge<u64>,
+    /// Erased EHRs a replay after a restore holds for a person to decide on.
+    pub withdrawals_held: Gauge<u64>,
 }
 
 impl Metrics {
@@ -360,6 +364,10 @@ impl Metrics {
                     "Seconds since when the patient identity feed may miss changes, 0 while whole",
                 )
                 .build(),
+            withdrawals_held: meter
+                .u64_gauge(WITHDRAWALS_HELD)
+                .with_description("Erased EHRs held after a restore until a person decided")
+                .build(),
         }
     }
 }
@@ -455,6 +463,7 @@ mod tests {
             PMIR_PERSONS_NOT_MADE,
             PMIR_UNDONE_MERGES_OPEN,
             PMIR_FEED_BEHIND,
+            WITHDRAWALS_HELD,
             PROCESS_START_TIME,
             TOKIO_WORKERS,
             TOKIO_GLOBAL_QUEUE_DEPTH,

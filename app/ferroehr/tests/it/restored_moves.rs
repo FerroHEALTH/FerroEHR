@@ -6,9 +6,14 @@
 //! that cannot be, or no line says it, the erased record is held under a restriction and a
 //! person is told. No openEHR spec governs a restore or a move: our own design.
 
+use ferroehr::error::ServiceError;
+use ferroehr::extensions::outbox::{After, OutboxDomain};
 use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
-use ferroehr::service::admin::recovery::Standing;
+use ferroehr::service::admin::recovery::{Reason, Standing};
+use ferroehr::service::ehr::object::EhrObject;
+use ferroehr::service::ehr::scope::Unscoped;
+use ferroehr::service::query::request::AqlQueryRequest;
 use ferroehr::withdrawals::store::Standing as Compared;
 use uuid::Uuid;
 
@@ -16,6 +21,7 @@ use crate::journal_replay::{begun, gone, journal, lost, standings};
 use crate::pmir_no_holder::known;
 use crate::pmir_refusals::consumer;
 use crate::pmir_undone::{document, merge, undo, write};
+use crate::policy_fixtures::{grant_reader, granting};
 use crate::restored_erasures::{
     Moving, journalled, left, moved_on, plain, pool_of, replayed_on, restored, restrict,
     restrictions,
@@ -47,15 +53,86 @@ async fn stands_in(db: &testkit::TestDb, document: Uuid) -> Option<(Uuid, bool)>
     .expect("the document reads")
 }
 
-/// `ehr` is there, under a restriction as a whole, and shows `document` to nobody.
+/// `ehr` is there, under a restriction as a whole, and shows `document` to nobody: each way
+/// in is refused or leaves it out. A patient registered beside it is served as usual.
 async fn held(db: &testkit::TestDb, ehr: EhrId, document: Uuid) {
     assert_eq!(whole(db, ehr).await, 1, "it is held");
     let stands = stands_in(db, document).await;
     assert_eq!(stands, Some((ehr.0, true)), "the document is kept");
-    let read = plain(db)
-        .read_composition_raw(ehr, VoId(document), None)
-        .await;
-    assert!(read.is_err(), "nobody reads it");
+    let svc = granting(plain(db)).await;
+    let other = crate::fixtures::create_ehr(&svc).await;
+    let theirs = crate::pmir_undone::document(&write(&svc, other, "Another Patient").await);
+    for (ehr, document, closed) in [(ehr, document, true), (other, theirs, false)] {
+        let ways = [
+            ("EHR", svc.ehr_read(ehr).await.is_err()),
+            (
+                "status",
+                svc.ehr_object(ehr, EhrObject::Status, None).await.is_err(),
+            ),
+            (
+                "document",
+                svc.read_composition_raw(ehr, VoId(document), None)
+                    .await
+                    .is_err(),
+            ),
+            ("extract", svc.export_ehr(ehr, &Unscoped).await.is_err()),
+            ("query of the EHR", asked(&svc, ROWS, Some(ehr)).await == 0),
+            ("count of the EHR", asked(&svc, COUNT, Some(ehr)).await == 0),
+            ("change feed", told(&svc, ehr).await == 0),
+        ];
+        for (way, shut) in ways {
+            assert_eq!(shut, closed, "{way}");
+        }
+    }
+    let all: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM clinical.vo_head h JOIN clinical.ehr e ON e.id = h.ehr_id \
+          WHERE h.kind = 'COMPOSITION' AND h.lifecycle_state <> '523' AND e.id <> $1",
+    )
+    .bind(ehr.0)
+    .fetch_one(&db.pool())
+    .await
+    .expect("the documents count");
+    for (query, name) in [(ROWS, "rows"), (COUNT, "count")] {
+        assert_eq!(asked(&svc, query, None).await, all, "{name} over all");
+    }
+}
+
+const ROWS: &str = "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c";
+const COUNT: &str = "SELECT COUNT(c/uid/value) FROM EHR e CONTAINS COMPOSITION c";
+
+/// How many documents `query` finds in `ehr`, or in all of them.
+async fn asked(svc: &FerroEhrService, query: &str, ehr: Option<EhrId>) -> i64 {
+    let request = AqlQueryRequest {
+        ehr_ids: ehr.into_iter().collect(),
+        ..AqlQueryRequest::default()
+    };
+    let answer = svc.execute_aql(query, None, &request).await;
+    let answer = answer.expect("it runs").result_set.to_value();
+    let answer = answer.expect("it is JSON");
+    let rows = answer["rows"].as_array().expect("rows");
+    if query == COUNT {
+        return rows
+            .first()
+            .map_or(0, |row| row[0].as_i64().expect("a count"));
+    }
+    i64::try_from(rows.len()).expect("few")
+}
+
+/// The events of `ehr` the change feed serves a reader who has seen none.
+async fn told(svc: &FerroEhrService, ehr: EhrId) -> usize {
+    grant_reader(svc, "held").await;
+    let events = svc
+        .outbox_events(OutboxDomain::Clinical, "held", After::Cursor, 1000)
+        .await
+        .expect("the feed reads")
+        .expect("no row is pruned");
+    let id = ehr.to_string();
+    events
+        .iter()
+        .filter(|event| {
+            event.envelope.get("ehr_id").and_then(|id| id.as_str()) == Some(id.as_str())
+        })
+        .count()
 }
 
 /// The document of `b` went to `a` before the backup and on to a third person after it, who
@@ -159,11 +236,79 @@ async fn a_document_whose_record_the_backup_lacks_is_held_and_named() {
     let line = &plan.stores[0].acts[0];
     assert_eq!(line.documents_of_others, Some(vec![middle]), "it is named");
     assert!(line.to_do.is_some(), "a person is told what to do");
-    assert!(
-        matches!(stands, Compared::Owed { acts: 1 }),
-        "the server does not start in silence: {stands:?}"
-    );
+    assert_eq!(stands, Compared::Held { ehrs: 1 }, "the server says so");
     held(&copy, a.ehr, middle).await;
+
+    // What a person does then, in this order and in no other.
+    let svc = plain(&copy);
+    let store = crate::journal_replay::opened(&pool_of(&copy, "clinical"), &place, "clinical");
+    let refused = svc.lift_restriction(a.ehr, None).await;
+    assert!(
+        matches!(&refused, Err(ServiceError::Conflict(_))),
+        "{refused:?}"
+    );
+    let refused = svc.admin_ehr_delete(a.ehr).await;
+    assert!(
+        matches!(&refused, Err(ServiceError::Conflict(_))),
+        "{refused:?}"
+    );
+    svc.close_journal_acts(
+        &crate::pmir_operator::operator(),
+        std::slice::from_ref(&store),
+        &[line.id],
+        Reason::ByHandNext,
+    )
+    .await
+    .expect("closed");
+    store.copy().await.expect("copied");
+    assert_eq!(store.standing().await.expect("compares"), Compared::Even);
+    svc.lift_restriction(a.ehr, None).await.expect("lifted");
+    svc.admin_ehr_delete(a.ehr).await.expect("erased");
+    store.copy().await.expect("copied");
+    let newest = crate::journal_replay::newest(&place, "clinical");
+    let went: Vec<Uuid> = newest
+        .state
+        .moved_on()
+        .iter()
+        .map(|moved| moved.document)
+        .collect();
+    assert_eq!(went, [middle], "the next restore knows of it too");
+}
+
+/// An act that is owed and not held keeps the server down, also beside one that is held.
+#[tokio::test]
+async fn a_held_record_without_its_restriction_is_owed() {
+    let mut db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db, true).await;
+    let moving = Moving::undone(&svc).await;
+    moving.ends(&svc).await;
+    let a = moving.both[0].ehr;
+    let place = Place::new();
+    begun(&pool_of(&db, "clinical"), &place, "clinical").await;
+    drop(svc);
+    let copy = db.backup().await.expect("a backup");
+    let pool = pool_of(&copy, "clinical");
+    lost(&pool, &journal(&place, "clinical"), vec![gone(a.0)]).await;
+    let (_, stands) = replayed_on(&copy, &place, "clinical").await;
+    assert_eq!(stands, Compared::Held { ehrs: 1 });
+    let store = crate::journal_replay::opened(&pool, &place, "clinical");
+    for sql in [
+        "UPDATE clinical.ehr SET restricted_at = NULL WHERE id = $1",
+        "UPDATE clinical.withdrawal SET held = false WHERE object_id = $1",
+    ] {
+        sqlx::query(sql)
+            .bind(a.0)
+            .execute(&copy.pool())
+            .await
+            .expect(sql);
+        let stands = store.standing().await.expect("compares");
+        assert_eq!(stands, Compared::Owed { acts: 1 }, "{sql}");
+        sqlx::query("UPDATE clinical.ehr SET restricted_at = now() WHERE id = $1")
+            .bind(a.0)
+            .execute(&copy.pool())
+            .await
+            .expect("restricted again");
+    }
 }
 
 /// A replay on a backup of `svc`'s store, from a journal of v6.0.0-rc21, whose line of the

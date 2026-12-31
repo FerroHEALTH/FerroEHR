@@ -289,6 +289,20 @@ async fn refresh_hidden_at(tx: &mut PgConnection, ehr_id: EhrId) -> Result<(), S
     Ok(())
 }
 
+/// Whether `ehr_id` is an erased EHR a replay after a restore holds until a person closed
+/// its act (`withdrawal.held`).
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn held_by_a_replay(pool: &PgPool, ehr_id: EhrId) -> Result<bool, StorageError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM withdrawal WHERE object_id = $1 AND held AND owed)",
+    )
+    .bind(ehr_id)
+    .fetch_one(&mut *acquire(pool).await?)
+    .await?)
+}
+
 /// The register rows of one EHR, newest request first.
 ///
 /// # Errors

@@ -65,13 +65,14 @@ nix.workspace = true
 # The wiring-seam tests (`tests/it/`) drive `Cli` parsing, the pure-stdout
 # `config check` dispatch and the `[privacy]` policy the run path compiles
 # out of the shipped defaults: the CLI derive, the async `run` entry point,
-# its `anyhow` result, and a temp file for the shipped template. Everything past that
-# seam is tested in the crate that owns it (`app/ferroehr/tests/it/`,
-# `app/ferroehr-rest/tests/it/`), so no database, HTTP, or container harness
-# is needed here.
+# its `anyhow` result, and a temp file for the shipped template. The testkit gives the
+# database of the one start this crate decides itself, that beside a journal of
+# withdrawals. Everything past that seam is tested in the crate that owns it
+# (`app/ferroehr/tests/it/`, `app/ferroehr-rest/tests/it/`).
 anyhow.workspace = true
 assert_fs.workspace = true
 clap.workspace = true
 jiff.workspace = true
 openehr-sdt = { path = "../../crates/openehr-sdt" }
+testkit = { path = "../../tools/testkit" }
 tokio.workspace = true

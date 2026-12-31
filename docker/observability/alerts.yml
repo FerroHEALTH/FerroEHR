@@ -75,6 +75,17 @@ groups:
 
   - name: ferroehr-security
     rules:
+      - alert: ErasedRecordsHeld
+        # After a restore, erased records wait for a person who decides on a
+        # document in them. Nobody is shown them meanwhile.
+        expr: withdrawals_held > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Erased records are held after a restore"
+          description: "A person has to decide on each: `ferroehr recovery owed` names them."
+
       - alert: AuthFailureSpike
         # Sustained authentication-failure rate (attack detection).
         expr: sum(rate(auth_failures_total[5m])) > 5

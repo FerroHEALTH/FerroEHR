@@ -36,9 +36,10 @@ use crate::withdrawals::store::Store;
 /// or may be.
 ///
 /// NOTE: GDPR Art. 5(1)(f), a replay destroys nobody's data by accident, so a person looks.
-pub(super) const HELD: &str = "this record was erased, and a document in it is another person's or may be, so \
-     the record is kept under a restriction and nobody is shown it: lift the restriction, write \
-     what is another person's into their record, and erase this one again";
+pub(super) const HELD: &str = "this record was erased, and a document in it is another person's \
+     or may be, so the record is kept under a restriction and nobody is shown it: close this act, \
+     lift the restriction, write what is another person's into their record, and erase this one \
+     again";
 
 /// The note on the restriction of an EHR that is [`HELD`].
 const HELD_NOTE: &str = "held by the replay after a restore";
@@ -179,6 +180,8 @@ impl FerroEhrService {
         let (became, _, _) = parse_object_version_id(&moved.became)
             .map_err(|error| ServiceError::internal("read where a document went", error))?;
         let (to, became) = (EhrId(moved.to), VoId(became));
+        // Also where it cannot go: once a person erased `ehr`, its next line says it again.
+        moved_documents::went_on(&mut *acquire(&self.pool).await?, ehr, moved, &from).await?;
         if meta::vo_owner_kind(&self.pool, became).await?.is_none() {
             let there = erasure::ehr_created(&mut *acquire(&self.pool).await?, to).await?;
             let mut held = read.canonical;
@@ -204,7 +207,6 @@ impl FerroEhrService {
                 .await
                 .map_err(ServiceError::flattened)?;
         }
-        moved_documents::went_on(&mut *acquire(&self.pool).await?, ehr, moved, &from).await?;
         Ok(true)
     }
 
