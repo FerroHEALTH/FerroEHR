@@ -233,15 +233,6 @@ fn after_pseudonym(patient: &Party) -> Vec<String> {
 }
 
 impl FerroEhrService {
-    /// What waits for an administrator, oldest first, each recorded as read by the
-    /// request's operator.
-    ///
-    /// # Errors
-    /// [`ServiceError`] when a store does not answer or the audit trail refuses a record.
-    pub(super) async fn pmir_waiting(&self) -> Result<Vec<Waiting>, ServiceError> {
-        self.waiting_rows(None).await
-    }
-
     /// What waits as `id`, for the administrator who decides on it.
     ///
     /// # Errors
@@ -254,8 +245,12 @@ impl FerroEhrService {
             .ok_or_else(|| none(id))
     }
 
-    /// What waits, or only that of `one`.
-    async fn waiting_rows(&self, one: Option<Uuid>) -> Result<Vec<Waiting>, ServiceError> {
+    /// What waits for an administrator, oldest first, or only that of `one`, each recorded
+    /// as read by the request's operator.
+    ///
+    /// # Errors
+    /// [`ServiceError`] when a store does not answer or the audit trail refuses a record.
+    pub(super) async fn waiting_rows(&self, one: Option<Uuid>) -> Result<Vec<Waiting>, ServiceError> {
         let mut conn = acquire(&self.demographic_pool).await?;
         let rows: Vec<Row> = sqlx::query_as(WAITING)
             .bind(one)

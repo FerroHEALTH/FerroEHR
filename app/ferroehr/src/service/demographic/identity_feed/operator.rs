@@ -221,7 +221,7 @@ impl FerroEhrService {
         drop(conn);
         Ok(RefusedList {
             messages: listed,
-            waiting: self.pmir_waiting().await?,
+            waiting: self.waiting_rows(None).await?,
             records_in_doubt: self.records_in_doubt().await?,
             numbers_of_two: self.numbers_of_two().await?,
             feed: self.pmir_standing().await?,
