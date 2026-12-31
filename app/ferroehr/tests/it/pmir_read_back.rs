@@ -177,12 +177,17 @@ impl Fed {
             .expect("the apply runs")
     }
 
-    /// Has an operator read everybody back, and applies what that found.
-    async fn read_back_and_applied(&self) {
+    /// Has an operator read everybody back.
+    async fn read_everybody(&self) {
         let _active = held(&self.registry, "active", true).await;
         read_back(&self.svc).await;
         check(&self.svc, &self.subscription).await;
         read_all(&self.svc, &self.subscription).await;
+    }
+
+    /// Has an operator read everybody back, and applies what that found.
+    async fn read_back_and_applied(&self) {
+        self.read_everybody().await;
         let mut turns = 0;
         while let Some(turn) = self.apply().await {
             assert!(matches!(turn, Applied::Applied(_)), "{turn:?}");
@@ -698,4 +703,28 @@ async fn an_answer_and_its_taking_back_are_worked_in_by_a_read_back() {
     assert!(trc(svc, NATIONAL, "NAT-A").await.is_empty(), "all the same");
     reads_the_one_answered(svc, &fed.subscription).await;
     assert!(trc(svc, NATIONAL, "NAT-A").await.is_empty(), "at neither");
+}
+
+/// A merge is read back from either of its patients. While it stays refused, no round of
+/// reading back adds to what the operator has before them (#8865).
+#[tokio::test]
+async fn a_merge_that_stays_refused_is_read_back_once() {
+    let fed = fed().await;
+    shows(&fed.registry, &fed.a.pix, &[], Some(&fed.b.pix)).await;
+    shows(&fed.registry, &fed.b.pix, &["NAT-B", "NAT-A"], None).await;
+    let mut rows: Vec<i64> = Vec::new();
+    for _ in 0..3 {
+        fed.read_everybody().await;
+        sqlx::query(
+            "UPDATE party.pmir_message SET state = 'refused', reason = 'commit', \
+             refused_at = now(), attempts = 1 WHERE state = 'received'",
+        )
+        .execute(&fed.db.pool())
+        .await
+        .expect("refused");
+        let stored = "SELECT count(*) FROM party.pmir_message WHERE origin = 'read-back'";
+        let stored = sqlx::query_scalar(stored).fetch_one(&fed.db.pool());
+        rows.push(stored.await.expect("the messages count"));
+    }
+    assert_eq!(rows, [2, 2, 2], "one from either patient, and no more");
 }
