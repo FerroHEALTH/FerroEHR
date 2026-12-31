@@ -1,0 +1,88 @@
+-- SPDX-FileCopyrightText: Cadasto B.V.
+-- SPDX-License-Identifier: BUSL-1.1
+
+-- clinical: the erasure of an EHR reaches every record one of its documents was moved
+-- from, also over several moves and by a move that stopped half way, and names each
+-- such document for the journal of withdrawals, so a restore of a backup from before
+-- the move takes its content out again (#8711, GDPR Art. 17).
+--
+-- No openEHR spec governs a physical deletion or a restore: our own design.
+--
+-- Runs with search_path = clinical, ext, public.
+
+-- The moves that brought a document into one of the EHRs, whether or not they ended, and
+-- those that brought it into the record it was moved from.
+CREATE FUNCTION moved_into(p_ehrs uuid[])
+    RETURNS TABLE (merge_id uuid, vo_id uuid, ehr_id uuid, done_at timestamptz)
+    LANGUAGE sql STABLE ROWS 5
+    SET search_path = clinical, pg_catalog
+    AS $$
+    WITH RECURSIVE m AS (
+        SELECT u.merge_id, u.vo_id, u.ehr_id, u.done_at
+          FROM undone_merge_decision u WHERE u.to_ehr_id = ANY (p_ehrs)
+        UNION
+        SELECT u.merge_id, u.vo_id, u.ehr_id, u.done_at
+          FROM m JOIN undone_merge_decision u ON u.to_ehr_id = m.ehr_id
+           AND split_part(u.moved_to, '::', 1) = m.vo_id::text)
+    SELECT m.merge_id, m.vo_id, m.ehr_id, m.done_at FROM m
+$$;
+REVOKE ALL ON FUNCTION moved_into(uuid[]) FROM PUBLIC;
+COMMENT ON FUNCTION moved_into(uuid[]) IS 'The moves after an undone merge that brought a document into one of the EHRs, over every record it passed. Our own design (#8711).';
+DO $$
+BEGIN
+    IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'ferroehr_clinical') THEN
+        GRANT EXECUTE ON FUNCTION moved_into(uuid[]) TO ferroehr_clinical;
+    END IF;
+END
+$$;
+
+-- A move that stopped half way is settled by the erasure too.
+DROP TRIGGER moved_document_erased ON undone_merge_decision;
+CREATE TRIGGER moved_document_erased AFTER UPDATE OF decision ON undone_merge_decision
+    FOR EACH ROW
+    WHEN (OLD.decision = 'move' AND NEW.decision = 'leave')
+    EXECUTE FUNCTION moved_document_erased();
+
+-- A document that still stands in the first record, whose move stopped before its deletion,
+-- is a deleted one once it is emptied. By name this runs after moved_document_erased.
+CREATE FUNCTION moved_document_erased_head() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path = clinical, pg_catalog
+    AS $$
+BEGIN
+    UPDATE vo_head h
+       SET lifecycle_state = '523', template_id = NULL, root_archetype = NULL, episodes = NULL
+      FROM version v
+     WHERE h.vo_id = OLD.vo_id AND h.lifecycle_state <> '523'
+       AND v.tier = h.tier AND v.vo_id = h.vo_id AND v.sys_version = h.trunk_head_sys_version
+       AND v.lifecycle_state = '523';
+    RETURN NULL;
+END;
+$$;
+REVOKE ALL ON FUNCTION moved_document_erased_head() FROM PUBLIC;
+COMMENT ON FUNCTION moved_document_erased_head() IS 'Has the head of a document say that it is deleted once its newest version is emptied. Our own design (#8711).';
+CREATE TRIGGER moved_document_erased_head AFTER UPDATE OF decision ON undone_merge_decision
+    FOR EACH ROW
+    WHEN (OLD.decision = 'move' AND NEW.decision = 'leave')
+    EXECUTE FUNCTION moved_document_erased_head();
+
+-- The documents that were moved twice and whose last record was erased before this: the
+-- copy in the middle is emptied and the first record is not.
+WITH RECURSIVE left_full AS (
+    SELECT u.merge_id, u.vo_id, u.ehr_id
+      FROM undone_merge_decision e JOIN undone_merge_decision u ON u.to_ehr_id = e.ehr_id
+       AND split_part(u.moved_to, '::', 1) = e.vo_id::text
+     WHERE e.decision = 'leave' AND e.moved_from IS NOT NULL
+    UNION
+    SELECT u.merge_id, u.vo_id, u.ehr_id
+      FROM left_full e JOIN undone_merge_decision u ON u.to_ehr_id = e.ehr_id
+       AND split_part(u.moved_to, '::', 1) = e.vo_id::text)
+UPDATE undone_merge_decision u SET decision = 'leave', to_ehr_id = NULL, moved_to = NULL
+  FROM left_full f
+ WHERE (u.merge_id, u.vo_id) = (f.merge_id, f.vo_id) AND u.done_at IS NOT NULL;
+
+-- Every document emptied before this, for the journal: no line names it yet.
+INSERT INTO withdrawal_note (object_id)
+SELECT DISTINCT u.vo_id FROM undone_merge_decision u
+ WHERE u.decision = 'leave' AND u.moved_from IS NOT NULL
+   AND (SELECT h.kept FROM withdrawal_head h);

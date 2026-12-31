@@ -290,7 +290,8 @@ impl FerroEhrService {
         };
         let Some(begun) = begun else {
             return Err(ServiceError::conflict(format!(
-                "somebody is moving {} or has decided on it already",
+                "somebody is moving {} or has decided on it already, or the record it goes to \
+                 is gone",
                 document.object
             )));
         };
@@ -315,7 +316,9 @@ impl FerroEhrService {
         };
         {
             let mut conn = acquire(&self.pool).await?;
-            keep_move(&mut conn, (merge, document.object), &copied, false).await?;
+            if !keep_move(&mut conn, (merge, document.object), &copied, false).await? {
+                return Err(erased_meanwhile(document.object));
+            }
         }
         let deleted = format!("{MOVED_TO}{copied}.");
         if described_version(&self.pool, document.from, &deleted)
@@ -333,7 +336,9 @@ impl FerroEhrService {
         }
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await.map_err(StorageError::from)?;
-        keep_move(&mut tx, (merge, document.object), &copied, true).await?;
+        if !keep_move(&mut tx, (merge, document.object), &copied, true).await? {
+            return Err(erased_meanwhile(document.object));
+        }
         let records = [document.from, begun.to_ehr_id]
             .map(|ehr_id| {
                 self.mark_record(
@@ -447,6 +452,13 @@ impl FerroEhrService {
             additional_properties: BTreeMap::new(),
         })
     }
+}
+
+/// The refusal of a move whose target was erased while it was under way (#8711).
+fn erased_meanwhile(object: VoId) -> ServiceError {
+    ServiceError::conflict(format!(
+        "the record {object} was to go to was erased meanwhile, and the document with it"
+    ))
 }
 
 /// The document `object` of `review` as `order` may move it.

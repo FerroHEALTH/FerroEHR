@@ -34,7 +34,7 @@ pub const POLICY: Uuid = Uuid::nil();
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Sealed {
-    /// The EHR or the party, [`POLICY`] or [`EMPTY`].
+    /// The EHR, the document or the party, [`POLICY`] or [`EMPTY`].
     pub object: Uuid,
     /// What it gives access to.
     pub state: State,
@@ -56,6 +56,8 @@ pub enum State {
     Policy,
     /// The object was erased.
     Erased,
+    /// The content of a document was erased with the EHR it was moved to (#8711).
+    DocumentErased,
     /// What an EHR gives access to.
     Ehr(EhrAccess),
     /// What a party or a relationship gives access to.
@@ -70,6 +72,7 @@ impl State {
             Self::Empty => "empty",
             Self::Policy => "access_policy",
             Self::Erased => "erased",
+            Self::DocumentErased => "document_erased",
             Self::Ehr(_) => "ehr",
             Self::Party(_) => "party",
         }

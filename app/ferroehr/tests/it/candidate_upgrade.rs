@@ -20,6 +20,10 @@ const RC16: i64 = 23;
 /// Without its door the store is the one a dump of the candidate restores.
 const ADDED_SINCE: &[&[&str]] = &[
     &[
+        "DROP FUNCTION clinical.moved_document_erased_head() CASCADE",
+        "DROP FUNCTION clinical.moved_into(uuid[])",
+    ],
+    &[
         "DROP TRIGGER contribution_events_deleted ON clinical.contribution",
         "DROP FUNCTION clinical.contribution_events_deleted()",
         "ALTER TABLE clinical.event_outbox ADD CONSTRAINT fk_event_outbox_contribution \

@@ -198,7 +198,8 @@ pub async fn leave(
 
 /// Begins on `conn` to move the object `vo_id` of `ehr_id` for the merge `merge`,
 /// or takes up a move another request left half way; `None` when it is decided on
-/// otherwise, is moved, or is being moved.
+/// otherwise, is moved, or is being moved, and when the EHR it goes to is gone: that row
+/// is held, so an erasure of it sees the move or the move sees the erasure (#8711).
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -212,7 +213,8 @@ pub async fn begin_move(
     let row: Option<(EhrId, String, Option<String>, String)> = sqlx::query_as(
         "INSERT INTO undone_merge_decision AS d (merge_id, ehr_id, vo_id, decision, reason, \
            decided_by, to_ehr_id, moved_from, despite, leased_until) \
-         VALUES ($1, $2, $3, 'move', $4, $5, $6, $7, $8, now() + interval '1 minute') \
+         SELECT $1, $2, $3, 'move', $4, $5, e.id, $7, $8, now() + interval '1 minute' \
+           FROM ehr e WHERE e.id = $6 FOR KEY SHARE \
          ON CONFLICT (merge_id, vo_id) DO UPDATE SET leased_until = EXCLUDED.leased_until \
            WHERE d.decision = 'move' AND d.done_at IS NULL \
              AND (d.leased_until IS NULL OR d.leased_until < now()) \
@@ -237,7 +239,8 @@ pub async fn begin_move(
 }
 
 /// Records on `conn` the version a moved object became, `done` once the one it
-/// was copied from is deleted, and gives the lease up when it is.
+/// was copied from is deleted, and gives the lease up when it is; `false` when the EHR it
+/// went to was erased meanwhile, which settled the move.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -246,12 +249,12 @@ pub async fn keep_move(
     (merge, vo_id): (Uuid, VoId),
     to: &str,
     done: bool,
-) -> Result<(), StorageError> {
-    sqlx::query(
+) -> Result<bool, StorageError> {
+    let kept = sqlx::query(
         "UPDATE undone_merge_decision SET moved_to = $3, \
            done_at = CASE WHEN $4 THEN now() END, \
            leased_until = CASE WHEN $4 THEN NULL ELSE leased_until END \
-         WHERE merge_id = $1 AND vo_id = $2",
+         WHERE merge_id = $1 AND vo_id = $2 AND decision = 'move'",
     )
     .bind(merge)
     .bind(vo_id)
@@ -259,7 +262,7 @@ pub async fn keep_move(
     .bind(done)
     .execute(&mut *conn)
     .await?;
-    Ok(())
+    Ok(kept.rows_affected() > 0)
 }
 
 /// Gives up the lease on a move that stopped, so it is taken up again at once.

@@ -41,11 +41,14 @@ use crate::withdrawals::restore::{Owed, Pending, keeps, stop};
 use crate::withdrawals::store::{CopyError, Store};
 
 /// The operation that does an act of the journal again.
-const REPLAY: &str = "admin_journal_replay";
+pub(super) const REPLAY: &str = "admin_journal_replay";
 /// The operation that closes an act of the journal.
 const CLOSE: &str = "admin_journal_close";
 /// The operation that accepts what the journal cannot say.
 const ACCEPT: &str = "admin_journal_accept_gap";
+/// Said of an act that was done and does not show.
+pub(super) const NOT_IN_FORCE: &str =
+    "what the line of the journal says was written and is not in force";
 /// Said of a line that lacks what its kind needs.
 const UNSAID: &str = "the line of the journal does not say what has to be in force";
 
@@ -58,7 +61,8 @@ pub struct JournalLine {
     pub act: &'static str,
     /// When the line was written.
     pub at: String,
-    /// The EHR or the party; absent for the access policy.
+    /// The EHR, the document or the party, or the digest that stands for a patient of the
+    /// identity feed; absent for the access policy.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub object_id: Option<Uuid>,
     /// How it stands.
@@ -189,7 +193,7 @@ impl JournalPlan {
 }
 
 /// The service failure `store` and its journal answer with.
-fn failed(store: &Store) -> impl FnOnce(CopyError) -> ServiceError {
+pub(super) fn failed(store: &Store) -> impl FnOnce(CopyError) -> ServiceError {
     move |error| match error {
         CopyError::Store(error) => error.into(),
         CopyError::Apart(standing) => ServiceError::conflict(store.told(standing)),
@@ -359,6 +363,9 @@ impl FerroEhrService {
                 self.operate(operator.clone(), recorded, work).await?;
                 standing = Standing::Done;
             }
+            if act.sealed.state == State::Erased && standing != Standing::ByHand {
+                self.register_erased(operator, store, act).await?;
+            }
             if standing != Standing::ByHand {
                 store.settle(act.id).await.map_err(failed(store))?;
             }
@@ -477,6 +484,10 @@ impl FerroEhrService {
         let line = self.held_part(&act.sealed.state).await?;
         Ok(match (&line, &now) {
             (State::Policy, _) => Standing::ByHand,
+            // Nothing brings the content of a document back, so whatever was noted since.
+            (State::Erased | State::DocumentErased, State::DocumentErased) => {
+                self.document_standing(VoId(act.sealed.object)).await?
+            }
             (_, State::Erased) => Standing::NotInStore,
             _ if in_force(&line, &now) => Standing::AlreadyDone,
             _ if act.changed => Standing::ByHand,
@@ -535,9 +546,10 @@ impl FerroEhrService {
             (State::Party(line), State::Party(now)) if line.created == now.created => {
                 self.put_party_access(VoId(object), line).await?;
             }
+            (_, State::DocumentErased) => return self.erase_document_again(VoId(object)).await,
             // The record the backup holds was erased, also where another one was made under
             // its id since.
-            (_, State::Ehr(_)) => return self.admin_ehr_delete(EhrId(object)).await,
+            (_, State::Ehr(_)) => return self.erase_ehr_again(EhrId(object)).await,
             (_, State::Party(_)) => return self.physical_party_delete(VoId(object)).await,
             _ => return Err(ServiceError::exception(UNSAID)),
         }
@@ -545,9 +557,7 @@ impl FerroEhrService {
         if in_force(&line, &now) {
             Ok(())
         } else {
-            Err(ServiceError::exception(
-                "what the line of the journal says was written and is not in force",
-            ))
+            Err(ServiceError::exception(NOT_IN_FORCE))
         }
     }
 

@@ -144,7 +144,8 @@ impl Store {
                         id: line.open.id,
                         at: line.open.at,
                         changed: changed.contains(&object)
-                            || (unnoted && sealed.state != State::Erased),
+                            || (unnoted
+                                && !matches!(sealed.state, State::Erased | State::DocumentErased)),
                         sealed,
                         number: line.open.number,
                     })
@@ -231,6 +232,32 @@ impl Store {
         // NOTE: our own design (#5762), which lines the store knows; each act is recorded
         // where it is done again.
         tx.commit().await?;
+        Ok(())
+    }
+
+    /// Holds `object`, whose line says that it was erased, in the register of what was
+    /// erased, with the time of that line: an import, a load and the identity feed ask it
+    /// (#8721, #8696).
+    ///
+    /// # Errors
+    /// The statement fails.
+    pub async fn register_erased(
+        &self,
+        object: Uuid,
+        at: jiff::Timestamp,
+    ) -> Result<(), CopyError> {
+        let sql = if self.clinical() {
+            "INSERT INTO ehr_deletion (ehr_id, deleted_at, journaled) VALUES ($1, $2, true) \
+             ON CONFLICT (ehr_id) DO UPDATE SET deleted_at = EXCLUDED.deleted_at"
+        } else {
+            "INSERT INTO party_deletion (vo_id, deleted_at) VALUES ($1, $2) \
+             ON CONFLICT (vo_id) DO UPDATE SET deleted_at = EXCLUDED.deleted_at"
+        };
+        sqlx::query(sql)
+            .bind(object)
+            .bind(jiff_sqlx::Timestamp::from(at))
+            .execute(&mut *acquire(&self.pool).await.map_err(StorageError::from)?)
+            .await?;
         Ok(())
     }
 

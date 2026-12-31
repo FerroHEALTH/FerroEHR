@@ -23,7 +23,8 @@ use crate::storage::error::StorageError;
 use crate::storage::stored_text::body_of;
 use crate::versioning::Kind;
 
-/// What the EHR `object` gives access to. Its subject is named where `named` says so
+/// What the EHR `object` gives access to, or that it is a document of one, which is noted
+/// for the journal once its content is erased. Its subject is named where `named` says so
 /// or a version changed it, since who an EHR is of is no access that ended (GDPR
 /// Art. 5(1)(c)).
 pub(super) async fn ehr(
@@ -45,7 +46,18 @@ pub(super) async fn ehr(
     .fetch_optional(&mut *tx)
     .await?;
     let Some(row) = row else {
-        return Ok(State::Erased);
+        let document = "SELECT EXISTS (SELECT 1 FROM vo_head WHERE vo_id = $1)";
+        return Ok(
+            if sqlx::query_scalar(document)
+                .bind(object)
+                .fetch_one(tx)
+                .await?
+            {
+                State::DocumentErased
+            } else {
+                State::Erased
+            },
+        );
     };
     let restrictions = sqlx::query(
         "SELECT id, vo_id, ground, requested_at, lifted_at FROM restriction \
