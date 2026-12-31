@@ -682,7 +682,12 @@ restriction of processing. **Documents of the restricted patient can stand in it
 steward answers.** `ferroehr pmir list` marks it with `other_patient_restricted`, so ask
 the steward first about these. When the answer is that the record is the restricted
 patient's, the restriction is in force on it before it opens by their number, and ends
-when theirs is lifted.
+when theirs is lifted. After the answer you can lift it on this record alone. Tell the
+patient first (GDPR Art. 18(3)).
+
+While the record is at neither patient, or nobody can tell whose it is, a lift on it does
+not last: it answers `204`, and the restriction is back at once. It ends with the patient's
+own.
 
 The ground is GDPR Art. 18(2): restricted data may be processed "for the protection of the
 rights of another natural or legal person", here the care of the patient who has the

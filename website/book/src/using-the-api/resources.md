@@ -182,9 +182,9 @@ names nobody.
 The record nobody can place either stays with the patient who has it, or opens by neither
 one's number until the patient index says whose it is. The one that stays takes new
 documents, and the one that opens for nobody takes none: a `409` says so and why. A
-document that stands in either can be changed and deleted. The answer of each such write
-has `record-in-doubt` too. The path, the body and the statuses are those of ITS-REST; the
-header is our own design.
+document that stands in either can be changed and deleted. The answer of each such write,
+except an import, has `record-in-doubt` too. The path, the body and the statuses are those
+of ITS-REST; the header is our own design.
 
 ### The other records of a person
 
