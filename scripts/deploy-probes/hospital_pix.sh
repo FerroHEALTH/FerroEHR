@@ -120,6 +120,7 @@ configs:
       namespace = "urn:oid:2.999.7.1"
       name = "FerroEHR clinical domain"
       consumer_client_ids = ["ferroehr"]
+      subscriber_client_ids = ["ferroehr"]
 
       [operator]
       enabled = true

@@ -5,7 +5,9 @@
 //!
 //! `GET /patients/{ehr_id}/compositions/{uid}` draws a version, `.../versions` its revision history with the changes of
 //! a version against the one before, and `.../document` answers its content
-//! in one format as JSON.
+//! in one format as JSON. `POST .../image` answers one image of a version, which
+//! the page asks for when the reader opens it, and `.../missing-images` those the
+//! CDR stored the version without.
 //!
 //! The path holds the ids the CDR minted and nothing else. Every read is the
 //! user's own request to the CDR (ITS-REST 1.1.0 EHR API), which writes it
@@ -20,7 +22,7 @@ use openehr_rm::v1_2::common::generic::revision_history::RevisionHistory;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::cdr::composition::{Format, Held, VersionUid};
+use crate::cdr::composition::{Format, Held, StoredImage, VersionUid};
 use crate::cdr::compositions::{Listed, Narrowing};
 use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, CdrError, Credential, Failure};
@@ -37,6 +39,11 @@ pub fn routes(route: &mut Router) {
     route.get("/patients/{ehr_id}/compositions/{uid}/latest", latest);
     route.get("/patients/{ehr_id}/compositions/{uid}/versions", versions);
     route.get("/patients/{ehr_id}/compositions/{uid}/document", document);
+    route.post("/patients/{ehr_id}/compositions/{uid}/image", image);
+    route.get(
+        "/patients/{ehr_id}/compositions/{uid}/missing-images",
+        missing_images,
+    );
 }
 
 /// The compositions the page lists beside the one it draws.
@@ -270,4 +277,94 @@ pub async fn document(
             }
         },
     ))
+}
+
+/// The image a reader opens.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Opened {
+    /// Its `DV_MULTIMEDIA.uri`.
+    uri: String,
+}
+
+/// An image, or why the page has none.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Image {
+    /// The image as a `data:` URL.
+    src: Option<String>,
+    /// Whether the CDR's object store has lost it.
+    lost: bool,
+    /// How the read failed, when it did.
+    failure: Option<Failure>,
+}
+
+// NOTE: our own design, an image is clinical content, so its `Debug` leaves it out.
+impl std::fmt::Debug for Image {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Image")
+            .field("src", &self.src.is_some())
+            .field("lost", &self.lost)
+            .field("failure", &self.failure)
+            .finish()
+    }
+}
+
+/// `POST /patients/{ehr_id}/compositions/{uid}/image`: one image of a version.
+///
+/// # Errors
+/// Fails with a `404` when `uid` is no version id.
+pub async fn image(
+    cdr: Inject<Cdr>,
+    Signed(credential): Signed,
+    Path((ehr_id, uid)): Path<(Uuid, String)>,
+    Json(opened): Json<Opened>,
+) -> laravel::Result<Json<Image>> {
+    let uid = version_uid(&uid)?;
+    let read = cdr
+        .composition_image(&credential, ehr_id, &uid, &opened.uri)
+        .await;
+    let none = Image {
+        src: None,
+        lost: false,
+        failure: None,
+    };
+    Ok(Json(match read {
+        Ok(StoredImage::Drawn(src)) => Image {
+            src: Some(src),
+            ..none
+        },
+        Ok(StoredImage::Lost) => Image { lost: true, ..none },
+        Ok(StoredImage::Unshown) => none,
+        Err(error) => {
+            let failure = error.failure();
+            tracing::warn!(read = "composition image", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
+            Image {
+                failure: Some(failure),
+                ..none
+            }
+        }
+    }))
+}
+
+/// `GET /patients/{ehr_id}/compositions/{uid}/missing-images`: the URIs of the images
+/// the CDR stored a version without.
+///
+/// A read that fails tells of none, since the page still says it of an image the reader
+/// opens.
+///
+/// # Errors
+/// Fails with a `404` when `uid` is no version id.
+pub async fn missing_images(
+    cdr: Inject<Cdr>,
+    Signed(credential): Signed,
+    Path((ehr_id, uid)): Path<(Uuid, String)>,
+) -> laravel::Result<Json<Vec<String>>> {
+    let uid = version_uid(&uid)?;
+    let read = cdr.missing_images(&credential, ehr_id, &uid).await;
+    Ok(Json(read.unwrap_or_else(|error| {
+        let failure = error.failure();
+        tracing::warn!(read = "composition notices", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
+        Vec::new()
+    })))
 }
