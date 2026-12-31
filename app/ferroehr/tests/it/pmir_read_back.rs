@@ -516,7 +516,7 @@ async fn a_merge_read_back_and_undone_since_is_never_made() {
 /// everybody else still waits for the reading back that is under way.
 async fn reads_the_one_answered(svc: &FerroEhrService, subscription: &Subscription) {
     let asked = Box::pin(svc.pmir_read_answered(subscription)).await;
-    assert_eq!(asked.expect("the Registry answers"), 1);
+    assert_eq!(asked.expect("the Registry answers"), 1, "one alone");
     let turn = Box::pin(svc.pmir_apply_next(Uuid::now_v7(), subscription)).await;
     assert!(matches!(turn, Ok(Some(Applied::Applied(_)))), "{turn:?}");
     let under_way = standing(svc).await;
