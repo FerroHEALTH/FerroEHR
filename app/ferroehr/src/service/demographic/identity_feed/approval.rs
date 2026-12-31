@@ -96,8 +96,8 @@ pub struct Approved {
     pub message_id: String,
     /// Its state now, `received`.
     pub state: &'static str,
-    /// What was approved.
-    pub approved: Waiting,
+    /// What waited until then.
+    pub waited: Waiting,
 }
 
 /// The object id prefix an act on something that waits is recorded under.
@@ -417,7 +417,7 @@ impl FerroEhrService {
         Ok(Approved {
             message_id,
             state: "received",
-            approved,
+            waited: approved,
         })
     }
 

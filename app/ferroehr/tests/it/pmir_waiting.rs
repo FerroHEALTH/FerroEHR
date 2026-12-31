@@ -64,7 +64,8 @@ impl Pair {
         };
         assert_eq!(
             worked_in(svc, "known", &pair.apart()).await,
-            Vec::<String>::new()
+            Vec::<String>::new(),
+            "both are known"
         );
         pair
     }
@@ -110,7 +111,11 @@ impl Pair {
         let both = sorted(vec![self.eva.ehr, self.ben.ehr]);
         assert_eq!(opens(svc, "NAT-EVA").await, both, "by Eva's");
         assert_eq!(opens(svc, "NAT-BEN").await, both, "by Ben's");
-        assert_eq!(of(db, self.ben_person).await, Vec::<String>::new());
+        assert_eq!(
+            of(db, self.ben_person).await,
+            Vec::<String>::new(),
+            "what Ben's sign-in and representatives go by"
+        );
     }
 }
 
