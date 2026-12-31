@@ -6,14 +6,24 @@
 
 use std::io::Write as _;
 use std::path::PathBuf;
+use std::sync::Arc;
 
+use ferroehr::db::domain::DomainPools;
 use ferroehr::storage::error::StorageError;
+use ferroehr::telemetry::metrics::{WITHDRAWAL_JOURNAL_UNWRITABLE, WITHDRAWAL_JOURNAL_WAITING};
 use ferroehr::withdrawals::access::{
     Bound, EhrAccess, Hold, PartyAccess, PartyContent, PersonAccess, Restriction, Sealed, State,
 };
+use ferroehr::withdrawals::disk::Disk;
 use ferroehr::withdrawals::journal::Act;
+use ferroehr::withdrawals::store::{Standing, Store};
+use ferroehr::withdrawals::watched::Watched;
+use ferrohealth_health::document::State as Health;
+use ferrohealth_health::registry::HealthIndicator as _;
 use uuid::Uuid;
 
+use crate::access_path_metrics::{recorder, sample};
+use crate::journal_replay;
 use crate::withdrawals::{Place, begun, erase, head, journal};
 
 /// The file of a line in place of which a pipe stands: opening it does not return, as on
@@ -83,6 +93,145 @@ async fn a_journal_that_does_not_answer_is_given_up_and_goes_on_by_itself() {
     let newest = lines.last().and_then(|line| line.sealed.as_ref());
     assert_eq!(newest.map(|sealed| sealed.state.name()), Some("erased"));
     erase(&pool).await.expect("an act is taken again");
+}
+
+/// The rule of the shipped alerts and the health of the running server follow the journal
+/// there and back, and the journal of the other store beside it stays as it is.
+#[tokio::test]
+async fn the_watch_tells_an_operator_while_a_journal_does_not_answer() {
+    let telemetry = recorder();
+    let gauge = |name: &str, store: &str| {
+        let rendered = telemetry.render_prometheus().expect("the metrics render");
+        sample(&rendered, &format!("{name}{{store=\"{store}\""))
+    };
+    let alerts = include_str!("../../../../docker/observability/alerts.yml");
+    let rule = format!("expr: max({WITHDRAWAL_JOURNAL_UNWRITABLE}) > 0");
+    assert!(alerts.contains(&rule), "the alert reads the gauge");
+
+    let db = testkit::db().await.expect("testkit database");
+    let (pool, place) = (db.pool(), Place::new());
+    let clinical = begun(&pool, &place.0).await;
+    let party = journal_replay::begun(&DomainPools::from_shared(&pool).party, &place, "party");
+    let mut watched = Watched::new([clinical, party.await], 30);
+    let health = watched.health();
+    assert_eq!(watched.look().await, None);
+    assert_eq!(health.check().await.state(), Health::Up);
+    assert_eq!(gauge(WITHDRAWAL_JOURNAL_UNWRITABLE, "clinical"), 0);
+
+    erase(&pool).await.expect("erased");
+    let hung = Hung::new(&place, head(&pool).await.0);
+    assert_eq!(watched.look().await, None, "the server goes on");
+    let told = health.check().await;
+    assert_eq!(told.state(), Health::Degraded);
+    let detail = told.detail().unwrap_or_default();
+    assert!(detail.contains("1 acts wait"), "{detail}");
+    assert_eq!(gauge(WITHDRAWAL_JOURNAL_UNWRITABLE, "clinical"), 1);
+    assert_eq!(gauge(WITHDRAWAL_JOURNAL_WAITING, "clinical"), 1);
+    assert_eq!(gauge(WITHDRAWAL_JOURNAL_UNWRITABLE, "party"), 0);
+    let refused = erase(&pool).await.expect_err("refused");
+    assert!(matches!(refused, StorageError::JournalRefuses), "{refused}");
+
+    hung.answer();
+    while health.check().await.state() != Health::Up {
+        assert_eq!(watched.look().await, None);
+    }
+    assert_eq!(gauge(WITHDRAWAL_JOURNAL_UNWRITABLE, "clinical"), 0);
+    assert_eq!(gauge(WITHDRAWAL_JOURNAL_WAITING, "clinical"), 0);
+    erase(&pool).await.expect("an act is taken again");
+}
+
+/// Whether a database was restored is read from its journal, so a server that cannot
+/// read it does not start, and says why. It starts once the volume answers.
+#[tokio::test]
+async fn a_start_beside_a_journal_that_does_not_answer_is_refused() {
+    let db = testkit::db().await.expect("testkit database");
+    let (pool, place) = (db.pool(), Place::new());
+    begun(&pool, &place.0).await;
+    let hung = Hung::new(&place, head(&pool).await.0);
+    let starts = || Store::new(pool.clone(), journal(&place.0), Arc::default());
+    let store = starts();
+    store.begin().await.expect("the store answers");
+    let silent = store.standing().await.expect_err("nobody can tell");
+    assert!(silent.to_string().contains("does not answer"), "{silent}");
+    hung.answer();
+    let standing = starts().standing().await.expect("the two compare");
+    assert_eq!(standing, Standing::Even);
+}
+
+/// Opening a directory that hangs is given up as every other call on it.
+#[tokio::test]
+async fn a_directory_that_does_not_open_is_given_up() {
+    let (opens, waits) = std::sync::mpsc::channel::<()>();
+    let disk = Disk::default();
+    let opened = disk.run(move || {
+        waits.recv().expect("the case lets it go");
+        Ok(())
+    });
+    let silent = opened.await.expect_err("nobody answers");
+    assert!(silent.to_string().contains("does not answer"), "{silent}");
+    opens.send(()).expect("the one that waits is there");
+    while let Err(still) = disk.run(|| Ok(())).await {
+        assert!(still.to_string().contains("does not answer"), "{still}");
+    }
+}
+
+/// A copy that is slow and not given up refuses nothing, and what waits for it meanwhile
+/// is told as it is, from the moment of the act.
+#[tokio::test]
+async fn what_waits_is_counted_also_while_nothing_is_refused() {
+    let telemetry = recorder();
+    let waiting = || {
+        let rendered = telemetry.render_prometheus().expect("the metrics render");
+        let series = format!("{WITHDRAWAL_JOURNAL_WAITING}{{store=\"clinical\"");
+        sample(&rendered, &series)
+    };
+    let db = testkit::db().await.expect("testkit database");
+    let (pool, place) = (db.pool(), Place::new());
+    let store = begun(&pool, &place.0).await;
+    erase(&pool).await.expect("erased");
+    let at: jiff_sqlx::Timestamp = sqlx::query_scalar("SELECT deleted_at FROM ehr_deletion")
+        .fetch_one(&pool)
+        .await
+        .expect("the register reads");
+    let waits = store.behind().await.expect("it answers");
+    assert_eq!((waits.acts, waits.since), (1, Some(at.to_jiff())));
+    assert_eq!(waiting(), 1);
+    store.copy().await.expect("copied");
+    let waits = store.behind().await.expect("it answers");
+    assert_eq!((waits.acts, waits.since), (0, None));
+    assert_eq!(waiting(), 0);
+}
+
+/// A network volume can say that a name is there and not show it, when the link was its
+/// own and the answer came late. The line may be ours, so its content stays.
+#[cfg(unix)]
+#[test]
+fn a_line_that_is_said_to_be_there_and_is_not_seen_keeps_its_content() {
+    let place = Place::new();
+    let journal = journal(&place.0);
+    let act = Act {
+        id: Uuid::now_v7(),
+        at: jiff::Timestamp::now(),
+        sealed: Sealed {
+            object: Uuid::now_v7(),
+            state: State::Erased,
+        },
+        replaces: None,
+    };
+    // A link to nothing: making the name fails, and reading it finds none.
+    let (unseen, line) = (place.0.join("unseen"), format!("{:020}.json", 1));
+    let line = place.0.join("clinical").join(line);
+    std::os::unix::fs::symlink(&unseen, line).expect("the name is there");
+    journal.append(1, "", &act).expect_err("nobody can tell");
+
+    let text = format!(
+        r#"{{"format":"ferroehr.withdrawal.v1","store":"clinical","number":1,"at":"{}","id":"{}","previous":"","replaces":null}}"#,
+        act.at, act.id
+    );
+    std::fs::write(&unseen, text).expect("the volume shows the line");
+    let lines = journal.read(1).expect("the line is whole");
+    let sealed = lines.first().and_then(|line| line.sealed.as_ref());
+    assert_eq!(sealed, Some(&act.sealed));
 }
 
 /// GDPR Art. 32(1)(a): whoever has the files and not the key counts no erasures.

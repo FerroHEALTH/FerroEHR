@@ -358,5 +358,6 @@ mod validation_opt14_writer;
 mod version_body_gzip;
 mod whole_repository;
 mod withdrawals;
+mod withdrawals_refused;
 mod withdrawals_unanswered;
 mod withdrawn_access;

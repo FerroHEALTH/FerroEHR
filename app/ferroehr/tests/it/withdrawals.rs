@@ -58,7 +58,7 @@ async fn erase_as(pool: &PgPool, ehr: EhrId) -> Result<Uuid, StorageError> {
     Ok(ehr.0)
 }
 
-async fn deleted(pool: &PgPool, ehr: EhrId) -> Result<(), StorageError> {
+pub(crate) async fn deleted(pool: &PgPool, ehr: EhrId) -> Result<(), StorageError> {
     let mut conn = acquire(pool).await?;
     let mut tx = sqlx::Connection::begin(&mut *conn).await?;
     let (erased, _) = delete_ehrs(&mut tx, &[ehr], None).await?;
