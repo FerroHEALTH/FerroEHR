@@ -525,7 +525,7 @@ async fn an_operator_has_everybody_read_back() {
         .pmir_read_back()
         .await
         .expect_err("an act names its operator");
-    crate::pmir_operator::read_back(&fed.svc).await;
+    read_back(&fed.svc).await;
     check(&fed.svc, &fed.subscription).await;
     let told = standing(&fed.svc).await;
     assert!(told.reading_since.is_some(), "{told:?}");

@@ -614,12 +614,13 @@ in the container the server runs in:
 | Step | Command |
 |---|---|
 | List the refused messages, and since when the feed is not whole. A message that names several patients is refused only for the ones FerroEHR cannot work in, with those a merge, a question, a number or a pseudonym ties to them; everybody else in it is applied. A further refused part has the id of its message with a number behind it, such as `<id>:2`. Each is listed with its refusal code, receipt and refusal time, apply attempts, the Registry's `Patient.id`s it names and the `PERSON`s it keeps split, as counts; no identifier value | `ferroehr pmir list --operator <name>` |
-| Retry a message once its cause is fixed, such as a `[[pix.identifier_domain]]` entry or a grant added: it goes back to its arrival position and a running instance applies it next. Refused with a conflict when a later message that was applied, refused or settled names one of its patients: settle the older one | `ferroehr pmir retry <id> --operator <name>` |
+| Retry a message once its cause is fixed, such as a `[[pix.identifier_domain]]` entry or a grant added: it goes back to its arrival position and a running instance applies it next | `ferroehr pmir retry <id> --operator <name>` |
 | Settle it without applying it: `discard` keeps its splits, `lift-splits` removes them so its identifiers and record subjects resolve as before the message; the reason is recorded | `ferroehr pmir settle <id> --decision <decision> --reason <text> --operator <name>` |
 
-A retry is refused once a message received after it that names one of
-the same identities has applied: applying the older announcement would roll
-the identity back, so settle it instead. A discarded message can still have
+A retry is refused once a message received after it that names one of the same patients
+was applied, refused or settled: the older announcement could put back what changed
+since. The conflict names the later message. Settle the older one, and when it names
+somebody else too, have the Registry announce them again. A discarded message can still have
 its splits lifted. No step applies a message by the operator's choice of
 `PERSON`, identifier or survivor; an identity conflict is corrected at the
 Registry, whose next message applies. Every list (one record per message),
