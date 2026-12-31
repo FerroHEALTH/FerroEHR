@@ -16,9 +16,10 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+use super::marks::{Dumped, Marked, NEWEST, WITH_MARKS};
 use super::{
-    ARCHIVE_VERSION_FLOOR, ArchiveProgress, ArchiveWriter, DEMOGRAPHIC_COMMONS_ENTRY, EhrRecord,
-    Manifest, OnProgress, PreparedExport, file_not_writable, one_at_a_time, with_bodies,
+    ArchiveProgress, ArchiveWriter, DEMOGRAPHIC_COMMONS_ENTRY, EhrRecord, Manifest, OnProgress,
+    PreparedExport, file_not_writable, one_at_a_time, with_bodies,
 };
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
@@ -170,7 +171,7 @@ impl FerroEhrService {
         &self,
         prepared: PreparedExport,
         on_progress: OnProgress<'_>,
-    ) -> Result<ArchiveProgress, ServiceError> {
+    ) -> Result<Dumped, ServiceError> {
         let PreparedExport {
             dir,
             held,
@@ -188,6 +189,7 @@ impl FerroEhrService {
         };
         on_progress(done);
         let mut blobs = BTreeSet::new();
+        let mut marked = Marked::default();
 
         let mut segments = Segments::new("segment", limit);
         let mut after = None;
@@ -205,6 +207,9 @@ impl FerroEhrService {
                     .await?;
                 if format == ExportFormat::OpenehrCanonicalXml {
                     record.externalize(&mut archive)?;
+                }
+                if let Some(rows) = &record.marks {
+                    marked.count(rows, jiff::Timestamp::now());
                 }
                 let bytes = serde_json::to_vec(&record).map_err(ServiceError::from)?;
                 segments.push(&bytes, &mut |name, segment| archive.write(name, segment))?;
@@ -254,16 +259,12 @@ impl FerroEhrService {
 
         let manifest = Manifest {
             format: format.as_str().to_owned(),
-            archive_version: if blobs.is_empty() {
-                ARCHIVE_VERSION_FLOOR
-            } else {
-                ARCHIVE_VERSION_FLOOR + 1
-            },
+            archive_version: if blobs.is_empty() { WITH_MARKS } else { NEWEST },
             read_from,
             read_until: Some(dump_repo::read::clock(&self.pool).await?),
             segment_split_size_kb,
             ehr_count: usize::try_from(done.ehrs).unwrap_or(usize::MAX),
-            segments,
+            ehr_segments: segments,
             blobs: blobs.into_iter().collect(),
             demographic_commons: commons,
             demographic_segments: demographic,
@@ -271,7 +272,11 @@ impl FerroEhrService {
         let manifest = serde_json::to_vec_pretty(&manifest).map_err(ServiceError::from)?;
         archive.finish(&manifest)?;
         one_at_a_time::leave_location(&dir, held);
-        Ok(done)
+        Ok(Dumped {
+            progress: done,
+            marked,
+            erased_before: dump_repo::marks::erased_and_here(&self.pool).await?,
+        })
     }
 
     /// Writes the wave's shared entry, the ehr-less contributions and their
@@ -340,6 +345,7 @@ impl FerroEhrService {
             archives: dump_repo::read::archives(&mut tx, scope).await?,
             attestations: dump_repo::read::attestations(&mut tx, scope).await?,
             notices: dump_repo::read::notices(&mut tx, ehr_id).await?,
+            marks: Some(dump_repo::marks::read(&mut tx, ehr_id).await?),
         };
         // NOTE: our own design (#5762), a read-only snapshot that writes nothing.
         tx.commit().await?;

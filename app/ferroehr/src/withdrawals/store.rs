@@ -318,12 +318,7 @@ impl Store {
         if !self.clinical() {
             return Ok(0);
         }
-        let held: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM withdrawal w JOIN ehr e ON e.id = w.object_id WHERE w.held",
-        )
-        .fetch_one(&mut *acquire(&self.pool).await.map_err(StorageError::from)?)
-        .await?;
-        Ok(held.unsigned_abs())
+        Ok(crate::storage::dump_repo::marks::erased_and_here(&self.pool).await?)
     }
 
     /// How the journal stands to a store that holds what `known` says.

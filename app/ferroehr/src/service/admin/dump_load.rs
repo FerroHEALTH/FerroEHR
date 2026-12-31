@@ -68,6 +68,7 @@ use serde_json::Value;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
+use openehr_base::validate::InvariantViolation;
 use openehr_its::xml::runtime::{FromXml, Namespace, ToXml};
 use openehr_rm::prelude::{
     Agent, Composition, EhrAccess, EhrStatus, Folder, Group, Organisation, OriginalVersion, Person,
@@ -91,6 +92,7 @@ use crate::service::admin::dump_load::waves::Wave;
 use crate::service::admin::types::{
     CompressionFormat, DumpLoadFailReport, ExportFormat, ExportSpec,
 };
+use crate::storage::dump_repo::marks::MarkRows;
 use crate::storage::dump_repo::write::StoredAudit;
 use crate::storage::dump_repo::{
     self, ArchiveRow, AttestationRow, AuditRow, ContributionRow, EhrRow, FolderRankRow, ItemTagRow,
@@ -126,8 +128,9 @@ struct Manifest {
     /// Archive schema version (this module's on-disk contract).
     ///
     /// `1` and `2` carry a validity interval and are refused
-    /// ([`ARCHIVE_VERSION_FLOOR`]); `3` and `4` carry the commit instant. The
-    /// even member of each pair carries blobs.
+    /// ([`ARCHIVE_VERSION_FLOOR`]); `3` and `4` carry the commit instant; `5` and `6`
+    /// the marks of each EHR too ([`marks::WITH_MARKS`]). The even member of each pair
+    /// carries blobs.
     archive_version: u32,
     /// When the reading of the repository began and ended, by the clock of
     /// the database.
@@ -141,8 +144,10 @@ struct Manifest {
     segment_split_size_kb: i32,
     /// Number of EHR records across all segments.
     ehr_count: usize,
-    /// Segment file names, in order.
-    segments: Vec<String>,
+    /// The names of the segments that hold the EHRs, in order.
+    // NOTE: our own design (#8828), named otherwise than `segments` in versions 3 and 4, which
+    // v6.0.0-rc15 to rc21 require: they refuse the archive and store no EHR without its marks.
+    ehr_segments: Vec<String>,
     /// Externalized `DV_MULTIMEDIA` blob keys carried in the `blobs/` subdir.
     /// Empty when externalization is off or no version references external
     /// media.
@@ -210,6 +215,10 @@ struct EhrRecord {
     /// tolerates archives dumped before notices were kept.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     notices: Vec<NoticeRow>,
+    /// The marks that bind who may process the EHR (#8828). Absent in an archive before
+    /// [`marks::WITH_MARKS`], and a damaged record without them from it on.
+    #[serde(default)]
+    marks: Option<MarkRows>,
 }
 
 /// Reads the versions of a record, each of which holds its content.
@@ -999,7 +1008,7 @@ fn externalize_versions(
 
 /// The refusals `violations` as a failure report names them, each its path
 /// and message.
-fn refusals(violations: &[openehr_base::validate::InvariantViolation]) -> String {
+fn refusals(violations: &[InvariantViolation]) -> String {
     let named: Vec<String> = violations
         .iter()
         .map(|v| format!("{}: {}", v.path, v.message))
@@ -1114,7 +1123,9 @@ impl FerroEhrService {
             manifest,
             format,
             bring_back,
+            marks_unknown,
         } = prepared;
+        marks::refuse_unmarked(manifest.archive_version, marks_unknown)?;
         let dir = dir.as_path();
         let mut done = Loaded::default();
         done.progress.ehrs_total = u64::try_from(manifest.ehr_count).ok();
@@ -1207,7 +1218,7 @@ impl FerroEhrService {
             }))
         };
         if standing == Standing::Held {
-            return report("an EHR with this id already exists".to_owned());
+            return report(self.held_already(ehr_id, record.marks.as_ref()).await?);
         }
         // `openehr_canonical_xml`: pull each version's payload out of its
         // `versions/*.xml` entry BEFORE the record's transaction opens, so an
@@ -1366,7 +1377,20 @@ impl FerroEhrService {
         dump_repo::write::restore_archives(&mut tx, &record.archives).await?;
         version_repo::tier::mark_ehr(&mut tx, ehr_id).await?;
         crate::service::ehr::access_projection::project_current(&mut tx, ehr_id).await?;
+        // Last, since a restricted object takes no write.
         let mut records = Vec::new();
+        if let Some(rows) = &record.marks {
+            dump_repo::marks::write(&mut tx, ehr_id, rows).await?;
+            if let Some(mark) = dump_repo::marks::not_in_force(&mut tx, ehr_id, rows).await? {
+                return Err(ServiceError::ValidationFailed(vec![
+                    InvariantViolation::at("marks", format!("{mark} would not be in force here")),
+                ]));
+            }
+        } else {
+            let mut event = self.mark_record(EventActionCode::Create, ehr_id, None, marks::UNKNOWN);
+            crate::system_log::stamp_origin(&mut event);
+            records.push(event);
+        }
         if brought_back {
             let mut event = self.mark_record(EventActionCode::Create, ehr_id, None, BROUGHT_BACK);
             crate::system_log::stamp_origin(&mut event);
@@ -1496,6 +1520,7 @@ mod blobs;
 mod demographic_load;
 mod export;
 mod heads;
+pub mod marks;
 mod named_templates;
 mod one_at_a_time;
 pub mod prepared_load;

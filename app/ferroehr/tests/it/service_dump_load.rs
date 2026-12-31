@@ -1062,7 +1062,7 @@ async fn load_from_an_archive_missing_a_listed_segment_is_a_bad_request() {
     let (dir, ehr) = exported(&source).await;
 
     let manifest = manifest_of(&dir);
-    let segment = manifest["segments"][0]
+    let segment = manifest["ehr_segments"][0]
         .as_str()
         .expect("a listed segment")
         .to_owned();
@@ -1182,8 +1182,13 @@ async fn a_record_without_one_of_its_members_is_a_bad_request() {
     }
     assert!(!ehr_row_exists(&dst_pool, ehr.into()).await);
 
-    // The archive of 6.0.0-rc15 has every one of those members and no moments.
+    // The archive of 6.0.0-rc15 has every one of those members but the marks, and no moments.
+    with_first_record(&dir, "segment-0000.json", |record| {
+        record.as_object_mut().expect("a record").remove("marks");
+    });
     let mut manifest = manifest_of(&dir);
+    manifest["archive_version"] = json!(3);
+    manifest["segments"] = manifest["ehr_segments"].take();
     for member in ["read_from", "read_until"] {
         manifest.as_object_mut().expect("an object").remove(member);
     }
@@ -1192,8 +1197,8 @@ async fn a_record_without_one_of_its_members_is_a_bad_request() {
         manifest.to_string(),
     )
     .expect("write the manifest");
-    let reports = target.load_ehrs(dir.clone()).await.expect("load");
-    assert_clean(&reports, "load of an archive as rc15 writes it");
+    let done = target.load_marks_unknown(&dir).await.expect("load");
+    assert_clean(&done.reports, "load of an archive as rc15 writes it");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -1208,8 +1213,11 @@ async fn an_unreadable_segment_file_stays_a_server_fault() {
     let (dir, _ehr) = exported(&source).await;
 
     let manifest = manifest_of(&dir);
-    let segment = std::path::Path::new(&dir)
-        .join(manifest["segments"][0].as_str().expect("a listed segment"));
+    let segment = std::path::Path::new(&dir).join(
+        manifest["ehr_segments"][0]
+            .as_str()
+            .expect("a listed segment"),
+    );
     std::fs::set_permissions(&segment, std::fs::Permissions::from_mode(0o000))
         .expect("make the segment unreadable");
     if std::fs::read(&segment).is_ok() {
@@ -1380,7 +1388,7 @@ async fn an_imported_version_committed_at_no_instant_is_refused() {
     assert_clean(&reports, "export");
 
     let manifest = manifest_of(&dir);
-    let segment = manifest["segments"][0].as_str().expect("a segment");
+    let segment = manifest["ehr_segments"][0].as_str().expect("a segment");
     with_first_record(&dir, segment, |record| {
         let imported = record["versions"]
             .as_array()
@@ -1665,7 +1673,10 @@ async fn an_archive_without_a_member_version_6_always_writes_is_refused_naming_i
         .await
         .expect("export");
     assert_clean(&reports, "export");
-    for segment in manifest_of(&dir)["segments"].as_array().expect("segments") {
+    for segment in manifest_of(&dir)["ehr_segments"]
+        .as_array()
+        .expect("segments")
+    {
         let path = std::path::Path::new(&dir).join(segment.as_str().expect("segment entry"));
         let mut records: Value =
             serde_json::from_slice(&std::fs::read(&path).expect("segment")).expect("segment json");
@@ -2006,7 +2017,10 @@ async fn demographic_wave_round_trips_inside_a_7z_container() {
 
 /// Rewrite every archived `EHR_ACCESS` version under `dir` to carry `settings`.
 fn store_access_settings(dir: &str, settings: &Value) {
-    for segment in manifest_of(dir)["segments"].as_array().expect("segments") {
+    for segment in manifest_of(dir)["ehr_segments"]
+        .as_array()
+        .expect("segments")
+    {
         let path = std::path::Path::new(dir).join(segment.as_str().expect("segment entry"));
         let mut records: Value =
             serde_json::from_slice(&std::fs::read(&path).expect("segment")).expect("segment json");
@@ -2143,7 +2157,10 @@ async fn an_archive_whose_head_directive_names_an_unknown_party_is_refused() {
 /// carry `settings`.
 fn store_access_settings_of(dir: &str, trunk: i64, settings: &Value) {
     let mut found = false;
-    for segment in manifest_of(dir)["segments"].as_array().expect("segments") {
+    for segment in manifest_of(dir)["ehr_segments"]
+        .as_array()
+        .expect("segments")
+    {
         let path = std::path::Path::new(dir).join(segment.as_str().expect("segment entry"));
         let mut records: Value =
             serde_json::from_slice(&std::fs::read(&path).expect("segment")).expect("segment json");
