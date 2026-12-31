@@ -12,6 +12,7 @@ use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::identity_feed::Refusal;
 use ferroehr::service::demographic::identity_feed::apply::Applied;
 use ferroehr::service::demographic::identity_feed::health::FeedHealth;
+use ferroehr::service::demographic::identity_feed::operator::Decision;
 use ferroehr::service::demographic::identity_feed::read_back::ReadBack;
 use ferroehr::service::demographic::identity_feed::standing::Standing;
 use ferroehr::service::demographic::identity_feed::subscribe::{
@@ -28,8 +29,10 @@ use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockGuard, ResponseTemplate};
 
 use crate::patient_index::{NATIONAL, sorted};
-use crate::pmir_no_holder::{Known, applied, known};
-use crate::pmir_operator::read_back;
+use crate::pmir_no_holder::{Known, applied, known, receive_merge};
+use crate::pmir_operator::{read_back, retry, settle};
+use crate::pmir_overtaken::assert_conflict;
+use crate::pmir_parts::was_refused;
 use crate::pmir_refusals::{FEED, consumer, national, receive, trc};
 use crate::pmir_subscription::{created, subscription};
 
@@ -168,6 +171,27 @@ impl Fed {
         Box::pin(self.svc.pmir_apply_next(Uuid::now_v7(), &self.subscription))
             .await
             .expect("the apply runs")
+    }
+
+    /// Has an operator read everybody back, and applies what that found.
+    async fn read_back_and_applied(&self) {
+        let _active = held(&self.registry, "active", true).await;
+        read_back(&self.svc).await;
+        check(&self.svc, &self.subscription).await;
+        read_all(&self.svc, &self.subscription).await;
+        let mut turns = 0;
+        while let Some(turn) = self.apply().await {
+            assert!(matches!(turn, Applied::Applied(_)), "{turn:?}");
+            turns += 1;
+        }
+        assert!(turns > 0, "the reading back found something");
+    }
+
+    /// Settles the refused message `id`.
+    async fn discard(&self, id: &str) {
+        settle(&self.svc, id, Decision::Discard, "read back")
+            .await
+            .expect("settled");
     }
 
     /// Stops the feed at the Registry and has it active again.
@@ -550,4 +574,55 @@ async fn a_merge_read_back_and_undone_since_is_never_made() {
     }
     assert_eq!(trc(&fed.svc, NATIONAL, "NAT-A").await, [fed.a.ehr]);
     assert_eq!(trc(&fed.svc, NATIONAL, "NAT-B").await, [fed.b.ehr]);
+}
+
+/// What an overtaken message said of a tied patient is read back, once the later one that
+/// said it too was settled (#8865).
+#[tokio::test]
+async fn a_number_of_two_messages_nobody_can_retry_is_read_back() {
+    let fed = fed().await;
+    for id in ["old", "later"] {
+        let new = national(&fed.a.pix, &["NAT-A", "NAT-NEW"]);
+        receive(&fed.svc, id, &[Notice::Updated(Box::new(new))]).await;
+        was_refused(&fed.db, id, "commit").await;
+    }
+    fed.discard("later").await;
+    assert_conflict(retry(&fed.svc, "old").await, "settled");
+    assert_eq!(trc(&fed.svc, NATIONAL, "NAT-NEW").await, []);
+
+    shows(&fed.registry, &fed.a.pix, &["NAT-A", "NAT-NEW"], None).await;
+    shows(&fed.registry, &fed.b.pix, &["NAT-B"], None).await;
+    fed.read_back_and_applied().await;
+    fed.discard("old").await;
+
+    assert_eq!(trc(&fed.svc, NATIONAL, "NAT-NEW").await, [fed.a.ehr]);
+}
+
+/// A merge is read back when the later message about the survivor waits for that merge and
+/// is refused again (#8865).
+#[tokio::test]
+async fn a_merge_whose_later_message_is_refused_again_is_read_back() {
+    let fed = fed().await;
+    receive_merge(&fed.svc, &fed.a, &fed.b).await;
+    was_refused(&fed.db, "merge", "commit").await;
+    let survivor = national(&fed.b.pix, &["NAT-B"]);
+    receive(&fed.svc, "later", &[Notice::Updated(Box::new(survivor))]).await;
+    was_refused(&fed.db, "later", "pseudonym-held").await;
+    assert_conflict(retry(&fed.svc, "merge").await, "refused");
+    retry(&fed.svc, "later")
+        .await
+        .expect("the newest one is retried");
+    was_refused(&fed.db, "later", "pseudonym-held").await;
+
+    shows(&fed.registry, &fed.a.pix, &[], Some(&fed.b.pix)).await;
+    shows(&fed.registry, &fed.b.pix, &["NAT-B", "NAT-A"], None).await;
+    fed.read_back_and_applied().await;
+    fed.discard("later").await;
+    fed.discard("merge").await;
+
+    assert_eq!(
+        trc(&fed.svc, NATIONAL, "NAT-A").await,
+        sorted(vec![fed.a.ehr, fed.b.ehr]),
+        "the merge holds"
+    );
 }
