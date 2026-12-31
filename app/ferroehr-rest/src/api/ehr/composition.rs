@@ -47,7 +47,7 @@ use crate::extensions::access::{admission, delay, ehr_access};
 use crate::negotiate;
 use crate::negotiate::WireFormat;
 use crate::overview::error::RestError;
-use crate::overview::negotiate::notices::set_notices;
+use crate::overview::negotiate::notices::{set_missing_images, set_notices};
 use crate::overview::negotiate::resource::{Stored, Tree};
 use crate::overview::version_id::{
     if_match_field, object_id_uuid, parse_ehr_id, parse_version_uid, require_if_match,
@@ -380,7 +380,7 @@ async fn render_read(
             crate::formats::dispatch::composition_simplified_read(state, ok, body, fmt).await?;
         return Ok(versioned(out, meta.as_ref()));
     }
-    let mut body = match body {
+    let body = match body {
         raw @ ReadBody::RawJson(_)
             if !expand
                 && matches!(
@@ -399,27 +399,29 @@ async fn render_read(
     if body.is_null() {
         return Ok(negotiate::body::empty(StatusCode::NO_CONTENT));
     }
-    body = super::expand_multimedia_if_requested(state, q, body).await?;
+    let (body, media) = super::expand_multimedia_if_requested(state, q, body).await?;
     if expand && accept == Some(WireFormat::CanonicalJson) {
         let text = super::encoded_on_the_pool(body).await?;
         let read = (text, served);
-        let out = negotiate::body::respond_read::<Composition>(h, ok, read, "composition");
+        let mut out = negotiate::body::respond_read::<Composition>(h, ok, read, "composition");
+        set_missing_images(&mut out, media.missing);
         return Ok(versioned(out, meta.as_ref()));
     }
     // "The `ETag` value is independent of its resource serialization format
     // (JSON/XML)" (§"ETag and Last-Modified"), so the simplified
     // representations carry the version-identity headers too.
     if let Some(format @ (WireFormat::Flat | WireFormat::Structured)) = accept {
-        let out =
+        let mut out =
             crate::formats::dispatch::composition_simplified_response(state, ok, &body, format)
                 .await?;
+        set_missing_images(&mut out, media.missing);
         return Ok(versioned(out, meta.as_ref()));
     }
     // `ETag` and `Last-Modified` both SHOULD accompany a resource with a
     // unique state identifier (§"ETag and Last-Modified").
     let resp = ServiceResponse { body, meta };
     let headers = h.clone();
-    super::answered(expand, move || {
+    super::answered(media, move || {
         negotiate::resource::read_rm::<Composition>(&headers, &resp, "composition")
     })
     .await

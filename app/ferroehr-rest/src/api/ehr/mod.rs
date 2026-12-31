@@ -50,6 +50,7 @@ use ferroehr::service::ehr::object::EhrObject;
 use ferroehr::service::response::{RawServiceResponse, ReadBody, ResourceMeta};
 
 use crate::overview::error::RestError;
+use crate::overview::negotiate::notices::set_missing_images;
 use crate::overview::negotiate::{CANONICAL, WireFormat, resolve_accept};
 use crate::overview::params::query_param;
 use crate::overview::version_id::parse_version_uid;
@@ -133,6 +134,24 @@ pub(super) fn refuse_unmapped_xml<T: EhrObjectType>(headers: &HeaderMap) -> Resu
     Ok(())
 }
 
+/// What a read did with the externalized media of its body.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct Media {
+    /// Whether the caller asked for them.
+    expanded: bool,
+    /// How many images the object store has lost.
+    missing: usize,
+}
+
+/// `expanded`, and what the read did.
+fn told(expanded: ferroehr::service::response::Expanded) -> (Value, Media) {
+    let media = Media {
+        expanded: true,
+        missing: expanded.missing,
+    };
+    (expanded.body, media)
+}
+
 /// Re-inlines externalized `DV_MULTIMEDIA` content when the caller asked for it
 /// with `?expand_multimedia=true`, verifying each blob's integrity.
 ///
@@ -141,18 +160,18 @@ pub(super) fn refuse_unmapped_xml<T: EhrObjectType>(headers: &HeaderMap) -> Resu
 /// struct.
 ///
 /// # Errors
-/// Propagates the service's failure when a referenced blob cannot be fetched or
-/// fails its integrity check — never a silent fall back to the stored form —
-/// and the `400` of [`expand_requested`].
+/// Propagates the service's failure when the object store does not answer for a
+/// referenced blob or the blob fails its integrity check, and the `400` of
+/// [`expand_requested`]. A lost blob is counted in the [`Media`].
 pub(super) async fn expand_multimedia_if_requested(
     state: &AppState,
     query: Option<&str>,
     body: Value,
-) -> Result<Value, RestError> {
+) -> Result<(Value, Media), RestError> {
     if expand_requested(query)? {
-        return Ok(state.backend().expand_multimedia(body).await?);
+        return Ok(told(state.backend().expand_multimedia(body).await?));
     }
-    Ok(body)
+    Ok((body, Media::default()))
 }
 
 /// [`expand_multimedia_if_requested`] over the content of `version`, a
@@ -164,11 +183,11 @@ pub(super) async fn expand_version_if_requested(
     state: &AppState,
     query: Option<&str>,
     version: Value,
-) -> Result<Value, RestError> {
+) -> Result<(Value, Media), RestError> {
     if expand_requested(query)? {
-        return Ok(state.backend().expand_version(version).await?);
+        return Ok(told(state.backend().expand_version(version).await?));
     }
-    Ok(version)
+    Ok((version, Media::default()))
 }
 
 /// Verify a version-addressed read served the VERSION the path named: the
@@ -198,9 +217,9 @@ pub(super) async fn expand_read_if_requested(
     state: &AppState,
     query: Option<&str>,
     resp: RawServiceResponse,
-) -> Result<RawServiceResponse, RestError> {
+) -> Result<(RawServiceResponse, Media), RestError> {
     if !expand_requested(query)? {
-        return Ok(resp);
+        return Ok((resp, Media::default()));
     }
     let RawServiceResponse { body, meta, .. } = resp;
     let value = body.into_value().map_err(|e| {
@@ -209,11 +228,13 @@ pub(super) async fn expand_read_if_requested(
             &e,
         ))
     })?;
-    Ok(RawServiceResponse {
-        body: encoded_on_the_pool(state.backend().expand_multimedia(value).await?).await?,
+    let (body, media) = told(state.backend().expand_multimedia(value).await?);
+    let resp = RawServiceResponse {
+        body: encoded_on_the_pool(body).await?,
         meta,
         rendered: None,
-    })
+    };
+    Ok((resp, media))
 }
 
 /// Whether the read asked for its externalized media re-inlined.
@@ -224,8 +245,8 @@ pub(super) fn expand_requested(query: Option<&str>) -> Result<bool, ApiError> {
     Ok(query_param(query, "expand_multimedia")?.as_deref() == Some("true"))
 }
 
-/// Builds the answer of a read on the bounded CPU pool when the read was
-/// `expanded`, and where it is otherwise: re-typing a re-inlined 32 MiB
+/// Builds the answer of a read, which counts the lost images of `media`, on the
+/// bounded CPU pool when the read was expanded, and where it is otherwise: re-typing a re-inlined 32 MiB
 /// `DV_MULTIMEDIA` for XML, or encoding it, holds a thread for tens of
 /// milliseconds, and on an async worker it would hold every request queued
 /// beside it (#7279).
@@ -233,21 +254,23 @@ pub(super) fn expand_requested(query: Option<&str>) -> Result<bool, ApiError> {
 /// # Errors
 /// A `500` when the runtime shuts down first.
 pub(super) async fn answered<F>(
-    expanded: bool,
+    media: Media,
     answer: F,
 ) -> Result<axum::response::Response, RestError>
 where
     F: FnOnce() -> axum::response::Response + Send + 'static,
 {
-    if !expanded {
+    if !media.expanded {
         return Ok(answer());
     }
-    ferroehr::cpu_pool::run(answer).await.map_err(|e| {
+    let mut out = ferroehr::cpu_pool::run(answer).await.map_err(|e| {
         RestError::from(crate::overview::error::internal_fault_caused(
             "build the expanded answer",
             &e,
         ))
-    })
+    })?;
+    set_missing_images(&mut out, media.missing);
+    Ok(out)
 }
 
 /// The canonical JSON text of an expanded `body`, encoded on the bounded CPU

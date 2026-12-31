@@ -119,6 +119,7 @@ async fn write_read_exists_delete_round_trip() {
     assert!(!s.exists(&key).await.unwrap());
     s.write_if_absent(&key, 5, chunks(&bytes, 2)).await.unwrap();
     assert!(s.exists(&key).await.unwrap());
+    assert_eq!(s.length(&key).await.unwrap(), Some(5));
     assert_eq!(read_all(&s, &key).await.unwrap(), bytes);
     // A second write of the same content is a no-op.
     s.write_if_absent(&key, 5, chunks(&bytes, 5)).await.unwrap();
@@ -323,11 +324,7 @@ async fn an_unreachable_endpoint_is_a_store_error_without_credentials() {
 /// `Authorization` header, so the signer has its crypto provider.
 #[tokio::test]
 async fn a_request_with_credentials_is_signed_with_sigv4() {
-    let server = stub_server::MockServer::start().await;
-    wiremock::Mock::given(wiremock::matchers::method("HEAD"))
-        .respond_with(wiremock::ResponseTemplate::new(404))
-        .mount(&server)
-        .await;
+    let server = empty_bucket_server().await;
     let store =
         BlobStore::from_params(s3_signed(Some(&server.uri()), true, "secret")).expect("builds");
     assert!(
@@ -348,8 +345,33 @@ async fn a_request_with_credentials_is_signed_with_sigv4() {
     );
 }
 
-/// A stand-in endpoint that answers every request 404, so a stat finds no
-/// blob, and records what it was sent.
+/// Whether `request` lists a bucket: S3 `ListObjectsV2`, Azure `List Blobs` or GCS
+/// `objects.list`.
+fn lists(request: &wiremock::Request) -> bool {
+    let query = request.url.query().unwrap_or_default();
+    query.contains("list-type=2")
+        || query.contains("comp=list")
+        || request.url.path().ends_with("/o")
+}
+
+/// A stand-in endpoint of an empty bucket: it lists nothing, answers every other
+/// request 404, and records what it was sent.
+async fn empty_bucket_server() -> stub_server::MockServer {
+    let server = not_found_server().await;
+    wiremock::Mock::given(lists)
+        .respond_with(|request: &wiremock::Request| {
+            let gcs = request.url.path().ends_with("/o");
+            let body = if gcs { "{}" } else { "<Listing></Listing>" };
+            wiremock::ResponseTemplate::new(200).set_body_string(body)
+        })
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    server
+}
+
+/// A stand-in endpoint that answers every request 404, as one without the bucket
+/// does, and records what it was sent.
 async fn not_found_server() -> stub_server::MockServer {
     let server = stub_server::MockServer::start().await;
     wiremock::Mock::given(wiremock::matchers::any())
@@ -392,7 +414,7 @@ fn gcs(endpoint: Option<&str>, credential: Option<&str>) -> BlobStoreParams {
 /// of its account (Azure Storage, "Authorize with Shared Key").
 #[tokio::test]
 async fn an_azure_request_with_a_shared_key_is_signed_with_it() {
-    let server = not_found_server().await;
+    let server = empty_bucket_server().await;
     let key = base64::engine::general_purpose::STANDARD.encode(b"a synthetic account key, 32 byte");
     let credential = AzblobCredential::SharedKey {
         account_name: "ferroehrtest".to_owned(),
@@ -426,7 +448,7 @@ async fn an_azure_request_with_a_shared_key_is_signed_with_it() {
 /// and no `Authorization` header.
 #[tokio::test]
 async fn an_azure_request_with_a_sas_token_carries_it() {
-    let server = not_found_server().await;
+    let server = empty_bucket_server().await;
     let token = SecretString::from("sv=2025-11-05&sr=c&sp=racwdl&sig=synthetic");
     let store = BlobStore::from_params(azblob(
         &format!("{}/ferroehrtest", server.uri()),
@@ -452,7 +474,7 @@ async fn an_anonymous_azure_or_gcs_request_is_unsigned() {
         |uri: &str| azblob(&format!("{uri}/ferroehrtest"), AzblobCredential::Anonymous),
         |uri: &str| gcs(Some(uri), None),
     ] {
-        let server = not_found_server().await;
+        let server = empty_bucket_server().await;
         let store = BlobStore::from_params(build(&server.uri())).expect("builds");
         assert!(
             !store
@@ -467,6 +489,26 @@ async fn an_anonymous_azure_or_gcs_request_is_unsigned() {
                 .get("authorization")
                 .is_none()
         );
+    }
+}
+
+/// A missing bucket answers a stat as a missing blob does, and no store takes the
+/// one for the other.
+#[tokio::test]
+async fn a_missing_bucket_is_an_error_and_never_a_missing_blob() {
+    for build in [
+        |uri: &str| s3(Some(uri), true),
+        |uri: &str| azblob(&format!("{uri}/ferroehrtest"), AzblobCredential::Anonymous),
+        |uri: &str| gcs(Some(uri), None),
+    ] {
+        let (server, key) = (not_found_server().await, key_of(b"k"));
+        let store = BlobStore::from_params(build(&server.uri())).expect("builds");
+        let answer = store.length(&key).await;
+        assert!(answer.is_err(), "{answer:?}");
+
+        let server = empty_bucket_server().await;
+        let store = BlobStore::from_params(build(&server.uri())).expect("builds");
+        assert_eq!(store.length(&key).await.expect("an answer"), None);
     }
 }
 

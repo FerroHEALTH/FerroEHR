@@ -77,11 +77,11 @@ async fn serve_folder(
     if resp.body.is_null() {
         return Ok(negotiate::body::empty(StatusCode::NO_CONTENT));
     }
-    let resp = super::expand_read_if_requested(state, parts.query.as_deref(), resp).await?;
+    let (resp, media) =
+        super::expand_read_if_requested(state, parts.query.as_deref(), resp).await?;
     let headers = parts.headers.clone();
     let served = state.precompressed();
-    let expanded = super::expand_requested(parts.query.as_deref())?;
-    super::answered(expanded, move || {
+    super::answered(media, move || {
         negotiate::resource::read_raw_rm::<Folder>(
             &headers,
             resp,

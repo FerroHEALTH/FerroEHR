@@ -453,7 +453,11 @@ async fn commit_offloads_large_multimedia_and_expands() {
     );
 
     // expand_multimedia re-inlines the verified bytes.
-    let expanded = svc.expand_multimedia(stored.clone()).await.expect("expand");
+    let expanded = svc
+        .expand_multimedia(stored.clone())
+        .await
+        .expect("expand")
+        .body;
     let enode = media_node(&expanded);
     let data = enode
         .get("data")
@@ -540,6 +544,45 @@ async fn corrupted_blob_fails_integrity_on_expand() {
     assert!(
         matches!(err, ferroehr::error::ServiceError::Internal(_)),
         "integrity failure maps to a server fault (500)"
+    );
+}
+
+/// A bucket that is not there answers for an image as for a lost one, and the read
+/// refuses: nobody knows then whether the image is there.
+#[tokio::test]
+async fn a_missing_bucket_refuses_the_expanded_read() {
+    let db = testkit::db().await.expect("testkit database");
+    let sw = Seaweed::start().await;
+    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&db.pool()))
+        .with_multimedia(sw.engine());
+    let ehr =
+        Box::pin(svc.create_ehr_meta(WriteRequest::new(Some(status_with_media(multimedia(1000))))))
+            .await
+            .map(|(id, _)| id)
+            .expect("create ehr");
+    let stored = svc
+        .ehr_object(ehr, EhrObject::Status, None)
+        .await
+        .map(|r| r.body)
+        .expect("read");
+    let key = blob_key(&stored);
+    sw.engine().store().delete(&key).await.expect("the image");
+    let lost = svc
+        .expand_multimedia(stored.clone())
+        .await
+        .expect("a lost image refuses no read");
+    assert_eq!((lost.missing, &lost.body), (1, &stored));
+
+    let removed = reqwest::Client::new()
+        .delete(format!("{}/{BUCKET}", sw.endpoint))
+        .send()
+        .await
+        .expect("the bucket");
+    assert!(removed.status().is_success(), "{}", removed.status());
+    let err = svc.expand_multimedia(stored).await.expect_err("must fail");
+    assert!(
+        matches!(err, ferroehr::error::ServiceError::Internal(_)),
+        "{err:?}"
     );
 }
 
@@ -1080,7 +1123,7 @@ async fn dump_load_carries_blobs() {
         "the blob is present in the target's store"
     );
     // And expansion works end-to-end on the target.
-    let expanded = target.expand_multimedia(stored).await.expect("expand");
+    let expanded = target.expand_multimedia(stored).await.expect("expand").body;
     assert!(media_node(&expanded).get("data").is_some());
 
     let _ = std::fs::remove_dir_all(&dir);
@@ -1114,7 +1157,11 @@ async fn disabled_by_default_stores_inline_verbatim() {
 
     // expand_multimedia is a transparent no-op passthrough when there is
     // nothing to expand: this record is inline, so the request has no work.
-    let same = svc.expand_multimedia(stored.clone()).await.expect("no-op");
+    let same = svc
+        .expand_multimedia(stored.clone())
+        .await
+        .expect("no-op")
+        .body;
     assert_eq!(same, stored);
 }
 

@@ -29,7 +29,7 @@ pub mod spool;
 mod text;
 
 use crate::multimedia::blob::{BlobError, BlobKey, BlobStore, BlobStoreParams};
-use crate::multimedia::offload::{DV_MULTIMEDIA, Fetched};
+use crate::multimedia::offload::DV_MULTIMEDIA;
 use crate::multimedia::text::Base64Text;
 use openehr_rm::v1_2::access::RmObject;
 
@@ -102,6 +102,8 @@ pub struct Survey {
     /// The *own* blobs the body names without their `data`, sorted and each
     /// once.
     pub named: Vec<BlobKey>,
+    /// The `size` each value of `named` declares, sorted and each once.
+    pub sizes: Vec<(BlobKey, i64)>,
 }
 
 /// The blobs [`MultimediaEngine::plan`] left to upload: their values already
@@ -297,13 +299,13 @@ impl MultimediaEngine {
             .map(|found| self.allowed(found))
     }
 
-    /// The *own* blobs the typed RM value `value` names without their `data`,
-    /// sorted and each once.
+    /// The *own* blobs the typed RM value `value` names without their `data`, as
+    /// [`Self::survey`] finds them; it does not look for inline values.
     #[must_use]
-    pub fn named_typed(&self, value: &dyn RmObject) -> Vec<BlobKey> {
+    pub fn named_typed(&self, value: &dyn RmObject) -> Survey {
         let mut found = Survey::default();
-        offload::collect_named_typed(value, &self.store, &mut found.named);
-        offload::settled(found).named
+        offload::collect_named_typed(value, &self.store, &mut found);
+        offload::settled(found)
     }
 
     /// `found` with nothing to externalize where the offload is disabled.
@@ -353,37 +355,44 @@ impl MultimediaEngine {
 
     /// Re-inline every externalized `DV_MULTIMEDIA` (of *our* blobs) in
     /// `canonical`, each blob streamed from the store and proven against its
-    /// key and its declared size before anything is inlined. A value already
-    /// inline, or referencing a foreign URI, is left as-is.
+    /// key before anything is inlined. A value already inline, or referencing a
+    /// foreign URI, is left as-is.
+    ///
+    /// Answers the blobs the store has lost, sorted; their values stay as they
+    /// are stored. The key proves the bytes, so a value whose declared `size` is
+    /// wrong is inlined.
     ///
     /// # Errors
-    /// [`MultimediaError::Integrity`] or [`MultimediaError::Size`] when a blob
-    /// is not what its record says, or [`MultimediaError::Store`] when a
-    /// referenced blob is missing or the backend fails.
-    pub async fn expand(&self, canonical: &mut Value) -> Result<(), MultimediaError> {
+    /// [`MultimediaError::Integrity`] when a blob is not what its key says, or
+    /// [`MultimediaError::Store`] when the backend fails, its bucket missing
+    /// included.
+    pub async fn expand(&self, canonical: &mut Value) -> Result<Vec<BlobKey>, MultimediaError> {
         let keys = offload::collect_expand_keys(canonical, &self.store);
-        if keys.is_empty() {
-            return Ok(());
-        }
+        let mut lost = Vec::new();
         let mut fetched = BTreeMap::new();
         for (key, declared) in keys {
             let mut text = Base64Text::for_size(declared);
-            let size = self
+            let read = self
                 .store
                 .read_verified(&key, |chunk| {
                     text.push(chunk);
                     Ok::<(), MultimediaError>(())
                 })
-                .await?;
-            fetched.insert(
-                key,
-                Fetched {
-                    data: text.finish(),
-                    size,
-                },
-            );
+                .await;
+            match read {
+                Ok(_) => {
+                    fetched.insert(key, text.finish());
+                }
+                Err(MultimediaError::Store(error))
+                    if error.is_not_found() && !self.store.exists(&key).await? =>
+                {
+                    lost.push(key);
+                }
+                Err(error) => return Err(error),
+            }
         }
-        offload::apply_expand(canonical, fetched, &self.store)
+        offload::apply_expand(canonical, fetched, &self.store);
+        Ok(lost)
     }
 
     /// The keys of *our* externalized media referenced anywhere in

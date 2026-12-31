@@ -349,25 +349,43 @@ impl BlobStore {
         )
     }
 
-    /// Whether a blob exists under `key`.
+    /// Whether a blob exists under `key`, as [`Self::length`] answers it.
     ///
     /// # Errors
-    /// [`BlobError`] when the backend cannot answer.
+    /// As [`Self::length`].
     pub async fn exists(&self, key: &BlobKey) -> Result<bool, BlobError> {
+        Ok(self.length(key).await?.is_some())
+    }
+
+    /// The length of the blob `key` names, `None` only when the bucket is there and
+    /// does not hold it.
+    ///
+    /// # Errors
+    /// [`BlobError`] when the backend cannot answer, a missing bucket included.
+    pub async fn length(&self, key: &BlobKey) -> Result<Option<u64>, BlobError> {
         let span = self.span(BlobOp::Exists, Some(key));
         let started = Instant::now();
-        let answer = self
-            .op
-            .exists(&key.to_string())
-            .instrument(span.clone())
-            .await
-            .map_err(|source| BlobError {
-                op: BlobOp::Exists,
-                key: Some(*key),
-                source: Box::new(source),
-            });
+        let answer = self.length_of(key).instrument(span.clone()).await;
         span.record("elapsed_ms", elapsed_ms(started));
-        answer
+        answer.map_err(|source| BlobError {
+            op: BlobOp::Exists,
+            key: Some(*key),
+            source: Box::new(source),
+        })
+    }
+
+    /// The body of [`Self::length`], inside its span.
+    async fn length_of(&self, key: &BlobKey) -> Result<Option<u64>, opendal::Error> {
+        match self.op.stat(&key.to_string()).await {
+            Ok(found) => Ok(Some(found.content_length())),
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                // NOTE: our own design (#8826), a missing bucket answers the same `404` as a
+                // missing blob, on Azure to a read too; only a listing tells them apart.
+                self.op.lister_with("/").limit(1).await?.try_next().await?;
+                Ok(None)
+            }
+            Err(error) => Err(error),
+        }
     }
 
     /// Writes the blob `key` names from `chunks` unless it already exists
@@ -551,7 +569,10 @@ impl BlobStore {
         let mut hasher = Sha256::new();
         let mut length: u64 = 0;
         while let Some(chunk) = stream.try_next().await.map_err(|e| {
-            failed(opendal::Error::new(ErrorKind::Unexpected, "read a blob chunk").set_source(e))
+            // The backend's own error keeps its kind, so a blob that is gone reads as one.
+            failed(e.downcast::<opendal::Error>().unwrap_or_else(|e| {
+                opendal::Error::new(ErrorKind::Unexpected, "read a blob chunk").set_source(e)
+            }))
         })? {
             for slice in chunk.chunks(YIELD_BYTES) {
                 hasher.update(slice);

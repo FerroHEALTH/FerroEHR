@@ -62,6 +62,32 @@ An expanded value keeps its `uri` and integrity fields alongside the restored
 `data`: it is both inline and external, which is spec-legal and means a
 subsequent commit of that same body re-offloads cleanly.
 
+### An image the object store has lost
+
+An expanded read answers `200` with every image that is there. An image the object
+store does not hold stays as it is stored: it has its `uri` and `alternate_text`, and no
+`data`. The answer counts such images in the header `ferroehr-notices: image-missing=1`,
+so do not take a document with that header for complete. The server logs a warning with the
+`uri` for each, and adds one to the counter `multimedia_images_lost_total`.
+
+An image counts as lost only when the store answers that it does not hold it, and the
+server can list the bucket. When the store does not answer, when the bucket itself is
+missing, and when the bytes of an image do not match its digest, the read answers `500`.
+So the server's key needs the right to list the bucket (`s3:ListBucket`, or `List` in an
+Azure SAS token).
+
+After a restore, look at which images are missing:
+
+- **Every image is missing:** the bucket has the right name and not its content, for
+  example because it was made anew. Restore the content of the bucket.
+- **Every expanded read answers `500`:** the server cannot reach the bucket, or it does
+  not exist.
+- **Images come back with their `uri` alone, and no header counts them:** the server is
+  configured with a bucket of another name than the one in the `uri`. It takes those
+  images for references to another place.
+- **Some images are missing:** `ferroehr db sweep-blobs --list` names them, see
+  [Find versions whose blob is gone](#find-versions-whose-blob-is-gone).
+
 ## A document that names an image without bringing it
 
 A document can carry the `uri` of an image alone, as a read without
@@ -85,6 +111,9 @@ at what you may read, and then asks the object store, before it stores the docum
 - **The `attested_view` of an attestation** follows the same rule as a document, and one
   that names a lost image is a `422`. A read gives the view as it is stored: only the
   content of a version is expanded.
+- **Its `size` is not the length of the image:** a document that names it anew is a `422`
+  that gives both lengths. A new version that carries the image on is stored, and a read
+  expands it: the digest proves the image.
 - **`data` beside the `uri` of another image** is a `422`: the two contradict each other.
 
 A URI of any other place is a reference outside the record (RM `DV_MULTIMEDIA.uri`).
