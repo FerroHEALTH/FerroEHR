@@ -10,6 +10,7 @@
 //! keeps the canonical-JSON passes by decision (#6002). No openEHR spec governs
 //! the representation a commit is validated in: our own design.
 
+use openehr_base::prelude::ObjectVersionId;
 use openehr_rm::prelude::{EhrAccess, EhrStatus, Folder};
 use openehr_rm::v1_2::common::archetyped::archetyped::Archetyped;
 

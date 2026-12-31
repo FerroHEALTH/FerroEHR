@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::multimedia::text::Base64Text;
+use openehr_rm::v1_2::access::AsRm as _;
 use serde_json::json;
 
 fn store() -> BlobStore {
@@ -262,7 +263,6 @@ fn referenced_keys_finds_our_blobs_only() {
 /// included, and plans the same uploads.
 #[test]
 fn the_typed_offload_writes_what_the_canonical_one_writes() {
-    use openehr_rm::v1_2::access::AsRm as _;
     let mut large = multimedia(64);
     large["thumbnail"] = multimedia(40);
     let element = |value: Value| {

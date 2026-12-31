@@ -8,7 +8,7 @@
 use openehr_base::prelude::ObjectVersionId;
 
 use crate::error::ServiceError;
-use crate::ids::EhrId;
+use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::service::response::ResourceMeta;
 use crate::versioning::Kind;

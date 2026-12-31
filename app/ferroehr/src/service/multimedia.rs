@@ -106,9 +106,8 @@ impl FerroEhrService {
             return Ok(Vec::new());
         };
         let found = engine.survey(body).map_err(refused)?;
-        let told = self.judge_named(engine, kind, held, &found.named).await?;
         if !found.inline {
-            return Ok(told);
+            return self.judge_named(engine, kind, held, &found.named).await;
         }
         let owned = std::mem::take(body);
         let shared = Arc::clone(engine);
@@ -120,7 +119,9 @@ impl FerroEhrService {
         .await?;
         *body = owned;
         self.upload(engine, kind, planned.map_err(refused)?).await?;
-        Ok(told)
+        // NOTE: our own design (#8712), a body may name an image it brings elsewhere, so the
+        // object store is asked after the upload.
+        self.judge_named(engine, kind, held, &found.named).await
     }
 
     /// The slim twin: externalization is compiled out, so a body is stored as
@@ -195,9 +196,8 @@ impl FerroEhrService {
             return Ok(Vec::new());
         };
         let found = engine.survey_typed(rm).map_err(refused)?;
-        let told = self.judge_named(engine, kind, held, &found.named).await?;
         if !found.inline {
-            return Ok(told);
+            return self.judge_named(engine, kind, held, &found.named).await;
         }
         let owned = std::mem::replace(body, Body::Canonical(Value::Null));
         let shared = Arc::clone(engine);
@@ -211,7 +211,7 @@ impl FerroEhrService {
         if let Some(planned) = planned {
             self.upload(engine, kind, planned.map_err(refused)?).await?;
         }
-        Ok(told)
+        self.judge_named(engine, kind, held, &found.named).await
     }
 
     /// The pool of the domain that notes the blobs of `kind`.
