@@ -22,7 +22,7 @@ use ferroehr::service::ehr_index::types::SubjectRef;
 use ferroehr::telemetry::metrics::{OTHER_PATIENT_RESTRICTED, PMIR_RECORDS_IN_DOUBT};
 
 /// The two, taken apart with the record under the doubtful pseudonym at neither.
-async fn apart(svc: &FerroEhrService) -> Two {
+pub(crate) async fn apart(svc: &FerroEhrService) -> Two {
     let two = Two::as_one(svc).await;
     receive(svc, "apart", &two.at_neither(Some(("open", ASKED)))).await;
     applied(svc).await;
@@ -31,7 +31,7 @@ async fn apart(svc: &FerroEhrService) -> Two {
 
 /// The two, taken apart with the doubtful pseudonym still at the first, and the record of
 /// the second one's own.
-async fn asked_in_place(svc: &FerroEhrService) -> (Two, EhrId) {
+pub(crate) async fn asked_in_place(svc: &FerroEhrService) -> (Two, EhrId) {
     let two = Two::as_one(svc).await;
     receive(svc, "asked", &two.asked_in_place()).await;
     applied(svc).await;
@@ -42,14 +42,14 @@ async fn asked_in_place(svc: &FerroEhrService) -> (Two, EhrId) {
 }
 
 /// Restricts the processing of the whole of `ehr`.
-async fn restricts(svc: &FerroEhrService, ehr: EhrId) {
+pub(crate) async fn restricts(svc: &FerroEhrService, ehr: EhrId) {
     svc.restrict_processing(ehr, None, "gdpr-18-1-a", None)
         .await
         .expect("restricted");
 }
 
 /// Writes a new document into `ehr`; since when its answer says the record is in doubt.
-async fn writes(
+pub(crate) async fn writes(
     svc: &FerroEhrService,
     ehr: EhrId,
 ) -> Result<Option<jiff::Timestamp>, ServiceError> {
@@ -60,7 +60,7 @@ async fn writes(
 }
 
 /// Whether `ehr` is restricted.
-async fn restricted(pool: &PgPool, ehr: EhrId) -> bool {
+pub(crate) async fn restricted(pool: &PgPool, ehr: EhrId) -> bool {
     sqlx::query_scalar("SELECT restricted_at IS NOT NULL FROM clinical.ehr WHERE id = $1")
         .bind(ehr)
         .fetch_one(pool)
@@ -69,7 +69,7 @@ async fn restricted(pool: &PgPool, ehr: EhrId) -> bool {
 }
 
 /// Erases the `PERSON` that declares `pseudonym`.
-async fn erases(svc: &FerroEhrService, pool: &PgPool, pseudonym: &str) {
+pub(crate) async fn erases(svc: &FerroEhrService, pool: &PgPool, pseudonym: &str) {
     let person: VoId = sqlx::query_scalar(
         "SELECT holder_id FROM party.binding_record_subject WHERE subject_id = $1",
     )
@@ -81,7 +81,7 @@ async fn erases(svc: &FerroEhrService, pool: &PgPool, pseudonym: &str) {
 }
 
 /// How many rows of the register of the identity feed still hold `pseudonym`.
-async fn kept(pool: &PgPool, pseudonym: &str) -> i64 {
+pub(crate) async fn kept(pool: &PgPool, pseudonym: &str) -> i64 {
     sqlx::query_scalar(
         "SELECT (SELECT count(*) FROM party.pmir_identity i WHERE i.announced::text LIKE $1) \
               + (SELECT count(*) FROM party.pmir_question q WHERE q.value LIKE $1) \
@@ -391,7 +391,7 @@ async fn a_followed_restriction_stays_when_its_patient_is_deleted_at_the_registr
 }
 
 /// `table` refuses each new or changed row `when` holds of, until [`takes_again`].
-async fn refuses(pool: &PgPool, table: &str, when: &str) {
+pub(crate) async fn refuses(pool: &PgPool, table: &str, when: &str) {
     for statement in [
         "CREATE FUNCTION clinical.refuses() RETURNS trigger LANGUAGE plpgsql \
          AS $$ BEGIN RAISE EXCEPTION 'no'; END $$"
@@ -409,7 +409,7 @@ async fn refuses(pool: &PgPool, table: &str, when: &str) {
 }
 
 /// Every table takes its rows again.
-async fn takes_again(pool: &PgPool) {
+pub(crate) async fn takes_again(pool: &PgPool) {
     sqlx::query("DROP FUNCTION clinical.refuses() CASCADE")
         .execute(pool)
         .await

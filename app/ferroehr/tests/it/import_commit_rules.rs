@@ -31,7 +31,7 @@ fn folder(name: &str) -> Value {
 }
 
 /// The item of the version `number` of the FOLDER `vo`.
-fn folder_item(vo: Uuid, number: u8) -> Value {
+pub(crate) fn folder_item(vo: Uuid, number: u8) -> Value {
     item(
         "X_VERSIONED_FOLDER",
         vo,
@@ -40,7 +40,11 @@ fn folder_item(vo: Uuid, number: u8) -> Value {
 }
 
 /// Imports `items` into `ehr`.
-async fn import(svc: &FerroEhrService, ehr: EhrId, items: &[Value]) -> Result<(), ServiceError> {
+pub(crate) async fn import(
+    svc: &FerroEhrService,
+    ehr: EhrId,
+    items: &[Value],
+) -> Result<(), ServiceError> {
     Box::pin(svc.import_ehr_extract(ehr, extract_of(items), &Unscoped))
         .await
         .map(drop)

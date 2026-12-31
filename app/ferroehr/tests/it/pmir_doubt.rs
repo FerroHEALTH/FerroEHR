@@ -31,12 +31,12 @@ const IN_QUESTION: &str = "https://ferropix.eu/fhir/StructureDefinition/pseudony
 
 /// When the question was asked, answered, and open again after the answer was undone.
 pub(crate) const ASKED: &str = "2026-12-31T09:30:00.000001Z";
-const ANSWERED: &str = "2026-12-31T11:30:00.000002+01:00";
+pub(crate) const ANSWERED: &str = "2026-12-31T11:30:00.000002+01:00";
 const UNDONE: &str = "2026-12-31T11:00:00Z";
 
 /// `notice` with the extension that says of `pseudonym` that its question is `state`
 /// since `since`.
-fn in_question(notice: Notice, pseudonym: &str, (state, since): (&str, &str)) -> Notice {
+pub(crate) fn in_question(notice: Notice, pseudonym: &str, (state, since): (&str, &str)) -> Notice {
     let Notice::Updated(patient) = notice else {
         panic!("an update")
     };
@@ -131,7 +131,7 @@ impl Two {
     }
 
     /// The records the number of each of the two arrives at.
-    async fn reached(&self, svc: &FerroEhrService) -> [Vec<EhrId>; 2] {
+    pub(crate) async fn reached(&self, svc: &FerroEhrService) -> [Vec<EhrId>; 2] {
         [
             trc(svc, NATIONAL, "NAT-A").await,
             trc(svc, NATIONAL, "NAT-B").await,
@@ -329,7 +329,7 @@ async fn a_state_nobody_knows_counts_as_in_doubt() {
 
 /// Runs what the migration does with the identities a store has when it is upgraded,
 /// over identities that hold nothing of it yet.
-async fn upgraded(db: &testkit::TestDb) {
+pub(crate) async fn upgraded(db: &testkit::TestDb) {
     let migration = include_str!("../../migrations/party/0047_pseudonym_in_question.sql");
     let head = "UPDATE pmir_identity i\n";
     let (_, rest) = migration.split_once(head).expect("the fill");
