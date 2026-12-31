@@ -40,6 +40,9 @@ export const UNDONE_EHR = 'd9b37c10-5e2a-4f64-8c1b-7a0e3f925d18';
 /** Two invented records of one patient, as after a merge in the patient index. The first holds a change its newest version lacks. */
 export const TWIN_EHRS = ['6a0f3c81-92d4-4e7b-b5c6-1d8e2f9a3301', 'b7e4d215-0c6a-4983-a1f2-5e3b9c8d3302'] as const;
 
+/** An invented record of a patient for whom another record is in doubt. */
+export const IN_DOUBT_EHR = '9c1d7e42-5a80-4f36-8b2e-71f0c4d95504';
+
 /** An invented record whose subject is a pseudonym, and the archived one its patient also has. */
 export const PSEUDONYM_EHR = '3f8e6d05-47b1-4c29-9e7a-d2c5b6a83303';
 
@@ -60,6 +63,13 @@ export const APART: Record<string, Apart> = {
         queryable: true,
         notices: 'undone-merge=2026-12-14T11:05:00Z',
         person: { identities: [['Legal name', ['Sasha Joined']]], born: '1971-08-22', sex: 'Male' },
+    },
+    [IN_DOUBT_EHR]: {
+        subject: 'SYN-000-5504',
+        namespace: 'example.mrn',
+        queryable: true,
+        notices: 'record-in-doubt=2026-12-14',
+        person: { identities: [['Legal name', ['Robin Doubt']]], born: '1964-03-09', sex: 'Female' },
     },
     [TWIN_EHRS[0]]: {
         subject: 'SYN-000-3301',

@@ -640,7 +640,8 @@ async fn a_record_stays_open_without_the_person() {
         .equals("record.value.name", Option::<String>::None)
         .equals("record.value.subjectLast", "4821")
         .equals("record.value.archivedAt", Option::<String>::None)
-        .equals("record.value.undoneMergeSince", Option::<String>::None);
+        .equals("record.value.undoneMergeSince", Option::<String>::None)
+        .equals("record.value.inDoubtSince", Option::<String>::None);
 }
 
 /// Since when the CDR says the invented record is archived.
@@ -649,6 +650,9 @@ const ARCHIVED: &str = "2026-12-20T08:30:00Z";
 /// Since when the CDR says a merge of its patient is undone and waits.
 const UNDONE: &str = "2026-12-21T10:15:00Z";
 
+/// The day since when the CDR says that nobody knows whose another record is.
+const IN_DOUBT: &str = "2026-12-31";
+
 /// Serves the record as an archived one whose documents are partly another
 /// patient's, to a user the CDR refuses the patient list, and opens its page
 /// `page`.
@@ -656,7 +660,7 @@ async fn open_archived(page: &str) -> TestResponse {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     refuse_the_list(&viewer).await;
-    let told = format!("archived={ARCHIVED}, undone-merge={UNDONE}");
+    let told = format!("archived={ARCHIVED}, undone-merge={UNDONE}, record-in-doubt={IN_DOUBT}");
     Mock::given(method("GET"))
         .and(path_regex(STATUS))
         .respond_with(
@@ -699,7 +703,8 @@ async fn what_holds_of_the_whole_record_is_said_on_every_page() {
             .assert_inertia()
             .equals("record.state", "read")
             .equals("record.value.archivedAt", ARCHIVED)
-            .equals("record.value.undoneMergeSince", UNDONE);
+            .equals("record.value.undoneMergeSince", UNDONE)
+            .equals("record.value.inDoubtSince", IN_DOUBT);
     }
 }
 

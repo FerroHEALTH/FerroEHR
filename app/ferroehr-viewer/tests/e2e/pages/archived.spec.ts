@@ -3,7 +3,7 @@
 
 import { expect, test } from '@playwright/test';
 
-import { UNDONE_EHR } from '../apart';
+import { IN_DOUBT_EHR, UNDONE_EHR } from '../apart';
 import { ARCHIVED_EHR, ARCHIVED_UNLISTED_EHR } from '../archived';
 import { capture } from '../capture';
 
@@ -73,5 +73,15 @@ test('every page of a record that was joined with another says so', async ({ pag
         await expect(page.getByText(/^This record was joined with another patient's until /)).toBeVisible();
         await expect(page.getByText(/^Documents from that time may belong to someone else\./)).toBeVisible();
         if (list === '') await capture(page, 'record-undone-merge');
+    }
+});
+
+test('every page of a record whose patient has another one in doubt says so', async ({ page }) => {
+    for (const list of [...LISTS, '/status']) {
+        await page.goto(`/patients/${IN_DOUBT_EHR}${list}`);
+        await expect(page.getByRole('heading', { level: 1, name: 'Robin Doubt' })).toBeVisible();
+        await expect(page.getByText(/^Part of this patient's record is in doubt since /)).toBeVisible();
+        await expect(page.getByText(/^Results from before that day may be missing here/)).toBeVisible();
+        if (list === '') await capture(page, 'record-in-doubt');
     }
 });

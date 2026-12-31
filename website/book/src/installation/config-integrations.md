@@ -374,7 +374,11 @@ nobody's or their own, never to another patient's:
   taken for the new holder's. If the Registry may not know a patient by an identifier on
   their `PERSON`, put that right before you switch the feed on.
 - A pseudonym announced for a patient whose `PERSON` declares another one of the domain,
-  which neither the message nor a merge explains, is refused as `pseudonym-held`.
+  which neither the message, the Registry nor a merge explains, is refused as
+  `pseudonym-held`.
+- A pseudonym the Registry announced for a patient before and leaves out of a later
+  message is taken off their `PERSON`, from receipt on: see
+  [a record in doubt](#a-record-in-doubt).
 - A merge into a patient without a `PERSON` leaves the merged patient's own with them,
   and the undoing gives it back. A pseudonym announced for the survivor meanwhile is
   refused as `pseudonym-held`: have the Registry undo the merge and make it again, and
@@ -637,6 +641,33 @@ client_secret_file = "/run/secrets/pix-client"
 is stored, the binding of an identity to its `PERSON`, the split at receipt,
 the refusals and their retry and settlement. PMIR 1.6.0 §2:3.93.4.1.3 leaves a Consumer's handling of a
 message to its capabilities.
+
+### A record in doubt
+
+A steward who takes two patients apart at the index may not know whose a pseudonym is
+that was made while they were held for one person. Each gets a pseudonym of their own
+then, and the record under the shared one is in doubt. FerroPIX says so in its messages,
+until a steward answers. From another index a pseudonym counts as in doubt once it is
+left out of its patient's list.
+
+| Until the answer | |
+|---|---|
+| The record in doubt | opens by neither patient's number, from the receipt of the message on. It takes no new document (`409`); one that stands in it can be changed and deleted |
+| The patients' own records | say `record-in-doubt` with the day ([what holds of the whole record](../using-the-api/resources.md#what-holds-of-the-whole-record)), so what is missing is not taken for never done |
+| A restriction of processing on the whole record of either patient | holds for the record in doubt too, as a row of its own in the register, and ends with the one it follows |
+| An erasure of one of them | leaves the record in doubt, since it can be the other one's |
+
+The answer comes from the index. When it is one patient's, the record opens by that
+patient's number. When it is nobody's, it stays closed and takes no new document.
+
+`ferroehr pmir list --operator <name>` shows under `records_in_doubt` what waits for a
+person, and the `pmir_records_in_doubt` gauge counts it:
+
+| `to_do` | What to do |
+|---|---|
+| `open` | look with a clinician whose results they are, and have a steward answer it at the index |
+| `belongs-to-nobody` | decide what becomes of the record |
+| `still-to-erase` | the record is of a patient who was erased meanwhile: erase it (`DELETE /admin/ehr/{ehr_id}`) |
 
 ## `[record.change_feed]`
 

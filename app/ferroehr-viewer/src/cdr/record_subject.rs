@@ -79,6 +79,8 @@ pub struct RecordSubject {
     /// Since when a merge of the subject with another patient is undone while
     /// nobody has decided whose the documents written meanwhile are.
     pub undone_merge_since: Option<String>,
+    /// The day since when nobody knows whether another record is the subject's too.
+    pub in_doubt_since: Option<String>,
     /// The other records of the same person the user may read, newest first.
     pub others: Vec<OtherRecord>,
     /// Whether another record of the person that is archived or not queryable
@@ -172,6 +174,7 @@ impl Cdr {
         let about = RecordSubject {
             archived_at: since(&answer, "archived"),
             undone_merge_since: since(&answer, "undone-merge"),
+            in_doubt_since: since(&answer, "record-in-doubt"),
             ..about
         };
         Ok(Some((about, person)))

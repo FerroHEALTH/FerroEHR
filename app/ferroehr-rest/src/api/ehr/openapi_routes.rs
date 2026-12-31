@@ -127,8 +127,11 @@ guarded_handler! {
                                  part, and AQL answers none of that. \
                                  `undone-merge=<instant>`: a merge of this patient \
                                  with another was undone, and nobody has decided yet \
-                                 whose the documents written meanwhile are. Both are \
-                                 separated by `, `; absent when neither holds."),
+                                 whose the documents written meanwhile are. \
+                                 `record-in-doubt=<date>`: nobody knows whether \
+                                 another record is this patient's too, so results \
+                                 may be missing here. They are separated by `, `; \
+                                 absent when none holds."),
                  ("Link" = String,
                   description = "One `<{base}/ehr/{ehr_id}>; rel=\"related\"` (RFC \
                                  8288) for each other EHR of the same person that the \
@@ -284,8 +287,11 @@ guarded_handler! {
                                  part, and AQL answers none of that. \
                                  `undone-merge=<instant>`: a merge of this patient \
                                  with another was undone, and nobody has decided yet \
-                                 whose the documents written meanwhile are. Both are \
-                                 separated by `, `; absent when neither holds."),
+                                 whose the documents written meanwhile are. \
+                                 `record-in-doubt=<date>`: nobody knows whether \
+                                 another record is this patient's too, so results \
+                                 may be missing here. They are separated by `, `; \
+                                 absent when none holds."),
              ),
              example = json!(examples::ehr())),
             (status = 400, description = "`ehr_id` is malformed — it is not a UUID \
@@ -513,8 +519,11 @@ guarded_handler! {
                                  part, and AQL answers none of that. \
                                  `undone-merge=<instant>`: a merge of this patient \
                                  with another was undone, and nobody has decided yet \
-                                 whose the documents written meanwhile are. Both are \
-                                 separated by `, `; absent when neither holds."),
+                                 whose the documents written meanwhile are. \
+                                 `record-in-doubt=<date>`: nobody knows whether \
+                                 another record is this patient's too, so results \
+                                 may be missing here. They are separated by `, `; \
+                                 absent when none holds."),
              ),
              example = json!(stored(examples::ehr_status(true), examples::EHR_STATUS, 2))),
             answers::MalformedVersionAtTime,

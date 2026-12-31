@@ -166,9 +166,19 @@ ferroehr-notices: archived=2026-12-20T08:30:00Z, undone-merge=2026-12-21T10:15:0
   clinician who opens the record: "This record was joined with another patient's for
   a while. Documents from that time may belong to someone else. Check them with
   the patient before you rely on them."
+- `record-in-doubt`, a date: this patient and another one were held for one person, and
+  nobody knows yet whose the record of that time is. It opens by neither one's number
+  until the patient index says so. Tell a clinician who opens the record: "Part of this
+  patient's record is in doubt. Results from before that day may be missing here."
+  `GET /ehr?subject_id=…` tells it too when it answers `404` because the patient has no
+  other record yet. A caller whom a justification admits, such as in an emergency, is
+  not told.
 
-The header is absent when neither holds. Whoever may read the answer gets it, and it
-names nobody. The path, the body and the statuses are those of ITS-REST; the
+The header is absent when none holds. Whoever may read the answer gets it, and it
+names nobody.
+
+A record in doubt takes no new document: a `409` says so and why. A document that
+stands in it can still be changed and deleted. The path, the body and the statuses are those of ITS-REST; the
 header is our own design.
 
 ### The other records of a person
