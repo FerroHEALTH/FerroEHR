@@ -269,10 +269,10 @@ impl Journal {
         match self.write(&self.file(number, "json"), open.as_bytes(), number, true) {
             // A volume may say that of a link it made itself and answered late.
             Err(JournalError::Taken(_)) if self.holds(number, &digest)? => {}
-            Err(none @ (JournalError::Taken(_) | JournalError::Unanswered)) => {
+            Err(unwritten @ (JournalError::Taken(_) | JournalError::Unanswered)) => {
                 // NOTE: our own design, a content without its line is no line and goes with its number.
                 drop(fs::remove_file(&content));
-                return Err(none);
+                return Err(unwritten);
             }
             written => written?,
         }
