@@ -3,8 +3,9 @@
 
 //! One number the Registry states for two patients at once. `FerroPIX` does so after a
 //! steward takes a record out of a person when both records carry the number of an
-//! authoritative domain. What else its message says of each holds, and the number itself
-//! opens the record of neither until one of them has it alone. PMIR 1.6.0 §2:3.93.4.1.3
+//! authoritative domain (#8857). The number stays with the patient who has it here, whose
+//! record it opens as before, and what else the message says of each holds. It goes to the
+//! other one once the Registry states it for them alone. PMIR 1.6.0 §2:3.93.4.1.3
 //! leaves the Consumer's handling to its capabilities: our own design.
 
 use crate::fixtures::record_notices;
@@ -51,7 +52,7 @@ async fn a_pseudonym_in_question_is_closed_beside_a_number_of_both() {
 
 /// Two patients with a record each, and no pseudonym in question.
 #[tokio::test]
-async fn a_number_of_two_patients_opens_neither_and_their_own_ones_stay() {
+async fn a_number_of_two_patients_stays_with_the_one_who_has_it() {
     let db = testkit::db().await.expect("testkit database");
     let svc = consumer(&db).await;
     let [a, b] = [unknown(), unknown()];
@@ -71,14 +72,14 @@ async fn a_number_of_two_patients_opens_neither_and_their_own_ones_stay() {
     applied(&svc).await;
     assert_eq!(trc(&svc, NATIONAL, "NAT-A").await, [first]);
     assert_eq!(trc(&svc, NATIONAL, "NAT-B").await, [second]);
-    assert_eq!(
-        trc(&svc, NATIONAL, "NAT-N").await,
-        Vec::<EhrId>::new(),
-        "it is of two patients"
-    );
+    assert_eq!(trc(&svc, NATIONAL, "NAT-N").await, [first], "as before");
+    let told = record_notices(&svc, first).await.in_doubt_since;
+    assert!(told.is_some(), "it can be the other one's");
 
     receive(&svc, "decided", &[states(&a, &["NAT-A"], &[&of_a])]).await;
     applied(&svc).await;
     assert_eq!(trc(&svc, NATIONAL, "NAT-N").await, [second], "the other's");
     assert_eq!(trc(&svc, NATIONAL, "NAT-A").await, [first]);
+    let told = record_notices(&svc, first).await.in_doubt_since;
+    assert!(told.is_none(), "one patient has it now");
 }
