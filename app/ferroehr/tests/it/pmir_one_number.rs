@@ -9,8 +9,8 @@
 //! leaves the Consumer's handling to its capabilities: our own design.
 
 use ihe_iti::pmir::server::notification::Notice;
+use stub_server::MockServer;
 use uuid::Uuid;
-use wiremock::MockServer;
 
 use crate::access_path_metrics::{recorder, sample};
 use crate::ehr_index_ihe::CLINICAL;
@@ -294,7 +294,7 @@ async fn a_number_on_a_person_of_nobody_keeps_no_pseudonym_from_its_patient() {
     let svc = consumer(&db).await;
     let two = Two::as_one(&svc).await;
     patient_with_ehr(&svc, "C", &["NAT-N", "NAT-C"]).await;
-    let person = async || -> Vec<(uuid::Uuid, String)> {
+    let person = async || -> Vec<(Uuid, String)> {
         sqlx::query_as(
             "SELECT holder_id, value FROM party.binding_patient_identifier \
              WHERE value IN ('NAT-N', 'NAT-C') ORDER BY value",
