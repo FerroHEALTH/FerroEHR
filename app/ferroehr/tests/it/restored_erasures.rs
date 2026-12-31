@@ -436,13 +436,24 @@ async fn waits_for_a_restriction(ends: bool, whole_ehr: bool) {
     ] {
         assert!(refusal.message.contains(&part), "{}", refusal.message);
     }
-    assert_eq!(left(&db, &[moving.document]).await, before);
+    assert_eq!(
+        left(&db, &[moving.document]).await,
+        before,
+        "nothing is removed"
+    );
     let known = svc.admin_ehr_existence(&[a.ehr]).await.expect("reads");
-    assert!(matches!(known.as_slice(), [(_, Existence::Exists)]));
+    assert!(
+        matches!(known.as_slice(), [(_, Existence::Exists)]),
+        "the EHR stands: {known:?}"
+    );
 
     svc.lift_restriction(b.ehr, held).await.expect("lifted");
     svc.admin_ehr_delete(a.ehr).await.expect("erased");
-    assert_eq!(left(&db, &[moving.document]).await, (0, 0));
+    assert_eq!(
+        left(&db, &[moving.document]).await,
+        (0, 0),
+        "nothing is left once it is lifted"
+    );
 }
 
 #[tokio::test]
