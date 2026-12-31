@@ -37,7 +37,9 @@ use crate::storage::blob_ref;
 #[cfg(feature = "multimedia")]
 use crate::storage::blob_ref::Outcome;
 use crate::versioning::Kind;
-use crate::versioning::attestation::{AttestationInput, PendingAttest};
+#[cfg(not(feature = "multimedia"))]
+use crate::versioning::attestation::AttestationInput;
+use crate::versioning::attestation::PendingAttest;
 use crate::versioning::audit::AuditInput;
 use crate::versioning::body::Body;
 use crate::versioning::change::Change;

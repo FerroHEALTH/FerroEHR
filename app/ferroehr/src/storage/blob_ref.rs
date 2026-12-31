@@ -185,7 +185,7 @@ pub async fn named_by(
 const NAMING: i64 = 200;
 
 /// [`naming`]: `$1` the EHR, `$2` the URIs, `$3` to `$5` the templates read
-/// ([`CompositionReads::bounds`]), `$6` [`NAMING`].
+/// ([`CompositionReads::bounds`]), `$6` the most objects per URI.
 pub const NAMING_OBJECTS: &str = concat!(
     "SELECT n.uri, o.vo_id FROM unnest($2::text[]) AS n(uri) \
      CROSS JOIN LATERAL ( \
@@ -196,7 +196,7 @@ pub const NAMING_OBJECTS: &str = concat!(
 );
 
 /// The objects of `ehr_id` that name one of `uris` in a version `reads` covers, as `(uri,
-/// object)`, at most the newest [`NAMING`] for each; none whose processing is
+/// object)`, at most the newest 200 for each; none whose processing is
 /// restricted (GDPR Art. 18(2)).
 ///
 /// # Errors
