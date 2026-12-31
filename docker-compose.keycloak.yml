@@ -202,8 +202,8 @@ services:
   # the quickstart administrator writes its AGENT, which carries its
   # `client_id`, and a ROLE granting `query_system_wide`, so its system/aql-*
   # grant counts, and `commit_composition` with the origin relay for an
-  # issuer nobody has and no template, so it creates EHRs and commits no COMPOSITION, for the provider
-  # the deployment acts for, through the Demographic API. A User or an AGENT that
+  # issuer nobody has and no template, so it creates EHRs and commits no
+  # COMPOSITION, for the provider the deployment acts for, through the Demographic API. A User or an AGENT that
   # exists already (409) is kept, and the one-shot then stays up and reports
   # healthy, so `up --wait` returns once every login is bound and the grant is
   # written.

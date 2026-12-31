@@ -117,8 +117,9 @@ pub(crate) async fn check_role(
 /// Refuses the committed body `facts` of a `ROLE` when a grant it carries
 /// lacks the terms its operation is checked by: a `commit_composition` grant
 /// without an origin, a `device` grant without a device identifier issuer, a
-/// `relay` grant without an issuer of the professionals it may name, a facility without its issuer and exactly one of its identifier and prefix,
-/// and an import or export grant without a subject namespace.
+/// `relay` grant without an issuer of the professionals it may name, a facility
+/// without its issuer and exactly one of its identifier and prefix, and an import or
+/// export grant without a subject namespace.
 ///
 /// # Errors
 /// [`ServiceError::Unprocessable`] (`422`) naming the first such capability.

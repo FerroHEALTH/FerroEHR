@@ -218,7 +218,8 @@ YAML
 
 # FerroBRIDGE's rights in the CDR: an AGENT that carries its client id and the
 # ROLE it performs, which grants commit_composition as a relay for the one
-# facility and the issuer of the clinicians the messages name (website/book/src/policy-examples.md, A system client).
+# facility and the issuer of the clinicians the messages name
+# (website/book/src/policy-examples.md, A system client).
 k8s_hl7_grant() {
   local party agent="" code
   for party in agent role; do
