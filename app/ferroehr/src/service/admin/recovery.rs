@@ -19,6 +19,7 @@
 //! than the erasure. No specification governs a restore: our own design
 //! (#8361).
 
+mod compared;
 mod erased;
 pub mod journal;
 pub mod record;

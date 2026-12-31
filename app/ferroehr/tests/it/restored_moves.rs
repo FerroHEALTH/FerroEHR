@@ -14,7 +14,7 @@ use ferroehr::service::admin::recovery::{Reason, Standing};
 use ferroehr::service::ehr::object::EhrObject;
 use ferroehr::service::ehr::scope::Unscoped;
 use ferroehr::service::query::request::AqlQueryRequest;
-use ferroehr::withdrawals::store::Standing as Compared;
+use ferroehr::withdrawals::store;
 use uuid::Uuid;
 
 use crate::journal_replay::{begun, gone, journal, lost, standings};
@@ -236,7 +236,7 @@ async fn a_document_whose_record_the_backup_lacks_is_held_and_named() {
     let line = &plan.stores[0].acts[0];
     assert_eq!(line.documents_of_others, Some(vec![middle]), "it is named");
     assert!(line.to_do.is_some(), "a person is told what to do");
-    assert_eq!(stands, Compared::Held { ehrs: 1 }, "the server says so");
+    assert_eq!(stands, store::Standing::Held { ehrs: 1 }, "the server says so");
     held(&copy, a.ehr, middle).await;
 
     // What a person does then, in this order and in no other.
@@ -261,7 +261,7 @@ async fn a_document_whose_record_the_backup_lacks_is_held_and_named() {
     .await
     .expect("closed");
     store.copy().await.expect("copied");
-    assert_eq!(store.standing().await.expect("compares"), Compared::Even);
+    assert_eq!(store.standing().await.expect("compares"), store::Standing::Even);
     svc.lift_restriction(a.ehr, None).await.expect("lifted");
     svc.admin_ehr_delete(a.ehr).await.expect("erased");
     store.copy().await.expect("copied");
@@ -290,7 +290,7 @@ async fn a_held_record_without_its_restriction_is_owed() {
     let pool = pool_of(&copy, "clinical");
     lost(&pool, &journal(&place, "clinical"), vec![gone(a.0)]).await;
     let (_, stands) = replayed_on(&copy, &place, "clinical").await;
-    assert_eq!(stands, Compared::Held { ehrs: 1 });
+    assert_eq!(stands, store::Standing::Held { ehrs: 1 });
     let store = crate::journal_replay::opened(&pool, &place, "clinical");
     for sql in [
         "UPDATE clinical.ehr SET restricted_at = NULL WHERE id = $1",
@@ -302,7 +302,7 @@ async fn a_held_record_without_its_restriction_is_owed() {
             .await
             .expect(sql);
         let stands = store.standing().await.expect("compares");
-        assert_eq!(stands, Compared::Owed { acts: 1 }, "{sql}");
+        assert_eq!(stands, store::Standing::Owed { acts: 1 }, "{sql}");
         sqlx::query("UPDATE clinical.ehr SET restricted_at = now() WHERE id = $1")
             .bind(a.0)
             .execute(&copy.pool())

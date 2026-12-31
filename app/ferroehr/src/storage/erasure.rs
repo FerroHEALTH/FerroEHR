@@ -62,14 +62,10 @@ pub async fn lock_objects(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), 
 /// decisions on an undone merge have no foreign key into `ehr`, whose cascade is one
 /// more statement for every EHR. A move into an erased EHR, one that stopped half way too,
 /// stays decided in every record its document passed, unnamed, which empties the document
-/// there (`moved_document_erased`) and names it for the journal. A document that moved on to
-/// an EHR that stays is that one's: its move names that EHR from then on, also the move out
-/// of an erased EHR, whose line names it (`moved_through`). What a person wrote beside a
-/// decision goes, since it may name who was erased. It records each
-/// deleted EHR in the deletion register in the same statement, whose new row is also
-/// the note for the journal of withdrawals, and reads whether that can be written and
-/// whether a restriction of processing is in force in one of the EHRs. It answers the
-/// commit audits of each EHR, which name none.
+/// there (`moved_document_erased`) and names it for the journal. The move of one that went on
+/// to an EHR that stays names that EHR from then on (`moved_through`). The statement also
+/// writes the deletion register, reads whether the journal takes a line and whether a
+/// restriction is in force, and answers the commit audits.
 macro_rules! delete_ehrs {
     () => {
         // NOTE: our own design (#8670), an EHR restored and erased again has its row; ON CONFLICT
