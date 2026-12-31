@@ -307,7 +307,7 @@ impl FerroEhrService {
             .iter()
             .zip(opened)
             .flat_map(|(row, records)| {
-                records.into_iter().map(|(subject, _)| Doubt {
+                records.into_iter().map(move |(subject, _)| Doubt {
                     question: row.id,
                     namespace: subject.namespace,
                     value: subject.id.to_lowercase(),
