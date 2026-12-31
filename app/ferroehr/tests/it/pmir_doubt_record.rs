@@ -6,14 +6,15 @@
 //! and an erased patient leaves no pseudonym behind (Art. 17). No openEHR spec governs
 //! it: our own design.
 
+use ihe_iti::pmir::server::notification::Notice;
 use sqlx::PgPool;
 
 use crate::fixtures::{composition, create_ehr_subject, record_notices, uv};
 use crate::patient_index::NATIONAL;
 use crate::pmir_doubt::{ASKED, Two};
 use crate::pmir_no_holder::applied;
-use crate::pmir_person::consumer;
-use crate::pmir_refusals::{receive, trc};
+use crate::pmir_person::{consumer, declared, expected};
+use crate::pmir_refusals::{national, receive, trc};
 use ferroehr::error::ServiceError;
 use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
@@ -323,5 +324,68 @@ async fn an_answer_opens_no_record_before_the_restriction_of_its_patient_is_in_f
         .expect("it takes it again");
     applied(&svc).await;
     assert!(trc(&svc, NATIONAL, "NAT-B").await.contains(&two.ehr));
+    assert!(restricted(&db.pool(), two.ehr).await);
+}
+
+/// The Registry deletes the patient `pix` with the number `number`.
+async fn deletes(svc: &FerroEhrService, pix: &str, number: &str) {
+    let gone = Notice::Deleted(Box::new(national(pix, &[number])));
+    receive(svc, "deleted", &[gone]).await;
+    applied(svc).await;
+}
+
+/// How many records wait for a person.
+async fn waiting(svc: &FerroEhrService) -> usize {
+    svc.pmir_refused()
+        .await
+        .expect("the list")
+        .records_in_doubt
+        .len()
+}
+
+/// The Registry says no last word on it, and the record stays the `PERSON`'s who has it.
+#[tokio::test]
+async fn a_question_ends_when_the_patient_who_has_the_record_is_deleted() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let (two, own) = asked_in_place(&svc).await;
+    assert_eq!(waiting(&svc).await, 1);
+
+    deletes(&svc, &two.first, "NAT-A").await;
+    assert_eq!(waiting(&svc).await, 0);
+    for ehr in [two.ehr, own] {
+        assert_eq!(record_notices(&svc, ehr).await.in_doubt_since, None);
+    }
+    assert_eq!(
+        declared(&db).await,
+        expected(&[&[&two.doubtful], &[&two.of_second]])
+    );
+}
+
+#[tokio::test]
+async fn a_question_stays_when_the_other_patient_is_deleted() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let (two, _) = asked_in_place(&svc).await;
+
+    deletes(&svc, &two.second, "NAT-B").await;
+    assert_eq!(waiting(&svc).await, 1);
+    let told = record_notices(&svc, two.ehr).await.in_doubt_since;
+    assert!(told.is_some(), "documents of the other one can stand in it");
+}
+
+/// The record at neither can still be theirs (GDPR Art. 18).
+#[tokio::test]
+async fn a_followed_restriction_stays_when_its_patient_is_deleted_at_the_registry() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = apart(&svc).await;
+    let subject = SubjectRef::person(&two.of_second, crate::ehr_index_ihe::CLINICAL);
+    let own = create_ehr_subject(&svc, &subject).await;
+    svc.settle_records_in_doubt().await.expect("settled");
+    restricts(&svc, own).await;
+    assert!(restricted(&db.pool(), two.ehr).await);
+
+    deletes(&svc, &two.second, "NAT-B").await;
     assert!(restricted(&db.pool(), two.ehr).await);
 }

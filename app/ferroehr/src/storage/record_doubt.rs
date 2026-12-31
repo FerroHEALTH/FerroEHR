@@ -223,6 +223,9 @@ pub async fn restrictions_to_follow(conn: &mut PgConnection) -> Result<Vec<Follo
 /// Each record with a restriction that follows one that is lifted, or one of a patient the
 /// record is not and can no longer be of: the register rows that end.
 ///
+/// A patient deleted at the Registry has no `PERSON` there any more, so a record that is at
+/// none, or whose patient is not known, keeps what it follows.
+///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn restrictions_that_end(
@@ -233,12 +236,14 @@ pub async fn restrictions_that_end(
          WHERE f.follows IS NOT NULL AND f.lifted_at IS NULL \
            AND NOT EXISTS (SELECT FROM restriction r \
                  JOIN ehr p ON p.id = r.ehr_id JOIN ehr x ON x.id = f.ehr_id \
-                 JOIN record_doubt o ON o.namespace = p.subject_namespace \
-                      AND o.value = lower(p.subject_id) \
-                 JOIN record_doubt d ON d.question = o.question \
-                      AND d.namespace = x.subject_namespace AND d.value = lower(x.subject_id) \
-                      AND (d.standing, o.standing) IN (('closed', 'own'), ('answered', 'holder')) \
-                WHERE r.id = f.follows AND r.lifted_at IS NULL) \
+                 JOIN record_doubt d ON d.namespace = x.subject_namespace \
+                      AND d.value = lower(x.subject_id) \
+                WHERE r.id = f.follows AND r.lifted_at IS NULL \
+                  AND (d.standing = 'closed' OR (d.standing = 'answered' AND COALESCE( \
+                       (SELECT bool_or(o.namespace = p.subject_namespace \
+                                       AND o.value = lower(p.subject_id)) \
+                          FROM record_doubt o \
+                         WHERE o.question = d.question AND o.standing = 'holder'), true)))) \
          GROUP BY f.ehr_id ORDER BY f.ehr_id",
     )
     .fetch_all(&mut *conn)

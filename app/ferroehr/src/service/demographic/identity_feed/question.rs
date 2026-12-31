@@ -359,6 +359,7 @@ pub(super) async fn hold(
         .await?;
     }
     answered(conn, events).await?;
+    ended(conn, events).await?;
     let named: Vec<&str> = events.iter().map(|event| event.id.as_str()).collect();
     let rows: Vec<(String, String, Option<String>, bool)> = sqlx::query_as(
         "SELECT namespace, value, holder_pix, stated FROM pmir_question WHERE patients && $1 \
@@ -399,6 +400,30 @@ async fn answered(conn: &mut PgConnection, events: &[FeedEvent]) -> Result<(), S
             .await?;
         }
     }
+    Ok(())
+}
+
+/// Ends each open question about a pseudonym that the `PERSON` of a patient `events` delete
+/// declares. The Registry says no last word on it, and the record stays that `PERSON`'s. One
+/// the other patient is deleted of goes on, since nobody has said whose the record is.
+async fn ended(conn: &mut PgConnection, events: &[FeedEvent]) -> Result<(), StorageError> {
+    let deleted: Vec<&str> = events
+        .iter()
+        .filter(|event| event.kind == ChangeKind::Delete)
+        .map(|event| event.id.as_str())
+        .collect();
+    if deleted.is_empty() {
+        return Ok(());
+    }
+    sqlx::query(
+        "DELETE FROM pmir_question q USING pmir_identity i, binding_record_subject b \
+         WHERE q.state = 'open' AND i.pix_id = ANY ($1) AND i.pix_id = ANY (q.patients) \
+           AND b.holder_id = i.person_id AND b.namespace = q.namespace \
+           AND lower(b.subject_id) = lower(q.value)",
+    )
+    .bind(&deleted)
+    .execute(&mut *conn)
+    .await?;
     Ok(())
 }
 

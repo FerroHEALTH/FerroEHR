@@ -663,6 +663,9 @@ documents there can be another patient's, and documents of the patient can be mi
 
 The answer comes from the index. When it is one patient's, the record opens by that
 patient's number. When it is nobody's, it opens for nobody and takes no new document.
+When the index deletes the patient who has the record, the question ends and the record
+stays as it is. When it deletes the other one, or either one of a record at neither, the
+question stays until somebody answers.
 
 #### A restriction and a record in doubt
 
