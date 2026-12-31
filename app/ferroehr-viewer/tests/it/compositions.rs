@@ -33,6 +33,7 @@ struct Posted<'a> {
     q: &'a str,
     template: &'a [&'a str],
     composer: &'a [&'a str],
+    patient: bool,
 }
 
 /// `parameters` with the EHR id a query over one record always compares.
@@ -121,9 +122,14 @@ async fn a_page_reads_the_compositions_the_count_and_the_filters() {
             Option::<String>::None,
         )
         .equals("compositions.listing.value.rows.6.draft", "incomplete")
+        .equals("compositions.listing.value.rows.3.composer.patient", true)
         .equals(
-            "compositions.listing.value.rows.4.composer",
-            Option::<String>::None,
+            "compositions.listing.value.rows.4.composer.relationship",
+            "mother",
+        )
+        .equals(
+            "compositions.listing.value.rows.4.composer.name",
+            "Robin Sample",
         )
         .has_count("compositions.options.value.templates", 7)
         .has_count("compositions.options.value.composers", 6)
@@ -138,6 +144,7 @@ async fn a_narrowing_travels_as_parameters_of_the_query() {
         name: Some(String::from("vital")),
         templates: vec![String::from("example.vital_signs.v2")],
         composers: vec![String::from("Sam Example"), String::from("Lee Sample")],
+        patient: true,
     };
     let (page, parameters) = narrowing.page(0, 25);
     answer(&viewer, &page, &parameters, "record-compositions.json").await;
@@ -149,6 +156,7 @@ async fn a_narrowing_travels_as_parameters_of_the_query() {
             q: " vital ",
             template: &["example.vital_signs.v2"],
             composer: &["Sam Example", "Lee Sample"],
+            patient: true,
         })
         .cookie(SESSION_COOKIE, &session)
         .await;
@@ -158,6 +166,7 @@ async fn a_narrowing_travels_as_parameters_of_the_query() {
         .equals("compositions.search", "vital")
         .equals("compositions.templates.0", "example.vital_signs.v2")
         .has_count("compositions.composers", 2)
+        .equals("compositions.patient", true)
         .equals("compositions.listing.state", "read");
 }
 

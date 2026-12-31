@@ -48,7 +48,7 @@ impl FerroEhrService {
         manifest: &Manifest,
         format: ExportFormat,
     ) -> Result<(), ServiceError> {
-        let placed = placed_ehrs(archive, dir, &manifest.segments, format)?;
+        let placed = placed_ehrs(archive, dir, &manifest.ehr_segments, format)?;
         if placed.is_empty() {
             return Ok(());
         }

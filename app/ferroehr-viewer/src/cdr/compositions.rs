@@ -18,7 +18,9 @@ use std::collections::BTreeMap;
 use crate::cdr::CdrError;
 use crate::cdr::lifecycle::Draft;
 use crate::cdr::query::like_literal;
+use crate::cdr::record::parties;
 use openehr_its::rest::generated::query::ResultSet;
+use openehr_rm::v1_2::common::generic::party_proxy::PartyProxy;
 
 /// What a page of the list reads from.
 const FROM: &str = "FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c \
@@ -30,7 +32,7 @@ const COUNTED: &str = "FROM EHR e CONTAINS COMPOSITION c WHERE e/ehr_id/value = 
 /// The columns of a page: the version id and its lifecycle state, the name, the
 /// template, the composer and the start of the context.
 const COLUMNS: &str = "SELECT c/uid/value, v/lifecycle_state/defining_code/code_string, \
-     c/name/value, c/archetype_details/template_id/value, c/composer/name, \
+     c/name/value, c/archetype_details/template_id/value, c/composer, \
      c/context/start_time/value ";
 
 /// The count of the narrowed list.
@@ -44,6 +46,15 @@ const TEMPLATE: &str = "c/archetype_details/template_id/value";
 
 /// The path a composer filter compares.
 pub(crate) const COMPOSER: &str = "c/composer/name";
+
+/// The condition that the patient composed the composition `c`.
+// NOTE: RM 1.2.0 `common`, PARTY_SELF and PARTY_IDENTIFIED: AQL names no class of a party, so
+// the patient is the composer without a name, an identifier and a relationship, or the one related
+// as `0|self|`; a composer known by a reference alone is among them.
+pub(crate) const BY_THE_PATIENT: &str = "(NOT EXISTS c/composer/name \
+     AND NOT EXISTS c/composer/identifiers AND NOT EXISTS c/composer/relationship) \
+     OR (c/composer/relationship/defining_code/terminology_id/value = 'openehr' \
+     AND c/composer/relationship/defining_code/code_string = '0')";
 
 /// The templates the record's compositions use.
 pub const TEMPLATES: &str = "SELECT DISTINCT c/archetype_details/template_id/value \
@@ -66,6 +77,8 @@ pub struct Narrowing {
     pub templates: Vec<String>,
     /// The composer names to keep.
     pub composers: Vec<String>,
+    /// Whether to keep what the patient composed, beside those names.
+    pub patient: bool,
 }
 
 impl std::fmt::Debug for Narrowing {
@@ -74,6 +87,7 @@ impl std::fmt::Debug for Narrowing {
             .field("name", &self.name.is_some())
             .field("templates", &self.templates.len())
             .field("composers", &self.composers.len())
+            .field("patient", &self.patient)
             .finish()
     }
 }
@@ -91,7 +105,7 @@ impl Narrowing {
             (TEMPLATE, "template", &self.templates),
             (COMPOSER, "composer", &self.composers),
         ] {
-            let compared: Vec<String> = values
+            let mut compared: Vec<String> = values
                 .iter()
                 .take(MOST_VALUES)
                 .enumerate()
@@ -101,6 +115,9 @@ impl Narrowing {
                     format!("{path} = ${parameter}")
                 })
                 .collect();
+            if key == "composer" && self.patient {
+                compared.push(String::from(BY_THE_PATIENT));
+            }
             if !compared.is_empty() {
                 text.push_str(" AND (");
                 text.push_str(&compared.join(" OR "));
@@ -130,7 +147,7 @@ impl Narrowing {
 }
 
 /// One composition of the page.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq)]
 pub struct Listed {
     /// The version id, `{uuid}::{system}::{version}`.
     pub uid: Option<String>,
@@ -140,8 +157,8 @@ pub struct Listed {
     pub name: Option<String>,
     /// The template id.
     pub template: Option<String>,
-    /// The composer's name.
-    pub composer: Option<String>,
+    /// Who composed it.
+    pub composer: PartyProxy,
     /// When its context started.
     pub start: Option<String>,
 }
@@ -182,12 +199,14 @@ impl Listed {
     /// The compositions of `set`, one per row of six cells.
     ///
     /// # Errors
-    /// Returns [`CdrError::Shape`] when a row has another number of cells or no
-    /// lifecycle state.
-    pub fn of(set: ResultSet) -> Result<Vec<Self>, CdrError> {
-        texts(set, 6)?
+    /// Returns [`CdrError::Shape`] when a row has another number of cells, no
+    /// lifecycle state or no composer (RM 1.2.0 `COMPOSITION.composer` is mandatory).
+    pub fn of(mut set: ResultSet) -> Result<Vec<Self>, CdrError> {
+        let composers = parties(&mut set, 4)?;
+        texts(set, 5)?
             .into_iter()
-            .map(|row| {
+            .zip(composers)
+            .map(|(row, composer)| {
                 let mut cells = row.into_iter();
                 let mut next = || cells.next().flatten();
                 Ok(Self {
@@ -195,7 +214,7 @@ impl Listed {
                     draft: Draft::of(next().as_deref())?,
                     name: next(),
                     template: next(),
-                    composer: next(),
+                    composer,
                     start: next(),
                 })
             })
@@ -218,7 +237,7 @@ pub fn values(set: ResultSet) -> Result<Vec<String>, CdrError> {
 mod tests {
     use openehr_query::parser::parse_str;
 
-    use super::{COMPOSERS, Narrowing, TEMPLATES};
+    use super::{BY_THE_PATIENT, COMPOSERS, Narrowing, TEMPLATES};
 
     #[test]
     fn every_composition_query_parses() {
@@ -226,6 +245,7 @@ mod tests {
             name: Some(String::from("vital")),
             templates: vec![String::from("a.v1"), String::from("b.v1")],
             composers: vec![String::from("Sam Example")],
+            patient: true,
         };
         for narrowing in [Narrowing::default(), narrowed] {
             let (page, _) = narrowing.page(50, 25);
@@ -245,6 +265,7 @@ mod tests {
             name: Some(String::from("x' OR 1=1")),
             templates: vec![String::from("t.v1")],
             composers: vec![String::from("Lee Sample"), String::from("City Lab")],
+            patient: false,
         };
         let (aql, parameters) = narrowing.page(0, 25);
         assert!(!aql.contains("OR 1=1"), "{aql}");
@@ -258,6 +279,32 @@ mod tests {
             Some("City Lab")
         );
         assert!(aql.contains("(c/composer/name = $composer0 OR c/composer/name = $composer1)"));
+    }
+
+    #[test]
+    fn what_the_patient_composed_is_one_more_alternative_of_the_composers() {
+        let narrowing = |composers: Vec<String>| {
+            let patient = true;
+            Narrowing {
+                composers,
+                patient,
+                ..Narrowing::default()
+            }
+            .count()
+        };
+        let (alone, parameters) = narrowing(Vec::new());
+        assert!(
+            alone.ends_with(&format!(" AND ({BY_THE_PATIENT})")),
+            "{alone}"
+        );
+        assert!(parameters.is_empty(), "the condition compares no input");
+        let (beside, _) = narrowing(vec![String::from("City Lab")]);
+        assert!(
+            beside.ends_with(&format!(
+                " AND (c/composer/name = $composer0 OR {BY_THE_PATIENT})"
+            )),
+            "{beside}"
+        );
     }
 
     #[test]

@@ -29,6 +29,7 @@ struct Posted<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     days: Option<u16>,
     composer: &'a [&'a str],
+    patient: bool,
 }
 
 /// Answers a query whose body holds every one of `parts` with `answer`.
@@ -300,6 +301,33 @@ async fn a_composer_is_compared_as_a_parameter() {
         .await
         .assert_inertia()
         .equals("page.composers.0", "Lee Sample");
+}
+
+#[tokio::test]
+async fn what_the_patient_composed_is_picked_without_a_name() {
+    let (viewer, session) = signed_in().await;
+    answers(
+        &viewer,
+        &[
+            "SELECT e/ehr_id/value",
+            "= $template AND ((NOT EXISTS c/composer/name ",
+        ],
+        json("template-compositions.json"),
+        1,
+    )
+    .await;
+    serve(&viewer, 1).await;
+    let posted = Posted {
+        patient: true,
+        ..Posted::default()
+    };
+    narrowed(&viewer, &session, &posted)
+        .await
+        .assert_inertia()
+        .equals("page.patient", true)
+        .has_count("page.composers", 0)
+        .equals("page.listing.value.rows.1.composer.relationship", "mother")
+        .equals("page.listing.value.rows.4.composer.patient", true);
 }
 
 #[tokio::test]

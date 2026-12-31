@@ -32,6 +32,7 @@ use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
 use crate::ids::EhrId;
+use crate::storage::access_projection::EhrSubject;
 use crate::storage::error::StorageError;
 use crate::storage::version_repo::meta::{CurrentMeta, current_meta_row};
 
@@ -265,6 +266,24 @@ pub async fn ehr_subject_columns(
     .bind(ehr_id)
     .fetch_optional(&mut *acquire(pool).await?)
     .await?)
+}
+
+/// The subject the current `EHR_STATUS` of `ehr_id` names, read on the caller's
+/// transaction; `None` when it names none.
+///
+/// # Errors
+/// Returns [`StorageError::Database`] on a driver failure.
+pub(crate) async fn subject_in(
+    tx: &mut PgConnection,
+    ehr_id: EhrId,
+) -> Result<Option<EhrSubject>, StorageError> {
+    let columns = sqlx::query_as::<_, (Option<String>, Option<String>)>(
+        "SELECT subject_namespace, subject_id FROM ehr WHERE id = $1",
+    )
+    .bind(ehr_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    Ok(columns.and_then(|(namespace, id)| EhrSubject::stored(namespace, id)))
 }
 
 /// The statement [`ehr_summary_read`] runs, `$head` leading its select list.

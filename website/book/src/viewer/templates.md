@@ -82,7 +82,8 @@ the records you may not read and writes your view to its access log.
   identifier or an EHR id, as the [patient list](patients.md) does. A search
   that finds more than 20 patients lists nothing and says so.
 - **Period** keeps the last 7, 30 or 365 days by the start of the context.
-- **Composer** offers the first 200 composers by name.
+- **Composer** offers **The patient**, for what patients wrote themselves, and
+  the first 200 composers by name.
 
 The search and the filters travel in a `POST` body, so no name is in an
 address. The line under the list counts it, and for the whole list also the

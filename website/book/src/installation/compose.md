@@ -386,8 +386,14 @@ deployment probe runs on these files once per upstream
 An update keeps FerroSMART's database: the clients, the consents people
 remembered and the access log.
 
-From FerroSMART 0.26.1, take the new files and start the stack as above. The
-database stays as it is and nobody signs in again.
+From FerroSMART 0.26.1, 0.27.0 or 0.27.1, first save its database
+([Database operations](../database-operations.md#with-ferrosmart)), then take the
+new files and start the stack as above. Nobody signs in again. FerroSMART 0.28.0
+adds two columns and a table to the database when it starts, and an earlier
+FerroSMART does not start on it afterwards: the copy is the way back.
+
+From FerroSMART 0.28.0 or 0.28.1, take the new files and start the stack as above.
+The database stays as it is, and nobody signs in again.
 
 An update from a FerroSMART before 0.26.1 ends every running access once, so
 everybody signs in again:

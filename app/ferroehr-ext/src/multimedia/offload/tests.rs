@@ -155,14 +155,8 @@ fn a_blob_two_values_reference_is_inlined_into_both() {
         ]
     });
     plan_offload(&mut comp, 256, &s).unwrap();
-    let fetched = BTreeMap::from([(
-        key,
-        Fetched {
-            data: b64().encode(&raw),
-            size: 1000,
-        },
-    )]);
-    apply_expand(&mut comp, fetched, &s).unwrap();
+    let fetched = BTreeMap::from([(key, b64().encode(&raw))]);
+    apply_expand(&mut comp, fetched, &s);
     for at in ["/content/0/value/data", "/content/1/value/data"] {
         assert_eq!(
             comp.pointer(at).and_then(Value::as_str),
@@ -195,14 +189,8 @@ fn expand_round_trips_offloaded_value() {
     }
     let data = text.finish();
     assert_eq!(data, b64().encode(&raw));
-    let fetched = BTreeMap::from([(
-        key,
-        Fetched {
-            data: data.clone(),
-            size: 1000,
-        },
-    )]);
-    apply_expand(&mut comp, fetched, &s).unwrap();
+    let fetched = BTreeMap::from([(key, data.clone())]);
+    apply_expand(&mut comp, fetched, &s);
 
     let node = comp.pointer("/content/0/value").unwrap();
     assert_eq!(node.get("data").unwrap(), &json!(data));
@@ -211,30 +199,36 @@ fn expand_round_trips_offloaded_value() {
 }
 
 #[test]
-fn a_declared_size_other_than_the_blob_length_refuses_the_expansion() {
+fn a_value_of_a_wrong_declared_size_is_expanded() {
     let s = store();
     let (raw, key, mut comp) = offloaded(&s);
+    comp["content"][0]["value"]["size"] = json!(999);
+    let data = b64().encode(&raw);
+    apply_expand(&mut comp, BTreeMap::from([(key, data.clone())]), &s);
+    let node = &comp["content"][0]["value"];
+    assert_eq!(node["data"], json!(data));
+    assert_eq!(node["size"], json!(999), "the record stays as it is stored");
+}
+
+#[test]
+fn a_value_whose_blob_was_not_fetched_stays_as_it_is_stored() {
+    let s = store();
+    let (_, _, mut comp) = offloaded(&s);
     let before = comp.clone();
-    let fetched = BTreeMap::from([(
-        key,
-        Fetched {
-            data: b64().encode(&raw[..999]),
-            size: 999,
-        },
-    )]);
-    let err = apply_expand(&mut comp, fetched, &s).unwrap_err();
-    assert!(
-        matches!(
-            err,
-            MultimediaError::Size {
-                declared: 1000,
-                actual: 999,
-                ..
-            }
-        ),
-        "{err:?}"
-    );
-    assert_eq!(comp, before, "nothing inlined");
+    apply_expand(&mut comp, BTreeMap::new(), &s);
+    assert_eq!(comp, before);
+}
+
+#[test]
+fn a_survey_tells_each_size_a_named_blob_is_declared_with() {
+    let s = store();
+    let (_, key, comp) = offloaded(&s);
+    let mut other = comp.clone();
+    other["content"][0]["value"]["size"] = json!(7);
+    let both = json!({ "content": [comp["content"][0], other["content"][0], comp["content"][0]] });
+    let found = survey(&both, 256, &s).unwrap();
+    assert_eq!(found.named, [key]);
+    assert_eq!(found.sizes, [(key, 7), (key, 1000)]);
 }
 
 #[test]

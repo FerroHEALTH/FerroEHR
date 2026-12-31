@@ -12,6 +12,7 @@ use crate::cdr::lifecycle::Draft;
 use crate::cdr::record::Entry;
 use crate::views::record::about::About;
 use crate::views::record::names;
+use crate::views::record::writer::Writer;
 
 /// Where a problem stands, by what the record says of it and nothing else.
 ///
@@ -95,7 +96,7 @@ pub struct Problem {
     /// Its severity.
     pub severity: Option<String>,
     /// The composer of the composition that records it.
-    pub recorder: Option<String>,
+    pub recorder: Option<Writer>,
     /// When it resolved or went into remission.
     pub resolved: Option<String>,
     /// Where it stands.
@@ -115,7 +116,7 @@ impl From<Entry> for Problem {
         let mut cells = entry.cells.into_iter();
         let mut next = || cells.next().flatten();
         let (name, terminology, code) = (next(), next(), next());
-        let (onset, severity, recorder, resolved) = (next(), next(), next(), next());
+        let (onset, severity, _composer, resolved) = (next(), next(), next(), next());
         let codes: Vec<String> = cells.flatten().collect();
         let headings = entry.headings;
         Self {
@@ -133,7 +134,7 @@ impl From<Entry> for Problem {
             code,
             onset,
             severity,
-            recorder,
+            recorder: entry.composer.as_ref().map(Writer::from),
             resolved,
         }
     }

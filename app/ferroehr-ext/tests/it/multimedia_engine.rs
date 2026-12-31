@@ -164,8 +164,11 @@ async fn the_same_bytes_are_stored_once_and_expand_is_idempotent() {
 }
 
 #[tokio::test]
-async fn a_reference_whose_bytes_are_missing_is_a_typed_refusal() {
+async fn a_reference_whose_bytes_are_missing_stays_as_it_is_stored() {
     let engine = engine();
+    let lost: BlobKey = "00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff"
+        .parse()
+        .expect("a digest");
     let mut composition = json!({
         "_type": "COMPOSITION",
         "content": [{
@@ -178,20 +181,18 @@ async fn a_reference_whose_bytes_are_missing_is_a_typed_refusal() {
                     "code_string": "application/octet-stream"
                 },
                 "size": 3,
-                "uri": { "_type": "DV_URI", "value": engine.store().uri_for(&"00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff".parse().expect("a digest")) }
+                "uri": { "_type": "DV_URI", "value": engine.store().uri_for(&lost) }
             }
         }]
     });
-    let err = engine
+    let stored = composition.clone();
+    let answer = engine
         .expand(&mut composition)
         .await
-        .expect_err("a reference into our store with no object behind it cannot be expanded");
-    assert!(
-        !matches!(err, MultimediaError::Malformed(_)),
-        "a missing object is a store failure, got {err:?}"
-    );
-    assert!(
-        composition.pointer("/content/0/value/data").is_none(),
+        .expect("a lost blob refuses no read");
+    assert_eq!(answer, [lost], "the lost blob is told");
+    assert_eq!(
+        composition, stored,
         "nothing was invented for the missing bytes"
     );
 }

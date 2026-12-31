@@ -30,7 +30,7 @@ use crate::party_binding_http::{
 /// grant.
 const ADMIN: &str = "ADMIN";
 /// The `machines` issuer of the backend client `lab`.
-const MACHINES: &str = "https://machines.example";
+pub(crate) const MACHINES: &str = "https://machines.example";
 /// The audience of [`MACHINES`].
 const MACHINE_AUDIENCE: &str = "ferroehr-machines";
 /// The `patients` issuer where the record's persons sign in.
@@ -38,11 +38,11 @@ const PATIENTS: &str = "https://patients.example";
 /// The issuer of the facility identifiers the client `lab` commits for.
 const FACILITIES: &str = "https://facilities.example";
 /// The template the client `lab` writes.
-const IPS: &str = "International Patient Summary";
+pub(crate) const IPS: &str = "International Patient Summary";
 /// The SMART scopes of a backend client that writes EHRs.
 const SYSTEM_SCOPES: &str = "system/composition-*.cruds system/template-*.r";
 /// The binding key of the professional whose `PERSON` is protected.
-const CLINICIAN: &str = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
+pub(crate) const CLINICIAN: &str = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
 /// The binding key of another professional, holding no administrator role.
 const COLLEAGUE: &str = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e";
 /// The binding key of the administrator's own `PERSON`.
@@ -84,7 +84,7 @@ fn deployment() -> AppConfig {
 /// The platform service over a fresh database, its binding mapping naming
 /// [`ADMIN`] the administrator role, the client `lab` granted as a relay of
 /// [`IPS`] at `ward-7` in the policy parties, and the router over it.
-async fn app() -> (testkit::TestDb, Arc<FerroEhrService>, Router) {
+pub(crate) async fn app() -> (testkit::TestDb, Arc<FerroEhrService>, Router) {
     let (db, pool) = common::migrated_pool().await;
     let svc = Arc::new(
         FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool))
@@ -103,22 +103,27 @@ async fn app() -> (testkit::TestDb, Arc<FerroEhrService>, Router) {
 }
 
 /// The backend client `lab`'s app-only token.
-fn system() -> String {
+pub(crate) fn system() -> String {
+    client("lab")
+}
+
+/// The app-only token of the backend client `id`.
+pub(crate) fn client(id: &str) -> String {
     let exp = jiff::Timestamp::now().as_second() + 3600;
     common::bearer(&json!({
         "iss": MACHINES, "aud": MACHINE_AUDIENCE, "exp": exp,
-        "sub": "lab", "client_id": "lab", "scope": SYSTEM_SCOPES
+        "sub": id, "client_id": id, "scope": SYSTEM_SCOPES
     }))
 }
 
 /// The placeholder committer naming the login `subject` of `issuer`.
-fn placeholder(issuer: &str, subject: &str) -> Value {
+pub(crate) fn placeholder(issuer: &str, subject: &str) -> Value {
     json!({ "_type": "PARTY_IDENTIFIED",
             "identifiers": [{ "_type": "DV_IDENTIFIER", "issuer": issuer, "id": subject }] })
 }
 
 /// The wire `DV_CODED_TEXT` of the `openehr` code `code` with rubric `value`.
-fn coded(code: &str, value: &str) -> Value {
+pub(crate) fn coded(code: &str, value: &str) -> Value {
     json!({ "_type": "DV_CODED_TEXT", "value": value,
             "defining_code": { "_type": "CODE_PHRASE",
                 "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" },
@@ -127,7 +132,7 @@ fn coded(code: &str, value: &str) -> Value {
 
 /// The IPS composition as the client `lab` relays it: its composer named by
 /// an identifier and its facility one the client commits for.
-fn relayed() -> Value {
+pub(crate) fn relayed() -> Value {
     let mut composition = common::ips_canonical_composition();
     if let Some(object) = composition.as_object_mut() {
         object.remove("uid");
@@ -143,7 +148,7 @@ fn relayed() -> Value {
 
 /// A CONTRIBUTION creating `composition`, every committer `committer`,
 /// carrying an attestation by `committer` when `attested`.
-fn contribution(composition: &Value, committer: &Value, attested: bool) -> Value {
+pub(crate) fn contribution(composition: &Value, committer: &Value, attested: bool) -> Value {
     let audit = |code: &str, value: &str| json!({ "change_type": coded(code, value), "committer": committer });
     let mut version = json!({
         "_type": "ORIGINAL_VERSION",

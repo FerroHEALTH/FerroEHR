@@ -9,13 +9,13 @@
 //! document of the same EHR that holds it, and the object store has to hold it;
 //! any other write brings the bytes. One that carries on an image its object
 //! named before is stored and says when the image is gone, so a lost image never
-//! blocks a correction. No openEHR spec governs where an image is kept: our own
-//! design.
+//! blocks a correction. A new image is as long as the document says. No openEHR
+//! spec governs where an image is kept: our own design.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use ferroehr_ext::multimedia::MultimediaEngine;
 use ferroehr_ext::multimedia::blob::BlobKey;
+use ferroehr_ext::multimedia::{MultimediaEngine, Survey};
 use futures::StreamExt as _;
 
 use crate::aql::sql::composition_reads::CompositionReads;
@@ -78,6 +78,28 @@ fn not_taken(uri: &str) -> ServiceError {
     )
 }
 
+/// The refusal of a write that declares `declared` bytes for the new image `uri`,
+/// which is `length` bytes long.
+///
+/// RM `DV_MULTIMEDIA.size` is the "Original size in bytes of unencoded
+/// encapsulated data".
+fn other_size(uri: &str, declared: i64, length: u64) -> ServiceError {
+    ServiceError::content_invalid(
+        Violation::new(format!(
+            "declares {declared} bytes for the image {uri}, which is {length} bytes long"
+        ))
+        .with_path("DV_MULTIMEDIA.size"),
+    )
+}
+
+/// What the object store answers of the images a write names, by their URIs.
+pub(in crate::service) struct Asked {
+    /// Those it does not hold.
+    pub(in crate::service) missing: Vec<String>,
+    /// The length in bytes of each it holds.
+    lengths: BTreeMap<String, u64>,
+}
+
 /// The templates whose documents the running request's credential reads; `None`
 /// outside a request.
 fn reads() -> Option<CompositionReads> {
@@ -119,7 +141,7 @@ pub(super) fn refuse_deleting(noted: &[Noted]) -> Result<(), ServiceError> {
 
 impl FerroEhrService {
     /// Asks the object store for each blob of `named`, which a write of `kind`
-    /// names, and answers the URIs of those it does not hold. The note on a deletion
+    /// names, and answers which it holds. The note on a deletion
     /// that ended is lifted, so it refuses no write that may name a missing image.
     ///
     /// The images of `carried` never refuse the write: one the store does not
@@ -134,9 +156,13 @@ impl FerroEhrService {
         kind: Kind,
         named: &[BlobKey],
         carried: &BTreeSet<String>,
-    ) -> Result<Vec<String>, ServiceError> {
+    ) -> Result<Asked, ServiceError> {
+        let mut found = Asked {
+            missing: Vec::new(),
+            lengths: BTreeMap::new(),
+        };
         if named.is_empty() {
-            return Ok(Vec::new());
+            return Ok(found);
         }
         let pool = self.blob_pool(kind);
         let uris: Vec<String> = named
@@ -145,17 +171,18 @@ impl FerroEhrService {
             .collect();
         let noted = blob_ref::noted(pool, &uris).await?;
         refuse_deleting(&noted)?;
-        let asked: Vec<_> = named.iter().map(|key| engine.store().exists(key)).collect();
+        let asked: Vec<_> = named.iter().map(|key| engine.store().length(key)).collect();
         // NOTE: our own design (#5774), the questions wait on the blob store, so the
         // request gives back the connections it keeps.
         let answers: Vec<_> =
             crate::db::acquire::awaiting(futures::stream::iter(asked).buffered(AT_ONCE).collect())
                 .await;
-        let mut missing = Vec::new();
         for (answer, uri) in answers.into_iter().zip(uris) {
             match answer {
-                Ok(true) => {}
-                Ok(false) => missing.push(uri),
+                Ok(Some(length)) => {
+                    found.lengths.insert(uri, length);
+                }
+                Ok(None) => found.missing.push(uri),
                 Err(error) if carried.contains(&uri) => tracing::warn!(
                     error = %crate::error::ErrorChain::new(&error),
                     "the object store did not say whether it holds an image a new version carries on"
@@ -169,7 +196,7 @@ impl FerroEhrService {
         }
         let ended: Vec<uuid::Uuid> = noted.iter().map(|note| note.id).collect();
         blob_ref::settle(pool, Outcome::Kept, &ended).await?;
-        Ok(missing)
+        Ok(found)
     }
 
     /// The URIs of `uris` that a document of the EHR `images` goes into names and
@@ -279,6 +306,9 @@ impl FerroEhrService {
     /// a notice for each the object store does not hold and the object `held`
     /// named before.
     ///
+    /// The length of a new one is judged too. That of an image the object carries on
+    /// is not, since the object may hold it from before any length was judged.
+    ///
     /// A new one is judged by what the writer may read before the object store is
     /// asked, so the answer for it is one whatever the store holds. A demographic
     /// version keeps no notice, so the log says it instead.
@@ -286,12 +316,13 @@ impl FerroEhrService {
     /// # Errors
     /// [`ServiceError::Unprocessable`] (`422`) for an image that is new to the
     /// object, that the write does not bring and that no document of the EHR the
-    /// writer may read holds, and as [`Self::missing_images`].
+    /// writer may read holds or that is not as long as the body declares, and as
+    /// [`Self::missing_images`].
     pub(super) async fn judge_named(
         &self,
         engine: &MultimediaEngine,
         (kind, held): (Kind, Option<VoId>),
-        named: &[BlobKey],
+        Survey { named, sizes, .. }: &Survey,
         images: &Images,
     ) -> Result<Vec<Notice>, ServiceError> {
         if named.is_empty() {
@@ -312,9 +343,18 @@ impl FerroEhrService {
                 return Err(not_taken(uri));
             }
         }
-        let missing = self.missing_images(engine, kind, named, &carried).await?;
+        let Asked { missing, lengths } = self.missing_images(engine, kind, named, &carried).await?;
         if let Some(uri) = missing.iter().find(|uri| !carried.contains(*uri)) {
             return Err(not_taken(uri));
+        }
+        for (key, declared) in sizes {
+            let uri = engine.store().uri_for(key);
+            if let Some(length) = lengths.get(&uri)
+                && !carried.contains(&uri)
+                && u64::try_from(*declared).ok() != Some(*length)
+            {
+                return Err(other_size(&uri, *declared, *length));
+            }
         }
         if kind.is_demographic() {
             if let Some(party) = held.filter(|_| !missing.is_empty()) {

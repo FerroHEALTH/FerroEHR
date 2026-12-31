@@ -153,6 +153,8 @@ mod management;
 mod management_flamegraph_signing;
 mod message_extension_http;
 #[cfg(feature = "multimedia")]
+mod multimedia_lost_http;
+#[cfg(feature = "multimedia")]
 mod multimedia_named_http;
 mod multimedia_readable_http;
 mod multimedia_scopes_http;
@@ -188,6 +190,7 @@ mod query_ehr_id_header;
 mod query_refusals_http;
 mod rbac_e2e;
 mod reference_pages;
+mod relayed_persons_http;
 mod release_before_render;
 mod released_entry_http;
 mod rendered_read_http;

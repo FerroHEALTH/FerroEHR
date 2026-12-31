@@ -448,6 +448,13 @@ guarded_handler! {
                                  (§\"ETag and Last-Modified\"). The bare EHR_STATUS \
                                  body carries no commit audit, so the instant comes \
                                  from the version metadata."),
+                 ("ferroehr-notices" = String,
+                  description = "OUR EXTENSION (no openEHR spec governs it): \
+                                 `image-missing=<count>` counts, on a read with \
+                                 `expand_multimedia=true`, the images the object store \
+                                 has lost; absent when it counts none. An \
+                                 image whose `uri` names another bucket is \
+                                 not counted."),
              ),
              example = json!(stored(examples::ehr_status(true), examples::EHR_STATUS, 2))),
             answers::MalformedVersionUid,
@@ -513,8 +520,10 @@ guarded_handler! {
                                  part, and AQL answers none of that. \
                                  `undone-merge=<instant>`: a merge of this patient \
                                  with another was undone, and nobody has decided yet \
-                                 whose the documents written meanwhile are. Both are \
-                                 separated by `, `; absent when neither holds."),
+                                 whose the documents written meanwhile are. `image-missing=<count>` \
+                                 counts, on a read with `expand_multimedia=true`, the images \
+                                 the object store has lost. All are separated by `, `; absent \
+                                 when none holds."),
              ),
              example = json!(stored(examples::ehr_status(true), examples::EHR_STATUS, 2))),
             answers::MalformedVersionAtTime,
@@ -911,6 +920,13 @@ guarded_handler! {
                                  derived from \
                                  VERSION.commit_audit.time_committed.value\" \
                                  (§\"ETag and Last-Modified\")."),
+                 ("ferroehr-notices" = String,
+                  description = "OUR EXTENSION (no openEHR spec governs it): \
+                                 `image-missing=<count>` counts, on a read with \
+                                 `expand_multimedia=true`, the images the object store \
+                                 has lost; absent when it counts none. An \
+                                 image whose `uri` names another bucket is \
+                                 not counted."),
              ),
              example = json!(examples::second_version(
                  examples::EHR_STATUS,
@@ -969,6 +985,13 @@ guarded_handler! {
                                  derived from \
                                  VERSION.commit_audit.time_committed.value\" \
                                  (§\"ETag and Last-Modified\")."),
+                 ("ferroehr-notices" = String,
+                  description = "OUR EXTENSION (no openEHR spec governs it): \
+                                 `image-missing=<count>` counts, on a read with \
+                                 `expand_multimedia=true`, the images the object store \
+                                 has lost; absent when it counts none. An \
+                                 image whose `uri` names another bucket is \
+                                 not counted."),
              ),
              example = json!(examples::second_version(
                  examples::EHR_STATUS,
@@ -1319,6 +1342,13 @@ guarded_handler! {
                                     (§\"ETag and Last-Modified\"). The bare \
                                     COMPOSITION body carries no commit audit, so the \
                                     instant comes from the version metadata."),
+                    ("ferroehr-notices" = String,
+                     description = "OUR EXTENSION (no openEHR spec governs it): \
+                                    `image-missing=<count>` counts, on a read with \
+                                    `expand_multimedia=true`, the images the object store \
+                                    has lost; absent when it counts none. An \
+                                    image whose `uri` names another bucket is \
+                                    not counted."),
                 ),
                 content(
                     (serde_json::Value = "application/json", example = json!(stored(
@@ -2067,6 +2097,13 @@ guarded_handler! {
                                  should be derived from \
                                  VERSION.commit_audit.time_committed.value\" \
                                  (§\"ETag and Last-Modified\")."),
+                 ("ferroehr-notices" = String,
+                  description = "OUR EXTENSION (no openEHR spec governs it): \
+                                 `image-missing=<count>` counts, on a read with \
+                                 `expand_multimedia=true`, the images the object store \
+                                 has lost; absent when it counts none. An \
+                                 image whose `uri` names another bucket is \
+                                 not counted."),
              ),
              example = json!(examples::second_version(
                  examples::COMPOSITION,
@@ -2159,6 +2196,13 @@ guarded_handler! {
                                  should be derived from \
                                  VERSION.commit_audit.time_committed.value\" \
                                  (§\"ETag and Last-Modified\")."),
+                 ("ferroehr-notices" = String,
+                  description = "OUR EXTENSION (no openEHR spec governs it): \
+                                 `image-missing=<count>` counts, on a read with \
+                                 `expand_multimedia=true`, the images the object store \
+                                 has lost; absent when it counts none. An \
+                                 image whose `uri` names another bucket is \
+                                 not counted."),
              ),
              example = json!(examples::second_version(
                  examples::COMPOSITION,
@@ -2281,6 +2325,13 @@ guarded_handler! {
                                  \"SHOULD be included in responses for VERSION, \
                                  VERSIONED_OBJECT, or other resources that have \
                                  versioning or unique state identifiers\")."),
+                 ("ferroehr-notices" = String,
+                  description = "OUR EXTENSION (no openEHR spec governs it): \
+                                 `image-missing=<count>` counts, on a read with \
+                                 `expand_multimedia=true`, the images the object store \
+                                 has lost; absent when it counts none. An \
+                                 image whose `uri` names another bucket is \
+                                 not counted."),
              ),
              example = json!(stored(examples::directory(), examples::DIRECTORY, 2))),
             (status = 204, description = "The addressed directory version is \
@@ -3014,6 +3065,13 @@ guarded_handler! {
                                  value should be derived from \
                                  VERSION.commit_audit.time_committed.value\" \
                                  (§\"ETag and Last-Modified\")."),
+                 ("ferroehr-notices" = String,
+                  description = "OUR EXTENSION (no openEHR spec governs it): \
+                                 `image-missing=<count>` counts, on a read with \
+                                 `expand_multimedia=true`, the images the object store \
+                                 has lost; absent when it counts none. An \
+                                 image whose `uri` names another bucket is \
+                                 not counted."),
              ),
              example = json!(stored(examples::directory(), examples::DIRECTORY, 2))),
             (status = 204, description = "The addressed version is logically \
@@ -3547,7 +3605,10 @@ guarded_handler! {
                                           system relayed where nobody judged whether it \
                                           names a professional: its grant lists no issuer \
                                           of them, or the issuer numbers devices too and \
-                                          the identifier has no type.",
+                                          the identifier has no type. \
+                                          `person-named-as-professional` marks an act that a \
+                                          system relayed with the identifier of a patient or \
+                                          a representative where the professional stands.",
              body = super::composition_notices::Notices,
              example = json!({
                  "version_uid": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1",

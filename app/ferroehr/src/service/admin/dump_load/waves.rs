@@ -48,12 +48,13 @@ impl FerroEhrService {
         done: &mut Loaded,
     ) -> Result<Vec<EhrId>, ServiceError> {
         let mut loaded = Vec::new();
-        for segment in &wave.manifest.segments {
+        for segment in &wave.manifest.ehr_segments {
             let bytes = archive.read(segment)?;
             let records: Vec<EhrRecord> =
                 serde_json::from_slice(&bytes).map_err(|e| unread_entry(wave.dir, segment, e))?;
             for record in records {
                 let ehr_id = record.ehr.id;
+                let unmarked = record.marks.is_none();
                 let known = erasure::existence(&mut *acquire(&self.pool).await?, &[ehr_id]).await?;
                 let standing = known.first().map_or(Standing::Unknown, |(_, held, at, _)| {
                     Standing::from((*held, *at))
@@ -78,6 +79,7 @@ impl FerroEhrService {
                         self.emit_extract_audit(ehr_id, EventActionCode::Create, None)
                             .await?;
                         loaded.push(ehr_id);
+                        done.marks_unknown += u64::from(unmarked);
                     }
                     done.reports.extend(report);
                 }

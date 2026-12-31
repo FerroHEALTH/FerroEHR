@@ -251,11 +251,34 @@ describe('each data type an element can hold', () => {
             uri: { value: 'https://example.org/x.png' },
         };
         expect(text(file)).toBe('Chest X-ray');
-        expect(notes(file)).toEqual(['image/png', '2,048 bytes', 'https://example.org/x.png']);
+        expect(notes(file)).toEqual(['image/png, 2,048 bytes', 'https://example.org/x.png']);
+        // The address in the CDR's object store says nothing to a reader.
+        const kept = { ...file, uri: { value: 's3://media/9f86' } };
+        expect(notes(kept)).toEqual(['image/png, 2,048 bytes']);
+        expect(text({ ...kept, alternate_text: undefined })).toBe('image/png');
+        expect(notes({ ...kept, alternate_text: undefined })).toEqual(['2,048 bytes']);
         expect(notes({ _type: 'DV_PARSABLE', value: 'x = 1', formalism: 'text/plain' })).toEqual([
             'Written as text/plain',
         ]);
         expect(text({ _type: 'DV_EHR_URI', value: 'ehr:/1' })).toBe('ehr:/1');
+    });
+
+    it('names an image the CDR keeps outside the document, and no other file', () => {
+        const image = {
+            _type: 'DV_MULTIMEDIA',
+            media_type: coded('IANA_media-types', 'image/png'),
+            uri: { value: 's3://media/9f86' },
+        };
+        const imageOf = (value: object) => {
+            const items = [{ _type: 'ELEMENT', name: { value: 'Image' }, value }];
+            const entry = { _type: 'EVALUATION', name: { value: 'Report' }, data: { _type: 'ITEM_TREE', items } };
+            const read = readComposition(JSON.stringify({ _type: 'COMPOSITION', content: [entry] }), how);
+            return read.content[0]?.entry?.lines[0]?.image;
+        };
+        expect(imageOf(image)).toBe('s3://media/9f86');
+        expect(imageOf({ ...image, uri: { value: 'https://example.org/x.png' } })).toBeUndefined();
+        expect(imageOf({ ...image, media_type: coded('IANA_media-types', 'application/pdf') })).toBeUndefined();
+        expect(imageOf({ ...image, compression_algorithm: coded('openehr', 'gzip') })).toBeUndefined();
     });
 
     it('says why an element has no value, so a null flavour is never read as one', () => {
