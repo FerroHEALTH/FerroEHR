@@ -1,0 +1,302 @@
+[
+  {
+    "sequence": 25,
+    "events": [
+      {
+        "id": "01a2cd34-28ee-7cec-b287-5be4cc4b3cf7",
+        "kind": "update",
+        "active": true,
+        "questions": [
+          {
+            "word": "open",
+            "since": "2026-12-31T17:44:50.116484Z",
+            "pseudonym": {
+              "value": "961035c7-a205-4eca-bd84-409c6ff17db1",
+              "system": "urn:oid:2.999.7.1"
+            }
+          },
+          {
+            "word": "open",
+            "since": "2026-12-31T17:44:50.115522Z",
+            "pseudonym": {
+              "value": "54a51733-4b4b-44e0-ab9b-53b4394f3477",
+              "system": "urn:oid:2.999.7.1"
+            }
+          }
+        ],
+        "pseudonyms": [
+          {
+            "value": "961035c7-a205-4eca-bd84-409c6ff17db1",
+            "system": "urn:oid:2.999.7.1"
+          }
+        ],
+        "identifiers": [
+          {
+            "value": "lisa-0001",
+            "system": "urn:oid:2.999.1.1"
+          }
+        ],
+        "replaced_by": null
+      },
+      {
+        "id": "01a2cd34-2929-7adc-ad42-f2025b0eb6c8",
+        "kind": "update",
+        "active": true,
+        "questions": [
+          {
+            "word": "open",
+            "since": "2026-12-31T17:44:50.115522Z",
+            "pseudonym": {
+              "value": "54a51733-4b4b-44e0-ab9b-53b4394f3477",
+              "system": "urn:oid:2.999.7.1"
+            }
+          },
+          {
+            "word": "open",
+            "since": "2026-12-31T17:44:50.116484Z",
+            "pseudonym": {
+              "value": "961035c7-a205-4eca-bd84-409c6ff17db1",
+              "system": "urn:oid:2.999.7.1"
+            }
+          }
+        ],
+        "pseudonyms": [
+          {
+            "value": "54a51733-4b4b-44e0-ab9b-53b4394f3477",
+            "system": "urn:oid:2.999.7.1"
+          }
+        ],
+        "identifiers": [
+          {
+            "value": "lisa-0002",
+            "system": "urn:oid:2.999.1.1"
+          }
+        ],
+        "replaced_by": null
+      }
+    ]
+  },
+  {
+    "sequence": 26,
+    "events": [
+      {
+        "id": "01a2cd34-22de-789d-9859-3d5e130c7826",
+        "kind": "update",
+        "active": true,
+        "pseudonyms": [
+          {
+            "value": "284f0856-2ec1-4357-9138-050c498316b8",
+            "system": "urn:oid:2.999.7.1"
+          }
+        ],
+        "identifiers": [
+          {
+            "value": "eva-0001",
+            "system": "urn:oid:2.999.1.1"
+          }
+        ],
+        "replaced_by": null
+      },
+      {
+        "id": "01a2cd34-28ee-7cec-b287-5be4cc4b3cf7",
+        "kind": "update",
+        "active": true,
+        "questions": [
+          {
+            "word": "open",
+            "since": "2026-12-31T17:44:50.116484Z",
+            "pseudonym": {
+              "value": "961035c7-a205-4eca-bd84-409c6ff17db1",
+              "system": "urn:oid:2.999.7.1"
+            }
+          },
+          {
+            "word": "open",
+            "since": "2026-12-31T17:44:50.115522Z",
+            "pseudonym": {
+              "value": "54a51733-4b4b-44e0-ab9b-53b4394f3477",
+              "system": "urn:oid:2.999.7.1"
+            }
+          }
+        ],
+        "pseudonyms": [
+          {
+            "value": "961035c7-a205-4eca-bd84-409c6ff17db1",
+            "system": "urn:oid:2.999.7.1"
+          }
+        ],
+        "identifiers": [
+          {
+            "value": "lisa-0001",
+            "system": "urn:oid:2.999.1.1"
+          }
+        ],
+        "replaced_by": null
+      },
+      {
+        "id": "01a2cd34-2929-7adc-ad42-f2025b0eb6c8",
+        "kind": "update",
+        "active": true,
+        "questions": [
+          {
+            "word": "open",
+            "since": "2026-12-31T17:44:50.115522Z",
+            "pseudonym": {
+              "value": "54a51733-4b4b-44e0-ab9b-53b4394f3477",
+              "system": "urn:oid:2.999.7.1"
+            }
+          },
+          {
+            "word": "open",
+            "since": "2026-12-31T17:44:50.116484Z",
+            "pseudonym": {
+              "value": "961035c7-a205-4eca-bd84-409c6ff17db1",
+              "system": "urn:oid:2.999.7.1"
+            }
+          }
+        ],
+        "pseudonyms": [
+          {
+            "value": "54a51733-4b4b-44e0-ab9b-53b4394f3477",
+            "system": "urn:oid:2.999.7.1"
+          }
+        ],
+        "identifiers": [
+          {
+            "value": "lisa-0002",
+            "system": "urn:oid:2.999.1.1"
+          }
+        ],
+        "replaced_by": null
+      },
+      {
+        "id": "01a2cd34-2c03-796f-9af0-85a3874c6f93",
+        "kind": "update",
+        "active": true,
+        "pseudonyms": [
+          {
+            "value": "05a608c4-22e9-438e-a052-e6a62c4a743b",
+            "system": "urn:oid:2.999.7.1"
+          }
+        ],
+        "identifiers": [
+          {
+            "value": "lotte-0001",
+            "system": "urn:oid:2.999.1.1"
+          },
+          {
+            "value": "lab-lotte",
+            "system": "urn:oid:2.999.1.2"
+          },
+          {
+            "value": "R-lotte-1",
+            "system": "urn:oid:2.999.1.9"
+          }
+        ],
+        "replaced_by": null
+      },
+      {
+        "id": "01a2cd34-2c30-7bbf-9537-04fbed9f4781",
+        "kind": "update",
+        "active": true,
+        "pseudonyms": [
+          {
+            "value": "e217d88b-65fa-4f5f-92f3-4af294a204e1",
+            "system": "urn:oid:2.999.7.1"
+          }
+        ],
+        "identifiers": [
+          {
+            "value": "lotte-0002",
+            "system": "urn:oid:2.999.1.1"
+          },
+          {
+            "value": "R-lotte-2",
+            "system": "urn:oid:2.999.1.9"
+          }
+        ],
+        "replaced_by": null
+      },
+      {
+        "id": "01a2cd34-2ff9-720b-945e-c00612428116",
+        "kind": "update",
+        "active": true,
+        "pseudonyms": [
+          {
+            "value": "8d062151-c290-4964-a388-7d669775b33d",
+            "system": "urn:oid:2.999.7.1"
+          }
+        ],
+        "identifiers": [
+          {
+            "value": "gijs-0001",
+            "system": "urn:oid:2.999.1.1"
+          }
+        ],
+        "replaced_by": null
+      },
+      {
+        "id": "01a2cd34-313b-751e-bb82-357cd96a4466",
+        "kind": "update",
+        "active": true,
+        "pseudonyms": [
+          {
+            "value": "b8bef769-8147-4828-9ea9-ce9d0bb940b6",
+            "system": "urn:oid:2.999.7.1"
+          }
+        ],
+        "identifiers": [
+          {
+            "value": "gijs-0002",
+            "system": "urn:oid:2.999.1.1"
+          }
+        ],
+        "replaced_by": null
+      },
+      {
+        "id": "01a2cd34-326e-7153-8e37-9fc2b979549f",
+        "kind": "update",
+        "active": true,
+        "pseudonyms": [
+          {
+            "value": "d3ce3e01-1291-4600-99e2-5b31c54e431c",
+            "system": "urn:oid:2.999.7.1"
+          }
+        ],
+        "identifiers": [
+          {
+            "value": "lab-type",
+            "system": "urn:oid:2.999.1.2"
+          },
+          {
+            "value": "R-type-1",
+            "system": "urn:oid:2.999.1.9"
+          }
+        ],
+        "replaced_by": null
+      },
+      {
+        "id": "01a2cd34-330b-7db3-827d-55bb99f0d450",
+        "kind": "update",
+        "active": true,
+        "pseudonyms": [
+          {
+            "value": "49c2a4d8-fe33-4325-a6c3-818ce9d1261b",
+            "system": "urn:oid:2.999.7.1"
+          }
+        ],
+        "identifiers": [
+          {
+            "value": "type-0002",
+            "system": "urn:oid:2.999.1.1"
+          },
+          {
+            "value": "R-type-2",
+            "system": "urn:oid:2.999.1.9"
+          }
+        ],
+        "replaced_by": null
+      }
+    ]
+  }
+]

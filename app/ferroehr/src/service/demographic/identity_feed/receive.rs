@@ -381,7 +381,8 @@ impl FerroEhrService {
     ) -> Result<(), ServiceError> {
         let mut splits = Self::splits(tx, events).await?;
         for held in question::hold(tx, events).await? {
-            let astray = plan::declared_astray(tx, &held).await?;
+            let declarers = plan::declarers(tx, &held.pseudonym()).await?;
+            let astray = plan::declared_astray(tx, &held, &declarers).await?;
             splits.extend(astray.into_iter().map(|holder| Split {
                 holder,
                 kind: "subject",
