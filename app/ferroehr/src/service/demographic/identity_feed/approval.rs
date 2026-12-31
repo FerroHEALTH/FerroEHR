@@ -250,7 +250,10 @@ impl FerroEhrService {
     ///
     /// # Errors
     /// [`ServiceError`] when a store does not answer or the audit trail refuses a record.
-    pub(super) async fn waiting_rows(&self, one: Option<Uuid>) -> Result<Vec<Waiting>, ServiceError> {
+    pub(super) async fn waiting_rows(
+        &self,
+        one: Option<Uuid>,
+    ) -> Result<Vec<Waiting>, ServiceError> {
         let mut conn = acquire(&self.demographic_pool).await?;
         let rows: Vec<Row> = sqlx::query_as(WAITING)
             .bind(one)
