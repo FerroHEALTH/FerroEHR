@@ -200,6 +200,7 @@ mod moved_document_erased;
 mod moved_import_erased;
 mod multimedia_cloud;
 mod multimedia_collected;
+mod multimedia_named_buffers;
 mod multimedia_s3;
 mod node_compact;
 mod node_header;

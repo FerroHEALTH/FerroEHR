@@ -5,7 +5,7 @@
 //! `EHR.folders`, on the write's own connection.
 //! No openEHR spec governs the schema: our own design.
 
-use sqlx::PgConnection;
+use sqlx::{PgConnection, Row as _};
 
 use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
@@ -34,6 +34,62 @@ pub async fn current_body(
         Some(row) => body_of(&row, "body"),
         None => Ok(None),
     }
+}
+
+/// The latest version of one `FOLDER` that is not deleted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CurrentFolder {
+    /// The versioned object.
+    pub vo_id: VoId,
+    /// The system that created the version.
+    pub creating_system_id: String,
+    /// Its place on the trunk.
+    pub trunk_version: i32,
+    /// Its canonical JSON text.
+    pub body: String,
+}
+
+impl CurrentFolder {
+    /// The `OBJECT_VERSION_ID` of the version (BASE `object_version_id.adoc`).
+    #[must_use]
+    pub fn version_uid(&self) -> String {
+        format!(
+            "{}::{}::{}",
+            self.vo_id, self.creating_system_id, self.trunk_version
+        )
+    }
+}
+
+/// The latest version of the `FOLDER` `vo_id`; `None` where [`current_body`]
+/// answers none.
+///
+/// # Errors
+/// As [`current_body`].
+pub async fn current_folder(
+    conn: &mut PgConnection,
+    vo_id: VoId,
+) -> Result<Option<CurrentFolder>, StorageError> {
+    let row = sqlx::query(
+        "SELECT version.body, version.creating_system_id, version.trunk_version \
+         FROM vo_head h \
+         JOIN version ON version.vo_id = h.vo_id AND version.sys_version = h.trunk_head_sys_version \
+         WHERE h.vo_id = $1",
+    )
+    .bind(vo_id)
+    .fetch_optional(conn)
+    .await?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let Some(body) = body_of(&row, "body")? else {
+        return Ok(None);
+    };
+    Ok(Some(CurrentFolder {
+        vo_id,
+        creating_system_id: row.try_get("creating_system_id")?,
+        trunk_version: row.try_get("trunk_version")?,
+        body,
+    }))
 }
 
 /// Append a new folder-hierarchy membership row for an EHR (RM ehr master04

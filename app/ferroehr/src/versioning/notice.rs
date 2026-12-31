@@ -53,6 +53,14 @@ pub enum Notice {
         /// What the validation found.
         violations: Vec<Violation>,
     },
+    /// An image the version names by the URI of this server's object store, which
+    /// does not hold it (RM `DV_MULTIMEDIA.uri`, #8712).
+    ImageMissing {
+        /// Whether the count of the answer holds it.
+        counted: bool,
+        /// The URI, as the version writes it.
+        uri: String,
+    },
     /// A relayed person act of which nobody judged whether its identifier is a
     /// professional's (EHDS Art. 13(4)): its `relay` grant lists no
     /// `professional_identifier_issuer`, or the issuer numbers devices too and the
@@ -149,6 +157,10 @@ impl std::fmt::Debug for Notice {
                 .field("template_id", template_id)
                 .field("violations", violations)
                 .finish_non_exhaustive(),
+            Self::ImageMissing { uri, .. } => f
+                .debug_struct("ImageMissing")
+                .field("uri", uri)
+                .finish_non_exhaustive(),
             Self::ProfessionalNotJudged { counted } => f
                 .debug_struct("ProfessionalNotJudged")
                 .field("counted", counted)
@@ -203,6 +215,8 @@ pub(crate) struct NoticedVersion {
 pub struct CommitNotices {
     /// The codes nobody could check.
     pub not_checked: usize,
+    /// The images the object store does not hold.
+    pub image_missing: usize,
     /// The relayed acts whose professional nobody judged.
     pub professional_not_judged: usize,
 }
@@ -215,11 +229,13 @@ impl CommitNotices {
         for notice in notices {
             match notice {
                 Notice::NotChecked { counted: true, .. } => count.not_checked += 1,
+                Notice::ImageMissing { counted: true, .. } => count.image_missing += 1,
                 Notice::ProfessionalNotJudged { counted: true } => {
                     count.professional_not_judged += 1;
                 }
                 Notice::NotChecked { .. }
                 | Notice::ProfessionalNotJudged { .. }
+                | Notice::ImageMissing { .. }
                 | Notice::TemplateMissing { .. }
                 | Notice::TemplateRefused { .. } => {}
             }
@@ -229,16 +245,17 @@ impl CommitNotices {
 
     /// Each kind with its count, as the answer names it.
     #[must_use]
-    pub const fn counts(self) -> [(&'static str, usize); 2] {
+    pub const fn counts(self) -> [(&'static str, usize); 3] {
         [
             ("not-checked", self.not_checked),
+            ("image-missing", self.image_missing),
             ("professional-not-judged", self.professional_not_judged),
         ]
     }
 }
 
 /// What the answer of an import counts over the versions it stored.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ImportNotices {
     /// The versions whose operational template this CDR does not hold.
     pub template_missing: usize,
@@ -246,6 +263,16 @@ pub struct ImportNotices {
     pub template_refused: usize,
     /// The codes nobody could check.
     pub not_checked: usize,
+    /// The images the object store does not hold.
+    pub image_missing: usize,
+    /// The references the caller may read that a `FOLDER` lost to the import
+    /// (#8603).
+    pub references_dropped: usize,
+    /// The `FOLDER`s that got a new latest version where this server judges what a
+    /// caller may read: whether another reference went is not told.
+    pub references_not_judged: usize,
+    /// The version before the import of each `FOLDER` of `references_dropped`.
+    pub former_folders: Vec<String>,
 }
 
 impl ImportNotices {
@@ -253,12 +280,16 @@ impl ImportNotices {
     pub(crate) fn of(versions: &[NoticedVersion]) -> Self {
         let mut count = Self::default();
         for version in versions {
-            count.not_checked += CommitNotices::of(&version.notices).not_checked;
+            let counted = CommitNotices::of(&version.notices);
+            count.not_checked += counted.not_checked;
+            count.image_missing += counted.image_missing;
             for notice in &version.notices {
                 match notice {
                     Notice::TemplateMissing { .. } => count.template_missing += 1,
                     Notice::TemplateRefused { .. } => count.template_refused += 1,
-                    Notice::NotChecked { .. } | Notice::ProfessionalNotJudged { .. } => {}
+                    Notice::NotChecked { .. }
+                    | Notice::ImageMissing { .. }
+                    | Notice::ProfessionalNotJudged { .. } => {}
                 }
             }
         }

@@ -61,6 +61,12 @@ static TURNS: LazyLock<Semaphore> = LazyLock::new(|| Semaphore::new(*AT_ONCE));
 pub(super) struct Checking {
     /// The versions noted without a check, for lack of their template.
     noted: Vec<NoticedVersion>,
+    /// The versions that name an image the object store does not hold.
+    images: Vec<NoticedVersion>,
+    /// The images the parties beside them name so, which keep no notice.
+    party_images: usize,
+    /// The images the import names without their bytes, held or not.
+    named_images: usize,
     /// The one task that hands the compositions to the CPU pool.
     task: JoinSet<Result<Vec<NoticedVersion>, CpuPoolError>>,
 }
@@ -147,11 +153,18 @@ impl Checking {
                 Ok(found)
             });
         }
-        Self { noted, task }
+        Self {
+            noted,
+            images: Vec::new(),
+            party_images: 0,
+            named_images: 0,
+            task,
+        }
     }
 
     /// Writes the notices of every version on `tx`, the transaction that holds
-    /// those versions, once the last check has ended; the count over all.
+    /// those versions, once the last check has ended: how many images the import names
+    /// without bringing their bytes, and the count over all.
     ///
     /// # Errors
     /// [`ServiceError::Internal`] when the runtime shuts down first, and a
@@ -159,10 +172,13 @@ impl Checking {
     pub(super) async fn recorded(
         self,
         tx: &mut PgConnection,
-    ) -> Result<ImportNotices, ServiceError> {
+    ) -> Result<(usize, ImportNotices), ServiceError> {
+        let (party_images, named_images) = (self.party_images, self.named_images);
         let found = self.found().await?;
         crate::storage::version_notice::record_imported(tx, &found).await?;
-        Ok(ImportNotices::of(&found))
+        let mut counted = ImportNotices::of(&found);
+        counted.image_missing += party_images;
+        Ok((named_images, counted))
     }
 
     /// Every version with a notice, once the last check has ended.
@@ -175,8 +191,27 @@ impl Checking {
             };
             self.noted.extend(found);
         }
-        Ok(self.noted)
+        Ok(merged(self.noted, self.images))
     }
+}
+
+/// `noted` with the notices of `more`, each version once.
+fn merged(mut noted: Vec<NoticedVersion>, more: Vec<NoticedVersion>) -> Vec<NoticedVersion> {
+    let place = |version: &NoticedVersion| {
+        (
+            version.vo_id,
+            version.creating_system_id.clone(),
+            version.tree.columns(),
+        )
+    };
+    let held: BTreeMap<_, usize> = noted.iter().map(place).zip(0..).collect();
+    for version in more {
+        match held.get(&place(&version)).and_then(|at| noted.get_mut(*at)) {
+            Some(same) => same.notices.extend(version.notices),
+            None => noted.push(version),
+        }
+    }
+    noted
 }
 
 /// What this server has of the template a composition names.
@@ -192,15 +227,19 @@ enum Held {
 
 impl FerroEhrService {
     /// Starts the check of every composition version of `containers`, beside
-    /// whatever the import does next. The templates are read here, so the check
-    /// itself waits for nothing but the processor.
+    /// whatever the import does next. The templates are read here, and the object
+    /// store is asked here for the images `containers` and `parties` name, so the
+    /// check itself waits for nothing but the processor.
     ///
     /// # Errors
-    /// A storage failure of a template's read.
+    /// A storage failure of a template's read, and as [`Self::imported_images`].
     pub(super) async fn check_beside(
         &self,
         containers: &[ImportContainer],
+        parties: &[ImportContainer],
     ) -> Result<Checking, ServiceError> {
+        let (images, named) = self.imported_images(Kind::Composition, containers).await?;
+        let (of_parties, party_named) = self.imported_images(Kind::Person, parties).await?;
         let unasked = match self.terminology_server() {
             Some(_) => Unchecked::ServerNotAsked,
             None => Unchecked::NoTerminologyServer,
@@ -267,7 +306,80 @@ impl FerroEhrService {
                 unasked,
             });
         }
-        Ok(Checking::start(noted, jobs))
+        let mut checking = Checking::start(noted, jobs);
+        checking.images = images;
+        checking.named_images = named + party_named;
+        checking.party_images = of_parties.iter().map(|party| party.notices.len()).sum();
+        Ok(checking)
+    }
+
+    /// The versions of `containers`, kept in the domain of `kind`, that name an
+    /// image by a URI of this server's object store that it does not hold, with a
+    /// notice for each, and how many images they name so at all.
+    ///
+    /// # Errors
+    /// `503` while the deletion of one runs and when the object store does not
+    /// answer; a storage failure.
+    #[cfg(feature = "multimedia")]
+    async fn imported_images(
+        &self,
+        kind: Kind,
+        containers: &[ImportContainer],
+    ) -> Result<(Vec<NoticedVersion>, usize), ServiceError> {
+        let Some(engine) = &self.multimedia else {
+            return Ok((Vec::new(), 0));
+        };
+        let mut naming: Vec<(VoId, &ImportVersion, Vec<String>)> = Vec::new();
+        let mut named = std::collections::BTreeSet::new();
+        for container in containers {
+            for version in &container.versions {
+                // NOTE: RM common master06, The Copy Operation: an import stores what the source
+                // committed, so media that do not read name no image here and refuse nothing.
+                let Ok(found) = engine.survey(&version.data) else {
+                    continue;
+                };
+                if !found.named.is_empty() {
+                    let uris = found.named.iter().map(|key| engine.store().uri_for(key));
+                    naming.push((container.vo_id, version, uris.collect()));
+                    named.extend(found.named);
+                }
+            }
+        }
+        let named: Vec<_> = named.into_iter().collect();
+        let missing = self
+            .missing_images(engine, kind, &named, &std::collections::BTreeSet::new())
+            .await?;
+        let told = naming
+            .into_iter()
+            .filter_map(|(vo_id, version, uris)| {
+                let notices: Vec<Notice> = uris
+                    .into_iter()
+                    .filter(|uri| missing.contains(uri))
+                    .map(|uri| Notice::ImageMissing { counted: true, uri })
+                    .collect();
+                (!notices.is_empty()).then(|| noticed(vo_id, version, notices))
+            })
+            .collect();
+        Ok((told, named.len()))
+    }
+
+    /// The slim twin: no object store is configured, so every URI is a reference
+    /// outside this server.
+    ///
+    /// # Errors
+    /// Infallible in this configuration.
+    #[cfg(not(feature = "multimedia"))]
+    #[expect(
+        clippy::unused_async,
+        clippy::unused_async_trait_impl,
+        reason = "signature parity with the multimedia twin, which awaits"
+    )]
+    async fn imported_images(
+        &self,
+        _kind: Kind,
+        _containers: &[ImportContainer],
+    ) -> Result<(Vec<NoticedVersion>, usize), ServiceError> {
+        Ok((Vec::new(), 0))
     }
 
     /// What this server has of the template `template_id`.

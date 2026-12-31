@@ -63,7 +63,9 @@ impl FerroEhrService {
             )
             .await?;
         // The large media go to the blob store before a connection is held.
-        let (body, served) = self.demographic_stored((kind, true), request.data).await?;
+        let (body, served) = self
+            .demographic_stored((kind, None, true), request.data)
+            .await?;
         // A create judged again can only follow a moved requirement of its own new
         // object, which nothing else writes, so it keeps no copy.
         let materials = Materials::once((change(body, envelope), audit));
@@ -112,7 +114,7 @@ impl FerroEhrService {
             .await;
         // A valid body's large media go to the blob store before a connection is held.
         let (body, served) = self
-            .demographic_stored((kind, checked.is_ok()), request.data)
+            .demographic_stored((kind, Some(vo_id), checked.is_ok()), request.data)
             .await?;
         let (resolved, unchecked) = checked.map_or_else(
             |error| (None, Some(error)),

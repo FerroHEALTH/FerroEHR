@@ -21,6 +21,7 @@ use crate::access_eval::condition::RequestAccess;
 use crate::access_eval::procedure::{Outcome, Verdict};
 use crate::error::refusal::{Clash, Missing, Refusal};
 use crate::ids::EhrId;
+use crate::service::ehr::accept::object_of;
 use crate::service::response::ResourceMeta;
 use openehr_rm::prelude::EhrStatus;
 use serde_json::Value;
@@ -365,17 +366,20 @@ impl FerroEhrService {
 
         // Request resolution and validation run before any connection is held, and
         // their refusals surface after the `If-Match` check, in pre-check order.
-        let resolved = self.resolve_write(&request, change_type::MODIFICATION, "EHR_STATUS update");
+        let mut resolved =
+            self.resolve_write(&request, change_type::MODIFICATION, "EHR_STATUS update");
         let preceding = request.preceding;
+        let target = (Some(an_ehr_id), object_of(preceding.as_ref()));
         let mut content = request.data;
         let promoted = SubjectColumns::of_body(&content)?;
         let subject = promoted.subject();
         let digest = self.care_subject_digest(subject.as_ref());
         // A valid body's large media go to the blob store before a connection is held.
-        let validated = match &resolved {
+        let validated = match &mut resolved {
             Ok(parts) => Some(
-                self.accept_body(Kind::EhrStatus, &mut content, parts.incomplete)
-                    .await?,
+                self.accept_body(Kind::EhrStatus, target, &mut content, parts.incomplete)
+                    .await?
+                    .map(|told| parts.envelope.notices = told),
             ),
             Err(_) => None,
         };
@@ -455,13 +459,15 @@ impl FerroEhrService {
         if committed.subject_moved {
             self.invalidate_ehr_access(an_ehr_id).await;
         }
-        Ok(self.version_meta(
-            an_ehr_id,
-            committed.vo_id,
-            &committed.creating_system_id,
-            committed.tree,
-            committed.time_committed,
-        ))
+        Ok(self
+            .version_meta(
+                an_ehr_id,
+                committed.vo_id,
+                &committed.creating_system_id,
+                committed.tree,
+                committed.time_committed,
+            )
+            .with_noticed([&committed]))
     }
 }
 

@@ -83,7 +83,8 @@ impl FerroEhrService {
                 committed.tree,
                 committed.time_committed,
             )
-            .with_content(committed.content_ids().into_iter().collect());
+            .with_content(committed.content_ids().into_iter().collect())
+            .with_noticed([committed]);
         ServiceResponse::new(Value::Null, meta)
     }
 

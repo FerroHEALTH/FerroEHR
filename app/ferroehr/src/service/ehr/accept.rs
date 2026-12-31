@@ -10,37 +10,56 @@
 //! keeps the canonical-JSON passes by decision (#6002). No openEHR spec governs
 //! the representation a commit is validated in: our own design.
 
+use openehr_base::prelude::ObjectVersionId;
 use openehr_rm::prelude::{EhrAccess, EhrStatus, Folder};
 use openehr_rm::v1_2::common::archetyped::archetyped::Archetyped;
 
 use super::validation::{Submitted, rm_verdict};
 use crate::error::{ServiceError, Violation};
+use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
+use crate::service::multimedia::Images;
 use crate::versioning::Kind;
 use crate::versioning::body::Body;
 use crate::versioning::notice::Notice;
+use crate::versioning::object_version_id::components;
+
+/// The object the version `preceding`, which an update names, is of.
+pub(super) fn object_of(preceding: Option<&ObjectVersionId>) -> Option<VoId> {
+    // NOTE: ITS-REST overview, Concurrency control: an id that names no version here is
+    // refused where the update is judged, so here it names no object.
+    preceding.and_then(|uid| Some(components(uid).ok()?.0))
+}
 
 impl FerroEhrService {
     /// Validates a commit body and, when it is valid, externalizes its large
-    /// media, before any connection is held.
+    /// media, before any connection is held. The write goes into `ehr_id`, `None` for
+    /// an EHR it creates, and `held` is the object it is a new version of.
     ///
     /// The outer error is the offload's, which refuses the write at once; the
-    /// inner result is the validation's, which the caller surfaces after its
-    /// own gates: a refusal, or what nobody could check.
+    /// inner result is that of the content, which the caller surfaces after its
+    /// own gates: a refusal, or what the commit tells of it.
     ///
     /// # Errors
     /// The offload's [`ServiceError`].
     pub(crate) async fn accept_body(
         &self,
         kind: Kind,
+        (ehr_id, held): (Option<EhrId>, Option<VoId>),
         body: &mut Body,
         incomplete: bool,
     ) -> Result<Result<Vec<Notice>, ServiceError>, ServiceError> {
-        let validated = self.validate_body(kind, body, incomplete).await;
-        if validated.is_ok() {
-            self.externalize_body(kind, body).await?;
+        let mut told = match self.validate_body(kind, body, incomplete).await {
+            Ok(told) => told,
+            Err(refused) => return Ok(Err(refused)),
+        };
+        let mut images = Images::of(ehr_id);
+        match self.externalize_body(kind, held, body, &mut images).await {
+            Ok(more) => told.extend(more),
+            Err(refused @ ServiceError::Unprocessable { .. }) => return Ok(Err(refused)),
+            Err(fault) => return Err(fault),
         }
-        Ok(validated)
+        Ok(Ok(told))
     }
 
     /// The validation half of [`Self::accept_body`].

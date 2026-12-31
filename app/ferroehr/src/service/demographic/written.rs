@@ -14,6 +14,7 @@ use crate::service::FerroEhrService;
 use crate::service::demographic::support;
 use crate::service::demographic::template::demographic_rules;
 use crate::service::demographic::validate::Container;
+use crate::service::multimedia::Images;
 use crate::service::response::{RawServiceResponse, ReadBody, ResourceMeta, ServiceResponse};
 use crate::service::version_update::{HeaderTags, WriteRequest};
 use crate::service::write::Resolved;
@@ -62,9 +63,7 @@ impl FerroEhrService {
         tags: Option<(VoId, &HeaderTags)>,
     ) -> Result<CommittedContribution, ServiceError> {
         // The set's large media go to the blob store before a connection is held.
-        for (_, change) in &mut changes {
-            self.externalize_change(change).await?;
-        }
+        self.externalize_set(None, &mut changes, &[]).await?;
         let mut conn = self.recorded_conn(&self.demographic_pool).await?;
         let mut tx = conn.begin().await?;
         // NOTE: our own design (#6256), from here the set may land, so the request is
@@ -137,12 +136,13 @@ impl FerroEhrService {
     /// The offload's [`ServiceError`].
     pub(super) async fn demographic_stored(
         &self,
-        (kind, offload): (Kind, bool),
+        (kind, held, offload): (Kind, Option<VoId>, bool),
         mut body: Body,
     ) -> Result<(Body, Option<Body>), ServiceError> {
         let served = (!support::commit_rewrites_body(self)).then(|| body.clone());
         if offload {
-            self.externalize_body(kind, &mut body).await?;
+            self.externalize_body(kind, held, &mut body, &mut Images::of(None))
+                .await?;
         }
         Ok((body, served))
     }

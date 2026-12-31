@@ -28,6 +28,7 @@ use crate::api::ehr::EhrObjectType;
 use crate::api::item_tags;
 use crate::negotiate;
 use crate::overview::error::RestError;
+use crate::overview::negotiate::notices::set_notices;
 use crate::overview::negotiate::resource::{Stored, Tree};
 use crate::overview::version_id::{parse_ehr_id, parse_version_uid, require_if_match};
 use crate::state::AppState;
@@ -176,6 +177,7 @@ pub(crate) async fn update(state: AppState, parts: RequestParts) -> Result<Respo
                 })
                 .await;
             item_tags::echo_written(&mut resp, &tags);
+            set_notices(&mut resp, &state.config().api.extensions_path(), &meta);
             Ok(resp)
         }
         Err(e @ ServiceError::VersionConflict(_)) => {

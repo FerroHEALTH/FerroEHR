@@ -311,9 +311,8 @@ async fn write_contribution(
     mut write: ContributionWrite<'_>,
 ) -> Result<CommittedContribution, ServiceError> {
     // The set's large media go to the blob store before a connection is held.
-    for (_, change) in &mut write.changes {
-        cx.externalize_change(change).await?;
-    }
+    cx.externalize_set(ehr_id, &mut write.changes, &write.attests)
+        .await?;
     if let Some(outcome) = commit_member_set(cx, ehr_id, party_only, &mut write).await? {
         return Ok(outcome);
     }
