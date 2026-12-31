@@ -459,8 +459,9 @@ pub(crate) async fn shared_number_rows(pool: &sqlx::PgPool, count: i64) {
     let mut noted = 0;
     for _ in 0..50 {
         noted = sqlx::query_scalar(
-            "SELECT count(*) FROM audit.audit_event \
-             WHERE binding_detail -> 'patient-number' = '[\"shared\"]'::jsonb",
+            "SELECT count(*) FROM audit.access_trail \
+             WHERE binding_detail -> 'patient-number' = '[\"shared\"]'::jsonb \
+             AND summary IS NULL",
         )
         .fetch_one(pool)
         .await
