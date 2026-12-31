@@ -40,7 +40,7 @@ async fn person(svc: &FerroEhrService, one: &Patient, identifiers: &[(&str, &str
 async fn carries(db: &testkit::TestDb, person: Uuid) -> Vec<String> {
     sqlx::query_scalar(
         "SELECT identifier_type || ' ' || value FROM party.binding_patient_identifier \
-         WHERE holder_id = $1 ORDER BY 1",
+         WHERE holder_id = $1 ORDER BY 1 COLLATE \"C\"",
     )
     .bind(person)
     .fetch_all(&db.pool())
@@ -60,7 +60,7 @@ async fn a_number_is_added_beside_the_sign_in_and_the_user_name() {
     let db = testkit::db().await.expect("testkit database");
     let svc = consumer(&db).await;
     let eva = Patient::registered(&svc).await;
-    let held = [(LOGIN, "sub-1", "login"), (LOGIN, "eva", "userName")];
+    let held = [(LOGIN, "sub-1", "login"), (LOGIN, "eva", "scim_user_name")];
     let own = person(&svc, &eva, &held).await;
     let notice = states(&eva.pix, &["NAT-1"], &[&eva.pseudonym]);
 
@@ -68,7 +68,7 @@ async fn a_number_is_added_beside_the_sign_in_and_the_user_name() {
 
     assert_eq!(
         carries(&db, own).await,
-        ["NI NAT-1", "login sub-1", "userName eva"]
+        ["NI NAT-1", "login sub-1", "scim_user_name eva"]
     );
     assert_eq!(listed, Vec::<String>::new());
     assert_eq!(trc(&svc, NATIONAL, "NAT-1").await.len(), 1, "their record");
@@ -152,6 +152,11 @@ async fn a_policy_party_stays_as_it_is_and_is_listed_by_kind() {
     let svc = consumer(&db).await;
     let eva = Patient::registered(&svc).await;
     let own = person(&svc, &eva, &[(NATIONAL, "NAT-OLD", "NI")]).await;
+    let known = states(&eva.pix, &["NAT-OLD"], &[&eva.pseudonym]);
+    assert_eq!(
+        worked_in(&svc, "known", &[known]).await,
+        Vec::<String>::new()
+    );
     sqlx::query("UPDATE party.vo_head SET policy_party_at = now() WHERE vo_id = $1")
         .bind(own)
         .execute(&db.pool())
@@ -163,7 +168,7 @@ async fn a_policy_party_stays_as_it_is_and_is_listed_by_kind() {
         states(&ben.pix, &["NAT-BEN"], &[&ben.pseudonym]),
     ];
 
-    let listed = worked_in(&svc, "first", &notices).await;
+    let listed = worked_in(&svc, "second", &notices).await;
 
     assert_eq!(listed, ["protected-person"]);
     assert_eq!(carries(&db, own).await, ["NI NAT-OLD"]);
