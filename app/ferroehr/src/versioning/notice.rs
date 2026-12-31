@@ -61,6 +61,12 @@ pub enum Notice {
         /// Whether the count of the commit's answer holds it.
         counted: bool,
     },
+    /// A relayed act that names a patient or a representative, by the type of
+    /// their identifier, where the professional stands.
+    PersonNamedAsProfessional {
+        /// Whether the count of the commit's answer holds it.
+        counted: bool,
+    },
 }
 
 /// One finding of the validation of an imported version.
@@ -153,6 +159,10 @@ impl std::fmt::Debug for Notice {
                 .debug_struct("ProfessionalNotJudged")
                 .field("counted", counted)
                 .finish(),
+            Self::PersonNamedAsProfessional { counted } => f
+                .debug_struct("PersonNamedAsProfessional")
+                .field("counted", counted)
+                .finish(),
         }
     }
 }
@@ -205,6 +215,9 @@ pub struct CommitNotices {
     pub not_checked: usize,
     /// The relayed acts whose professional nobody judged.
     pub professional_not_judged: usize,
+    /// The relayed acts that name a patient or a representative as the
+    /// professional.
+    pub person_named_as_professional: usize,
 }
 
 impl CommitNotices {
@@ -218,8 +231,12 @@ impl CommitNotices {
                 Notice::ProfessionalNotJudged { counted: true } => {
                     count.professional_not_judged += 1;
                 }
+                Notice::PersonNamedAsProfessional { counted: true } => {
+                    count.person_named_as_professional += 1;
+                }
                 Notice::NotChecked { .. }
                 | Notice::ProfessionalNotJudged { .. }
+                | Notice::PersonNamedAsProfessional { .. }
                 | Notice::TemplateMissing { .. }
                 | Notice::TemplateRefused { .. } => {}
             }
@@ -229,10 +246,14 @@ impl CommitNotices {
 
     /// Each kind with its count, as the answer names it.
     #[must_use]
-    pub const fn counts(self) -> [(&'static str, usize); 2] {
+    pub const fn counts(self) -> [(&'static str, usize); 3] {
         [
             ("not-checked", self.not_checked),
             ("professional-not-judged", self.professional_not_judged),
+            (
+                "person-named-as-professional",
+                self.person_named_as_professional,
+            ),
         ]
     }
 }
@@ -258,7 +279,9 @@ impl ImportNotices {
                 match notice {
                     Notice::TemplateMissing { .. } => count.template_missing += 1,
                     Notice::TemplateRefused { .. } => count.template_refused += 1,
-                    Notice::NotChecked { .. } | Notice::ProfessionalNotJudged { .. } => {}
+                    Notice::NotChecked { .. }
+                    | Notice::ProfessionalNotJudged { .. }
+                    | Notice::PersonNamedAsProfessional { .. } => {}
                 }
             }
         }

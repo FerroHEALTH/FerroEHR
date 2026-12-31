@@ -64,8 +64,45 @@ How to move a running deployment to a new release, and how long a release is sup
   system's identifier needs the type `device`, as FerroBRIDGE writes it. One of such an
   issuer without a type is stored with `professional-not-judged=1`. When no grant of the
   client lists the issuer for devices, one without a type counts as a professional's.
-  Patients and their representatives who write through such a facade count as professionals
-  too when their issuer is in the list, as they did before.
+  An identifier of the type `Patient` or `RelatedPerson` names no professional either.
+
+  **When patients or their representatives write through the system**, such as through a FHIR
+  facade, their documents name them where the professional stands. v6.0.0-rc22 stores them as
+  before, with `ferroehr-notices: person-named-as-professional=1`. FerroEHR 6.0.0 refuses
+  them with `422`. Before you go there:
+
+  1. Give the `ROLE` of the system a `commit_composition` capability with the origin `person`.
+     It lists no issuer and needs the facilities of the first one only where such a document
+     names a facility.
+  2. Run a release of the system that writes the patient as a `PARTY_SELF` and a representative
+     as a `PARTY_RELATED` with the relationship. The notice then stays away.
+
+  These two queries give the documents of the relay that name a patient or a representative,
+  the first as the composer and the second as a performer:
+
+  <!-- relay-persons -->
+  ```text
+  SELECT e/ehr_id/value AS ehr, c/uid/value AS document,
+    v/commit_audit/time_committed/value AS stored
+  FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c
+  WHERE v/commit_audit/committer/name = 'lab-relay'
+    AND (c/composer/identifiers/type = 'Patient' OR c/composer/identifiers/type = 'RelatedPerson')
+  ORDER BY v/commit_audit/time_committed/value
+  ```
+
+  <!-- relay-persons -->
+  ```text
+  SELECT e/ehr_id/value AS ehr, c/uid/value AS document,
+    v/commit_audit/time_committed/value AS stored
+  FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c
+  WHERE v/commit_audit/committer/name = 'lab-relay'
+    AND (c/context/participations/performer/identifiers/type = 'Patient'
+      OR c/context/participations/performer/identifiers/type = 'RelatedPerson')
+  ORDER BY v/commit_audit/time_committed/value
+  ```
+
+  They read the latest version of each document and miss an identifier without a type. A
+  document that also names a clinician is right as it is.
 
   **Find what stands under a system already.** This query gives the documents of the relay
   that name a system as the composer:

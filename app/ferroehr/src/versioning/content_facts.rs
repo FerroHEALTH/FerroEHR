@@ -33,6 +33,8 @@ pub(crate) struct ContentFacts<'a> {
     pub(crate) feeder_system_id: Option<&'a str>,
     /// The `(issuer, id)` identifiers of the facility the COMPOSITION names.
     pub(crate) facility: Vec<(&'a str, &'a str)>,
+    /// Whether it names a facility at all, by an identifier or by a name alone.
+    pub(crate) has_facility: bool,
     /// Where that facility sits: `EVENT_CONTEXT.health_care_facility`, or with
     /// no context `feeder_audit.originating_system_audit.location`.
     pub(crate) facility_path: &'static str,
@@ -74,17 +76,9 @@ impl<'a> ContentFacts<'a> {
             .as_ref()
             .map(|feeder| feeder.originating_system_audit.as_ref());
         let (facility, facility_path) = match composition.context.as_ref() {
-            Some(context) => (
-                context
-                    .health_care_facility
-                    .as_deref()
-                    .map_or_default(identified),
-                CONTEXT_FACILITY,
-            ),
+            Some(context) => (context.health_care_facility.as_deref(), CONTEXT_FACILITY),
             None => (
-                origin
-                    .and_then(|details| details.location.as_deref())
-                    .map_or_default(identified),
+                origin.and_then(|details| details.location.as_deref()),
                 FEEDER_FACILITY,
             ),
         };
@@ -103,7 +97,8 @@ impl<'a> ContentFacts<'a> {
             composer_ref_type,
             composer_identifiers,
             feeder_system_id: origin.map(|details| details.system_id.as_str()),
-            facility,
+            facility: facility.map_or_default(identified),
+            has_facility: facility.is_some(),
             facility_path,
             performer_identifiers,
         }
@@ -134,6 +129,7 @@ impl<'a> ContentFacts<'a> {
                 .pointer("/feeder_audit/originating_system_audit/system_id")
                 .and_then(Value::as_str),
             facility: identifiers(facility).collect(),
+            has_facility: facility.is_some_and(|facility| !facility.is_null()),
             facility_path,
             performer_identifiers,
         }

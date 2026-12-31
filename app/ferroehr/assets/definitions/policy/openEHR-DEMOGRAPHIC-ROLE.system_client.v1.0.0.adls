@@ -74,7 +74,7 @@ definition
                             ELEMENT[id17] occurrences matches {0..1} matches {
                                 value matches { DV_TEXT[id37] }
                             }
-                            ELEMENT[id18] occurrences matches {0..2} matches {
+                            ELEMENT[id18] occurrences matches {0..3} matches {
                                 value matches { DV_CODED_TEXT[id38] }
                             }
                             ELEMENT[id19] occurrences matches {0..*} matches {
@@ -109,7 +109,7 @@ terminology
             ["id15"] = <text = <"Not before"> description = <"The instant before which the grant does not hold, for a bound finer than the day of time_validity.">>
             ["id16"] = <text = <"Not after"> description = <"The instant after which the grant does not hold, for a bound finer than the day of time_validity.">>
             ["id17"] = <text = <"Authorisation reference"> description = <"The reference of the decision that authorised the grant, such as a change ticket or a processing agreement.">>
-            ["id18"] = <text = <"Origin"> description = <"Where the data the system commits comes from: openehr_access::relay, data other systems recorded, or openehr_access::device, data a device measured.">>
+            ["id18"] = <text = <"Origin"> description = <"Where the data the system commits comes from: openehr_access::relay, data other systems recorded, openehr_access::device, data a device measured, or openehr_access::person, what a natural person or their representative inserted.">>
             ["id19"] = <text = <"Subject namespace"> description = <"The EHR_STATUS.subject.external_ref.namespace of the EHRs an import or export grant reaches.">>
             ["id20"] = <text = <"Professional identifier issuer"> description = <"An issuer of the identifiers of the health professionals whose acts the system relays.">>
         >

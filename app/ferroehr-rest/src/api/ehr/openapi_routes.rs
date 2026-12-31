@@ -3521,7 +3521,10 @@ guarded_handler! {
                                           system relayed where nobody judged whether it \
                                           names a professional: its grant lists no issuer \
                                           of them, or the issuer numbers devices too and \
-                                          the identifier has no type.",
+                                          the identifier has no type. \
+                                          `person-named-as-professional` marks an act that a \
+                                          system relayed with the identifier of a patient or \
+                                          a representative where the professional stands.",
              body = super::composition_notices::Notices,
              example = json!({
                  "version_uid": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1",

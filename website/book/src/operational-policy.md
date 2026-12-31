@@ -242,9 +242,10 @@ in the element's `name`:
 | `issuer` | In a `facility` `CLUSTER`: the issuer of the facility identifier |
 | `identifier` | In a `facility` `CLUSTER`: the facility identifier |
 | `identifier_prefix` | In a `facility` `CLUSTER`: a prefix every facility identifier it covers starts with |
-| `origin` | `relay` or `device`, as a `DV_CODED_TEXT` of this terminology or as a `DV_TEXT` |
+| `origin` | `relay`, `device` or `person`, as a `DV_CODED_TEXT` of this terminology or as a `DV_TEXT` |
 | `relay` | As an `origin`: the grant commits relayed records of a person's act, such as HL7 v2 |
 | `device` | As an `origin`: the grant commits a device's registrations, which no person made |
+| `person` | As an `origin`: the grant commits what a patient or their representative inserted (EHDS Art. 5) |
 | `device_identifier_issuer` | The issuer of a device identifier a `device` grant may name as its composer |
 | `professional_identifier_issuer` | An issuer of the identifiers of the professionals a `relay` grant may name, one element per issuer |
 | `subject_namespace` | The `EHR_STATUS.subject.external_ref.namespace` of the EHRs it touches, as a `DV_TEXT`; or the `DV_CODED_TEXT` `no_subject_namespace` of this terminology for the EHRs whose subject has no `external_ref` |
@@ -758,6 +759,19 @@ the two apart, so the identifier of a system needs the type `device`. Under an i
 that a grant of the client also lists as a `device_identifier_issuer`, an identifier
 without a type is stored with the notice below. Under any other listed issuer it counts
 as a professional's.
+
+What a patient or their representative inserted is an act of its own. The RM names the
+patient as a `PARTY_SELF` and a representative as a `PARTY_RELATED` with the coded
+relationship, so a system writes the composer that way and needs a capability with the
+origin `person`. Without it the answer is `403`. Such a document needs no facility,
+because no provider registered it. A facility it does name is one of the grant. Under a
+`relay` grant it is stored where a performer is a professional of a listed issuer.
+
+An identifier of the type `Patient` or `RelatedPerson` names no professional, also under
+a listed issuer. In this candidate such a document is stored as before and answers
+`ferroehr-notices: person-named-as-professional=1`. FerroEHR 6.0.0 refuses it with `422`.
+An identifier without a type can hide a patient, because nothing tells whose it is: have
+the system write the type.
 
 A `relay` grant that an earlier release candidate stored has no
 `professional_identifier_issuer`. In this candidate it goes on: any identifier

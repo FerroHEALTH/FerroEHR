@@ -4,7 +4,8 @@
 //! The checks on what a system caller commits: only a client whose `ACTOR`
 //! performs a `ROLE` granting `commit_composition` commits into an EHR, and
 //! each COMPOSITION names a facility of that grant and is either a device act
-//! of a `device` grant or a relayed person act of a `relay` grant. Which
+//! of a `device` grant, a relayed person act of a `relay` grant or what a
+//! natural person inserted under a `person` grant. Which
 //! templates any caller may commit is a rule of the controller's
 //! `ACCESS_POLICY`, which the access evaluator applies to the committed
 //! version ([`crate::versioning::restriction`]).
@@ -15,7 +16,8 @@
 //! EHDS Art. 13(4) (`docs/law/eu/ehds/text.html`) asks the record to
 //! "identify the health professional and healthcare provider that carried out
 //! such registration or update", so the server checks the facility and never
-//! fills it. RM `COMPOSITION.composer` is "The person primarily responsible
+//! fills it, but for what a natural person or their representative inserts,
+//! which no provider registered (EHDS Art. 5). RM `COMPOSITION.composer` is "The person primarily responsible
 //! for the content of the Composition" (`org.openehr.rm.composition.composition.adoc`);
 //! `EVENT_CONTEXT.health_care_facility` names the facility of the event, and
 //! `FEEDER_AUDIT_DETAILS.location` the "particular site/facility within an
@@ -40,7 +42,7 @@ use serde_json::Value;
 use crate::error::{ServiceError, Violation};
 use crate::party_binding::grants::capabilities::{Capabilities, Credentials, Grant};
 use crate::party_binding::grants::operation::{
-    DEVICE, DEVICE_IDENTIFIER_ISSUER, FACILITY_PARTS, ORIGIN, Operation,
+    DEVICE, DEVICE_IDENTIFIER_ISSUER, FACILITY_PARTS, ORIGIN, Operation, PERSON,
     PROFESSIONAL_IDENTIFIER_ISSUER, RELAY, SCOPES,
 };
 use crate::versioning::Kind;
@@ -114,6 +116,9 @@ fn judge(
         .filter(|grant| device_act(*grant, facts))
         .collect();
     if devices.is_empty() {
+        if inserted_by_a_person(facts) {
+            return judge_inserted(grants, facts);
+        }
         return judge_relayed(grants, facts);
     }
     let devices = of_origin(&devices, DEVICE);
@@ -126,11 +131,47 @@ fn judge(
     admit_facility(&devices, facts).map(|()| None)
 }
 
+/// Whether the patient (`PARTY_SELF`) or somebody related to them
+/// (`PARTY_RELATED`) composed what `facts` are of.
+fn inserted_by_a_person(facts: &ContentFacts<'_>) -> bool {
+    matches!(facts.composer_type, Some("PARTY_SELF" | "PARTY_RELATED"))
+}
+
+/// Judges what a natural person or their representative composed against the
+/// `commit_composition` grants `grants`.
+///
+/// A `person` grant admits it. It needs no facility, and one it names is one of
+/// the grant. A `relay` grant admits it where a performer is a professional.
+fn judge_inserted(
+    grants: &[Credentials<'_>],
+    facts: &ContentFacts<'_>,
+) -> Result<Option<Notice>, ServiceError> {
+    let persons = of_origin(grants, PERSON);
+    let judged = if persons.is_empty() {
+        Err(ServiceError::not_permitted(
+            "a COMPOSITION whose composer is a PARTY_SELF or a PARTY_RELATED is what the patient \
+             or a representative inserted (EHDS Art. 5), which a system client commits only under \
+             a commit_composition grant whose origin is person",
+        ))
+    } else if facts.has_facility {
+        admit_facility(&persons, facts)
+    } else {
+        Ok(())
+    };
+    match judged {
+        Ok(()) => Ok(None),
+        Err(refused) if facts.performer_identifiers.is_empty() => Err(refused),
+        Err(refused) => judge_relayed(grants, facts).map_err(|_| refused),
+    }
+}
+
 /// Judges a person's act against the `commit_composition` grants `grants`.
 ///
 /// A professional is named by an identifier of an issuer the grant lists as a
-/// `professional_identifier_issuer`, and never by one of the type `device`. A
-/// grant without a list admits any identifier with an issuer. The act carries a
+/// `professional_identifier_issuer`, and never by one of the type `device`,
+/// `Patient` or `RelatedPerson`. A grant without a list admits any identifier with
+/// an issuer. The act carries a notice of its own where only the type `Patient` or
+/// `RelatedPerson` stands in the professional's place. The act carries a
 /// notice where nobody judged whether it names a professional: under a grant
 /// without a list, and where the issuer numbers devices too and the identifier has no type.
 fn judge_relayed(
@@ -148,22 +189,31 @@ fn judge_relayed(
     let acting = acting(facts);
     let people: Vec<(&str, bool)> = acting
         .iter()
-        .filter(|identifier| !names_device(identifier))
+        .filter(|identifier| !names_device(identifier) && !names_person(identifier))
         .filter_map(|identifier| Some((issuer_of(identifier)?, is_typed(identifier))))
         .collect();
-    // TODO(#8816): a grant without a list names nobody in 6.0.0, so `unlisted` goes.
-    let is_issued = acting.iter().any(|identifier| identifier.issuer.is_some());
-    let (unlisted, listing): (Vec<_>, Vec<_>) = relays
-        .into_iter()
-        .partition(|grant| grant.texts(PROFESSIONAL_IDENTIFIER_ISSUER).is_empty() && is_issued);
-    let naming: Vec<Credentials<'_>> = listing
-        .into_iter()
-        .filter(|grant| people.iter().any(|(issuer, _)| lists(*grant, issuer)))
+    let persons: Vec<&str> = acting
+        .iter()
+        .filter(|identifier| names_person(identifier))
+        .filter_map(issuer_of)
         .collect();
-    if naming.is_empty() && unlisted.is_empty() {
+    let is_issued = acting.iter().any(|identifier| identifier.issuer.is_some());
+    let (naming, rest): (Vec<_>, Vec<_>) = relays
+        .into_iter()
+        .partition(|grant| people.iter().any(|(issuer, _)| lists(*grant, issuer)));
+    // TODO(#8816): in 6.0.0 a grant without a list names nobody and a person's identifier
+    // stands for no professional, so `standing` goes.
+    let standing: Vec<Credentials<'_>> = rest
+        .into_iter()
+        .filter(|grant| {
+            let is_unlisted = grant.texts(PROFESSIONAL_IDENTIFIER_ISSUER).is_empty();
+            (is_unlisted && is_issued) || persons.iter().any(|issuer| lists(*grant, issuer))
+        })
+        .collect();
+    if naming.is_empty() && standing.is_empty() {
         return Err(names_nobody(&acting));
     }
-    if unlisted.is_empty() || covered(&naming, facts).is_some() {
+    if standing.is_empty() || covered(&naming, facts).is_some() {
         admit_facility(&naming, facts)?;
         let numbers_devices = |issuer: &str| {
             grants
@@ -175,8 +225,12 @@ fn judge_relayed(
         });
         return Ok((!is_judged).then_some(Notice::ProfessionalNotJudged { counted: true }));
     }
-    admit_facility(&unlisted, facts)?;
-    Ok(Some(Notice::ProfessionalNotJudged { counted: true }))
+    admit_facility(&standing, facts)?;
+    Ok(Some(if people.is_empty() && !persons.is_empty() {
+        Notice::PersonNamedAsProfessional { counted: true }
+    } else {
+        Notice::ProfessionalNotJudged { counted: true }
+    }))
 }
 
 /// Whether `grant` lists `issuer` as a `professional_identifier_issuer`.
@@ -189,6 +243,14 @@ fn lists(grant: Credentials<'_>, issuer: &str) -> bool {
 /// Whether `identifier` says that it is a device's: it has the type `device`.
 fn names_device(identifier: &Identifier<'_>) -> bool {
     identifier.kind == Some(DEVICE)
+}
+
+/// Whether `identifier` says that it is a natural person's or their
+/// representative's: it has the type `Patient` or `RelatedPerson`, the FHIR
+/// resource a `fhirUser` names them by (SMART App Launch 2.2.0, Scopes and Launch
+/// Context).
+fn names_person(identifier: &Identifier<'_>) -> bool {
+    matches!(identifier.kind, Some("Patient" | "RelatedPerson"))
 }
 
 /// Whether `identifier` says what it identifies.
@@ -217,13 +279,19 @@ fn names_nobody(acting: &[Identifier<'_>]) -> ServiceError {
     if acting.iter().any(names_device) {
         detail.push_str("; an identifier of the type device names a system");
     }
-    let mut people = acting.iter().filter(|identifier| !names_device(identifier));
+    if acting.iter().any(names_person) {
+        detail
+            .push_str("; an identifier of the type Patient or RelatedPerson names no professional");
+    }
+    let is_another =
+        |identifier: &&Identifier<'_>| !names_device(identifier) && !names_person(identifier);
+    let mut people = acting.iter().filter(is_another);
     if people.any(|identifier| issuer_of(identifier).is_none()) {
         detail.push_str("; an identifier without an issuer names nobody");
     }
     let unlisted: BTreeSet<&str> = acting
         .iter()
-        .filter(|identifier| !names_device(identifier))
+        .filter(is_another)
         .filter_map(issuer_of)
         .collect();
     if !unlisted.is_empty() {
@@ -576,9 +644,12 @@ mod tests {
         performed["context"]["participations"] =
             json!([{ "performer": party("urn:oid:2.999.5", "hp-1") }]);
         assert_eq!(judge(&relay, &performed).ok(), Some(None));
-        for nobody in [nameless, json!({ "_type": "PARTY_SELF" })] {
-            assert!(!refusal(judge(&relay, &at_ward(&nobody))).contains("; "));
-        }
+        assert!(!refusal(judge(&relay, &at_ward(&nameless))).contains("; "));
+        let own = at_ward(&json!({ "_type": "PARTY_SELF" }));
+        assert!(matches!(
+            judge(&relay, &own),
+            Err(ServiceError::Forbidden(_))
+        ));
     }
 
     /// The text of the refusal says of each identifier why it does not count, and
