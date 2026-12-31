@@ -128,7 +128,7 @@ pub const RELAY: &str = "relay";
 pub const DEVICE: &str = "device";
 
 /// The origin of what a natural person or their representative inserted (EHDS
-/// Art. 5): an [`ORIGIN`] of a `commit_composition` grant.
+/// Art. 5), COMPOSITIONs alone: an [`ORIGIN`] of a `commit_composition` grant.
 pub const PERSON: &str = "person";
 
 /// The code naming the element whose text is the issuer of a device

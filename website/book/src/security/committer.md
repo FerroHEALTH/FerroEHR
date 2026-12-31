@@ -168,7 +168,7 @@ governs who may name whom as composer.
 | An attestation from a patient, a representative, a system caller, an external caller or an unbound caller | `403`; only a person bound to a professional `PERSON` attests (RM common master04 §Attestation, "an explicit signing by one healthcare agent"; limiting it to professionals is FerroEHR's reading) |
 | A commit by an undeclared system client | `403` |
 | A system COMPOSITION outside its `writes`, a professional's act from a client that is not `relay`, or a patient's or representative's act from one that is not `person` | `403` |
-| A change by a `person` client of what a health professional inserted or changed | `403` |
+| A change by a `person` client of what a health professional inserted or changed, or its write of a `FOLDER`, an `EHR_STATUS` or item tags | `403` |
 | A `relay` or `device` COMPOSITION without a facility of its grant, a `person` one that names another, a `PARTY_SELF` composer whose `external_ref` names another than the EHR's subject, a relay act naming no professional, or an organisation `composer` | `422` naming the element |
 | A patient-context token's demographic write | `403` |
 | An import of a version whose committer names a local party, from a system no `creating_system` element of the importer's import grant names | `403` |

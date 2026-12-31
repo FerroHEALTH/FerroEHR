@@ -166,7 +166,8 @@ impl FerroEhrService {
     /// one identity twice;
     /// [`ServiceError::VersionConflict`] when `if_match` names another state
     /// of the collection than [`tags_state`] gives it;
-    /// [`ServiceError::Restricted`] as [`refuse_tagging_others`];
+    /// [`ServiceError::Restricted`] as [`refuse_tagging_others`] and
+    /// [`crate::versioning::system::admit_tags`];
     /// [`ServiceError::Database`] on a storage failure.
     pub(in crate::service) async fn replace_tags(
         &self,
@@ -182,6 +183,7 @@ impl FerroEhrService {
         let target_version = self
             .ensure_tag_target(ehr_id, target_vo_id, target_version, target_type)
             .await?;
+        crate::versioning::system::admit_tags()?;
         refuse_tagging_others(&self.pool, target_vo_id, target_version.as_ref()).await?;
         let target_version = target_version.as_ref();
         let new_tags = accepted_tags(
@@ -252,8 +254,9 @@ impl FerroEhrService {
     ///
     /// # Errors
     /// [`ServiceError::Unprocessable`] when a tag violates `Inv_key_valid` or
-    /// `Inv_value_valid`, or a list holds one identity twice; the storage and
-    /// identifier faults of the write.
+    /// `Inv_value_valid`, or a list holds one identity twice; the refusal of
+    /// [`crate::versioning::system::admit_tags`]; the storage and identifier faults of
+    /// the write.
     pub(in crate::service) async fn store_header_tags(
         &self,
         tx: &mut sqlx::PgConnection,
@@ -264,7 +267,10 @@ impl FerroEhrService {
             return Ok(());
         }
         let owner = match ehr_id {
-            Some(ehr_id) => ehr_owner_ref(ehr_id),
+            Some(ehr_id) => {
+                crate::versioning::system::admit_tags()?;
+                ehr_owner_ref(ehr_id)
+            }
             None => party_owner_ref(&self.effective_system_id())?,
         };
         let (vo_id, kind) = (committed.vo_id, committed.kind.as_str());
@@ -347,7 +353,8 @@ impl FerroEhrService {
     ///
     /// # Errors
     /// [`ServiceError::NotFound`] when no such tag exists on the target;
-    /// [`ServiceError::Restricted`] as [`refuse_tagging_others`];
+    /// [`ServiceError::Restricted`] as [`refuse_tagging_others`] and
+    /// [`crate::versioning::system::admit_tags`];
     /// [`ServiceError::Database`] on a storage failure.
     pub(in crate::service) async fn delete_tag(
         &self,
@@ -365,6 +372,7 @@ impl FerroEhrService {
         let target_version = self
             .ensure_tag_target(ehr_id, target_vo_id, target_version, target_type)
             .await?;
+        crate::versioning::system::admit_tags()?;
         refuse_tagging_others(&self.pool, target_vo_id, target_version.as_ref()).await?;
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await?;

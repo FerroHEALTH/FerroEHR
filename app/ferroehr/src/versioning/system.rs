@@ -34,7 +34,6 @@
 
 use crate::versioning::body::Body;
 use crate::versioning::content_facts::{ContentFacts, Identifier, names_person};
-use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use sqlx::PgConnection;
@@ -51,18 +50,21 @@ use crate::versioning::notice::Notice;
 use crate::versioning::{Kind, person};
 
 mod facility;
+mod refusal;
 
 use facility::{admit_facility, covered};
+use refusal::{beyond_documents, names_nobody};
 
 /// The capabilities of the request's system caller for a commit of `kind`,
 /// when the commit is a COMPOSITION's; `None` for a commit no system caller
 /// makes, one of a demographic kind, or a granted client's commit of another
-/// EHR kind.
+/// EHR kind. `is_first` says that the commit creates the object: the EHR a client
+/// opens has its first `EHR_STATUS` and `EHR_ACCESS`.
 ///
 /// # Errors
 /// [`ServiceError::Forbidden`] (`403`) for a system caller holding no
-/// `commit_composition` grant.
-fn composing_grants(kind: Kind) -> Result<Option<Arc<Capabilities>>, ServiceError> {
+/// `commit_composition` grant, and the refusal of [`beyond_documents`].
+fn composing_grants(kind: Kind, is_first: bool) -> Result<Option<Arc<Capabilities>>, ServiceError> {
     let Some(identity) = crate::versioning::committer::current_committer() else {
         return Ok(None);
     };
@@ -77,7 +79,38 @@ fn composing_grants(kind: Kind) -> Result<Option<Arc<Capabilities>>, ServiceErro
              openehr_access::commit_composition",
         ));
     }
-    Ok((kind == Kind::Composition).then_some(capabilities))
+    if kind == Kind::Composition {
+        return Ok(Some(capabilities));
+    }
+    let is_opening = is_first && matches!(kind, Kind::EhrStatus | Kind::EhrAccess);
+    if !is_opening && commits_for_persons_alone(&capabilities) {
+        return Err(beyond_documents(kind.as_str()));
+    }
+    Ok(None)
+}
+
+/// Whether every origin the `commit_composition` grants of `capabilities` name is
+/// `person`.
+fn commits_for_persons_alone(capabilities: &Capabilities) -> bool {
+    let mut origins = capabilities
+        .of(Operation::CommitComposition)
+        .flat_map(|grant| grant.credentials().words(ORIGIN))
+        .peekable();
+    origins.peek().is_some() && origins.all(|origin| origin == PERSON)
+}
+
+/// Admits the item tags the request's system caller writes in an EHR; any other
+/// caller passes.
+///
+/// # Errors
+/// [`ServiceError::Forbidden`] (`403`), the refusal of [`beyond_documents`].
+pub(crate) fn admit_tags() -> Result<(), ServiceError> {
+    let is_system =
+        crate::versioning::committer::current_committer().is_some_and(|identity| identity.system);
+    if is_system && commits_for_persons_alone(&Capabilities::current()) {
+        return Err(beyond_documents("an ITEM_TAG"));
+    }
+    Ok(())
 }
 
 /// Admits the content of a create or a modify of `kind` by the request's
@@ -99,7 +132,7 @@ pub(super) async fn admit_content(
     body: &Body,
     replaced: Option<(VoId, &Preceding)>,
 ) -> Result<Option<Notice>, ServiceError> {
-    let Some(capabilities) = composing_grants(kind)? else {
+    let Some(capabilities) = composing_grants(kind, replaced.is_none())? else {
         return Ok(None);
     };
     let grants: Vec<Credentials<'_>> = capabilities
@@ -306,53 +339,6 @@ fn issuer_of<'a>(identifier: &Identifier<'a>) -> Option<&'a str> {
     identifier.issuer.filter(|issuer| !issuer.trim().is_empty())
 }
 
-/// How many issuers a refusal repeats.
-const ISSUERS_TOLD: usize = 3;
-
-/// How many characters of an issuer a refusal repeats.
-const ISSUER_CHARS: usize = 100;
-
-/// The refusal of a relayed person act whose composer and performers carry the
-/// identifiers `acting` and name no professional, with why each does not count.
-fn names_nobody(acting: &[Identifier<'_>]) -> ServiceError {
-    let mut detail = "a relayed person act names the professional by an identifier with its \
-                      issuer, in the composer or in the performer of a participation (EHDS \
-                      Art. 13(4))"
-        .to_owned();
-    if acting.iter().any(names_device) {
-        detail.push_str("; an identifier of the type device names a system");
-    }
-    if acting.iter().any(names_person) {
-        detail
-            .push_str("; an identifier of the type Patient or RelatedPerson names no professional");
-    }
-    let is_another =
-        |identifier: &&Identifier<'_>| !names_device(identifier) && !names_person(identifier);
-    let mut people = acting.iter().filter(is_another);
-    if people.any(|identifier| issuer_of(identifier).is_none()) {
-        detail.push_str("; an identifier without an issuer names nobody");
-    }
-    let unlisted: BTreeSet<&str> = acting
-        .iter()
-        .filter(is_another)
-        .filter_map(issuer_of)
-        .collect();
-    if !unlisted.is_empty() {
-        let told: Vec<String> = unlisted
-            .iter()
-            .take(ISSUERS_TOLD)
-            .map(|issuer| issuer.chars().take(ISSUER_CHARS).collect())
-            .collect();
-        detail.push_str("; no relay grant of the client lists the issuer ");
-        detail.push_str(&told.join(", "));
-        if unlisted.len() > ISSUERS_TOLD {
-            detail.push_str(" or another it names");
-        }
-        detail.push_str(" as a professional_identifier_issuer");
-    }
-    ServiceError::content_invalid(Violation::new(detail).with_path("COMPOSITION.composer"))
-}
-
 /// The identifiers by which `facts` names who acted: those of its composer and of
 /// the performers of its context's participations, where each is a
 /// `PARTY_IDENTIFIED`.
@@ -390,14 +376,10 @@ pub(super) async fn admit_delete(
     vo_id: VoId,
     preceding: &Preceding,
 ) -> Result<(), ServiceError> {
-    let Some(capabilities) = composing_grants(kind)? else {
+    let Some(capabilities) = composing_grants(kind, false)? else {
         return Ok(());
     };
-    let is_for_persons_alone = capabilities
-        .of(Operation::CommitComposition)
-        .flat_map(|grant| grant.credentials().words(ORIGIN))
-        .all(|origin| origin == PERSON);
-    if is_for_persons_alone {
+    if commits_for_persons_alone(&capabilities) {
         person::refuse_altering_through_a_system(tx, vo_id, preceding).await?;
     }
     Ok(())

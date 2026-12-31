@@ -77,6 +77,10 @@ How to move a running deployment to a new release, and how long a release is sup
   2. Run a release of the system that writes the patient as a `PARTY_SELF` and a representative
      as a `PARTY_RELATED` with the relationship. The notice then stays away.
 
+  A `PARTY_SELF` composer whose `external_ref` names another than the subject of the EHR, or
+  names anybody in an EHR without a subject, is refused with `422`, also from a `relay` system
+  that names a professional as a performer. Leave the reference out.
+
   These two queries give the documents of the relay that name a patient or a representative,
   the first as the composer and the second as a performer:
 

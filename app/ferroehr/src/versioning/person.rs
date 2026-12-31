@@ -172,7 +172,7 @@ pub(super) async fn refuse_another_as_the_subject(
     Err(ServiceError::content_invalid(
         Violation::new(
             "is a PARTY_SELF, the subject of the record, and its external_ref names another \
-             than EHR_STATUS.subject",
+             than EHR_STATUS.subject; leave the reference out",
         )
         .with_path("COMPOSITION.composer.external_ref"),
     ))

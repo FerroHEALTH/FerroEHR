@@ -245,7 +245,7 @@ in the element's `name`:
 | `origin` | `relay`, `device` or `person`, as a `DV_CODED_TEXT` of this terminology or as a `DV_TEXT` |
 | `relay` | As an `origin`: the grant commits relayed records of a person's act, such as HL7 v2 |
 | `device` | As an `origin`: the grant commits a device's registrations, which no person made |
-| `person` | As an `origin`: the grant commits what a patient or their representative inserted (EHDS Art. 5) |
+| `person` | As an `origin`: the grant commits the `COMPOSITION`s a patient or their representative inserted (EHDS Art. 5), and nothing else |
 | `device_identifier_issuer` | The issuer of a device identifier a `device` grant may name as its composer |
 | `professional_identifier_issuer` | An issuer of the identifiers of the professionals a `relay` grant may name, one element per issuer |
 | `subject_namespace` | The `EHR_STATUS.subject.external_ref.namespace` of the EHRs it touches, as a `DV_TEXT`; or the `DV_CODED_TEXT` `no_subject_namespace` of this terminology for the EHRs whose subject has no `external_ref` |
@@ -768,7 +768,7 @@ patient as a `PARTY_SELF` and a representative as a `PARTY_RELATED` with the cod
 relationship, so a system writes the composer that way and needs a capability with the
 origin `person`. Without it the answer is `403`. Such a document needs no facility,
 because no provider registered it. A facility it does name is one of the grant. A
-`PARTY_SELF` with an `external_ref` names the subject of the EHR, otherwise `422`. Under a
+`PARTY_SELF` with an `external_ref` names the subject of the EHR, otherwise `422`: leave the reference out. Under a
 `relay` grant such a document is stored where a performer is a professional by the rules
 of that origin.
 
@@ -779,7 +779,8 @@ changed since; otherwise the answer is `403`. The patient may replace what a
 representative inserted and the other way round, as under their own tokens. A deletion
 does not say who asked for it: a client whose grants all have the origin `person` is held
 to the same rule, and one that also has `relay` or `device` deletes any document. Give a
-portal a client of its own.
+portal a client of its own. Such a client opens an EHR and commits `COMPOSITION`s: a
+`FOLDER`, a change of the `EHR_STATUS` and item tags are `403`.
 
 An identifier of the type `Patient` or `RelatedPerson` names no professional, also under
 a listed issuer. In this candidate such a document is stored as before and answers

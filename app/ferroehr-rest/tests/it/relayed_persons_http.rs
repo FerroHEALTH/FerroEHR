@@ -353,6 +353,90 @@ async fn a_person_act_replaces_and_deletes_what_a_person_inserted() {
     }
 }
 
+/// The origin `person` admits documents alone, whoever wrote the rest of the record.
+#[tokio::test]
+async fn a_client_of_persons_alone_writes_no_directory_status_or_tags() {
+    let (_db, svc, app) = app().await;
+    let (ehr, _) = relayed_record(&svc, &app).await;
+    let portal = portal(&svc).await;
+    let root = format!("/ehr/{ehr}");
+    let folder = json!({ "_type": "FOLDER", "archetype_node_id": "openEHR-EHR-FOLDER.generic.v1",
+        "archetype_details": { "_type": "ARCHETYPED", "rm_version": "1.1.0",
+            "archetype_id": { "_type": "ARCHETYPE_ID",
+                              "value": "openEHR-EHR-FOLDER.generic.v1" } },
+        "name": { "_type": "DV_TEXT", "value": "directory" } });
+    let directory = format!("{root}/directory");
+    let refused = |(status, _, body): (StatusCode, http::HeaderMap, String), what: &str| {
+        assert_eq!(status, StatusCode::FORBIDDEN, "{what}: {body}");
+        assert!(body.contains("admits COMPOSITIONs alone"), "{what}: {body}");
+    };
+    let sent = |method, path: &str, body: &Value| with_body(method, path, &portal, body).build();
+    refused(
+        common::send(&app, sent("POST", &directory, &folder)).await,
+        "a first FOLDER",
+    );
+    let (headers, _) = answered(
+        &app,
+        with_body("POST", &directory, &system(), &folder),
+        StatusCode::CREATED,
+        "the FOLDER of a client that relays",
+    )
+    .await;
+    let uid = common::etag_uid(&headers);
+    refused(
+        over(&app, ("PUT", &directory), &portal, (&uid, Some(&folder))).await,
+        "a changed FOLDER",
+    );
+    refused(
+        over(&app, ("DELETE", &directory), &portal, (&uid, None)).await,
+        "a deleted FOLDER",
+    );
+
+    let status_path = format!("{root}/ehr_status");
+    let (headers, status) = answered(
+        &app,
+        request("GET", &status_path, &system()),
+        StatusCode::OK,
+        "the EHR_STATUS",
+    )
+    .await;
+    let uid = common::etag_uid(&headers);
+    let status: Value = serde_json::from_str(&status).expect("an EHR_STATUS");
+    refused(
+        over(&app, ("PUT", &status_path), &portal, (&uid, Some(&status))).await,
+        "the EHR_STATUS",
+    );
+
+    let documents = format!("{root}/composition");
+    let act = composed_by(&json!({ "_type": "PARTY_SELF" }));
+    let (headers, _) = answered(
+        &app,
+        with_body("POST", &documents, &portal, &act),
+        StatusCode::CREATED,
+        "the patient's document",
+    )
+    .await;
+    let uid = common::etag_uid(&headers);
+    let object = uid.split("::").next().expect("an object id");
+    let tags = json!([{ "key": "reviewed", "value": "yes" }]);
+    refused(
+        common::send(
+            &app,
+            sent("PUT", &format!("{documents}/{object}/tags"), &tags),
+        )
+        .await,
+        "the item tags",
+    );
+    let tagged = with_body("POST", &documents, &portal, &act)
+        .header("openehr-item-tag", "key=\"reviewed\",value=\"yes\"");
+    refused(
+        common::send(&app, tagged.build()).await,
+        "the item tags of a header",
+    );
+    // The EHR such a client opens has its first EHR_STATUS.
+    crate::binding_commits_http::ehr(&app, &portal).await;
+}
+
 /// A `PARTY_SELF` is the subject of the record, so its reference names nobody else.
 #[tokio::test]
 async fn a_self_that_refers_to_another_is_refused() {
