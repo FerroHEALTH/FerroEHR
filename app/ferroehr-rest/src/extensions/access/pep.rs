@@ -358,7 +358,7 @@ pub(crate) fn composition_reads() -> CompositionReads {
 }
 
 /// The [`composition_reads`] of `principal`.
-fn reads_of(principal: &Principal) -> CompositionReads {
+pub(crate) fn reads_of(principal: &Principal) -> CompositionReads {
     let every = Requirement::OpenEhr {
         family: ResourceFamily::Composition,
         permission: Permission::Read,

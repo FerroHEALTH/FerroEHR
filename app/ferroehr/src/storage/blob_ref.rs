@@ -27,6 +27,7 @@ use std::collections::BTreeSet;
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
+use crate::aql::sql::composition_reads::CompositionReads;
 use crate::db::acquire::acquire;
 use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
@@ -135,23 +136,43 @@ pub async fn noted(pool: &PgPool, uris: &[String]) -> Result<Vec<Noted>, Storage
         .collect())
 }
 
-/// The external blob URIs any version of `vo_id` references, none when it is of
-/// another EHR than `ehr_id`; `None` asks for no EHR.
+/// The condition that the version of the row `b` is a COMPOSITION of a template
+/// read: `$3` whether every version is, `$4` the template ids and `$5` the
+/// patterns ([`CompositionReads::bounds`]).
+macro_rules! version_read {
+    () => {
+        "($3 OR EXISTS (SELECT 1 FROM version v \
+          WHERE v.vo_id = b.vo_id AND v.sys_version = b.sys_version \
+          AND v.kind = 'COMPOSITION' \
+          AND (v.template_id = ANY($4) OR v.template_id ~ ANY($5))))"
+    };
+}
+
+/// The external blob URIs any version of `vo_id` references. With an EHR and the
+/// templates the caller reads, only those of versions it reads of an object of
+/// that EHR.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn named_by(
     pool: &PgPool,
     vo_id: VoId,
-    ehr_id: Option<EhrId>,
+    within: Option<(EhrId, &CompositionReads)>,
 ) -> Result<BTreeSet<String>, StorageError> {
-    let statement = match ehr_id {
-        Some(ehr_id) => sqlx::query_scalar(
-            "SELECT DISTINCT b.uri FROM blob_ref b JOIN vo_head h ON h.vo_id = b.vo_id \
-             WHERE b.vo_id = $1 AND h.ehr_id = $2",
-        )
-        .bind(vo_id.0)
-        .bind(ehr_id.0),
+    let statement = match within {
+        Some((ehr_id, reads)) => {
+            let (exact, patterns) = reads.bounds().unwrap_or_default();
+            sqlx::query_scalar(concat!(
+                "SELECT DISTINCT b.uri FROM blob_ref b JOIN vo_head h ON h.vo_id = b.vo_id \
+                 WHERE b.vo_id = $1 AND h.ehr_id = $2 AND ",
+                version_read!()
+            ))
+            .bind(vo_id.0)
+            .bind(ehr_id.0)
+            .bind(reads.every())
+            .bind(exact)
+            .bind(patterns)
+        }
         None => {
             sqlx::query_scalar("SELECT DISTINCT uri FROM blob_ref WHERE vo_id = $1").bind(vo_id.0)
         }
@@ -163,14 +184,18 @@ pub async fn named_by(
 /// How many objects of an EHR [`naming`] answers for one blob at most.
 const NAMING: i64 = 200;
 
-/// [`naming`]: `$1` the EHR, `$2` the URIs, `$3` [`NAMING`].
-pub const NAMING_OBJECTS: &str = "SELECT n.uri, o.vo_id FROM unnest($2::text[]) AS n(uri) \
+/// [`naming`]: `$1` the EHR, `$2` the URIs, `$3` to `$5` the templates read
+/// ([`CompositionReads::bounds`]), `$6` [`NAMING`].
+pub const NAMING_OBJECTS: &str = concat!(
+    "SELECT n.uri, o.vo_id FROM unnest($2::text[]) AS n(uri) \
      CROSS JOIN LATERAL ( \
          SELECT DISTINCT b.vo_id FROM blob_ref b JOIN vo_head h ON h.vo_id = b.vo_id \
-         WHERE b.uri = n.uri AND h.ehr_id = $1 AND h.restricted_at IS NULL \
-         ORDER BY b.vo_id DESC LIMIT $3) AS o";
+         WHERE b.uri = n.uri AND h.ehr_id = $1 AND h.restricted_at IS NULL AND ",
+    version_read!(),
+    " ORDER BY b.vo_id DESC LIMIT $6) AS o"
+);
 
-/// The objects of `ehr_id` that name one of `uris` in any version, as `(uri,
+/// The objects of `ehr_id` that name one of `uris` in a version `reads` covers, as `(uri,
 /// object)`, at most the newest [`NAMING`] for each; none whose processing is
 /// restricted (GDPR Art. 18(2)).
 ///
@@ -180,10 +205,15 @@ pub async fn naming(
     conn: &mut PgConnection,
     ehr_id: EhrId,
     uris: &[String],
+    reads: &CompositionReads,
 ) -> Result<Vec<(String, VoId)>, StorageError> {
+    let (exact, patterns) = reads.bounds().unwrap_or_default();
     let rows: Vec<(String, Uuid)> = sqlx::query_as(NAMING_OBJECTS)
         .bind(ehr_id.0)
         .bind(uris)
+        .bind(reads.every())
+        .bind(exact)
+        .bind(patterns)
         .bind(NAMING)
         .fetch_all(conn)
         .await?;

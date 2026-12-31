@@ -237,7 +237,7 @@ fn qualifies(
 }
 
 /// `found` with each named blob once, in order.
-fn settled(mut found: Survey) -> Survey {
+pub(super) fn settled(mut found: Survey) -> Survey {
     found.named.sort_unstable();
     found.named.dedup();
     found
@@ -397,6 +397,23 @@ fn visit_multimedia_typed(
         visit_multimedia_typed(child, f)?;
     }
     Ok(())
+}
+
+/// Puts into `found` the blob of each `DV_MULTIMEDIA` under `node` that names one of
+/// *ours* and holds no `data`.
+pub(super) fn collect_named_typed(
+    node: &dyn RmObject,
+    store: &BlobStore,
+    found: &mut Vec<BlobKey>,
+) {
+    if let Some(value) = node.as_any().downcast_ref::<DvMultimedia>()
+        && value.data.is_none()
+    {
+        found.extend(named_typed(value, store));
+    }
+    for (_, _, child) in node.children() {
+        collect_named_typed(child, store, found);
+    }
 }
 
 /// The blob a typed `DV_MULTIMEDIA` names by one of *our* URIs, if any.

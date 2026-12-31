@@ -81,6 +81,15 @@ impl CompositionReads {
         matches!(self, Self::Every)
     }
 
+    /// The template ids and the anchored POSIX regular expressions one of which a
+    /// template read matches; `None` when every template is read.
+    pub(crate) fn bounds(&self) -> Option<(&[String], &[String])> {
+        match self {
+            Self::Every => None,
+            Self::Matching(templates) => Some((&templates.exact, &templates.patterns)),
+        }
+    }
+
     /// Whether no template is read.
     pub(in crate::aql) fn none(&self) -> bool {
         matches!(self, Self::Matching(templates)

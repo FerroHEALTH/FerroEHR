@@ -18,6 +18,7 @@ use ferroehr_ext::multimedia::MultimediaEngine;
 use ferroehr_ext::multimedia::blob::BlobKey;
 use futures::StreamExt as _;
 
+use crate::aql::sql::composition_reads::CompositionReads;
 use crate::db::acquire::acquire;
 use crate::error::{ServiceError, Violation};
 use crate::ids::VoId;
@@ -25,6 +26,7 @@ use crate::service::FerroEhrService;
 use crate::storage::access_facts::unread_objects;
 use crate::storage::blob_ref::{self, Noted, Outcome};
 use crate::versioning::Kind;
+use crate::versioning::attestation::AttestationInput;
 use crate::versioning::notice::Notice;
 
 use super::Images;
@@ -64,15 +66,22 @@ fn deleting(running: u64) -> ServiceError {
     ServiceError::overloaded(DELETING, Deleting).retrying_after(running.min(left).max(1))
 }
 
-/// The refusal of a write that names the new image `uri`.
-fn not_held(uri: &str) -> ServiceError {
+/// The refusal of a write that names the image `uri`, which says one thing
+/// whatever the reason.
+fn not_taken(uri: &str) -> ServiceError {
     ServiceError::content_invalid(
         Violation::new(format!(
-            "names the image {uri}, and no document of this record that you may read holds it; \
+            "names the image {uri}, which this server does not take by its address here; \
              send the image as `data` without `uri`"
         ))
         .with_path("DV_MULTIMEDIA.uri"),
     )
+}
+
+/// The templates whose documents the running request's credential reads; `None`
+/// outside a request.
+fn reads() -> Option<CompositionReads> {
+    crate::request_scope::read(|scope| scope.composition_reads.clone()).flatten()
 }
 
 /// Refuses a write one of whose images, of the notes `noted`, is being deleted.
@@ -142,7 +151,8 @@ impl FerroEhrService {
     }
 
     /// The URIs of `uris` that a document of the EHR `images` goes into names and
-    /// the running request is served; none for a party or an EHR it creates.
+    /// the running request is served, by its access and by its credential; none for a
+    /// party, for an EHR it creates and where no credential says what it reads.
     ///
     /// # Errors
     /// As [`Self::judged_by_object`], and a database failure.
@@ -151,13 +161,13 @@ impl FerroEhrService {
         images: &Images,
         uris: &[String],
     ) -> Result<BTreeSet<String>, ServiceError> {
-        let Some(ehr_id) = images.ehr_id else {
+        let Some((ehr_id, reads)) = images.ehr_id.zip(reads()) else {
             return Ok(BTreeSet::new());
         };
         // The verdict on the EHR, by which the objects are judged below.
         self.judged_by_object(ehr_id).await?;
         let mut conn = acquire(&self.pool).await?;
-        let naming = blob_ref::naming(&mut conn, ehr_id, uris).await?;
+        let naming = blob_ref::naming(&mut conn, ehr_id, uris, &reads).await?;
         let objects: Vec<VoId> = naming.iter().map(|(_, vo_id)| *vo_id).collect();
         // Asked of no object too, so an image without a document costs as many statements.
         let unread = unread_objects(&mut conn, &objects).await?;
@@ -166,6 +176,71 @@ impl FerroEhrService {
             .filter(|(_, vo_id)| !unread.hidden.contains(vo_id) && !unread.unknown.contains(vo_id))
             .map(|(uri, _)| uri)
             .collect())
+    }
+
+    /// The URIs of the images the object `held` of `kind` names, which a new version
+    /// of it carries on: only what the running request is served of an object of
+    /// the EHR `images` goes into.
+    ///
+    /// # Errors
+    /// As [`Self::judged_by_object`], and a database failure.
+    async fn carried_images(
+        &self,
+        (kind, held): (Kind, VoId),
+        images: &Images,
+    ) -> Result<BTreeSet<String>, ServiceError> {
+        let pool = self.blob_pool(kind);
+        let Some(ehr_id) = images.ehr_id.filter(|_| !kind.is_demographic()) else {
+            return Ok(blob_ref::named_by(pool, held, None).await?);
+        };
+        // NOTE: our own design (#8712), outside a request the server itself writes, and it reads
+        // every template.
+        let reads = reads().unwrap_or_default();
+        let carried = blob_ref::named_by(pool, held, Some((ehr_id, &reads))).await?;
+        if carried.is_empty() {
+            return Ok(carried);
+        }
+        // The verdict on the EHR, by which the object is judged below.
+        self.judged_by_object(ehr_id).await?;
+        let mut conn = acquire(&self.pool).await?;
+        let unread = unread_objects(&mut conn, &[held]).await?;
+        if unread.hidden.is_empty() && unread.unknown.is_empty() {
+            Ok(carried)
+        } else {
+            Ok(BTreeSet::new())
+        }
+    }
+
+    /// Judges the images the views of `attestations` name, as [`Self::judge_named`]
+    /// judges those of a body. `held` is the object of `kind` they attest.
+    ///
+    /// A view has no version of its own to say that an image is gone, so one the
+    /// object store has lost is refused.
+    ///
+    /// # Errors
+    /// As [`Self::judge_named`], and `422` for an image the object store has lost.
+    pub(super) async fn judge_attested(
+        &self,
+        (kind, held): (Kind, Option<VoId>),
+        attestations: &[AttestationInput],
+        images: &Images,
+    ) -> Result<(), ServiceError> {
+        let Some(engine) = &self.multimedia else {
+            return Ok(());
+        };
+        for attestation in attestations {
+            let Some(view) = &attestation.parts.attested_view else {
+                continue;
+            };
+            let named = engine.named_typed(view);
+            let told = self
+                .judge_named(engine, (kind, held), &named, images)
+                .await?;
+            if let Some(Notice::ImageMissing { uri, .. }) = told.first() {
+                return Err(not_taken(uri));
+            }
+        }
+        Ok(())
     }
 
     /// Judges the blobs `named` a body of `kind` names without bringing them:
@@ -191,10 +266,7 @@ impl FerroEhrService {
             return Ok(Vec::new());
         }
         let carried = match held {
-            Some(vo_id) => {
-                let ehr_id = images.ehr_id.filter(|_| !kind.is_demographic());
-                blob_ref::named_by(self.blob_pool(kind), vo_id, ehr_id).await?
-            }
+            Some(vo_id) => self.carried_images((kind, vo_id), images).await?,
             None => BTreeSet::new(),
         };
         let new: Vec<String> = named
@@ -205,12 +277,12 @@ impl FerroEhrService {
         if !new.is_empty() {
             let readable = self.readable_images(images, &new).await?;
             if let Some(uri) = new.iter().find(|uri| !readable.contains(*uri)) {
-                return Err(not_held(uri));
+                return Err(not_taken(uri));
             }
         }
         let missing = self.missing_images(engine, kind, named, &carried).await?;
         if let Some(uri) = missing.iter().find(|uri| !carried.contains(*uri)) {
-            return Err(not_held(uri));
+            return Err(not_taken(uri));
         }
         if kind.is_demographic() {
             if let Some(party) = held.filter(|_| !missing.is_empty()) {

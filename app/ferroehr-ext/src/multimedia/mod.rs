@@ -297,6 +297,15 @@ impl MultimediaEngine {
             .map(|found| self.allowed(found))
     }
 
+    /// The *own* blobs the typed RM value `value` names without their `data`,
+    /// sorted and each once.
+    #[must_use]
+    pub fn named_typed(&self, value: &dyn RmObject) -> Vec<BlobKey> {
+        let mut found = Survey::default();
+        offload::collect_named_typed(value, &self.store, &mut found.named);
+        offload::settled(found).named
+    }
+
     /// `found` with nothing to externalize where the offload is disabled.
     fn allowed(&self, mut found: Survey) -> Survey {
         found.inline = found.inline && self.offload_enabled;

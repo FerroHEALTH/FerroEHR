@@ -27,7 +27,6 @@ use crate::service::demographic::validate::Container;
 use crate::service::ehr::kind_rules::reject_duplicate_singleton;
 use crate::service::ehr::scope::ScopeJudge;
 use crate::service::ehr::status::SubjectColumns;
-use crate::service::multimedia::Images;
 use crate::storage::version_repo::gate::{self, Ask, Gate, Shape};
 use crate::system_log::categories::AccessedContent;
 use crate::system_log::event::AccessDomain;
@@ -310,10 +309,8 @@ async fn write_contribution(
     mut write: ContributionWrite<'_>,
 ) -> Result<CommittedContribution, ServiceError> {
     // The set's large media go to the blob store before a connection is held.
-    let mut images = Images::of(ehr_id);
-    for (_, change) in &mut write.changes {
-        cx.externalize_change(change, &mut images).await?;
-    }
+    cx.externalize_set(ehr_id, &mut write.changes, &write.attests)
+        .await?;
     if let Some(outcome) = commit_member_set(cx, ehr_id, party_only, &mut write).await? {
         return Ok(outcome);
     }

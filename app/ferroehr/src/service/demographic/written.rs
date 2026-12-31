@@ -63,10 +63,7 @@ impl FerroEhrService {
         tags: Option<(VoId, &HeaderTags)>,
     ) -> Result<CommittedContribution, ServiceError> {
         // The set's large media go to the blob store before a connection is held.
-        let mut images = Images::of(None);
-        for (_, change) in &mut changes {
-            self.externalize_change(change, &mut images).await?;
-        }
+        self.externalize_set(None, &mut changes, &[]).await?;
         let mut conn = self.recorded_conn(&self.demographic_pool).await?;
         let mut tx = conn.begin().await?;
         // NOTE: our own design (#6256), from here the set may land, so the request is

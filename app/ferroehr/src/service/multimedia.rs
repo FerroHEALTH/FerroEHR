@@ -37,6 +37,8 @@ use crate::storage::blob_ref;
 #[cfg(feature = "multimedia")]
 use crate::storage::blob_ref::Outcome;
 use crate::versioning::Kind;
+use crate::versioning::attestation::{AttestationInput, PendingAttest};
+use crate::versioning::audit::AuditInput;
 use crate::versioning::body::Body;
 use crate::versioning::change::Change;
 use crate::versioning::notice::Notice;
@@ -154,6 +156,26 @@ impl FerroEhrService {
             .await
     }
 
+    /// The slim twin: without an object store of this server no view names an
+    /// image in one.
+    ///
+    /// # Errors
+    /// None: the signature is the multimedia twin's.
+    #[cfg(not(feature = "multimedia"))]
+    #[expect(
+        clippy::unused_async,
+        clippy::unused_async_trait_impl,
+        reason = "signature parity with the multimedia twin, which awaits"
+    )]
+    async fn judge_attested(
+        &self,
+        _attested: (Kind, Option<VoId>),
+        _attestations: &[AttestationInput],
+        _images: &Images,
+    ) -> Result<(), ServiceError> {
+        Ok(())
+    }
+
     /// The slim twin: externalization is compiled out, so a body is stored as
     /// it came.
     ///
@@ -176,7 +198,8 @@ impl FerroEhrService {
     }
 
     /// [`Self::externalize`] over the content a change carries, with what it
-    /// tells among the change's notices; a delete carries none.
+    /// tells among the change's notices, and judges the images its attestations name;
+    /// a delete carries no content.
     ///
     /// # Errors
     /// The [`Self::externalize`] failure.
@@ -187,13 +210,52 @@ impl FerroEhrService {
     ) -> Result<(), ServiceError> {
         let kind = change.kind();
         let held = change.target_vo_id();
-        match change {
-            Change::Create { body, notices, .. } | Change::Modify { body, notices, .. } => {
-                notices.extend(self.externalize_body(kind, held, body, images).await?);
-                Ok(())
+        let attestations = match change {
+            Change::Create {
+                body,
+                notices,
+                attestations,
+                ..
             }
-            Change::Delete { .. } => Ok(()),
+            | Change::Modify {
+                body,
+                notices,
+                attestations,
+                ..
+            } => {
+                notices.extend(self.externalize_body(kind, held, body, images).await?);
+                attestations
+            }
+            Change::Delete { attestations, .. } => attestations,
+        };
+        self.judge_attested((kind, held), attestations, images)
+            .await
+    }
+
+    /// Externalizes the bodies of the set `changes`, which goes into `ehr_id`, `None`
+    /// for one of parties, and judges the images the attestations `attests` of stored
+    /// versions name.
+    ///
+    /// # Errors
+    /// The [`Self::externalize_change`] failure.
+    pub(crate) async fn externalize_set(
+        &self,
+        ehr_id: Option<EhrId>,
+        changes: &mut [(AuditInput, Change)],
+        attests: &[PendingAttest],
+    ) -> Result<(), ServiceError> {
+        let mut images = Images::of(ehr_id);
+        for (_, change) in changes {
+            self.externalize_change(change, &mut images).await?;
         }
+        for attest in attests {
+            let (attested, views) = (
+                (attest.kind, Some(attest.vo_id)),
+                std::slice::from_ref(&attest.partial),
+            );
+            self.judge_attested(attested, views, &images).await?;
+        }
+        Ok(())
     }
 
     /// [`Self::externalize`] over a commit body: a typed COMPOSITION is
@@ -390,6 +452,24 @@ impl FerroEhrService {
             .await
             .map_err(|e| ServiceError::internal("expand a multimedia reference", e))?;
         Ok(body)
+    }
+
+    /// [`Self::expand_multimedia`] of the content of `version`, a `VERSION`: its
+    /// `data`, or that of the version it wraps when it is imported. What the commit
+    /// says of itself, its audit and its attestations, is served as it is stored.
+    ///
+    /// # Errors
+    /// As [`Self::expand_multimedia`].
+    pub async fn expand_version(&self, mut version: Value) -> Result<Value, ServiceError> {
+        let place = if version.get("data").is_some() {
+            "/data"
+        } else {
+            "/item/data"
+        };
+        if let Some(content) = version.pointer_mut(place) {
+            *content = self.expand_multimedia(std::mem::take(content)).await?;
+        }
+        Ok(version)
     }
 
     /// Serves the stored canonical form unchanged: externalization is compiled

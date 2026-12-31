@@ -155,6 +155,22 @@ pub(super) async fn expand_multimedia_if_requested(
     Ok(body)
 }
 
+/// [`expand_multimedia_if_requested`] over the content of `version`, a
+/// `VERSION` ([`ferroehr::service::FerroEhrService::expand_version`]).
+///
+/// # Errors
+/// As [`expand_multimedia_if_requested`].
+pub(super) async fn expand_version_if_requested(
+    state: &AppState,
+    query: Option<&str>,
+    version: Value,
+) -> Result<Value, RestError> {
+    if expand_requested(query)? {
+        return Ok(state.backend().expand_version(version).await?);
+    }
+    Ok(version)
+}
+
 /// Verify a version-addressed read served the VERSION the path named: the
 /// addressed `version_uid` must equal the served body's `uid.value` — the
 /// stored full `object_id :: creating_system_id :: version_tree_id` identity

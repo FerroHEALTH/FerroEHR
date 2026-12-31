@@ -20,6 +20,7 @@ use std::sync::Arc;
 use futures::FutureExt as _;
 use uuid::Uuid;
 
+use crate::aql::sql::composition_reads::CompositionReads;
 use crate::party_binding::grants::capabilities::Capabilities;
 use crate::system_log::access_context::FacilitySink;
 use crate::system_log::binding::BindingRecord;
@@ -49,6 +50,8 @@ pub struct RequestScope {
     pub(crate) patient: Option<Uuid>,
     /// The capabilities of the caller.
     pub(crate) capabilities: Option<Arc<Capabilities>>,
+    /// The templates whose COMPOSITIONs the caller's credential reads.
+    pub(crate) composition_reads: Option<CompositionReads>,
 }
 
 impl fmt::Debug for RequestScope {
@@ -62,6 +65,7 @@ impl fmt::Debug for RequestScope {
             .field("committer", &self.committer.is_some())
             .field("patient", &self.patient.is_some())
             .field("capabilities", &self.capabilities.is_some())
+            .field("composition_reads", &self.composition_reads.is_some())
             .finish()
     }
 }
@@ -127,6 +131,14 @@ impl RequestScope {
     #[must_use]
     pub fn with_capabilities(mut self, capabilities: Arc<Capabilities>) -> Self {
         self.capabilities = Some(capabilities);
+        self
+    }
+
+    /// This scope of a caller whose credential reads the COMPOSITIONs of the
+    /// templates `reads`.
+    #[must_use]
+    pub fn with_composition_reads(mut self, reads: CompositionReads) -> Self {
+        self.composition_reads = Some(reads);
         self
     }
 }

@@ -45,8 +45,7 @@ use crate::system_log::categories::AccessedContent;
 use crate::system_log::event::{AuditEvent, EventActionCode, EventOutcome, ObjectClass};
 use crate::versioning::notice::ImportNotices;
 
-/// The name the access log gives the images an import named without their bytes,
-/// which nobody judged by what the importer may read.
+/// The name the access log gives the images an import named without their bytes.
 const IMAGES_NAMED: &str = "import-images-named";
 
 /// What an import of a whole EHR stored.
