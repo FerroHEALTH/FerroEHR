@@ -120,12 +120,18 @@ async fn a_retry_leaves_what_a_later_message_stated() {
     assert_conflict(answer, "applied");
 }
 
-/// Asserts that a retry was refused for the message `later`, which is `state`.
-fn assert_conflict(answer: Result<(), ServiceError>, state: &str) {
+/// Asserts that a retry was refused for the message `later`, which is `state`, and says
+/// how to go on.
+pub(crate) fn assert_conflict(answer: Result<(), ServiceError>, state: &str) {
     let refusal = answer.expect_err("an overtaken retry");
     assert!(matches!(refusal, ServiceError::Conflict(_)), "{refusal:?}");
     let told = refusal.to_string();
-    for word in ["later", state] {
+    let next = match state {
+        "refused" => "retry later first",
+        "settled" => "pmir read-back",
+        _ => "names somebody else too",
+    };
+    for word in ["later", state, next] {
         assert!(told.contains(word), "{told}");
     }
 }

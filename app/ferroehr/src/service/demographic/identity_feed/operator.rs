@@ -291,11 +291,7 @@ impl FerroEhrService {
         if !reads_back
             && let Some((later, state)) = overtaking(&mut tx, sequence, &identities).await?
         {
-            return Err(ServiceError::conflict(format!(
-                "the ITI-93 message {later}, received after {message_id}, names one of its patients \
-                 and is {state}: applying {message_id} now could put back what changed since, so \
-                 settle it"
-            )));
+            return Err(overtaken(message_id, &later, &state));
         }
         // NOTE: our own design (#8840), an answer v6.0.0-rc21 refused is held from here on, so its
         // restriction is in force before it opens a record (GDPR Art. 18).
@@ -470,6 +466,28 @@ fn missing(message_id: &str) -> ServiceError {
         Missing::VersionedObject,
         format!("no ITI-93 message {message_id} is stored"),
     )
+}
+
+/// The conflict of a retry of `message_id`, which the message `later` in `state` overtook,
+/// with what works its patients in all the same.
+fn overtaken(message_id: &str, later: &str, state: &str) -> ServiceError {
+    let again = "`ferroehr pmir read-back` reads every patient tied here, and the Registry has \
+                 to announce anybody else again";
+    let next = match state {
+        "refused" => format!(
+            "retry {later} first; when it is refused again, {again}: settle {message_id} only \
+             after that"
+        ),
+        "settled" => format!("{again}: settle {message_id} only after that"),
+        _ => format!(
+            "when {message_id} names somebody else too, have the Registry announce them again; \
+             then settle {message_id}"
+        ),
+    };
+    ServiceError::conflict(format!(
+        "the ITI-93 message {later}, received after {message_id}, names one of its patients and \
+         is {state}: applying {message_id} now could put back what changed since. To go on: {next}"
+    ))
 }
 
 #[cfg(test)]
