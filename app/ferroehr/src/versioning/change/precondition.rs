@@ -38,8 +38,9 @@ pub(crate) fn not_modifiable_error(ehr_id: EhrId) -> ServiceError {
 pub(crate) fn closed_error(ehr_id: EhrId, closed: Closed) -> ServiceError {
     let why = match closed {
         Closed::InDoubt => {
-            "nobody knows yet which of two patients it is of; it takes new documents again once \
-             the Patient Identity Registry says so"
+            "it opens for no patient, because nobody knows yet which of two patients it is of, or \
+             because the answer of the Patient Identity Registry is not applied yet; it takes new \
+             documents again once that is done"
         }
         Closed::Nobodys => "nobody can tell whose it is, so have somebody move its documents",
     };

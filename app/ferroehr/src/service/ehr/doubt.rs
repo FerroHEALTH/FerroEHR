@@ -30,9 +30,11 @@ use crate::versioning::contribution::PlannedVersion;
 pub(super) fn told(ehr_id: EhrId, notices: RecordNotices) -> RecordNotices {
     RecordNotices {
         in_doubt_since: doubt_told(ehr_id, notices.in_doubt_since).filter(|_| {
-            current()
-                .and_then(|access| access.verdict(ehr_id))
-                .is_none_or(|verdict| verdict.outcome(&Item::Ehr) == Outcome::Admit)
+            current().is_none_or(|access| {
+                access
+                    .verdict(ehr_id)
+                    .is_some_and(|verdict| verdict.outcome(&Item::Ehr) == Outcome::Admit)
+            })
         }),
         ..notices
     }

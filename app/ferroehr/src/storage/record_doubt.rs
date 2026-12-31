@@ -153,6 +153,25 @@ pub async fn since(
     Ok(since.map(jiff_sqlx::Timestamp::to_jiff))
 }
 
+/// Since when the record `ehr_id`, or one of its patient, is in doubt; `None` when none is.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn since_of(
+    conn: &mut PgConnection,
+    ehr_id: EhrId,
+) -> Result<Option<jiff::Timestamp>, StorageError> {
+    let since: Option<jiff_sqlx::Timestamp> = sqlx::query_scalar(
+        "SELECT min(d.since) FROM ehr e JOIN record_doubt d ON d.value = lower(e.subject_id) \
+           AND d.namespace = e.subject_namespace \
+         WHERE e.id = $1 AND d.standing IN ('own', 'kept', 'closed', 'nobody')",
+    )
+    .bind(ehr_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(since.map(jiff_sqlx::Timestamp::to_jiff))
+}
+
 /// The records in doubt that stay with their patient while a restriction of the whole
 /// EHR of another one they can be of is in force, by their subject reference.
 ///

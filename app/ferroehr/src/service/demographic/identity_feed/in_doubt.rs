@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use opentelemetry::KeyValue;
 use serde::Serialize;
+use sqlx::Connection as _;
 use uuid::Uuid;
 
 use super::body::SubjectRef;
@@ -35,6 +36,9 @@ pub enum ToDo {
     Open,
     /// Nobody can tell whose it is: somebody moves its documents.
     NobodyCanTell,
+    /// The Registry named its patient, and the message that says so is not applied: a retry
+    /// of it, or a newer message about that patient, opens the record.
+    AnswerNotApplied,
     /// It is of a patient who was erased while nobody knew that.
     StillToErase,
 }
@@ -56,6 +60,12 @@ pub struct RecordInDoubt {
     /// restriction in force.
     pub other_patient_restricted: bool,
 }
+
+/// The key of the advisory lock one look holds over all replicas.
+const LOOK_LOCK: i64 = 0x706d_6964;
+
+/// The look of this replica, so that those that wait for one hold no connection.
+static LOOKING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// One question as the party store holds it.
 #[derive(sqlx::FromRow)]
@@ -107,6 +117,7 @@ impl Row {
             _ if self.erased => Some(ToDo::StillToErase),
             "open" => Some(ToDo::Open),
             "unnamed" if self.standing() != Standing::Answered => Some(ToDo::Open),
+            _ if self.standing() == Standing::Closed => Some(ToDo::AnswerNotApplied),
             _ => None,
         }
     }
@@ -137,9 +148,29 @@ impl FerroEhrService {
     /// Tells the clinical store which records the open questions concern, forgets the
     /// questions nobody has to answer any more, and counts what waits for a person.
     ///
+    /// One look runs at a time over all replicas, so none writes what an older one read.
+    ///
     /// # Errors
     /// [`ServiceError`] when a store does not answer; the next look does it.
     pub async fn settle_records_in_doubt(&self) -> Result<(), ServiceError> {
+        let _here = LOOKING.lock().await;
+        let mut conn = acquire(&self.demographic_pool).await?;
+        let mut tx = conn.begin().await.map_err(StorageError::from)?;
+        sqlx::query("SELECT pg_advisory_xact_lock($1)")
+            .bind(LOOK_LOCK)
+            .execute(&mut *tx)
+            .await
+            .map_err(StorageError::from)?;
+        self.look_into_the_doubt().await?;
+        tx.commit().await.map_err(StorageError::from)?;
+        Ok(())
+    }
+
+    /// The look of [`Self::settle_records_in_doubt`], which holds the lock.
+    ///
+    /// # Errors
+    /// As [`Self::settle_records_in_doubt`].
+    async fn look_into_the_doubt(&self) -> Result<(), ServiceError> {
         let rows = self.questions().await?;
         let mut owners: BTreeMap<Uuid, Vec<SubjectRef>> = BTreeMap::new();
         let persons: Vec<Uuid> = rows

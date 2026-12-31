@@ -716,6 +716,7 @@ person. The `pmir_records_in_doubt` gauge counts it, with the label
 |---|---|
 | `open` | look with a clinician whose results they are, and have a steward answer it at the index |
 | `nobody-can-tell` | nobody can tell whose it is: have somebody move its documents |
+| `answer-not-applied` | the index has said whose it is, and the message is not applied: retry the refused message, or have the index send that patient again |
 | `still-to-erase` | the record is of a patient who was erased meanwhile: erase it (`DELETE /admin/ehr/{ehr_id}`) |
 
 ## `[record.change_feed]`
