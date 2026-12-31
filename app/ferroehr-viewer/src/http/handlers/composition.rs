@@ -348,8 +348,10 @@ pub async fn image(
 }
 
 /// `GET /patients/{ehr_id}/compositions/{uid}/missing-images`: the URIs of the images
-/// the CDR stored a version without. A read that fails tells of none, since the page
-/// still says it of an image the reader opens.
+/// the CDR stored a version without.
+///
+/// A read that fails tells of none, since the page still says it of an image the reader
+/// opens.
 ///
 /// # Errors
 /// Fails with a `404` when `uid` is no version id.
