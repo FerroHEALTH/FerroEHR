@@ -248,6 +248,7 @@ mod pmir_doubt_words;
 mod pmir_erased;
 mod pmir_holders;
 mod pmir_late;
+mod pmir_merged;
 mod pmir_no_holder;
 mod pmir_one_number;
 mod pmir_operator;

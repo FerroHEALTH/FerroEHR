@@ -29,7 +29,7 @@ use ferroehr::service::version_update::WriteRequest;
 use ferroehr::versioning::committer::with_committer;
 
 /// The one thing that waits, as it is printed for the administrator.
-async fn shown(svc: &FerroEhrService) -> Waiting {
+pub(crate) async fn shown(svc: &FerroEhrService) -> Waiting {
     let listed = with_committer(Some(operator()), svc.pmir_refused())
         .await
         .expect("the list reads");
@@ -80,7 +80,7 @@ async fn declares_another(
 }
 
 /// Somebody represents `subject` from now on.
-async fn is_represented(db: &testkit::TestDb, subject: Uuid) {
+pub(crate) async fn is_represented(db: &testkit::TestDb, subject: Uuid) {
     sqlx::query(
         "INSERT INTO party.binding_representation (representative_id, subject_id, validity, \
            relationship_id, basis_terminology, basis_code, provider_issuer, provider_id) \

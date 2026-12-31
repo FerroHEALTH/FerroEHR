@@ -84,7 +84,7 @@ pub struct Party {
 impl Party {
     /// Whoever reaches the record of this `PERSON` and not that of `other` by a sign-in, a
     /// representation or a care relationship, in words.
-    fn readers(&self, other: Option<&Self>) -> Vec<String> {
+    pub(super) fn readers(&self, other: Option<&Self>) -> Vec<String> {
         let person = self.person;
         let own = self
             .signs_in
@@ -288,22 +288,7 @@ impl FerroEhrService {
             .map(|party| party.person)
             .collect();
         let written = written(conn, &persons).await?;
-        let subjects: Vec<EhrSubject> = moved
-            .iter()
-            .cloned()
-            .flat_map(|(space, id)| [(space.clone(), id.to_lowercase()), (space, id)])
-            .flat_map(|(space, id)| [(space.clone(), id.to_uppercase()), (space, id)])
-            .collect::<BTreeSet<SubjectRef>>()
-            .into_iter()
-            .map(|(space, id)| EhrSubject::new(space, id))
-            .collect();
-        let ehr_ids: Vec<EhrId> = ehrs_of_subjects(&self.pool, &subjects)
-            .await?
-            .into_iter()
-            .map(|(_, ehr)| ehr)
-            .collect::<BTreeSet<EhrId>>()
-            .into_iter()
-            .collect();
+        let ehr_ids = self.ehrs_under(&moved).await?;
         let digest = digest(
             wait,
             &(
@@ -320,8 +305,35 @@ impl FerroEhrService {
         })
     }
 
+    /// The records under `subjects`, each in the case it is written in, in lower and in upper
+    /// case.
+    ///
+    /// # Errors
+    /// [`ServiceError`] when the store does not answer.
+    pub(super) async fn ehrs_under(
+        &self,
+        subjects: &[SubjectRef],
+    ) -> Result<Vec<EhrId>, ServiceError> {
+        let subjects: Vec<EhrSubject> = subjects
+            .iter()
+            .cloned()
+            .flat_map(|(space, id)| [(space.clone(), id.to_lowercase()), (space, id)])
+            .flat_map(|(space, id)| [(space.clone(), id.to_uppercase()), (space, id)])
+            .collect::<BTreeSet<SubjectRef>>()
+            .into_iter()
+            .map(|(space, id)| EhrSubject::new(space, id))
+            .collect();
+        Ok(ehrs_of_subjects(&self.pool, &subjects)
+            .await?
+            .into_iter()
+            .map(|(_, ehr)| ehr)
+            .collect::<BTreeSet<EhrId>>()
+            .into_iter()
+            .collect())
+    }
+
     /// The patient `identity` with the `PERSON` `person`, and who reaches their record.
-    async fn waiting_party(
+    pub(super) async fn waiting_party(
         &self,
         conn: &mut PgConnection,
         identity: &str,

@@ -70,6 +70,7 @@ pub mod approval;
 pub mod config;
 pub mod health;
 pub mod in_doubt;
+pub mod merged;
 pub mod number;
 pub mod operator;
 pub mod read_back;
