@@ -19,11 +19,13 @@ How to move a running deployment to a new release, and how long a release is sup
   Take these steps in this order:
 
   1. **Add the origin `device`** when the system also sends what names no clinician. That
-     is so for FerroBRIDGE when a source sets `device_identifier_issuer`. Give its `ROLE` a
+     is so for FerroBRIDGE when a source sets `device_identifier_issuer`, and when a machine
+     writes through its FHIR facade, also when it writes nowhere else. Give its `ROLE` a
      second `commit_composition` capability with the origin `device`, the issuer under
      which the system names itself as `device_identifier_issuer`, and the facilities of the
-     first one. Do it before the list or in the same `PUT`. With a list and without this
-     capability, every result, visit, allergy and vaccination that names no clinician is
+     first one. Do it while the old release still runs. After the start of v6.0.0-rc22 a
+     `PUT` without the list is a `422`, so then add both in one `PUT`. With a list and
+     without this capability, every result, visit, allergy and vaccination that names no clinician is
      refused with `422`, and FerroBRIDGE keeps no copy of it.
   2. **Ask which issuers the system named so far**, with the two queries below. Put its
      client in the place of `lab-relay`, and send them as a user who may query every
@@ -53,13 +55,16 @@ How to move a running deployment to a new release, and how long a release is sup
 
   They read the latest version of each document. A clinician whose issuer never came yet
   is not in the answer: the first act of one is refused with `422`, and the text names the
-  issuer to add. Leave out an issuer that comes with the type `device` alone.
+  issuer to add. An issuer that comes with the type `device` needs step 1. Leave it out of
+  the list when it comes with that type alone.
 
   One issuer can number both, such as the issuer of the tokens a FHIR facade takes. List it
   in both capabilities. Only the type then tells a system from a professional, so a
   system's identifier needs the type `device`, as FerroBRIDGE writes it. One of such an
   issuer without a type is stored with `professional-not-judged=1`. When no grant of the
   client lists the issuer for devices, one without a type counts as a professional's.
+  Patients and their representatives who write through such a facade count as professionals
+  too when their issuer is in the list, as they did before.
 
   **Find what stands under a system already.** This query gives the documents of the relay
   that name a system as the composer:
@@ -75,6 +80,8 @@ How to move a running deployment to a new release, and how long a release is sup
 
   One stored while the client had no grant with the origin `device` was taken for the act of
   a professional. A document that names its clinician as a performer is right as it is.
+  The query misses a system whose identifier has no type; ask for that one by its issuer. It
+  also misses a version that a later one has replaced.
 - **Before you upgrade to v6.0.0-rc21, save your ADL 1.4 sources.** From that release on
   no address answers the source of a stored ADL 1.4 archetype. While the old release still
   runs, `GET {extensions}/definition/archetype/adl1.4` lists them and `GET
