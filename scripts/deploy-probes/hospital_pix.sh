@@ -331,6 +331,9 @@ hp_feed_log() {
 # ACCESS_POLICY holds every write to its rules.
 hospital_pix_patients() {
   local fed mrn pseudonym
+  # Before the first patient: each message of the feed writes a record subject.
+  H_CLIENT_ISSUER=http://localhost:8180/quickstart h_client pix ferropix "$(hv hospital)" "$(j_capability "$(j_operation write_care_relationship)")" \
+    || h_fail_call "FerroPIX's feed client, which writes record subjects"
   for mrn in lisa-0001 lisa-0002; do
     fed="$(pix_feed "$mrn")"
     [[ "$fed" = 200 || "$fed" = 201 ]] || probe_fail "200 or 201 for the ITI-104 feed of $mrn" "$fed"
@@ -538,8 +541,6 @@ hospital_pix_merge() {
     fed="$(hp_feed "$mrn" Bos Lisa)"
     [[ "$fed" = 200 || "$fed" = 201 ]] || probe_fail "200 or 201 for the corrected feed of $mrn" "$fed"
   done
-  H_CLIENT_ISSUER=http://localhost:8180/quickstart h_client pix ferropix "$(hv hospital)" "$(j_capability "$(j_operation write_care_relationship)")" \
-    || h_fail_call "FerroPIX's feed client, which writes record subjects"
   hv_set pix_lisa "$(hp_person lisa-0001)"
   hv_set pix_lisa_dup "$(hp_person lisa-0002)"
   [[ -n "$(hv pix_lisa)" && -n "$(hv pix_lisa_dup)" ]] || probe_fail "both FerroPIX persons" "missing"
