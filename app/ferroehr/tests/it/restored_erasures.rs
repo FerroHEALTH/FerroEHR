@@ -14,6 +14,7 @@ use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::admin::existence::Existence;
 use ferroehr::service::admin::recovery::Standing;
+use ferroehr::service::admin::recovery::journal::JournalPlan;
 use ferroehr::service::demographic::types::PartyKind;
 use ferroehr::service::ehr::object::EhrObject;
 use ferroehr::service::ehr::scope::Unscoped;
@@ -62,12 +63,29 @@ pub(crate) fn pool_of(db: &testkit::TestDb, name: &str) -> PgPool {
     }
 }
 
-/// Replays the journal of `name` on the backup `db`; how each act stands then.
+/// Replays the journal of `name` on the backup `db`, which leaves nothing; how each act
+/// stands then.
 pub(crate) async fn restored(
     db: &testkit::TestDb,
     place: &Place,
     name: &'static str,
 ) -> Vec<Standing> {
+    let (plan, left) = replayed_on(db, place, name).await;
+    assert_eq!(
+        left,
+        ferroehr::withdrawals::store::Standing::Even,
+        "the server starts"
+    );
+    standings(&plan)
+}
+
+/// Replays the journal of `name` on the backup `db`; the plan it carried out, and how the
+/// store and the journal stand to each other then.
+pub(crate) async fn replayed_on(
+    db: &testkit::TestDb,
+    place: &Place,
+    name: &'static str,
+) -> (JournalPlan, ferroehr::withdrawals::store::Standing) {
     let stores: [Store; 1] = [opened(&pool_of(db, name), place, name)];
     let standing = stores[0].standing().await.expect("the two compare");
     assert!(
@@ -78,16 +96,12 @@ pub(crate) async fn restored(
         "{standing:?}"
     );
     let plan = Box::pin(replayed(&plain(db), &stores)).await;
-    assert_eq!(
-        stores[0].standing().await.expect("the two compare"),
-        ferroehr::withdrawals::store::Standing::Even,
-        "the server starts"
-    );
-    standings(&plan)
+    let left = stores[0].standing().await.expect("the two compare");
+    (plan, left)
 }
 
 /// The versions of `documents` that hold content, and those whose head says they stand.
-async fn left(db: &testkit::TestDb, documents: &[Uuid]) -> (i64, i64) {
+pub(crate) async fn left(db: &testkit::TestDb, documents: &[Uuid]) -> (i64, i64) {
     sqlx::query_as(
         "SELECT (SELECT count(*) FROM clinical.version \
                   WHERE vo_id = ANY ($1) AND body IS NOT NULL) \
@@ -114,14 +128,14 @@ async fn deactivate(svc: &FerroEhrService, ehr: EhrId) {
 }
 
 /// Restricts the processing of `document` in `ehr`.
-async fn restrict(svc: &FerroEhrService, ehr: EhrId, document: Uuid) {
+pub(crate) async fn restrict(svc: &FerroEhrService, ehr: EhrId, document: Uuid) {
     svc.restrict_processing(ehr, Some(VoId(document)), "gdpr-18-1-c", None)
         .await
         .expect("restricted");
 }
 
 /// The restrictions of processing in force on `document`.
-async fn restrictions(db: &testkit::TestDb, document: Uuid) -> i64 {
+pub(crate) async fn restrictions(db: &testkit::TestDb, document: Uuid) -> i64 {
     sqlx::query_scalar(
         "SELECT count(*) FROM clinical.restriction WHERE vo_id = $1 AND lifted_at IS NULL",
     )
@@ -132,14 +146,14 @@ async fn restrictions(db: &testkit::TestDb, document: Uuid) -> i64 {
 }
 
 /// Two patients, a document of `a` in the record of `b`, and how far its move came.
-struct Moving {
-    both: [Known; 2],
-    document: Uuid,
+pub(crate) struct Moving {
+    pub(crate) both: [Known; 2],
+    pub(crate) document: Uuid,
 }
 
 impl Moving {
     /// The document is written while the two are merged, which is undone.
-    async fn undone(svc: &FerroEhrService) -> Self {
+    pub(crate) async fn undone(svc: &FerroEhrService) -> Self {
         let both = announced(svc).await;
         merge(svc, &both).await;
         let written = write(svc, both[1].ehr, THEIRS).await;
@@ -158,7 +172,7 @@ impl Moving {
         allow_deletions(db).await;
     }
 
-    async fn ends(&self, svc: &FerroEhrService) {
+    pub(crate) async fn ends(&self, svc: &FerroEhrService) {
         let open = review(svc).await;
         relocate(svc, &open, &[self.document], false)
             .await
@@ -175,12 +189,11 @@ enum Backup {
     UndoneAndHeld,
     /// When the document stood in both records.
     HalfWay,
-    /// The same, with a restriction on the document, and a lost server of v6.0.0-rc21.
+    /// The same, with a restriction on the document, whose line the journal lacks.
     HalfWayAndHeld,
     /// Once the document was moved.
     Moved,
-    /// The same, with a restriction on what is left where it was, and a lost server of
-    /// v6.0.0-rc21.
+    /// The same, with a restriction on what is left where it was, and no line of it either.
     MovedAndHeld,
 }
 
@@ -195,9 +208,8 @@ impl Backup {
         matches!(self, Self::Moved | Self::MovedAndHeld)
     }
 
-    /// Whether the journal has no line for the document, as v6.0.0-rc21 wrote it: the line
-    /// of the EHR alone reaches it then.
-    fn by_rc21(self) -> bool {
+    /// Whether the line of the EHR alone reaches the document.
+    fn without_its_line(self) -> bool {
         matches!(self, Self::HalfWayAndHeld | Self::MovedAndHeld)
     }
 
@@ -251,7 +263,7 @@ async fn erased_after(backup: Backup) {
         .await
         .expect("erased");
     assert_eq!(left(&db, &theirs).await, (0, 0), "{backup:?}: at first");
-    if backup.by_rc21() {
+    if backup.without_its_line() {
         let noted = sqlx::query("DELETE FROM clinical.withdrawal_note WHERE object_id = $1")
             .bind(moving.document)
             .execute(&db.pool())
@@ -345,20 +357,42 @@ async fn a_replay_erases_a_moved_document_the_backup_has_restricted() {
     Box::pin(erased_after(Backup::MovedAndHeld)).await;
 }
 
-/// The same from the records of the audit repository, for a store without a journal.
+/// The records of the audit repository do not say whether a document a move brought there
+/// went on to a third person, so the record is held and a person is told.
 #[tokio::test]
-async fn a_replay_without_a_journal_erases_what_the_backup_has_restricted() {
+async fn a_replay_without_a_journal_holds_a_record_a_document_was_moved_to() {
     let db = testkit::db().await.expect("testkit database");
     let svc = consumer(&db, true).await;
     let moving = Moving::undone(&svc).await;
     let [a, b] = &moving.both;
     moving.ends(&svc).await;
     restrict(&svc, b.ehr, moving.document).await;
+    let (before, _) = left(&db, &[moving.document]).await;
     let records = [erased(jiff::Timestamp::now(), a.ehr)];
     let (_, applied) = Box::pin(replayed_from_records(&svc, &records)).await;
     let done: Vec<Standing> = applied.acts.iter().map(|act| act.standing).collect();
+    assert_eq!(done, [Standing::ByHand], "{applied:?}");
+    assert!(
+        applied.acts.iter().all(|act| act.to_do.is_some()),
+        "{applied:?}"
+    );
+    assert_eq!(crate::restored_moves::whole(&db, a.ehr).await, 1, "held");
+    assert_eq!(left(&db, &[moving.document]).await.0, before, "kept");
+}
+
+/// An EHR no merge touched is erased from those records whatever restriction it is under.
+#[tokio::test]
+async fn a_replay_without_a_journal_erases_a_restricted_ehr() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db, true).await;
+    let one = known(&svc, "A", "NAT-A").await;
+    let written = document(&write(&svc, one.ehr, THEIRS).await);
+    restrict(&svc, one.ehr, written).await;
+    let records = [erased(jiff::Timestamp::now(), one.ehr)];
+    let (_, applied) = Box::pin(replayed_from_records(&svc, &records)).await;
+    let done: Vec<Standing> = applied.acts.iter().map(|act| act.standing).collect();
     assert_eq!(done, [Standing::Done], "{applied:?}");
-    assert_eq!(left(&db, &[moving.document]).await, (0, 0));
+    assert_eq!(left(&db, &[written]).await, (0, 0));
 }
 
 /// The tombstones of `document` in the change feed, which name no EHR: one with an `ehr_id`
@@ -477,8 +511,13 @@ async fn an_erasure_waits_for_a_restriction_on_the_ehr_a_document_moved_from() {
 }
 
 /// Moves the document of `moving` on from the record of the first patient to `to`, as the
-/// undoing of a second merge does; the copy in the middle.
-async fn moved_on(db: &testkit::TestDb, svc: &FerroEhrService, a: EhrId, to: EhrId) -> Uuid {
+/// undoing of a second merge does; the copy in the middle, and what it became.
+pub(crate) async fn moved_on(
+    db: &testkit::TestDb,
+    svc: &FerroEhrService,
+    a: EhrId,
+    to: EhrId,
+) -> [Uuid; 2] {
     let middle: String = sqlx::query_scalar("SELECT moved_to FROM clinical.undone_merge_decision")
         .fetch_one(&db.pool())
         .await
@@ -505,7 +544,7 @@ async fn moved_on(db: &testkit::TestDb, svc: &FerroEhrService, a: EhrId, to: Ehr
     .execute(&db.pool())
     .await
     .expect("the second move");
-    document(&middle)
+    [document(&middle), document(&last)]
 }
 
 /// The document went over two records before the last one was erased.
@@ -522,7 +561,7 @@ async fn an_erasure_after_two_moves_leaves_nothing_in_either_record() {
     let copy = db.backup().await.expect("a backup");
     let svc = consumer(&db, false).await;
     moving.ends(&svc).await;
-    let middle = moved_on(&db, &svc, moving.both[0].ehr, last.ehr).await;
+    let [middle, _] = moved_on(&db, &svc, moving.both[0].ehr, last.ehr).await;
     svc.admin_ehr_delete(last.ehr).await.expect("erased");
     assert_eq!(left(&db, &[moving.document, middle]).await, (0, 0));
 
@@ -548,7 +587,7 @@ async fn an_erasure_takes_no_document_that_moved_on_to_another_person() {
     let copy = db.backup().await.expect("a backup");
     let svc = consumer(&db, false).await;
     moving.ends(&svc).await;
-    let middle = moved_on(&db, &svc, moving.both[0].ehr, last.ehr).await;
+    let [middle, _] = moved_on(&db, &svc, moving.both[0].ehr, last.ehr).await;
     svc.admin_ehr_delete(moving.both[0].ehr)
         .await
         .expect("erased");
@@ -631,11 +670,32 @@ async fn what_was_made_and_erased_after_the_backup_is_not_imported_again() {
 /// Registry's id.
 #[tokio::test]
 async fn the_feed_makes_no_person_that_was_made_and_erased_after_the_backup() {
+    Box::pin(erased_since(false)).await;
+}
+
+/// The same for a patient the feed knew without a pseudonym when the backup was made.
+#[tokio::test]
+async fn the_feed_makes_no_person_of_a_patient_it_knew_before_the_backup() {
+    Box::pin(erased_since(true)).await;
+}
+
+/// The feed makes a PERSON of a patient after the backup, who was `announced` to it before,
+/// and somebody erases them.
+async fn erased_since(announced: bool) {
     let mut db = testkit::db().await.expect("testkit database");
     let place = Place::new();
     let svc = crate::pmir_person::consumer(&db).await;
     let patient = Patient::registered(&svc).await;
     begun(&pool_of(&db, "party"), &place, "party").await;
+    if announced {
+        receive(&svc, "before", &[states(&patient.pix, &["NAT-A"], &[])]).await;
+        applied(&svc).await;
+    }
+    let known: i64 = sqlx::query_scalar("SELECT count(*) FROM party.pmir_identity")
+        .fetch_one(&db.pool())
+        .await
+        .expect("the patients count");
+    assert_eq!(known, i64::from(announced), "the backup knows the patient");
     journalled(&db, &place, "party").await;
     drop(svc);
     let copy = db.backup().await.expect("a backup");

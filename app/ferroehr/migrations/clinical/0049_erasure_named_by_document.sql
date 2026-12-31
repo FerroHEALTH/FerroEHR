@@ -10,27 +10,29 @@
 --
 -- Runs with search_path = clinical, ext, public.
 
--- The moves that brought a document into one of the EHRs from where it moved on, by a move
--- that ended, to one that is not among them: whose it is today, and as which version.
+-- The moves that ended and brought a document into one of the EHRs, from where it moved on,
+-- or out of one, to an EHR that is not among them: whose it is today, and as which version.
+-- The row of a document of an erased EHR stays, so the line of that EHR names where it went.
 CREATE FUNCTION moved_through(p_ehrs uuid[])
     RETURNS TABLE (merge_id uuid, vo_id uuid, to_ehr_id uuid, moved_to text)
     LANGUAGE sql STABLE ROWS 5
     AS $$
     WITH RECURSIVE n AS (
-        SELECT u.merge_id, u.vo_id, u.ehr_id, u.to_ehr_id, u.moved_to
+        SELECT u.merge_id, u.vo_id, u.to_ehr_id, u.moved_to
           FROM clinical.undone_merge_decision u
-         WHERE u.to_ehr_id = ANY (p_ehrs) AND u.done_at IS NOT NULL
+         WHERE (u.to_ehr_id = ANY (p_ehrs) OR u.ehr_id = ANY (p_ehrs))
+           AND u.decision = 'move' AND u.done_at IS NOT NULL
         UNION
-        SELECT n.merge_id, n.vo_id, n.ehr_id, u.to_ehr_id, u.moved_to
+        SELECT n.merge_id, n.vo_id, u.to_ehr_id, u.moved_to
           FROM n JOIN clinical.undone_merge_decision u ON u.ehr_id = n.to_ehr_id
            AND u.vo_id::text = split_part(n.moved_to, '::', 1)
            AND u.decision = 'move' AND u.done_at IS NOT NULL
          WHERE n.to_ehr_id = ANY (p_ehrs))
     SELECT n.merge_id, n.vo_id, n.to_ehr_id, n.moved_to FROM n
-     WHERE n.to_ehr_id <> ALL (p_ehrs) AND n.ehr_id <> ALL (p_ehrs)
+     WHERE n.to_ehr_id <> ALL (p_ehrs)
 $$;
 REVOKE ALL ON FUNCTION moved_through(uuid[]) FROM PUBLIC;
-COMMENT ON FUNCTION moved_through(uuid[]) IS 'The moves after an undone merge whose document went on from one of the EHRs to another person, with where it is. Our own design (#8711).';
+COMMENT ON FUNCTION moved_through(uuid[]) IS 'The moves after an undone merge whose document went from one of the EHRs to another person, with where it is. Our own design (#8711).';
 
 -- The moves that brought a document into one of the EHRs, whether or not they ended, and
 -- those that brought it into the record it was moved from; without the documents that moved
@@ -102,7 +104,7 @@ WITH RECURSIVE left_full AS (
     SELECT u.merge_id, u.vo_id, u.ehr_id
       FROM left_full e JOIN undone_merge_decision u ON u.to_ehr_id = e.ehr_id
        AND split_part(u.moved_to, '::', 1) = e.vo_id::text)
-UPDATE undone_merge_decision u SET decision = 'leave', to_ehr_id = NULL, moved_to = NULL
+UPDATE undone_merge_decision u SET decision = 'leave', to_ehr_id = NULL, moved_to = NULL, reason = ''
   FROM left_full f
  WHERE (u.merge_id, u.vo_id) = (f.merge_id, f.vo_id) AND u.done_at IS NOT NULL;
 

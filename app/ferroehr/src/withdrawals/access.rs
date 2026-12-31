@@ -54,8 +54,14 @@ pub enum State {
     Empty,
     /// The access policy changed; which one was in force is for a person to say.
     Policy,
-    /// The object was erased.
+    /// The object was erased. Of an EHR a line of v6.0.0-rc21 or earlier says no more, so
+    /// nobody can tell from it whether a document had moved on to another person.
     Erased,
+    /// An EHR was erased, without the documents that had moved on to another person's.
+    EhrErased {
+        /// Where each of those went (#8711).
+        moved_on: Vec<MovedOn>,
+    },
     /// The content of a document was erased with the EHR it was moved to (#8711).
     DocumentErased,
     /// What an EHR gives access to.
@@ -71,12 +77,40 @@ impl State {
         match self {
             Self::Empty => "empty",
             Self::Policy => "access_policy",
-            Self::Erased => "erased",
+            Self::Erased | Self::EhrErased { .. } => "erased",
             Self::DocumentErased => "document_erased",
             Self::Ehr(_) => "ehr",
             Self::Party(_) => "party",
         }
     }
+
+    /// Whether the line says that the object is gone as a whole.
+    #[must_use]
+    pub const fn is_erased(&self) -> bool {
+        matches!(self, Self::Erased | Self::EhrErased { .. })
+    }
+
+    /// The documents that had moved on out of the erased EHR.
+    #[must_use]
+    pub fn moved_on(&self) -> &[MovedOn] {
+        match self {
+            Self::EhrErased { moved_on } => moved_on,
+            _ => &[],
+        }
+    }
+}
+
+/// A document that a move after an undone merge took out of an EHR that was erased later:
+/// it is another person's, and a backup from before the move has it in the erased one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, sqlx::FromRow)]
+#[serde(deny_unknown_fields)]
+pub struct MovedOn {
+    /// The document in the erased EHR.
+    pub document: Uuid,
+    /// The EHR it is in since.
+    pub to: Uuid,
+    /// The version it became there.
+    pub became: String,
 }
 
 impl std::fmt::Debug for State {

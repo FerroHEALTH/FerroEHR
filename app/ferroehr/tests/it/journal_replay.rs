@@ -67,7 +67,8 @@ pub(crate) async fn after(
     Sealed { object, state }
 }
 
-/// The line about an `object` that was erased.
+/// The line about an `object` that was erased: a party, or an EHR in a journal of
+/// v6.0.0-rc21, which does not say what had moved on from it.
 pub(crate) fn gone(object: Uuid) -> Sealed {
     let state = State::Erased;
     Sealed { object, state }
@@ -421,6 +422,51 @@ async fn an_ehr_that_changed_before_it_was_restricted_comes_back_whole() {
         .await
         .expect("the flag reads");
     assert!(!open, "the EHR is closed again");
+}
+
+/// The replay of v6.0.0-rc20 and rc21 put the restriction in force and could not write the
+/// flags then; this one writes them past it (#8824).
+#[tokio::test]
+async fn a_replay_goes_on_where_the_restriction_was_put_in_force_first() {
+    let (_db, pool, svc) = repository().await;
+    let place = Place::new();
+    let ehr = create_ehr(&svc).await;
+    let stores = [begun(&pool, &place, "clinical").await];
+    let act = after(&stores[0], ehr, |ehr| {
+        ehr.is_modifiable = false;
+        ehr.restrictions.push(asked(None, "gdpr-18-1-c"));
+    })
+    .await;
+    let State::Ehr(line) = &act.state else {
+        panic!("the EHR is there");
+    };
+    let one = line.restrictions[0].id;
+    stores[0].copy().await.expect("the backup knows it");
+    lost(&pool, &journal(&place, "clinical"), vec![act]).await;
+    svc.restrict_processing(ehr, None, "gdpr-18-1-c", None)
+        .await
+        .expect("restricted");
+    for sql in [
+        "UPDATE restriction SET id = $1 WHERE ehr_id = $2",
+        // The notes of a replay are of its own acts, which v6.0.0-rc21 left owed.
+        "DELETE FROM withdrawal_note WHERE $1 IS NOT NULL AND object_id = $2",
+    ] {
+        sqlx::query(sql)
+            .bind(one)
+            .bind(ehr.0)
+            .execute(&pool)
+            .await
+            .expect("as that replay left it");
+    }
+    assert_eq!(standings(&replayed(&svc, &stores).await), [Standing::Done]);
+    let open: bool = sqlx::query_scalar("SELECT is_modifiable FROM ehr WHERE id = $1")
+        .bind(ehr.0)
+        .fetch_one(&pool)
+        .await
+        .expect("the flag reads");
+    assert!(!open, "the EHR is closed again");
+    let in_force = ("gdpr-18-1-c".to_owned(), false);
+    assert_eq!(register(&svc, ehr).await, [in_force], "none was lifted");
 }
 
 /// GDPR Art. 18(3): the lift is of the one request it was about. A request made

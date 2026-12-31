@@ -53,7 +53,8 @@ pub struct Pending {
     /// The keeping of the journal was ended in this store, so no act done in it since
     /// left a note.
     pub unnoted: bool,
-    /// The newest line of each object, oldest first.
+    /// The newest line of each object, oldest first, but for the erased EHRs a document had
+    /// moved on from: those come before the others.
     pub acts: Vec<Owed>,
     /// The lines past the store's newest.
     ahead: Vec<Line>,
@@ -145,13 +146,16 @@ impl Store {
                         at: line.open.at,
                         changed: changed.contains(&object)
                             || (unnoted
-                                && !matches!(sealed.state, State::Erased | State::DocumentErased)),
+                                && !sealed.state.is_erased()
+                                && sealed.state != State::DocumentErased),
                         sealed,
                         number: line.open.number,
                     })
                 })
                 .collect();
-            acts.sort_by_key(|act| act.number);
+            // A document that goes to its record first is there for what the line of that
+            // record says of it.
+            acts.sort_by_key(|act| (act.sealed.state.moved_on().is_empty(), act.number));
             let begins = lines.first().map(|line| line.open.at);
             Ok(Pending {
                 store: number,
@@ -253,11 +257,23 @@ impl Store {
             "INSERT INTO party_deletion (vo_id, deleted_at) VALUES ($1, $2) \
              ON CONFLICT (vo_id) DO UPDATE SET deleted_at = EXCLUDED.deleted_at"
         };
+        let mut conn = acquire(&self.pool).await.map_err(StorageError::from)?;
         sqlx::query(sql)
             .bind(object)
             .bind(jiff_sqlx::Timestamp::from(at))
-            .execute(&mut *acquire(&self.pool).await.map_err(StorageError::from)?)
+            .execute(&mut *conn)
             .await?;
+        if !self.clinical() {
+            // A patient the feed knew without a PERSON when the backup was made.
+            sqlx::query(
+                "UPDATE pmir_identity SET erased_at = $2 WHERE person_id IS NULL \
+                    AND erased_at IS NULL AND pmir_identity_digest(pix_id) = $1",
+            )
+            .bind(object)
+            .bind(jiff_sqlx::Timestamp::from(at))
+            .execute(&mut *conn)
+            .await?;
+        }
         Ok(())
     }
 

@@ -312,7 +312,7 @@ impl Store {
     }
 
     /// Whether the store is the clinical one.
-    pub(super) fn clinical(&self) -> bool {
+    pub(crate) fn clinical(&self) -> bool {
         self.name() == "clinical"
     }
 

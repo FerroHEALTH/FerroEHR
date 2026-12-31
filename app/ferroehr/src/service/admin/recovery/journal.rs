@@ -19,6 +19,7 @@ use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;
 
+use super::erased::held;
 use super::{Reason, Standing};
 use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
@@ -36,6 +37,7 @@ use crate::storage::version_repo::read::VersionAt;
 use crate::system_log::event::{EventActionCode, ObjectClass};
 use crate::versioning::Kind;
 use crate::versioning::committer::CommitterIdentity;
+use crate::versioning::restriction::putting_back;
 use crate::withdrawals::access::{EhrAccess, Hold, POLICY, PartyAccess, Restriction, State, same};
 use crate::withdrawals::restore::{Owed, Pending, keeps, stop};
 use crate::withdrawals::store::{CopyError, Store};
@@ -67,6 +69,14 @@ pub struct JournalLine {
     pub object_id: Option<Uuid>,
     /// How it stands.
     pub standing: Standing,
+    /// The documents in an erased EHR that are another person's, or may be: each goes to
+    /// the record it moved on to, and where one cannot, the EHR is held (#8711). The list
+    /// is empty where one may be there and nothing names it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub documents_of_others: Option<Vec<Uuid>>,
+    /// What a person has to do.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to_do: Option<&'static str>,
 }
 
 /// What one store owes to its journal.
@@ -237,12 +247,16 @@ impl FerroEhrService {
             let pending = store.pending().await.map_err(failed(store))?;
             let mut acts = Vec::with_capacity(pending.acts.len());
             for act in &pending.acts {
+                let standing = self.journal_standing(store, act).await?;
+                let others = self.documents_of_others(store, act, standing).await?;
                 acts.push(JournalLine {
                     id: act.id,
                     act: act.sealed.state.name(),
                     at: act.at.to_string(),
                     object_id: Some(act.sealed.object).filter(|id| *id != POLICY),
-                    standing: self.journal_standing(store, act).await?,
+                    standing,
+                    to_do: held(standing, others.as_ref()),
+                    documents_of_others: others,
                 });
             }
             let silent_from = match pending.silent_until {
@@ -324,6 +338,9 @@ impl FerroEhrService {
                     line.standing = self.journal_act(operator, store, act).await;
                 }
             }
+            for line in &mut part.acts {
+                line.to_do = held(line.standing, line.documents_of_others.as_ref());
+            }
             // The acts done here are lines of the journal too.
             store.copy().await.map_err(failed(store))?;
         }
@@ -360,10 +377,9 @@ impl FerroEhrService {
                     object_id: Some(act.id.to_string()),
                 };
                 let work = Box::pin(self.do_journal_act(store, act));
-                self.operate(operator.clone(), recorded, work).await?;
-                standing = Standing::Done;
+                standing = self.operate(operator.clone(), recorded, work).await?;
             }
-            if act.sealed.state == State::Erased && standing != Standing::ByHand {
+            if act.sealed.state.is_erased() && standing != Standing::ByHand {
                 self.register_erased(operator, store, act).await?;
             }
             if standing != Standing::ByHand {
@@ -485,10 +501,11 @@ impl FerroEhrService {
         Ok(match (&line, &now) {
             (State::Policy, _) => Standing::ByHand,
             // Nothing brings the content of a document back, so whatever was noted since.
-            (State::Erased | State::DocumentErased, State::DocumentErased) => {
-                self.document_standing(VoId(act.sealed.object)).await?
-            }
-            (_, State::Erased) => Standing::NotInStore,
+            (
+                State::Erased | State::EhrErased { .. } | State::DocumentErased,
+                State::DocumentErased,
+            ) => self.document_standing(VoId(act.sealed.object)).await?,
+            (_, State::Erased | State::EhrErased { .. }) => Standing::NotInStore,
             _ if in_force(&line, &now) => Standing::AlreadyDone,
             _ if act.changed => Standing::ByHand,
             // It was brought back after the backup. Nobody has an access too many, and what
@@ -534,8 +551,8 @@ impl FerroEhrService {
     }
 
     /// Puts what the line of `act` says in force, and reads the store again to know that
-    /// it is.
-    async fn do_journal_act(&self, store: &Store, act: &Owed) -> Result<(), ServiceError> {
+    /// it is; [`Standing::ByHand`] for an erased EHR that is held for another person.
+    async fn do_journal_act(&self, store: &Store, act: &Owed) -> Result<Standing, ServiceError> {
         let object = act.sealed.object;
         let line = self.held_part(&act.sealed.state).await?;
         let now = store.now(object).await.map_err(failed(store))?;
@@ -546,16 +563,25 @@ impl FerroEhrService {
             (State::Party(line), State::Party(now)) if line.created == now.created => {
                 self.put_party_access(VoId(object), line).await?;
             }
-            (_, State::DocumentErased) => return self.erase_document_again(VoId(object)).await,
+            (_, State::DocumentErased) => {
+                self.erase_document_again(VoId(object)).await?;
+                return Ok(Standing::Done);
+            }
             // The record the backup holds was erased, also where another one was made under
             // its id since.
-            (_, State::Ehr(_)) => return self.erase_ehr_again(EhrId(object)).await,
-            (_, State::Party(_)) => return self.physical_party_delete(VoId(object)).await,
+            (State::EhrErased { moved_on }, State::Ehr(_)) => {
+                return self.erase_ehr_again(EhrId(object), Some(moved_on)).await;
+            }
+            (_, State::Ehr(_)) => return self.erase_ehr_again(EhrId(object), None).await,
+            (_, State::Party(_)) => {
+                self.physical_party_delete(VoId(object)).await?;
+                return Ok(Standing::Done);
+            }
             _ => return Err(ServiceError::exception(UNSAID)),
         }
         let now = store.now(object).await.map_err(failed(store))?;
         if in_force(&line, &now) {
-            Ok(())
+            Ok(Standing::Done)
         } else {
             Err(ServiceError::exception(NOT_IN_FORCE))
         }
@@ -568,29 +594,23 @@ impl FerroEhrService {
         line: &EhrAccess,
         now: &EhrAccess,
     ) -> Result<(), ServiceError> {
-        let lost = line.restrictions.iter();
-        let lost = lost.filter(|one| !now.restrictions.iter().any(|held| restricts_as(one, held)));
-        let (lifted, asked): (Vec<_>, Vec<_>) = lost
-            .map(|one| marks::RestrictionRow {
-                id: one.id,
-                ehr_id: ehr,
-                vo_id: one.object.map(VoId),
-                ground: one.ground.clone(),
-                requested_at: one.requested_at,
-                lifted_at: one.lifted_at,
-                note: None,
-            })
-            .partition(|row| row.lifted_at.is_some());
-        for row in lifted {
-            self.put_restriction(row).await?;
+        for one in &line.restrictions {
+            if !now.restrictions.iter().any(|held| restricts_as(one, held)) {
+                let row = marks::RestrictionRow {
+                    id: one.id,
+                    ehr_id: ehr,
+                    vo_id: one.object.map(VoId),
+                    ground: one.ground.clone(),
+                    requested_at: one.requested_at,
+                    lifted_at: one.lifted_at,
+                    note: None,
+                };
+                self.put_restriction(row).await?;
+            }
         }
-        // An EHR under a restriction takes no new `EHR_STATUS` or `EHR_ACCESS`, so what is
-        // in force is set after them, also when one of them fails.
-        let written = self.put_ehr_marks(ehr, line, now).await;
-        for row in asked {
-            self.put_restriction(row).await?;
-        }
-        written
+        // A restriction is in force first, also when what comes after it fails, and holds
+        // back no `EHR_STATUS` or `EHR_ACCESS` the lost server had written before it.
+        putting_back(self.put_ehr_marks(ehr, line, now)).await
     }
 
     /// Puts what `line` says of `ehr` beside its restrictions in force.
@@ -720,7 +740,7 @@ impl FerroEhrService {
 /// Whether `now` gives access to nothing `line` does not.
 fn in_force(line: &State, now: &State) -> bool {
     match (line, now) {
-        (State::Erased, State::Erased) => true,
+        (line, now) if line.is_erased() && now.is_erased() => true,
         (State::Ehr(line), State::Ehr(now)) => {
             line.created == now.created
                 && line

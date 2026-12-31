@@ -9,9 +9,11 @@
 //! own design.
 
 use sqlx::PgConnection;
+use uuid::Uuid;
 
 use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
+use crate::withdrawals::access::MovedOn;
 
 /// A document that was moved out of a record, or was to be, as it is there when the content
 /// it was moved for is erased.
@@ -151,6 +153,89 @@ pub async fn document_emptied(
     .await?)
 }
 
+/// Records that the document `vo_id` of `ehr_id` went on as `moved` says, the version `from`
+/// of it: an erasure of that EHR leaves it alone then and names where it went.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn went_on(
+    conn: &mut PgConnection,
+    ehr_id: EhrId,
+    moved: &MovedOn,
+    from: &str,
+) -> Result<(), StorageError> {
+    sqlx::query(
+        "WITH begun AS (UPDATE undone_merge_decision \
+            SET to_ehr_id = $3, moved_to = $4, done_at = COALESCE(done_at, now()), \
+                leased_until = NULL \
+          WHERE ehr_id = $1 AND vo_id = $2 AND decision = 'move' RETURNING vo_id) \
+         INSERT INTO undone_merge_decision (merge_id, ehr_id, vo_id, decision, reason, \
+                decided_by, done_at, to_ehr_id, moved_from, moved_to) \
+         SELECT '00000000-0000-0000-0000-000000000000', $1, $2, 'move', '', \
+                'the replay after a restore', now(), $3, $5, $4 \
+          WHERE NOT EXISTS (SELECT 1 FROM begun)",
+    )
+    .bind(ehr_id)
+    .bind(moved.document)
+    .bind(moved.to)
+    .bind(&moved.became)
+    .bind(from)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// The documents that stand in `ehr_id` and may be another person's by now, where a line
+/// says that the EHR was erased and not what had moved on from it; `None` where nothing
+/// says that one may be, and an empty list where it cannot be named.
+///
+/// It is one that a move brought there or was to take away, any where an undone merge
+/// waits for a decision.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn may_have_moved_on(
+    conn: &mut PgConnection,
+    ehr_id: EhrId,
+) -> Result<Option<Vec<Uuid>>, StorageError> {
+    let (documents, waits): (Vec<Uuid>, bool) = sqlx::query_as(
+        "SELECT ARRAY(SELECT h.vo_id FROM vo_head h \
+                  WHERE h.ehr_id = $1 AND h.lifecycle_state <> '523' AND EXISTS ( \
+                        SELECT 1 FROM undone_merge_decision u WHERE u.decision = 'move' \
+                           AND ((u.to_ehr_id = $1 \
+                                 AND split_part(u.moved_to, '::', 1) = h.vo_id::text) \
+                             OR (u.ehr_id = $1 AND u.vo_id = h.vo_id AND u.done_at IS NULL))) \
+                  ORDER BY h.vo_id), \
+                EXISTS (SELECT 1 FROM ehr e WHERE e.id = $1 AND e.undone_merges IS NOT NULL)",
+    )
+    .bind(ehr_id)
+    .fetch_one(conn)
+    .await?;
+    Ok((waits || !documents.is_empty()).then_some(documents))
+}
+
+/// Whether the patient `subject` names, as `(namespace, id)`, is one of a merge that stands,
+/// read on the party domain. Once it is undone, a document in their EHR may be the other's.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn stands_merged(
+    conn: &mut PgConnection,
+    (namespace, id): (&str, &str),
+) -> Result<bool, StorageError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM pmir_merge m WHERE m.reverted_by IS NULL \
+            AND (m.merged_person::text = $2 OR m.survivor_person::text = $2 \
+              OR m.subjects @> jsonb_build_array(jsonb_build_array($1::text, $2::text)) \
+              OR m.survivor_subjects \
+                 @> jsonb_build_array(jsonb_build_array($1::text, $2::text))))",
+    )
+    .bind(namespace)
+    .bind(id)
+    .fetch_one(conn)
+    .await?)
+}
+
 /// Takes every version of `standing`, documents whose move stopped before their deletion,
 /// for what the move was to bring: one that was committed since is of the same document.
 ///
@@ -207,7 +292,7 @@ pub async fn empty_document(tx: &mut PgConnection, moved: &Moved) -> Result<(), 
     sqlx::query(
         "UPDATE undone_merge_decision SET decision = 'leave', \
                 done_at = COALESCE(done_at, now()), to_ehr_id = NULL, moved_to = NULL, \
-                leased_until = NULL \
+                leased_until = NULL, reason = '' \
           WHERE ehr_id = $1 AND vo_id = $2 AND decision = 'move'",
     )
     .bind(moved.ehr_id)

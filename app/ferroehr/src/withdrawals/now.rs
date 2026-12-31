@@ -46,18 +46,7 @@ pub(super) async fn ehr(
     .fetch_optional(&mut *tx)
     .await?;
     let Some(row) = row else {
-        let document = "SELECT EXISTS (SELECT 1 FROM vo_head WHERE vo_id = $1)";
-        return Ok(
-            if sqlx::query_scalar(document)
-                .bind(object)
-                .fetch_one(tx)
-                .await?
-            {
-                State::DocumentErased
-            } else {
-                State::Erased
-            },
-        );
+        return no_ehr(tx, object).await;
     };
     let restrictions = sqlx::query(
         "SELECT id, vo_id, ground, requested_at, lifted_at FROM restriction \
@@ -99,6 +88,32 @@ pub(super) async fn ehr(
         subject: subject.filter(|_| named || changed),
         settings: settings.into_iter().next_back().flatten(),
     }))
+}
+
+/// What `object`, which is no EHR here, is: a document of one, an erased EHR, or neither.
+async fn no_ehr(tx: &mut PgConnection, object: Uuid) -> Result<State, StorageError> {
+    let (document, ehr): (bool, bool) = sqlx::query_as(
+        "SELECT EXISTS (SELECT 1 FROM vo_head WHERE vo_id = $1), \
+                EXISTS (SELECT 1 FROM ehr_deletion WHERE ehr_id = $1)",
+    )
+    .bind(object)
+    .fetch_one(&mut *tx)
+    .await?;
+    if document {
+        return Ok(State::DocumentErased);
+    }
+    if !ehr {
+        return Ok(State::Erased);
+    }
+    let moved_on = sqlx::query_as(
+        "SELECT vo_id AS document, to_ehr_id AS \"to\", moved_to AS became \
+           FROM undone_merge_decision \
+          WHERE ehr_id = $1 AND decision = 'move' AND done_at IS NOT NULL ORDER BY vo_id",
+    )
+    .bind(object)
+    .fetch_all(tx)
+    .await?;
+    Ok(State::EhrErased { moved_on })
 }
 
 fn instant(row: &PgRow, column: &str) -> Result<jiff::Timestamp, sqlx::Error> {

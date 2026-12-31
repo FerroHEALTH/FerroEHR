@@ -45,6 +45,10 @@ BEGIN
 END
 $$;
 
+-- A replay marks a patient the backup holds without a PERSON by the digest of the journal.
+CREATE INDEX ix_pmir_identity_digest ON pmir_identity (pmir_identity_digest(pix_id))
+    WHERE person_id IS NULL;
+
 CREATE TRIGGER pmir_identity_erased AFTER INSERT OR UPDATE OF erased_at ON pmir_identity
     FOR EACH ROW WHEN (NEW.erased_at IS NOT NULL)
     EXECUTE FUNCTION pmir_identity_erased();

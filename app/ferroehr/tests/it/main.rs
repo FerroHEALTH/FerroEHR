@@ -275,6 +275,7 @@ mod relocated_domain_preparation;
 mod replica_chains;
 mod report;
 mod restored_erasures;
+mod restored_moves;
 mod restored_store;
 mod restricted_erasures;
 mod schema_preparation_concurrency;

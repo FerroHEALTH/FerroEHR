@@ -63,8 +63,9 @@ pub async fn lock_objects(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), 
 /// more statement for every EHR. A move into an erased EHR, one that stopped half way too,
 /// stays decided in every record its document passed, unnamed, which empties the document
 /// there (`moved_document_erased`) and names it for the journal. A document that moved on to
-/// an EHR that stays is that one's: its move names that EHR from then on
-/// (`moved_through`). It records each
+/// an EHR that stays is that one's: its move names that EHR from then on, also the move out
+/// of an erased EHR, whose line names it (`moved_through`). What a person wrote beside a
+/// decision goes, since it may name who was erased. It records each
 /// deleted EHR in the deletion register in the same statement, whose new row is also
 /// the note for the journal of withdrawals, and reads whether that can be written and
 /// whether a restriction of processing is in force in one of the EHRs. It answers the
@@ -88,17 +89,23 @@ macro_rules! delete_ehrs {
                  WHERE h.ehr_id = e.id AND l.vo_id = h.vo_id), \
               w AS (DELETE FROM event_outbox_withheld w USING e WHERE w.ehr_id = e.id), \
               u AS (DELETE FROM undone_merge_decision u USING e \
-                 WHERE u.ehr_id = e.id), \
+                 WHERE u.ehr_id = e.id AND NOT EXISTS (SELECT 1 FROM moved_through($1) m \
+                 WHERE m.merge_id = u.merge_id AND m.vo_id = u.vo_id)), \
               o AS (UPDATE undone_merge_decision o SET to_ehr_id = m.to_ehr_id, \
-                 moved_to = m.moved_to FROM moved_through($1) m \
-                 WHERE o.merge_id = m.merge_id AND o.vo_id = m.vo_id), \
+                 moved_to = m.moved_to, reason = '' \
+                 FROM moved_through($1) m WHERE o.merge_id = m.merge_id AND o.vo_id = m.vo_id \
+                 RETURNING o.ehr_id), \
               f AS (UPDATE undone_merge_decision f \
-                 SET decision = 'leave', done_at = COALESCE(f.done_at, now()), \
+                 SET decision = 'leave', done_at = COALESCE(f.done_at, now()), reason = '', \
                      to_ehr_id = NULL, moved_to = NULL, leased_until = NULL \
                  FROM moved_into($1) m WHERE f.merge_id = m.merge_id AND f.vo_id = m.vo_id \
-                 AND f.ehr_id <> ALL($1) RETURNING f.vo_id), \
+                 AND f.ehr_id <> ALL($1) RETURNING f.vo_id, f.ehr_id), \
+              s AS (SELECT f.vo_id FROM f JOIN ehr s ON s.id = f.ehr_id), \
               j AS (INSERT INTO withdrawal_note (object_id) \
-                 SELECT DISTINCT f.vo_id FROM f CROSS JOIN withdrawal_head h WHERE h.kept), \
+                 SELECT s.vo_id FROM s CROSS JOIN withdrawal_head h WHERE h.kept UNION \
+                 SELECT g.ehr_id FROM (SELECT f.ehr_id FROM f UNION SELECT o.ehr_id FROM o) g \
+                 CROSS JOIN withdrawal_head h WHERE h.kept \
+                 AND NOT EXISTS (SELECT 1 FROM ehr s WHERE s.id = g.ehr_id)), \
               x AS (DELETE FROM ehr x USING e WHERE x.id = e.id RETURNING x.id), \
               r AS (UPDATE ehr_deletion r SET deleted_at = now(), \
                  request_id = $2::text, journaled = NOT h.kept \
@@ -114,7 +121,7 @@ macro_rules! delete_ehrs {
                  ) r GROUP BY r.ehr_id) \
          SELECT x.id, CASE WHEN h.refusing THEN 'refusing' WHEN EXISTS (SELECT 1 \
                  FROM restriction c WHERE c.ehr_id = ANY($1) AND c.lifted_at IS NULL) \
-                 THEN 'restricted' WHEN EXISTS (SELECT 1 FROM f) THEN 'moved' ELSE '' END, a.ids FROM x CROSS JOIN withdrawal_head h \
+                 THEN 'restricted' WHEN EXISTS (SELECT 1 FROM s) THEN 'moved' ELSE '' END, a.ids FROM x CROSS JOIN withdrawal_head h \
               LEFT JOIN a ON a.ehr_id = x.id"
     };
 }
