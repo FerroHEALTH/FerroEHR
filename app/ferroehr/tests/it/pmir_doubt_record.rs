@@ -389,3 +389,128 @@ async fn a_followed_restriction_stays_when_its_patient_is_deleted_at_the_registr
     deletes(&svc, &two.second, "NAT-B").await;
     assert!(restricted(&db.pool(), two.ehr).await);
 }
+
+/// `table` refuses each new or changed row `when` holds of, until [`takes_again`].
+async fn refuses(pool: &PgPool, table: &str, when: &str) {
+    for statement in [
+        "CREATE FUNCTION clinical.refuses() RETURNS trigger LANGUAGE plpgsql \
+         AS $$ BEGIN RAISE EXCEPTION 'no'; END $$"
+            .to_owned(),
+        format!(
+            "CREATE TRIGGER refuses BEFORE INSERT OR UPDATE ON {table} \
+             FOR EACH ROW WHEN ({when}) EXECUTE FUNCTION clinical.refuses()"
+        ),
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(statement))
+            .execute(pool)
+            .await
+            .expect("the store refuses");
+    }
+}
+
+/// Every table takes its rows again.
+async fn takes_again(pool: &PgPool) {
+    sqlx::query("DROP FUNCTION clinical.refuses() CASCADE")
+        .execute(pool)
+        .await
+        .expect("it takes them again");
+}
+
+/// The two apart, and the record of the second one's own, which is restricted.
+async fn apart_and_restricted(svc: &FerroEhrService) -> Two {
+    let two = apart(svc).await;
+    let subject = SubjectRef::person(&two.of_second, crate::ehr_index_ihe::CLINICAL);
+    let own = create_ehr_subject(svc, &subject).await;
+    svc.settle_records_in_doubt().await.expect("settled");
+    restricts(svc, own).await;
+    two
+}
+
+/// The party store fails once the clinical store has the restriction, and the server
+/// restarts there.
+#[tokio::test]
+async fn a_restriction_holds_when_the_answer_fails_behind_it() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let (two, own) = asked_in_place(&svc).await;
+    restricts(&svc, own).await;
+    refuses(&db.pool(), "party.binding_record_subject", "true").await;
+    receive(&svc, "answer", &two.the_seconds()).await;
+    crate::pmir_registry::apply_next(&svc)
+        .await
+        .expect_err("the answer waits");
+    drop(svc);
+
+    let svc = consumer(&db).await;
+    for number in ["NAT-A", "NAT-B"] {
+        assert!(!trc(&svc, NATIONAL, number).await.contains(&two.ehr));
+    }
+    assert!(restricted(&db.pool(), two.ehr).await, "it is in force");
+
+    takes_again(&db.pool()).await;
+    applied(&svc).await;
+    assert!(trc(&svc, NATIONAL, "NAT-B").await.contains(&two.ehr));
+    assert!(restricted(&db.pool(), two.ehr).await, "and stays");
+}
+
+/// It opens for nobody until the answer is worked in.
+#[tokio::test]
+async fn a_record_takes_no_new_document_while_its_answer_waits() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = apart(&svc).await;
+    refuses(&db.pool(), "party.binding_record_subject", "true").await;
+    receive(&svc, "answer", &two.the_seconds()).await;
+    crate::pmir_registry::apply_next(&svc)
+        .await
+        .expect_err("the answer waits");
+
+    let refused = writes(&svc, two.ehr).await.expect_err("still closed");
+    assert!(matches!(refused, ServiceError::Conflict(_)), "{refused}");
+
+    takes_again(&db.pool()).await;
+    applied(&svc).await;
+    writes(&svc, two.ehr).await.expect("it is the second one's");
+}
+
+/// The server stops between the answer in the party store and the word to the clinical one.
+#[tokio::test]
+async fn a_record_opened_by_an_answer_is_restricted_when_the_server_stops_there() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = apart_and_restricted(&svc).await;
+    refuses(
+        &db.pool(),
+        "clinical.record_doubt",
+        "NEW.standing = 'answered'",
+    )
+    .await;
+    receive(&svc, "answer", &two.the_seconds()).await;
+    applied(&svc).await;
+    drop(svc);
+
+    let svc = consumer(&db).await;
+    assert!(trc(&svc, NATIONAL, "NAT-B").await.contains(&two.ehr));
+    assert!(
+        restricted(&db.pool(), two.ehr).await,
+        "before the next look"
+    );
+
+    takes_again(&db.pool()).await;
+    svc.settle_records_in_doubt().await.expect("the next look");
+    assert!(restricted(&db.pool(), two.ehr).await, "and after it");
+}
+
+#[tokio::test]
+async fn a_restriction_lifted_after_the_answer_stays_lifted() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = apart_and_restricted(&svc).await;
+    receive(&svc, "answer", &two.the_seconds()).await;
+    applied(&svc).await;
+    assert!(restricted(&db.pool(), two.ehr).await);
+
+    svc.lift_restriction(two.ehr, None).await.expect("lifted");
+    svc.settle_records_in_doubt().await.expect("the next look");
+    assert!(!restricted(&db.pool(), two.ehr).await);
+}
