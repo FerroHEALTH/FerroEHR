@@ -320,7 +320,9 @@ impl FerroEhrService {
         }
         self.validate_for_commit(Kind::EhrAccess, &access, false)
             .await?;
-        self.externalize(Kind::EhrAccess, &mut access).await?;
+        let notices = self
+            .externalize(Kind::EhrAccess, Some(vo_id), &mut access)
+            .await?;
         let access = crate::versioning::body::decoded(Kind::EhrAccess, access, false)?;
         let audit = self.audit(change_type::MODIFICATION, description);
         let committed = self
@@ -333,7 +335,10 @@ impl FerroEhrService {
                         access,
                         Some(tip),
                         None,
-                        WriteEnvelope::default(),
+                        WriteEnvelope {
+                            notices: notices.clone(),
+                            ..WriteEnvelope::default()
+                        },
                     ),
                     audit,
                 ))

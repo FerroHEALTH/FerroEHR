@@ -73,7 +73,7 @@ impl FerroEhrService {
         let incomplete = request.may_lack_values();
         let mut stored_status = request.data;
         let promoted = super::status::SubjectColumns::of_body(&stored_status)?;
-        self.accept_body(Kind::EhrStatus, &mut stored_status, incomplete)
+        self.accept_body(Kind::EhrStatus, None, &mut stored_status, incomplete)
             .await??;
 
         // The creation commit's AUDIT_DETAILS, built BEFORE the transaction so

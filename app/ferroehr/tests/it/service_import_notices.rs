@@ -162,3 +162,46 @@ async fn an_import_says_what_no_template_checked() {
         "the version names what a commit would refuse: {listed}"
     );
 }
+
+/// An import stores a composition whose image its object store does not hold, and
+/// the answer and the version say so (#8712).
+#[tokio::test]
+async fn an_import_says_which_images_did_not_come_with_it() {
+    let with_store = |db: &testkit::TestDb| {
+        let store = ferroehr_ext::multimedia::blob::BlobStore::in_memory("media");
+        let engine = ferroehr_ext::multimedia::MultimediaEngine::from_parts(store, 256);
+        FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&db.pool()))
+            .with_multimedia(std::sync::Arc::new(engine))
+    };
+    let source_db = testkit::db().await.expect("testkit database");
+    let source = with_store(&source_db);
+    let ehr = create_ehr(&source).await;
+    let body =
+        crate::multimedia_s3::composition_with_media(&crate::multimedia_s3::multimedia(1000));
+    Box::pin(source.create_composition(ehr, WriteRequest::new(typed(&body))))
+        .await
+        .expect("the source commits");
+    let exported = source.export_ehr(ehr, &Unscoped).await.expect("the export");
+
+    let target_db = testkit::db().await.expect("testkit database");
+    let target = with_store(&target_db);
+    let imported = target
+        .import_ehr(None, extract_of(&exported), &Unscoped)
+        .await
+        .expect("the import");
+    assert_eq!(imported.notices.image_missing, 1, "{:?}", imported.notices);
+    let told = notices_of(&target, ehr, &exported).await;
+    let images: Vec<&Value> = told
+        .as_array()
+        .expect("a list")
+        .iter()
+        .filter(|notice| notice["kind"] == json!("image-missing"))
+        .collect();
+    assert_eq!(images.len(), 1, "{told}");
+    assert!(
+        images[0]["uri"]
+            .as_str()
+            .is_some_and(|uri| uri.starts_with("s3://media/")),
+        "{told}"
+    );
+}

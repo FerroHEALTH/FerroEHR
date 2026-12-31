@@ -53,6 +53,14 @@ pub enum Notice {
         /// What the validation found.
         violations: Vec<Violation>,
     },
+    /// An image the version names by the URI of this server's object store, which
+    /// does not hold it (RM `DV_MULTIMEDIA.uri`, #8712).
+    ImageMissing {
+        /// Whether the count of the answer holds it.
+        counted: bool,
+        /// The URI, as the version writes it.
+        uri: String,
+    },
 }
 
 /// One finding of the validation of an imported version.
@@ -141,6 +149,10 @@ impl std::fmt::Debug for Notice {
                 .field("template_id", template_id)
                 .field("violations", violations)
                 .finish_non_exhaustive(),
+            Self::ImageMissing { uri, .. } => f
+                .debug_struct("ImageMissing")
+                .field("uri", uri)
+                .finish_non_exhaustive(),
         }
     }
 }
@@ -191,6 +203,8 @@ pub(crate) struct NoticedVersion {
 pub struct CommitNotices {
     /// The codes nobody could check.
     pub not_checked: usize,
+    /// The images the object store does not hold.
+    pub image_missing: usize,
 }
 
 impl CommitNotices {
@@ -201,7 +215,9 @@ impl CommitNotices {
         for notice in notices {
             match notice {
                 Notice::NotChecked { counted: true, .. } => count.not_checked += 1,
+                Notice::ImageMissing { counted: true, .. } => count.image_missing += 1,
                 Notice::NotChecked { .. }
+                | Notice::ImageMissing { .. }
                 | Notice::TemplateMissing { .. }
                 | Notice::TemplateRefused { .. } => {}
             }
@@ -211,8 +227,11 @@ impl CommitNotices {
 
     /// Each kind with its count, as the answer names it.
     #[must_use]
-    pub const fn counts(self) -> [(&'static str, usize); 1] {
-        [("not-checked", self.not_checked)]
+    pub const fn counts(self) -> [(&'static str, usize); 2] {
+        [
+            ("not-checked", self.not_checked),
+            ("image-missing", self.image_missing),
+        ]
     }
 }
 
@@ -225,6 +244,8 @@ pub struct ImportNotices {
     pub template_refused: usize,
     /// The codes nobody could check.
     pub not_checked: usize,
+    /// The images the object store does not hold.
+    pub image_missing: usize,
 }
 
 impl ImportNotices {
@@ -232,12 +253,14 @@ impl ImportNotices {
     pub(crate) fn of(versions: &[NoticedVersion]) -> Self {
         let mut count = Self::default();
         for version in versions {
-            count.not_checked += CommitNotices::of(&version.notices).not_checked;
+            let counted = CommitNotices::of(&version.notices);
+            count.not_checked += counted.not_checked;
+            count.image_missing += counted.image_missing;
             for notice in &version.notices {
                 match notice {
                     Notice::TemplateMissing { .. } => count.template_missing += 1,
                     Notice::TemplateRefused { .. } => count.template_refused += 1,
-                    Notice::NotChecked { .. } => {}
+                    Notice::NotChecked { .. } | Notice::ImageMissing { .. } => {}
                 }
             }
         }

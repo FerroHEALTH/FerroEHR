@@ -80,7 +80,7 @@ impl FerroEhrService {
         // strictness (master06 §Version Lifecycle). A valid body's large media
         // go to the blob store before a connection is held.
         let validated = self
-            .accept_placed(ehr_id, &mut composition, &mut envelope, incomplete)
+            .accept_placed((ehr_id, None), &mut composition, &mut envelope, incomplete)
             .await?;
         let plain = validated.is_ok() && envelope.attestations.is_empty() && tags.is_empty();
         let unread = std::sync::Mutex::new(self.judged_unread(ehr_id, plain)?);
@@ -406,7 +406,7 @@ impl FerroEhrService {
         let validated = match &mut resolved {
             Ok(parts) => Some(
                 self.accept_placed(
-                    ehr_id,
+                    (ehr_id, Some(vo_id)),
                     &mut composition,
                     &mut parts.envelope,
                     parts.incomplete,

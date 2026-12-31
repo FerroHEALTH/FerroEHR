@@ -22,6 +22,8 @@
 //! A row naming a blob the collector has deleted is refused by the trigger
 //! `blob_ref_holds` until the blob is uploaded again ([`collect`], #8703).
 
+use std::collections::BTreeSet;
+
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
@@ -95,6 +97,55 @@ pub async fn collected(pool: &PgPool, uris: &[String]) -> Result<Vec<Uuid>, Stor
     .bind(uris)
     .fetch_all(&mut *acquire(pool).await?)
     .await?)
+}
+
+/// A note on a blob a write names: a deletion that ended, or one that may run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Noted {
+    /// The note.
+    pub id: Uuid,
+    /// The blob's URI.
+    pub uri: String,
+    /// The seconds its deletion has run, while it may still; `None` once it has
+    /// ended ([`collected`]).
+    pub running: Option<u64>,
+}
+
+/// The notes on those of `uris` that are deleted or being deleted.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn noted(pool: &PgPool, uris: &[String]) -> Result<Vec<Noted>, StorageError> {
+    let rows: Vec<(Uuid, String, Option<i64>)> = sqlx::query_as(
+        "SELECT id, uri, CASE WHEN state = 'noted' \
+                 AND at > clock_timestamp() - interval '10 minutes' \
+             THEN extract(epoch FROM clock_timestamp() - at)::bigint END \
+         FROM blob_collected WHERE uri = ANY($1) AND state <> 'wanted'",
+    )
+    .bind(uris)
+    .fetch_all(&mut *acquire(pool).await?)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, uri, running)| Noted {
+            id,
+            uri,
+            running: running.map(i64::unsigned_abs),
+        })
+        .collect())
+}
+
+/// The external blob URIs any version of `vo_id` references.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn named_by(pool: &PgPool, vo_id: VoId) -> Result<BTreeSet<String>, StorageError> {
+    let uris: Vec<String> =
+        sqlx::query_scalar("SELECT DISTINCT uri FROM blob_ref WHERE vo_id = $1")
+            .bind(vo_id.0)
+            .fetch_all(&mut *acquire(pool).await?)
+            .await?;
+    Ok(uris.into_iter().collect())
 }
 
 /// How a collection ended for a blob.

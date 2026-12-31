@@ -157,7 +157,7 @@ impl FerroEhrService {
         super::import_policy::require_ehr_status(&containers)?;
 
         let ehr_id = clone_target(an_ehr_id, an_extract)?;
-        let checking = self.check_beside(&containers).await?;
+        let checking = self.check_beside(&containers, &parties).await?;
 
         let audit = self.audit(change_type::CREATION, "EHR Extract import");
         let signing = self.signing_ctx();
@@ -277,7 +277,7 @@ impl FerroEhrService {
             .await?;
         self.check_imported_episodes(&containers, &parties, Some(an_ehr_id))
             .await?;
-        let checking = self.check_beside(&containers).await?;
+        let checking = self.check_beside(&containers, &parties).await?;
 
         let audit = self.audit(change_type::CREATION, "EHR Extract import");
         let signing = self.signing_ctx();

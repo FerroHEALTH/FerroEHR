@@ -19,7 +19,9 @@ value:
 1. A node **qualifies** only when it is purely inline (it has `data` and no
    `uri`) and its **decoded** byte length is **strictly greater** than the
    configured threshold. A value at or below the threshold stays inline; a value
-   that already references external media is stored verbatim, never touched.
+   that references media elsewhere is stored verbatim, never touched. A value that
+   brings `data` beside a `uri` of this server's own bucket, as an expanded read
+   returns it, is offloaded again whatever its size.
 2. The raw decoded bytes are written to the object store under a key that is the
    SHA-256 hash of those bytes, in lowercase hex. Because the key is the content
    hash, identical blobs deduplicate automatically and an upload whose key already
@@ -60,6 +62,28 @@ An expanded value keeps its `uri` and integrity fields alongside the restored
 `data`: it is both inline and external, which is spec-legal and means a
 subsequent commit of that same body re-offloads cleanly.
 
+## A document that names an image without bringing it
+
+A document can carry the `uri` of an image alone, as a read without
+`expand_multimedia` returns it. For a URI of this server's own bucket FerroEHR asks
+the object store before it stores the document:
+
+- **The store holds the image:** the document is stored.
+- **The store does not hold it:** the answer is `422` and nothing is stored. Send the
+  image as `data`, without `uri`.
+- **An earlier version of the same document names it too,** and the store has lost it: the
+  new version is stored, so a correction never fails for a lost image. The answer says
+  `ferroehr-notices: image-missing=1`, and the
+  [notices](../using-the-api/resources.md#codes-nobody-could-check) of a composition's
+  version name the `uri`. A party keeps no notices: for one the server writes a warning
+  to its log.
+- **`data` beside the `uri` of another image** is a `422`: the two contradict each other.
+
+A URI of any other place is a reference outside the record (RM `DV_MULTIMEDIA.uri`).
+FerroEHR stores it as it is and does not look there. When the object store gives no answer
+for a newly named image, the commit is refused with `503`. No openEHR specification governs
+where an image is kept: this is FerroEHR's own design.
+
 If the object store is unreachable, both halves of the path fail loudly rather
 than losing content: a commit that needs to offload is refused `500` and nothing
 is written, and an expanded read of an already-offloaded record is refused `500`. A
@@ -79,7 +103,8 @@ The erasure notes in its own transaction which blobs have to go, in the table
 object store does not answer or the server stops, each server goes on with them
 every five minutes. Until the store has said
 that such a blob is deleted, a commit that names it can get the `503` for up to
-ten minutes. The server removes the note on a deleted blob, which holds its digest,
+ten minutes. Its `Retry-After` is as long as the deletion has run so far, and never longer
+than what is left of the ten minutes. The server removes the note on a deleted blob, which holds its digest,
 after a day.
 
 While the store refuses to delete, for example because the server's key may not (`403`),

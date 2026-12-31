@@ -82,7 +82,7 @@ async fn ehr(app: &Router) -> String {
 
 /// The count of the answer and the lists it links, `None` for a header that is
 /// absent.
-fn noticed(h: &HeaderMap) -> (Option<String>, Vec<String>) {
+pub(crate) fn noticed(h: &HeaderMap) -> (Option<String>, Vec<String>) {
     let text = |v: &http::HeaderValue| v.to_str().expect("text").to_owned();
     (
         h.get("ferroehr-notices").map(text),
@@ -94,7 +94,7 @@ fn list(ehr: &str, uid: &str) -> String {
     format!("/ferroehr/rest/extensions/v1/ehr/{ehr}/composition/{uid}/notices")
 }
 
-fn link(ehr: &str, uid: &str) -> String {
+pub(crate) fn link(ehr: &str, uid: &str) -> String {
     format!(
         "<{}>; rel=\"https://ferroehr.eu/rel/notices\"",
         list(ehr, uid)
@@ -102,7 +102,7 @@ fn link(ehr: &str, uid: &str) -> String {
 }
 
 /// The notices the store lists for `uid`.
-async fn listed(app: &Router, ehr: &str, uid: &str) -> Value {
+pub(crate) async fn listed(app: &Router, ehr: &str, uid: &str) -> Value {
     let (status, _h, body) = send(app, common::req("GET", list(ehr, uid)).build()).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let served: Value = serde_json::from_str(&body).expect("the notices are JSON");

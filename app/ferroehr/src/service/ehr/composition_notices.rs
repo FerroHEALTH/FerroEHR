@@ -19,7 +19,7 @@ use crate::versioning::object_version_id::{VersionIdError, components};
 
 impl FerroEhrService {
     /// Accepts the body of a direct COMPOSITION write into `ehr_id`
-    /// ([`Self::accept_body`]) and the episode it is placed in, and puts what
+    /// ([`Self::accept_body`]), a new version of `held` when it is one, and the episode it is placed in, and puts what
     /// nobody could check into its `envelope`.
     ///
     /// # Errors
@@ -27,13 +27,13 @@ impl FerroEhrService {
     /// inner ones.
     pub(super) async fn accept_placed(
         &self,
-        ehr_id: EhrId,
+        (ehr_id, held): (EhrId, Option<VoId>),
         composition: &mut Body,
         envelope: &mut WriteEnvelope,
         incomplete: bool,
     ) -> Result<Result<(), ServiceError>, ServiceError> {
         let accepted = self
-            .accept_body(Kind::Composition, composition, incomplete)
+            .accept_body(Kind::Composition, held, composition, incomplete)
             .await?;
         Ok(match accepted {
             Ok(notices) => {

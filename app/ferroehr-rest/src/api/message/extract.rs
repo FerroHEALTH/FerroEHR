@@ -220,9 +220,11 @@ guarded_handler! {
                                  template checked, as `template-missing=<count>` for \
                                  the COMPOSITION versions whose operational template \
                                  this server does not hold, `template-refused=<count>` \
-                                 for those a commit would refuse, and \
+                                 for those a commit would refuse, \
                                  `not-checked=<count>` for the codes nobody could \
-                                 check. They are stored as the source committed them \
+                                 check, and `image-missing=<count>` for the images \
+                                 the object store of this server does not hold. \
+                                 They are stored as the source committed them \
                                  (RM common `master06` §Copying), and each version \
                                  lists its own at \
                                  `/ehr/{ehr_id}/composition/{version_uid}/notices`. A \
@@ -286,9 +288,11 @@ guarded_handler! {
                                  template checked, as `template-missing=<count>` for \
                                  the COMPOSITION versions whose operational template \
                                  this server does not hold, `template-refused=<count>` \
-                                 for those a commit would refuse, and \
+                                 for those a commit would refuse, \
                                  `not-checked=<count>` for the codes nobody could \
-                                 check. They are stored as the source committed them \
+                                 check, and `image-missing=<count>` for the images \
+                                 the object store of this server does not hold. \
+                                 They are stored as the source committed them \
                                  (RM common `master06` §Copying), and each version \
                                  lists its own at \
                                  `/ehr/{ehr_id}/composition/{version_uid}/notices`. A \

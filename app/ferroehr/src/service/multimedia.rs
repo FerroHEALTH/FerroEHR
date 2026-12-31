@@ -27,7 +27,10 @@ use std::time::Duration;
 
 use crate::error::ServiceError;
 #[cfg(feature = "multimedia")]
+use crate::error::Violation;
+#[cfg(feature = "multimedia")]
 use crate::extensions::multimedia::sweep;
+use crate::ids::VoId;
 use crate::service::FerroEhrService;
 use crate::storage::blob_ref;
 #[cfg(feature = "multimedia")]
@@ -35,6 +38,10 @@ use crate::storage::blob_ref::Outcome;
 use crate::versioning::Kind;
 use crate::versioning::body::Body;
 use crate::versioning::change::Change;
+use crate::versioning::notice::Notice;
+
+#[cfg(feature = "multimedia")]
+mod named;
 
 impl FerroEhrService {
     /// Removes, in both domains, the notes on deleted blobs that are older than a day
@@ -80,25 +87,28 @@ impl FerroEhrService {
     }
 
     /// Externalizes every large inline `DV_MULTIMEDIA` in `body`, uploading the
-    /// blobs, before the write that stores it takes a connection.
+    /// blobs, before the write that stores it takes a connection, and answers
+    /// what the write tells of the images it names without bringing them.
+    /// `held` is the object the write is a new version of.
     ///
     /// # Errors
-    /// [`ServiceError`] when an inline value is malformed or an upload fails;
-    /// the write is then refused and nothing is committed.
+    /// [`ServiceError`] when an inline value is malformed, an upload fails or the
+    /// object store does not hold a newly named image; the write is then refused
+    /// and nothing is committed.
     #[cfg(feature = "multimedia")]
     pub(crate) async fn externalize(
         &self,
         kind: Kind,
+        held: Option<VoId>,
         body: &mut Value,
-    ) -> Result<(), ServiceError> {
+    ) -> Result<Vec<Notice>, ServiceError> {
         let Some(engine) = &self.multimedia else {
-            return Ok(());
+            return Ok(Vec::new());
         };
-        if !engine
-            .would_offload(body)
-            .map_err(|e| ServiceError::internal("externalize multimedia", e))?
-        {
-            return Ok(());
+        let found = engine.survey(body).map_err(refused)?;
+        let told = self.judge_named(engine, kind, held, &found.named).await?;
+        if !found.inline {
+            return Ok(told);
         }
         let owned = std::mem::take(body);
         let shared = Arc::clone(engine);
@@ -109,12 +119,8 @@ impl FerroEhrService {
         })
         .await?;
         *body = owned;
-        self.upload(
-            engine,
-            kind,
-            planned.map_err(|e| ServiceError::internal("externalize multimedia", e))?,
-        )
-        .await
+        self.upload(engine, kind, planned.map_err(refused)?).await?;
+        Ok(told)
     }
 
     /// The slim twin: externalization is compiled out, so a body is stored as
@@ -131,21 +137,24 @@ impl FerroEhrService {
     pub(crate) async fn externalize(
         &self,
         _kind: Kind,
+        _held: Option<VoId>,
         _body: &mut Value,
-    ) -> Result<(), ServiceError> {
-        Ok(())
+    ) -> Result<Vec<Notice>, ServiceError> {
+        Ok(Vec::new())
     }
 
-    /// [`Self::externalize`] over the content a change carries; a delete
-    /// carries none.
+    /// [`Self::externalize`] over the content a change carries, with what it
+    /// tells among the change's notices; a delete carries none.
     ///
     /// # Errors
     /// The [`Self::externalize`] failure.
     pub(crate) async fn externalize_change(&self, change: &mut Change) -> Result<(), ServiceError> {
         let kind = change.kind();
+        let held = change.target_vo_id();
         match change {
-            Change::Create { body, .. } | Change::Modify { body, .. } => {
-                self.externalize_body(kind, body).await
+            Change::Create { body, notices, .. } | Change::Modify { body, notices, .. } => {
+                notices.extend(self.externalize_body(kind, held, body).await?);
+                Ok(())
             }
             Change::Delete { .. } => Ok(()),
         }
@@ -159,33 +168,36 @@ impl FerroEhrService {
     pub(crate) async fn externalize_body(
         &self,
         kind: Kind,
+        held: Option<VoId>,
         body: &mut Body,
-    ) -> Result<(), ServiceError> {
+    ) -> Result<Vec<Notice>, ServiceError> {
         match body {
-            Body::Canonical(canonical) => self.externalize(kind, canonical).await,
-            typed => self.externalize_typed(kind, typed).await,
+            Body::Canonical(canonical) => self.externalize(kind, held, canonical).await,
+            typed => self.externalize_typed(kind, held, typed).await,
         }
     }
 
-    /// Externalizes every large inline `DV_MULTIMEDIA` of the typed body in
-    /// place, uploading the blobs, before the write that stores it takes a
-    /// connection.
+    /// [`Self::externalize`] over a typed body, which is rewritten in place.
     ///
     /// # Errors
-    /// [`ServiceError`] when an inline value is malformed or an upload fails.
+    /// As [`Self::externalize`].
     #[cfg(feature = "multimedia")]
-    async fn externalize_typed(&self, kind: Kind, body: &mut Body) -> Result<(), ServiceError> {
+    async fn externalize_typed(
+        &self,
+        kind: Kind,
+        held: Option<VoId>,
+        body: &mut Body,
+    ) -> Result<Vec<Notice>, ServiceError> {
         let Some(engine) = &self.multimedia else {
-            return Ok(());
+            return Ok(Vec::new());
         };
-        let wanted = match body.as_rm_mut() {
-            Some(rm) => engine
-                .would_offload_typed(rm)
-                .map_err(|e| ServiceError::internal("externalize multimedia", e))?,
-            None => false,
+        let Some(rm) = body.as_rm_mut() else {
+            return Ok(Vec::new());
         };
-        if !wanted {
-            return Ok(());
+        let found = engine.survey_typed(rm).map_err(refused)?;
+        let told = self.judge_named(engine, kind, held, &found.named).await?;
+        if !found.inline {
+            return Ok(told);
         }
         let owned = std::mem::replace(body, Body::Canonical(Value::Null));
         let shared = Arc::clone(engine);
@@ -196,16 +208,19 @@ impl FerroEhrService {
         })
         .await?;
         *body = owned;
-        match planned {
-            Some(planned) => {
-                self.upload(
-                    engine,
-                    kind,
-                    planned.map_err(|e| ServiceError::internal("externalize multimedia", e))?,
-                )
-                .await
-            }
-            None => Ok(()),
+        if let Some(planned) = planned {
+            self.upload(engine, kind, planned.map_err(refused)?).await?;
+        }
+        Ok(told)
+    }
+
+    /// The pool of the domain that notes the blobs of `kind`.
+    #[cfg(feature = "multimedia")]
+    fn blob_pool(&self, kind: Kind) -> &sqlx::PgPool {
+        if kind.is_demographic() {
+            &self.demographic_pool
+        } else {
+            &self.pool
         }
     }
 
@@ -213,7 +228,8 @@ impl FerroEhrService {
     /// the note on each that an erasure had deleted (#8703).
     ///
     /// # Errors
-    /// [`ServiceError`] when an upload fails or the notes cannot be read.
+    /// `503` while the deletion of one runs; [`ServiceError`] when an upload fails
+    /// or the notes cannot be read.
     #[cfg(feature = "multimedia")]
     async fn upload(
         &self,
@@ -224,22 +240,20 @@ impl FerroEhrService {
         if planned.is_empty() {
             return Ok(());
         }
-        let pool = if kind.is_demographic() {
-            &self.demographic_pool
-        } else {
-            &self.pool
-        };
+        let pool = self.blob_pool(kind);
         let uris: Vec<String> = planned
             .keys()
             .map(|key| engine.store().uri_for(&key))
             .collect();
-        let collected = blob_ref::collected(pool, &uris).await?;
+        let noted = blob_ref::noted(pool, &uris).await?;
+        named::refuse_deleting(&noted)?;
         // NOTE: our own design (#5774), an upload waits on the blob store, so the request gives
         // back the connections it keeps.
         crate::db::acquire::awaiting(engine.write(planned))
             .await
             .map_err(|e| ServiceError::internal("externalize multimedia", e))?;
-        Ok(blob_ref::settle(pool, Outcome::Kept, &collected).await?)
+        let ended: Vec<uuid::Uuid> = noted.into_iter().map(|note| note.id).collect();
+        Ok(blob_ref::settle(pool, Outcome::Kept, &ended).await?)
     }
 
     /// The slim twin: externalization is compiled out.
@@ -252,8 +266,31 @@ impl FerroEhrService {
         clippy::unused_async_trait_impl,
         reason = "signature parity with the multimedia twin, which awaits"
     )]
-    async fn externalize_typed(&self, _kind: Kind, _body: &mut Body) -> Result<(), ServiceError> {
-        Ok(())
+    async fn externalize_typed(
+        &self,
+        _kind: Kind,
+        _held: Option<VoId>,
+        _body: &mut Body,
+    ) -> Result<Vec<Notice>, ServiceError> {
+        Ok(Vec::new())
+    }
+}
+
+/// The refusal of a body whose media do not externalize: `422` for `data` beside
+/// the URI of another image, else a fault.
+#[cfg(feature = "multimedia")]
+fn refused(error: ferroehr_ext::multimedia::MultimediaError) -> ServiceError {
+    match error {
+        ferroehr_ext::multimedia::MultimediaError::OtherImage { .. } => {
+            ServiceError::content_invalid(
+                Violation::new(
+                    "holds `data` beside a `uri` that names another image; send the image as \
+                     `data` without `uri`",
+                )
+                .with_path("DV_MULTIMEDIA.uri"),
+            )
+        }
+        other => ServiceError::internal("externalize multimedia", other),
     }
 }
 

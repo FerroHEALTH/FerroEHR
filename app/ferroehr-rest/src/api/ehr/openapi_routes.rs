@@ -631,6 +631,12 @@ guarded_handler! {
                                           honoured.",
              body = serde_json::Value,
              headers(
+                 ("ferroehr-notices" = String,
+                  description = "OUR EXTENSION (no openEHR spec governs it): what the \
+                                 commit accepted and tells its client of, each kind \
+                                 with its count, such as `image-missing=1` for an \
+                                 image the object store does not hold; absent when \
+                                 there is none."),
                  ("ETag" = String,
                   description = "The weak entity tag `W/\"<new version uid>\"` \
                                  (§\"ETag and Last-Modified\": the value \"is usually \
@@ -681,6 +687,12 @@ guarded_handler! {
                                           Content`\"). The version headers are \
                                           carried exactly as on the `200`.",
              headers(
+                 ("ferroehr-notices" = String,
+                  description = "OUR EXTENSION (no openEHR spec governs it): what the \
+                                 commit accepted and tells its client of, each kind \
+                                 with its count, such as `image-missing=1` for an \
+                                 image the object store does not hold; absent when \
+                                 there is none."),
                  ("ETag" = String,
                   description = "The weak entity tag `W/\"<new version uid>\"` \
                                  (§\"ETag and Last-Modified\")."),
@@ -2442,6 +2454,12 @@ guarded_handler! {
                                             version, and `Preference-Applied` \
                                             declares the token honoured.",
                 headers(
+                    ("ferroehr-notices" = String,
+                     description = "OUR EXTENSION (no openEHR spec governs it): what the \
+                                    commit accepted and tells its client of, each kind \
+                                    with its count, such as `image-missing=1` for an \
+                                    image the object store does not hold; absent when \
+                                    there is none."),
                     ("ETag" = String,
                      description = "The weak entity tag `W/\"<new version uid>\"` \
                                     (§\"ETag and Last-Modified\": the value \"is \
@@ -2487,6 +2505,12 @@ guarded_handler! {
                                           Content`\"). The version headers are \
                                           carried exactly as on the `200`.",
              headers(
+                 ("ferroehr-notices" = String,
+                  description = "OUR EXTENSION (no openEHR spec governs it): what the \
+                                 commit accepted and tells its client of, each kind \
+                                 with its count, such as `image-missing=1` for an \
+                                 image the object store does not hold; absent when \
+                                 there is none."),
                  ("ETag" = String,
                   description = "The weak entity tag `W/\"<new version uid>\"` \
                                  (§\"ETag and Last-Modified\")."),
@@ -3516,7 +3540,9 @@ guarded_handler! {
                                           beside it, and nothing says which. An imported version can also carry `template-missing`, with the \
                                           `template_id` this server holds no operational \
                                           template for, and `template-refused`, with the \
-                                          `violations` a commit would refuse it for.",
+                                          `violations` a commit would refuse it for. \
+                                          `image-missing` names the `uri` of an image that \
+                                          the object store of this server does not hold.",
              body = super::composition_notices::Notices,
              example = json!({
                  "version_uid": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1",

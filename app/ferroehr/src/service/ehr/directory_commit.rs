@@ -64,7 +64,7 @@ impl FerroEhrService {
         // after the EHR's 404, in pre-check order; a valid body's large media go
         // to the blob store first.
         let validated = self
-            .accept_body(Kind::Folder, &mut folder, incomplete)
+            .accept_body(Kind::Folder, None, &mut folder, incomplete)
             .await?;
         // A create judged again follows a concurrent one that took the slot, so
         // it can only refuse and keeps no copy of its content.
@@ -144,13 +144,16 @@ impl FerroEhrService {
         let tags = std::mem::take(&mut request.tags);
         // Every content check runs before a connection is held, and its refusal
         // surfaces after the `If-Match` check, in pre-check order.
-        let resolved = self.resolve_write(&request, change_type::MODIFICATION, "DIRECTORY update");
+        let mut resolved =
+            self.resolve_write(&request, change_type::MODIFICATION, "DIRECTORY update");
         let preceding = request.preceding;
+        let held = super::accept::object_of(preceding.as_ref());
         let mut folder = request.data;
-        let validated = match &resolved {
+        let validated = match &mut resolved {
             Ok(parts) => Some(
-                self.accept_body(Kind::Folder, &mut folder, parts.incomplete)
-                    .await?,
+                self.accept_body(Kind::Folder, held, &mut folder, parts.incomplete)
+                    .await?
+                    .map(|told| parts.envelope.notices = told),
             ),
             Err(_) => None,
         };

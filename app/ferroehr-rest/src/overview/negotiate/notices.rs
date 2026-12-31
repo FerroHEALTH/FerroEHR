@@ -25,7 +25,7 @@ pub(crate) const H_NOTICES: &str = "ferroehr-notices";
 const NOTICES_RELATION: &str = "https://ferroehr.eu/rel/notices";
 
 /// Set the [`H_NOTICES`] header of the commit `meta` describes, and a `Link`
-/// to the notices of each version that has any. A commit with none sets
+/// to the notices of each COMPOSITION version that has any. A commit with none sets
 /// neither.
 pub(crate) fn set_notices(resp: &mut Response, extensions_path: &str, meta: &ResourceMeta) {
     let mut counted = CommitNotices::default().counts();
@@ -35,7 +35,7 @@ pub(crate) fn set_notices(resp: &mut Response, extensions_path: &str, meta: &Res
         }
     }
     set_counts(resp, &counted);
-    for (uid, _) in &meta.noticed {
+    for uid in meta.noticed.iter().filter_map(|(uid, _)| uid.as_ref()) {
         let link = format!(
             "<{extensions_path}/ehr/{}/composition/{uid}/notices>; rel=\"{NOTICES_RELATION}\"",
             meta.ehr_id
@@ -56,6 +56,7 @@ pub(crate) fn set_import_notices(resp: &mut Response, notices: ImportNotices) {
             ("template-missing", notices.template_missing),
             ("template-refused", notices.template_refused),
             ("not-checked", notices.not_checked),
+            ("image-missing", notices.image_missing),
         ],
     );
 }

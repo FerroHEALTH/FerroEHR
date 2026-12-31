@@ -3735,7 +3735,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The notices of the version, OUR OWN payload shape, `application/json` only. A `not-checked` entry is a code whose `terminology` has another name than the ones the template constrains it to (`constrained_to`). Two names can mean one terminology (BASE base_types, §\"Equivalence\"), so the code was accepted. Three reasons mark a code whose value set, named in `constrained_to`, only a terminology server knows: `no-terminology-server` when none is configured, `unreachable` when it gave no answer, and `unknown-to-server` when it knows not the value set or the terminology. Of an imported version `server-not-asked` marks one: an import does not ask the server. `may-fill-slot` marks a code of an entry that is the one the template names or fills the open slot beside it, and nothing says which. An imported version can also carry `template-missing`, with the `template_id` this server holds no operational template for, and `template-refused`, with the `violations` a commit would refuse it for.",
+            "description": "The notices of the version, OUR OWN payload shape, `application/json` only. A `not-checked` entry is a code whose `terminology` has another name than the ones the template constrains it to (`constrained_to`). Two names can mean one terminology (BASE base_types, §\"Equivalence\"), so the code was accepted. Three reasons mark a code whose value set, named in `constrained_to`, only a terminology server knows: `no-terminology-server` when none is configured, `unreachable` when it gave no answer, and `unknown-to-server` when it knows not the value set or the terminology. Of an imported version `server-not-asked` marks one: an import does not ask the server. `may-fill-slot` marks a code of an entry that is the one the template names or fills the open slot beside it, and nothing says which. An imported version can also carry `template-missing`, with the `template_id` this server holds no operational template for, and `template-refused`, with the `violations` a commit would refuse it for. `image-missing` names the `uri` of an image that the object store of this server does not hold.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4292,7 +4292,7 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "OUR EXTENSION (no openEHR spec governs it): what no template checked, as `template-missing=<count>` for the COMPOSITION versions whose operational template this server does not hold, `template-refused=<count>` for those a commit would refuse, and `not-checked=<count>` for the codes nobody could check. They are stored as the source committed them (RM common `master06` §Copying), and each version lists its own at `/ehr/{ehr_id}/composition/{version_uid}/notices`. A kind with none is left out; absent when there is none at all."
+                "description": "OUR EXTENSION (no openEHR spec governs it): what no template checked, as `template-missing=<count>` for the COMPOSITION versions whose operational template this server does not hold, `template-refused=<count>` for those a commit would refuse, `not-checked=<count>` for the codes nobody could check, and `image-missing=<count>` for the images the object store of this server does not hold. They are stored as the source committed them (RM common `master06` §Copying), and each version lists its own at `/ehr/{ehr_id}/composition/{version_uid}/notices`. A kind with none is left out; absent when there is none at all."
               }
             },
             "content": {
@@ -4396,7 +4396,7 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "OUR EXTENSION (no openEHR spec governs it): what no template checked, as `template-missing=<count>` for the COMPOSITION versions whose operational template this server does not hold, `template-refused=<count>` for those a commit would refuse, and `not-checked=<count>` for the codes nobody could check. They are stored as the source committed them (RM common `master06` §Copying), and each version lists its own at `/ehr/{ehr_id}/composition/{version_uid}/notices`. A kind with none is left out; absent when there is none at all."
+                "description": "OUR EXTENSION (no openEHR spec governs it): what no template checked, as `template-missing=<count>` for the COMPOSITION versions whose operational template this server does not hold, `template-refused=<count>` for those a commit would refuse, `not-checked=<count>` for the codes nobody could check, and `image-missing=<count>` for the images the object store of this server does not hold. They are stored as the source committed them (RM common `master06` §Copying), and each version lists its own at `/ehr/{ehr_id}/composition/{version_uid}/notices`. A kind with none is left out; absent when there is none at all."
               }
             }
           },
@@ -18211,6 +18211,12 @@
                   "type": "string"
                 },
                 "description": "`return=minimal` | `return=identifier` | `return=representation` — the preference the service honoured (§\"Representation details negotiation\")."
+              },
+              "ferroehr-notices": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): what the commit accepted and tells its client of, each kind with its count, such as `image-missing=1` for an image the object store does not hold; absent when there is none."
               }
             },
             "content": {
@@ -18308,6 +18314,12 @@
                   "type": "string"
                 },
                 "description": "`return=minimal` — the preference the service honoured (§\"Representation details negotiation\")."
+              },
+              "ferroehr-notices": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): what the commit accepted and tells its client of, each kind with its count, such as `image-missing=1` for an image the object store does not hold; absent when there is none."
               }
             }
           },
@@ -19339,6 +19351,12 @@
                 },
                 "description": "`return=minimal` | `return=identifier` | `return=representation` — the preference the service honoured (§\"Representation details negotiation\")."
               },
+              "ferroehr-notices": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): what the commit accepted and tells its client of, each kind with its count, such as `image-missing=1` for an image the object store does not hold; absent when there is none."
+              },
               "openehr-item-tag": {
                 "schema": {
                   "type": "string"
@@ -19430,6 +19448,12 @@
                   "type": "string"
                 },
                 "description": "`return=minimal` — the preference the service honoured (§\"Representation details negotiation\")."
+              },
+              "ferroehr-notices": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): what the commit accepted and tells its client of, each kind with its count, such as `image-missing=1` for an image the object store does not hold; absent when there is none."
               },
               "openehr-item-tag": {
                 "schema": {

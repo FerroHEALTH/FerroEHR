@@ -99,6 +99,7 @@ ferroehr-notices: template-missing=2, template-refused=1, not-checked=1
 | `template-missing` | a composition whose operational template this CDR does not hold |
 | `template-refused` | a composition a commit would refuse; its list names each violation |
 | `not-checked` | a code [nobody could check](../using-the-api/resources.md#codes-nobody-could-check), or one whose value set only your terminology server knows |
+| `image-missing` | an image the version names by a `uri` of this server's own bucket, which its [object store](s3-multimedia.md) does not hold; its list names the `uri` |
 
 **The import asks no terminology server.** It stores everything in one transaction, and
 a slow server would hold that open. So a code of a value set that only the server knows
