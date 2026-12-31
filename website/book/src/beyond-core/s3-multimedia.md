@@ -68,18 +68,23 @@ A document can carry the `uri` of an image alone, as a read without
 `expand_multimedia` returns it. For a URI of this server's own bucket FerroEHR looks
 at what you may read, and then asks the object store, before it stores the document:
 
-- **You may read a document of the same EHR that holds the image,** or another version of
-  the same CONTRIBUTION brings it: the document is stored.
+- **You may read a document of the same EHR that holds the image,** by your access and by
+  the `composition-` scopes of your token, or an earlier version of the same CONTRIBUTION
+  brings it: the document is stored.
 - **For any other image** the answer is `422` and nothing is stored, whether the object
   store holds it or not. Send the image as `data`, without `uri`. That also holds for a
-  document of a new EHR and for a party.
+  document of a new EHR and for a party. FerroEHR looks at the newest 200 documents of the
+  EHR that hold the image.
 - **The store has lost it:** a document that names it anew is a `422` too.
-- **An earlier version of the same document names it too,** and the store has lost it: the
+- **An earlier version of the same document that you may read names it too,** and the store has lost it: the
   new version is stored, so a correction never fails for a lost image. The answer says
   `ferroehr-notices: image-missing=1`, and the
   [notices](../using-the-api/resources.md#codes-nobody-could-check) of a composition's
   version name the `uri`. A party keeps no notices: for one the server writes a warning
   to its log.
+- **The `attested_view` of an attestation** follows the same rule as a document, and one
+  that names a lost image is a `422`. A read gives the view as it is stored: only the
+  content of a version is expanded.
 - **`data` beside the `uri` of another image** is a `422`: the two contradict each other.
 
 A URI of any other place is a reference outside the record (RM `DV_MULTIMEDIA.uri`).
