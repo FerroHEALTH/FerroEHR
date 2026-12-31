@@ -25,7 +25,7 @@ use crate::policy_fixture::capability;
 
 /// Commits `body` as the next version of the party `id` of `kind` after `version`,
 /// in the state `lifecycle`, as the server itself.
-async fn administered(
+pub(super) async fn administered(
     service: &FerroEhrService,
     (kind, id, version): (PartyKind, &str, &str),
     lifecycle: &str,
@@ -46,7 +46,7 @@ async fn administered(
 }
 
 /// The version and the body of the party `id` of `kind`.
-async fn stored(service: &FerroEhrService, kind: PartyKind, id: &str) -> (String, Value) {
+pub(super) async fn stored(service: &FerroEhrService, kind: PartyKind, id: &str) -> (String, Value) {
     let address = parse_uid_based_id(id).expect("an address");
     let (read, _) = service
         .party_get(kind, address, None)
