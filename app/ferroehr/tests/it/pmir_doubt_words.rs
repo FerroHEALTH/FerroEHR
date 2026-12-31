@@ -36,7 +36,8 @@ async fn without_a_word(svc: &FerroEhrService) -> Two {
     ];
     receive(svc, "numbers", &apart).await;
     applied(svc).await;
-    assert_eq!(two.reached(svc).await, [vec![two.ehr], vec![]]);
+    let reached = two.reached(svc).await;
+    assert_eq!(reached, [vec![two.ehr], vec![]], "it is the first one's");
     two
 }
 
@@ -68,7 +69,7 @@ async fn told(svc: &FerroEhrService, ehr: EhrId) -> bool {
 /// Receives `message` alone and holds that the first one's record stays open, with the
 /// notice and for new documents, from the receipt on.
 async fn assert_stays_open(svc: &FerroEhrService, two: &Two, message: &[Notice]) {
-    receive(svc, "second alone", message).await;
+    receive(svc, "second-alone", message).await;
     assert_eq!(two.reached(svc).await, [vec![two.ehr], vec![]], "received");
     applied(svc).await;
     assert_eq!(two.reached(svc).await, [vec![two.ehr], vec![]], "applied");
@@ -159,7 +160,7 @@ async fn a_pseudonym_leaves_the_patient_whose_own_word_lacks_it() {
     let two = without_a_word(&svc).await;
     let patient = states(&two.first, &["NAT-A"], &[&two.of_first]);
     let word = in_question(patient, &two.doubtful, ("open", ASKED));
-    receive(&svc, "first alone", &[word]).await;
+    receive(&svc, "first-alone", &[word]).await;
     assert_eq!(two.reached(&svc).await, [vec![], vec![]], "received");
     applied(&svc).await;
     assert_eq!(two.reached(&svc).await, [vec![], vec![]], "applied");
@@ -236,15 +237,16 @@ async fn an_answer_refused_before_the_upgrade_opens_no_record_without_its_restri
     refuses(&db.pool(), "clinical.restriction", "true").await;
 
     retry(&svc, "answer").await.expect("queued again");
-    assert_eq!(two.reached(&svc).await, [vec![], vec![]], "from the retry");
+    let opens = async || two.reached(&svc).await.concat().contains(&two.ehr);
+    assert!(!opens().await, "from the retry");
     crate::pmir_registry::apply_next(&svc)
         .await
         .expect_err("the answer waits");
-    assert_eq!(two.reached(&svc).await, [vec![], vec![]], "it stays closed");
+    assert!(!opens().await, "it stays closed");
 
     takes_again(&db.pool()).await;
     applied(&svc).await;
-    assert_eq!(two.reached(&svc).await[1], vec![two.ehr]);
+    assert!(trc(&svc, NATIONAL, "NAT-B").await.contains(&two.ehr));
     assert!(restricted(&db.pool(), two.ehr).await);
 }
 

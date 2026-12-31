@@ -13,7 +13,7 @@ use crate::fixtures::{composition, create_ehr_subject, record_notices, uv};
 use crate::patient_index::NATIONAL;
 use crate::pmir_doubt::{ASKED, Two};
 use crate::pmir_no_holder::applied;
-use crate::pmir_person::{consumer, declared, expected};
+use crate::pmir_person::{consumer, declared, expected, reopened};
 use crate::pmir_refusals::{national, receive, trc};
 use ferroehr::error::ServiceError;
 use ferroehr::ids::{EhrId, VoId};
@@ -441,7 +441,7 @@ async fn a_restriction_holds_when_the_answer_fails_behind_it() {
         .expect_err("the answer waits");
     drop(svc);
 
-    let svc = consumer(&db).await;
+    let svc = reopened(&db).await;
     for number in ["NAT-A", "NAT-B"] {
         assert!(!trc(&svc, NATIONAL, number).await.contains(&two.ehr));
     }
@@ -489,7 +489,7 @@ async fn a_record_opened_by_an_answer_is_restricted_when_the_server_stops_there(
     applied(&svc).await;
     drop(svc);
 
-    let svc = consumer(&db).await;
+    let svc = reopened(&db).await;
     assert!(trc(&svc, NATIONAL, "NAT-B").await.contains(&two.ehr));
     assert!(
         restricted(&db.pool(), two.ehr).await,
