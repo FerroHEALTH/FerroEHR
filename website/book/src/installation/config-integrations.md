@@ -712,18 +712,28 @@ record out of a person and both carry the number of an authoritative domain, and
 typing error at one source. FerroEHR then applies the message without that number:
 
 - The number stays with the patient who has it here, and opens their record as before.
-  Whoever reads that record is told `record-in-doubt`, since the number or some documents
-  can be the other patient's.
 - The other patient gets everything else the message says, their new pseudonym and their
   own numbers among it. The number does not open their record.
-- A number neither patient had here opens nobody's record.
+- An application that opens the record of either one is told `record-in-doubt`
+  ([what holds of the whole record](../using-the-api/resources.md#what-holds-of-the-whole-record)):
+  whoever looks the other patient up by the number gets the first one's record, so new
+  documents there can be the other one's and be missing in their own. A query, a read of one
+  document and a caller in an emergency are not told.
+- A number neither patient had here opens nobody's record while both have a `PERSON`. When
+  one of them has none, it opens the other one's record, with the notice.
+- When the patient who has it is merged into another one, the survivor keeps it, with the
+  notice.
 
 `ferroehr pmir list --operator <name>` shows under `numbers_of_two` the domain, the
 patient whose record the number opens (`opens_for`, `ehr_ids`) and who else it is stated
 for (`also_stated_for`), and never the number. The `pmir_numbers_of_two` gauge counts
 them, and the alert `NumberOfTwoPatients` reads it. **Have a steward correct it at the
 Registry.** There is nothing to do in FerroEHR: once the Registry states the number for one
-of the two, that one has it.
+of the two, that one has it after the next look of the feed, within some ten seconds.
+
+After an erasure of the patient who has the number, the other one gets it, although the
+Registry can still state it for both. No notice and no row is left of it, since nothing is
+kept of an erased patient. Have the erased patient's number taken away at the Registry.
 
 #### What waits for a person
 

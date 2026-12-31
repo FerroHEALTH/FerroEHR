@@ -7,7 +7,7 @@ import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
 
 /**
- * Says, on every page of the record, that nobody knows whose some documents are, so that what is
+ * Says, on every page of the record, that some documents can be another patient's, so that what is
  * missing is not taken for never done and what stands here not for this patient's.
  */
 export function InDoubtNote({ since }: Readonly<{ since: string }>) {

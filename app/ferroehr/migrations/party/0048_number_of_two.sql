@@ -4,7 +4,8 @@
 -- party: a number the Patient Identity Registry states for two patients at once (#8857).
 --
 -- The number stays with the PERSON that carries it. Each other patient the Registry
--- states it for is kept here, until the Registry states it for one of them alone.
+-- states it for is kept here, with or without a PERSON, until the Registry states it for one
+-- of them alone.
 --
 -- No specification governs it: our own design (PMIR 1.6.0 §2:3.93.4.1.3).
 --
@@ -43,10 +44,13 @@ CREATE TRIGGER pmir_number_claim_forgotten AFTER INSERT OR UPDATE ON pmir_identi
 REVOKE ALL ON FUNCTION pmir_number_claim_forgotten() FROM PUBLIC;
 
 -- An earlier release refused such a message whole. Each one is applied once more, as the
--- Registry states its patients then.
+-- Registry states its patients then. One that a later applied message about a patient of
+-- it has overtaken stays refused, as `ferroehr pmir retry` refuses it.
 UPDATE pmir_message
    SET state = 'received', reason = NULL, leased_by = NULL, leased_until = NULL
- WHERE state = 'refused' AND reason = 'contested';
+ WHERE state = 'refused' AND reason = 'contested'
+   AND NOT EXISTS (SELECT FROM pmir_message later WHERE later.state = 'applied'
+        AND later.sequence > pmir_message.sequence AND later.identities && pmir_message.identities);
 
 DO $do$
 BEGIN

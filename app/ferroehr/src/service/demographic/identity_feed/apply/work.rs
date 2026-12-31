@@ -84,6 +84,9 @@ pub(super) struct Work<'a> {
     claims: BTreeSet<Claim>,
     /// The `PERSON`s of nobody the Registry named that carry a number of the message.
     nobodys: BTreeSet<Uuid>,
+    /// The numbers this apply took off a `PERSON`, each with the patient who had it once the
+    /// merges of the message are made.
+    given_up: BTreeSet<(String, String, String)>,
 }
 
 impl<'a> Work<'a> {
@@ -104,6 +107,7 @@ impl<'a> Work<'a> {
             freed: BTreeMap::new(),
             claims: BTreeSet::new(),
             nobodys: BTreeSet::new(),
+            given_up: BTreeSet::new(),
         }
     }
 }

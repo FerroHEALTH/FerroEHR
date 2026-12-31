@@ -20,10 +20,10 @@ use super::Work;
 use crate::party_binding::grants::caller::patient::CarriedRow;
 
 /// What becomes of a number a `PERSON` carries once the message is worked in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 enum Hold {
-    /// Its patient gives it up.
-    GivesUp,
+    /// Its patient, this one, gives it up.
+    GivesUp(String),
     /// Its patient keeps it.
     Keeps,
     /// The `PERSON` is of nobody the Registry named.
@@ -102,8 +102,8 @@ impl Work<'_> {
     }
 
     /// Takes the identifiers `event` announces for an identity without a `PERSON`
-    /// off every `PERSON` whose patient gives it up. One that keeps it stays, and the
-    /// identity waits for it.
+    /// off every `PERSON` whose patient gives it up. The identity waits for one that is
+    /// another patient's as well, whether or not that one has a `PERSON`.
     ///
     /// # Errors
     /// A failure of the reads.
@@ -114,10 +114,15 @@ impl Work<'_> {
     ) -> Result<(), ApplyError> {
         for identifier in &event.identifiers {
             let rows = self.rows(tx, identifier).await?;
-            let kind = rows.first().map(|row| row.identifier_type.clone());
-            if let Some(kind) = kind
-                && self.whose_number(tx, &rows, &event.id, identifier).await? == Whose::Anothers
-            {
+            let waits = match self.whose_number(tx, &rows, &event.id, identifier).await? {
+                Whose::Anothers => true,
+                Whose::Nobodys => false,
+                Whose::Theirs => {
+                    !self.others_stated(&event.id, identifier).is_empty()
+                        || number::claimed_type(tx, identifier).await?.is_some()
+                }
+            };
+            if waits && let Some(kind) = self.type_of(tx, &rows, identifier).await? {
                 self.wait(&event.id, identifier, kind);
             }
         }
@@ -151,9 +156,14 @@ impl Work<'_> {
         let mut whose = Whose::Theirs;
         for row in rows {
             match self.hold(tx, row.holder, identifier).await? {
-                Hold::GivesUp => {
+                Hold::GivesUp(patient) => {
                     self.remove(row.holder, &row.issuer, &row.value, &row.identifier_type)
                         .await?;
+                    self.given_up.insert((
+                        patient,
+                        identifier.system.clone(),
+                        identifier.value.clone(),
+                    ));
                 }
                 Hold::Keeps if whose == Whose::Theirs => whose = Whose::Anothers,
                 Hold::Keeps => {}
@@ -163,10 +173,39 @@ impl Work<'_> {
                 }
             }
         }
-        if whose == Whose::Theirs && self.is_stated_for_another(tx, pix, identifier).await? {
+        // NOTE: our own design (#8857), the survivor of a merge is the patient who had it, so the
+        // number stays with them whoever waits for it.
+        if whose == Whose::Theirs
+            && !self.had(pix, identifier)
+            && self.is_stated_for_another(tx, pix, identifier).await?
+        {
             whose = Whose::Anothers;
         }
         Ok(whose)
+    }
+
+    /// Whether the patient `pix` stands for had `identifier` on a `PERSON` this message
+    /// took it off.
+    fn had(&self, pix: &str, identifier: &Identifier) -> bool {
+        self.given_up.contains(&(
+            stands_for(&self.message.events, pix).to_owned(),
+            identifier.system.clone(),
+            identifier.value.clone(),
+        ))
+    }
+
+    /// The changes of the message that state `identifier` for a patient other than `pix`.
+    fn others_stated(&self, pix: &str, identifier: &Identifier) -> Vec<&FeedEvent> {
+        let events = &self.message.events;
+        let own = stands_for(events, pix);
+        let states = |event: &&FeedEvent| {
+            matches!(event.kind, ChangeKind::Create | ChangeKind::Update)
+                && event.replaced_by.is_none()
+                && event.active != Some(false)
+                && event.identifiers.contains(identifier)
+                && stands_for(events, &event.id) != own
+        };
+        events.iter().filter(states).collect()
     }
 
     /// Whether the Registry states `identifier` for a patient other than `pix` who has, or
@@ -178,19 +217,13 @@ impl Work<'_> {
         pix: &str,
         identifier: &Identifier,
     ) -> Result<bool, ApplyError> {
-        let events = &self.message.events;
-        let own = stands_for(events, pix);
-        for event in events {
-            let states = matches!(event.kind, ChangeKind::Create | ChangeKind::Update)
-                && event.replaced_by.is_none()
-                && event.active != Some(false)
-                && event.identifiers.contains(identifier)
-                && stands_for(events, &event.id) != own;
-            if states {
-                let known = plan::identity(tx, &event.id).await?.unwrap_or_default();
-                if known.person.is_some() || !(known.erased || event.pseudonyms.is_empty()) {
-                    return Ok(true);
-                }
+        for event in self.others_stated(pix, identifier) {
+            let known = plan::identity(tx, &event.id).await?.unwrap_or_default();
+            if known.person.is_some()
+                || !(known.erased || event.pseudonyms.is_empty())
+                || self.had(&event.id, identifier)
+            {
+                return Ok(true);
             }
         }
         Ok(number::is_claimed(tx, identifier, &self.named()).await?)
@@ -256,7 +289,10 @@ impl Work<'_> {
         from: Uuid,
         identifier: &Identifier,
     ) -> Result<Hold, ApplyError> {
-        let Some(pix) = owner::of(tx, from).await? else {
+        let Some(patient) = owner::patient(tx, from).await? else {
+            return Ok(Hold::Nobodys);
+        };
+        let Some(pix) = plan::identity_of(tx, from).await? else {
             return Ok(Hold::Nobodys);
         };
         let merged = plan::identity(tx, &pix)
@@ -268,6 +304,10 @@ impl Work<'_> {
                     && (matches!(event.kind, ChangeKind::Merge | ChangeKind::Delete)
                         || !event.identifiers.contains(identifier))
             });
-        Ok(if gives_up { Hold::GivesUp } else { Hold::Keeps })
+        Ok(if gives_up {
+            Hold::GivesUp(stands_for(&self.message.events, &patient).to_owned())
+        } else {
+            Hold::Keeps
+        })
     }
 }
