@@ -8,27 +8,32 @@
 //! §2:3.93.4.1.3 leaves the Consumer's handling to its capabilities: our own design.
 
 use ihe_iti::pmir::server::notification::Notice;
+use sqlx::Connection as _;
 use uuid::Uuid;
 
+use crate::erasure_beside_commit::wait;
+use crate::extract_parties::extract_of;
 use crate::fixtures::{create_ehr_subject, record_notices};
 use crate::import_commit_rules::{folder_item, import};
 use crate::patient_index::NATIONAL;
 use crate::pmir_apart::unknown;
 use crate::pmir_doubt::{ANSWERED, ASKED, Two, in_question, upgraded};
 use crate::pmir_doubt_record::{
-    apart, erases, kept, refuses, restricted, restricts, takes_again, writes,
+    apart, asked_in_place, erases, kept, refuses, restricted, restricts, takes_again, writes,
 };
 use crate::pmir_no_holder::applied;
 use crate::pmir_operator::retry;
 use crate::pmir_person::{consumer, states};
 use crate::pmir_refusals::{receive, trc};
+use ferroehr::db::acquire::acquire;
 use ferroehr::error::ServiceError;
 use ferroehr::ids::EhrId;
 use ferroehr::service::FerroEhrService;
+use ferroehr::service::ehr::scope::Unscoped;
 use ferroehr::service::ehr_index::types::SubjectRef;
 
 /// The two apart, the doubtful pseudonym at the first, and no word of a question yet.
-async fn without_a_word(svc: &FerroEhrService) -> Two {
+pub(crate) async fn without_a_word(svc: &FerroEhrService) -> Two {
     let two = Two::as_one(svc).await;
     let apart = [
         states(&two.first, &["NAT-A"], &[&two.doubtful]),
@@ -339,4 +344,74 @@ async fn an_import_brings_no_new_document_into_a_record_in_doubt() {
         matches!(&refused, ServiceError::Conflict(why) if why.to_string().contains("which of two patients")),
         "{refused}"
     );
+}
+
+/// The key of the lock a look holds.
+const LOOK_LOCK: i64 = 0x706d_6964;
+
+/// One that has to wait reads what the party store holds once it runs.
+#[tokio::test]
+async fn a_look_that_waits_for_another_writes_nothing_older() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = apart(&svc).await;
+    let pool = db.pool();
+    let mut conn = acquire(&pool).await.expect("a connection");
+    let mut other = conn.begin().await.expect("another look");
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(LOOK_LOCK)
+        .execute(&mut *other)
+        .await
+        .expect("it holds the lock");
+    let changed = async {
+        assert!(wait(&pool, 1).await, "the look waits");
+        sqlx::query("UPDATE party.pmir_question SET state = 'nobody', holder_pix = NULL")
+            .execute(&pool)
+            .await
+            .expect("the question changes");
+        other.commit().await.expect("the other look ends");
+    };
+    let (looked, ()) = tokio::join!(svc.settle_records_in_doubt(), changed);
+    looked.expect("it looks");
+
+    let standing: String =
+        sqlx::query_scalar("SELECT standing FROM clinical.record_doubt WHERE value = lower($1)")
+            .bind(&two.doubtful)
+            .fetch_one(&pool)
+            .await
+            .expect("the record");
+    assert_eq!(standing, "nobody");
+}
+
+#[tokio::test]
+async fn a_record_whose_answer_is_not_applied_is_listed() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = apart(&svc).await;
+    refuses(&db.pool(), "party.binding_record_subject", "true").await;
+    receive(&svc, "answer", &two.the_seconds()).await;
+    crate::pmir_registry::apply_next(&svc)
+        .await
+        .expect_err("the answer waits");
+    let listed = async || {
+        let list = svc.pmir_refused().await.expect("the list");
+        serde_json::to_value(list).expect("it writes")["records_in_doubt"].clone()
+    };
+    assert_eq!(listed().await[0]["to_do"], "answer-not-applied");
+
+    takes_again(&db.pool()).await;
+    applied(&svc).await;
+    assert_eq!(listed().await, serde_json::json!([]), "it is applied");
+}
+
+#[tokio::test]
+async fn an_import_into_a_record_its_patient_still_has_tells_the_doubt() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let (two, _) = asked_in_place(&svc).await;
+    let extract = extract_of(&[folder_item(Uuid::now_v7(), 1)]);
+    let notices = Box::pin(svc.import_ehr_extract(two.ehr, extract, &Unscoped))
+        .await
+        .expect("it lands");
+    assert!(notices.in_doubt_since.is_some());
 }

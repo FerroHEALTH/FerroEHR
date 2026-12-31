@@ -12,16 +12,23 @@
 //! every start and every round of the applier, which also sees what the erasure of an EHR
 //! leaves behind. No specification governs it: our own design.
 
+pub(super) mod answer;
+mod asked;
+pub mod decision;
+pub mod sorting;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use opentelemetry::KeyValue;
 use serde::Serialize;
+use sqlx::Connection as _;
 use uuid::Uuid;
 
 use super::body::SubjectRef;
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::ids::EhrId;
+use crate::party_binding::grants::caller::subject::opens;
 use crate::service::FerroEhrService;
 use crate::storage::access_projection::EhrSubject;
 use crate::storage::error::StorageError;
@@ -37,6 +44,9 @@ pub enum ToDo {
     Open,
     /// Nobody can tell whose it is: somebody moves its documents.
     NobodyCanTell,
+    /// The Registry named its patient, and the message that says so is not applied: a retry
+    /// of it, or a newer message about that patient, opens the record.
+    AnswerNotApplied,
     /// It is of a patient who was erased while nobody knew that.
     StillToErase,
 }
@@ -59,14 +69,21 @@ pub struct RecordInDoubt {
     pub other_patient_restricted: bool,
 }
 
+/// The key of the advisory lock one look holds over all replicas.
+const LOOK_LOCK: i64 = 0x706d_6964;
+
+/// The look of this replica, so that those that wait for one hold no connection.
+static LOOKING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// One question as the party store holds it.
 #[derive(sqlx::FromRow)]
 struct Row {
     id: Uuid,
     namespace: String,
     value: String,
-    /// The state it is stored with, and `unnamed` for an answer that says whose it is not,
-    /// and nothing yet of whose it is.
+    /// The state it is stored with, `unnamed` for an answer that says whose it is not, and
+    /// nothing yet of whose it is, and `emptied` once an operator said that the documents of
+    /// one nobody can place are moved.
     state: String,
     patients: Vec<String>,
     since: jiff_sqlx::Timestamp,
@@ -75,7 +92,8 @@ struct Row {
     /// named them.
     persons: Vec<Uuid>,
     /// Whether the Registry still knows the patient it opens for, so that their own word can
-    /// come; `None` when it opens for nobody.
+    /// come; `None` when it opens for nobody. The `PERSON` of a patient an answer here says it
+    /// is not of does not count: it opens for them no more.
     known: Option<bool>,
     /// Whether whoever it can be of, or is of, was erased.
     erased: bool,
@@ -106,42 +124,66 @@ impl Row {
     fn to_do(&self) -> Option<ToDo> {
         match self.state.as_str() {
             "nobody" => Some(ToDo::NobodyCanTell),
+            "emptied" => None,
             _ if self.erased => Some(ToDo::StillToErase),
             "open" => Some(ToDo::Open),
             "unnamed" if self.standing() != Standing::Answered => Some(ToDo::Open),
+            _ if self.standing() == Standing::Closed => Some(ToDo::AnswerNotApplied),
             _ => None,
         }
     }
 }
 
 /// The questions, oldest first.
-const QUESTIONS: &str = "SELECT q.id, q.namespace, q.value, q.patients, q.since, q.stated, \
-       CASE WHEN q.state = 'decided' AND q.holder_pix IS NULL THEN 'unnamed' ELSE q.state END AS state, \
+const QUESTIONS: &str = concat!(
+    "SELECT q.id, q.namespace, q.value, q.patients, q.since, q.stated, \
+       CASE WHEN q.state = 'decided' AND q.holder_pix IS NULL THEN 'unnamed' \
+            WHEN q.emptied THEN 'emptied' ELSE q.state END AS state, \
        ARRAY(SELECT i.person_id FROM pmir_identity i \
               WHERE i.person_id IS NOT NULL AND i.pix_id = ANY (CASE \
                 WHEN q.state = 'decided' AND q.holder_pix IS NOT NULL THEN ARRAY[q.holder_pix] \
                 WHEN q.state = 'decided' THEN ARRAY(SELECT unnest(q.patients) EXCEPT SELECT unnest(q.without)) \
                 ELSE q.patients END)) AS persons, \
-       (SELECT bool_or(EXISTS (SELECT FROM pmir_identity i WHERE i.person_id = b.holder_id)) \
-          FROM binding_record_subject b \
-         WHERE b.namespace = q.namespace AND lower(b.subject_id) = lower(q.value) \
-           AND NOT EXISTS (SELECT FROM pmir_suppression s \
-                 WHERE s.kind = 'subject' AND s.holder_id = b.holder_id \
-                   AND s.namespace = b.namespace AND lower(s.value) = lower(b.subject_id))) AS known, \
+       (SELECT bool_or(EXISTS (SELECT FROM pmir_identity i WHERE i.person_id = r.holder_id)) \
+          FROM binding_record_subject r \
+         WHERE r.namespace = q.namespace AND lower(r.subject_id) = lower(q.value) AND ",
+    opens!(),
+    ") AS known, \
        (SELECT coalesce(bool_and(i.erased_at IS NOT NULL AND i.person_id IS NULL), false) \
           FROM unnest(CASE WHEN q.holder_pix IS NOT NULL THEN ARRAY[q.holder_pix] \
                  WHEN q.state = 'decided' THEN ARRAY(SELECT unnest(q.patients) EXCEPT SELECT unnest(q.without)) \
                  ELSE q.patients END) p (pix) \
                LEFT JOIN pmir_identity i ON i.pix_id = p.pix) AS erased \
-     FROM pmir_question q ORDER BY q.id";
+     FROM pmir_question q ORDER BY q.id"
+);
 
 impl FerroEhrService {
     /// Tells the clinical store which records the open questions concern, forgets the
     /// questions nobody has to answer any more, and counts what waits for a person.
     ///
+    /// One look runs at a time over all replicas, so none writes what an older one read.
+    ///
     /// # Errors
     /// [`ServiceError`] when a store does not answer; the next look does it.
     pub async fn settle_records_in_doubt(&self) -> Result<(), ServiceError> {
+        let _here = LOOKING.lock().await;
+        let mut conn = acquire(&self.demographic_pool).await?;
+        let mut tx = conn.begin().await.map_err(StorageError::from)?;
+        sqlx::query("SELECT pg_advisory_xact_lock($1)")
+            .bind(LOOK_LOCK)
+            .execute(&mut *tx)
+            .await
+            .map_err(StorageError::from)?;
+        self.look_into_the_doubt().await?;
+        tx.commit().await.map_err(StorageError::from)?;
+        Ok(())
+    }
+
+    /// The look of [`Self::settle_records_in_doubt`], which holds the lock.
+    ///
+    /// # Errors
+    /// As [`Self::settle_records_in_doubt`].
+    async fn look_into_the_doubt(&self) -> Result<(), ServiceError> {
         let rows = self.questions().await?;
         let mut owners: BTreeMap<Uuid, Vec<SubjectRef>> = BTreeMap::new();
         let persons: Vec<Uuid> = rows
@@ -165,8 +207,15 @@ impl FerroEhrService {
         let mut forgotten: Vec<Uuid> = Vec::new();
         for row in &rows {
             let recorded = held.contains(&row.subject());
-            if !recorded && (row.erased || matches!(row.state.as_str(), "unnamed" | "nobody")) {
+            if !recorded
+                && (row.erased || matches!(row.state.as_str(), "unnamed" | "nobody" | "emptied"))
+            {
                 forgotten.push(row.id);
+                continue;
+            }
+            // NOTE: our own design (#8847), nothing of a patient stands in it any more, so it
+            // concerns neither of them; the question stays, as the Registry says it again.
+            if row.state == "emptied" {
                 continue;
             }
             let doubt = |namespace: &str, value: &str, standing: Standing| Doubt {
@@ -185,10 +234,15 @@ impl FerroEhrService {
             if !recorded {
                 continue;
             }
-            let own = row.persons.iter().filter_map(|person| owners.get(person));
-            for (namespace, value) in own.flatten() {
-                if *namespace != row.namespace || *value != row.value.to_lowercase() {
-                    doubts.insert(doubt(namespace, value, others));
+            let itself = (row.namespace.clone(), row.value.to_lowercase());
+            for theirs in row.persons.iter().filter_map(|person| owners.get(person)) {
+                // Another record of the patient who keeps this one is in no doubt by it.
+                let others = match standing {
+                    Standing::Kept if theirs.contains(&itself) => Standing::Holder,
+                    _ => others,
+                };
+                for subject in theirs.iter().filter(|subject| **subject != itself) {
+                    doubts.insert(doubt(&subject.0, &subject.1, others));
                 }
             }
         }
@@ -200,11 +254,16 @@ impl FerroEhrService {
         self.follow_restrictions().await?;
         if !forgotten.is_empty() {
             let mut conn = acquire(&self.demographic_pool).await?;
-            sqlx::query("DELETE FROM pmir_question WHERE id = ANY ($1)")
-                .bind(&forgotten)
-                .execute(&mut *conn)
-                .await
-                .map_err(StorageError::from)?;
+            // The record is gone, so what was decided on it keeps nothing that can name its patient.
+            sqlx::query(
+                "WITH gone AS (DELETE FROM pmir_question WHERE id = ANY ($1) RETURNING id) \
+                 UPDATE pmir_question_decision d SET patient = NULL, reason = '' \
+                   FROM gone WHERE d.question = gone.id",
+            )
+            .bind(&forgotten)
+            .execute(&mut *conn)
+            .await
+            .map_err(StorageError::from)?;
         }
         let beside = {
             let mut conn = acquire(&self.pool).await?;

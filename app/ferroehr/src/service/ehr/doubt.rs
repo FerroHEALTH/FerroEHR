@@ -30,9 +30,11 @@ use crate::versioning::contribution::PlannedVersion;
 pub(super) fn told(ehr_id: EhrId, notices: RecordNotices) -> RecordNotices {
     RecordNotices {
         in_doubt_since: doubt_told(ehr_id, notices.in_doubt_since).filter(|_| {
-            current()
-                .and_then(|access| access.verdict(ehr_id))
-                .is_none_or(|verdict| verdict.outcome(&Item::Ehr) == Outcome::Admit)
+            current().is_none_or(|access| {
+                access
+                    .verdict(ehr_id)
+                    .is_some_and(|verdict| verdict.outcome(&Item::Ehr) == Outcome::Admit)
+            })
         }),
         ..notices
     }
@@ -104,5 +106,67 @@ impl FerroEhrService {
         let reads = verdict.outcome(&Item::Ehr) == Outcome::Admit
             && verdict.grounds.justification.is_none();
         Ok(reads.then_some(since))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use openehr_rm::draft::access_control::terminology::{
+        AccessDefault, CallerKind, OperationClass,
+    };
+
+    use super::told;
+    use crate::access_eval::condition::{Asking, InForce, RequestAccess, with_request_access};
+    use crate::access_eval::procedure::Caller;
+    use crate::access_eval::scope::CategoryIndex;
+    use crate::ids::EhrId;
+    use crate::party_binding::grants::caller::facts::CallerFacts;
+    use crate::service::ehr::access_rule::SettingsCaller;
+    use crate::storage::ehr_repo::RecordNotices;
+
+    /// A professional's request that has judged no EHR.
+    fn judged_nothing() -> Arc<RequestAccess> {
+        Arc::new(RequestAccess::new(
+            Caller {
+                kind: CallerKind::Professional,
+                party: None,
+                own_ehrs: Vec::new(),
+                patient_grants_only: false,
+                acts_for: Vec::new(),
+                facts: CallerFacts::default(),
+                administrator: false,
+                settings: SettingsCaller::new(false, false, None),
+                lacks_consent_reference: false,
+            },
+            Asking {
+                operation: OperationClass::Read,
+                purpose: None,
+                reason: None,
+                opt_out_override: false,
+                episodes: None,
+            },
+            InForce {
+                policy: None,
+                categories: CategoryIndex::default(),
+                server_default: AccessDefault::Open,
+                now: jiff::Timestamp::UNIX_EPOCH,
+                grants: None,
+            },
+        ))
+    }
+
+    #[tokio::test]
+    async fn a_request_that_did_not_judge_the_record_is_not_told() {
+        let ehr_id = EhrId(uuid::Uuid::nil());
+        let notices = RecordNotices {
+            in_doubt_since: Some(jiff::Timestamp::UNIX_EPOCH),
+            ..RecordNotices::default()
+        };
+        let operator = told(ehr_id, notices);
+        assert_eq!(operator.in_doubt_since, notices.in_doubt_since);
+        let asked = with_request_access(judged_nothing(), async { told(ehr_id, notices) }).await;
+        assert_eq!(asked.in_doubt_since, None);
     }
 }

@@ -333,7 +333,7 @@ async fn left_out(
 }
 
 /// The pseudonyms the Registry announced last for `pix` that its `PERSON` `person`
-/// declares.
+/// declares, without one a person said is theirs: the Registry leaves that out every time.
 async fn announced(
     conn: &mut PgConnection,
     pix: &str,
@@ -344,7 +344,10 @@ async fn announced(
          CROSS JOIN LATERAL jsonb_array_elements(i.announced) a (subject) \
          JOIN binding_record_subject b ON b.holder_id = $2 AND b.namespace = a.subject ->> 0 \
            AND lower(b.subject_id) = lower(a.subject ->> 1) \
-         WHERE i.pix_id = $1 ORDER BY b.ordinal",
+         WHERE i.pix_id = $1 AND NOT EXISTS (SELECT 1 FROM pmir_question q \
+           WHERE q.answer = 'given' AND q.holder_pix = $1 \
+             AND q.namespace = b.namespace AND lower(q.value) = lower(b.subject_id)) \
+         ORDER BY b.ordinal",
     )
     .bind(pix)
     .bind(person)
@@ -357,8 +360,8 @@ async fn announced(
 /// concerns who has it and who lost it, and nobody else of the message it was left out of.
 ///
 /// A word is taken when it is newer than the one held, and over what FerroEHR concluded
-/// from a silence whenever it was. What a silence says is taken over another such
-/// conclusion alone. So a message worked in twice changes nothing.
+/// from a silence, or a person answered to it, whenever it was. What a silence says is taken
+/// over another such conclusion alone, and never over a person's answer. So a message worked in twice changes nothing.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -368,9 +371,10 @@ pub(super) async fn hold(
 ) -> Result<Vec<Placed>, StorageError> {
     let mut all = stated(events);
     all.extend(left_out(conn, events).await?);
+    let mut answers: Vec<Identifier> = Vec::new();
     for said in &all {
         let patients: Vec<&str> = said.patients.iter().map(String::as_str).collect();
-        sqlx::query(
+        let answer: Option<bool> = sqlx::query_scalar(
             "INSERT INTO pmir_question AS q \
                (id, namespace, value, state, holder_pix, patients, without, since, stated) \
              VALUES ($1, $2, $3, $4, $5, $6, $8, COALESCE($7, now()), $7 IS NOT NULL) \
@@ -386,10 +390,14 @@ pub(super) async fn hold(
                    AS p (pix) ORDER BY p.pix) ELSE EXCLUDED.without END, \
                since = CASE WHEN q.state = EXCLUDED.state AND NOT EXCLUDED.stated \
                  THEN q.since ELSE EXCLUDED.since END, \
-               stated = EXCLUDED.stated \
+               stated = EXCLUDED.stated, \
+               emptied = q.emptied AND q.state = EXCLUDED.state, \
+               answer = CASE WHEN q.state = EXCLUDED.state AND NOT EXCLUDED.stated \
+                 THEN q.answer END \
              WHERE (EXCLUDED.stated AND (NOT q.stated OR q.since < EXCLUDED.since \
                    OR (q.since = EXCLUDED.since AND q.state = EXCLUDED.state))) \
-                OR (NOT EXCLUDED.stated AND NOT q.stated)",
+                OR (NOT EXCLUDED.stated AND NOT q.stated AND q.answer IS DISTINCT FROM 'given') \
+             RETURNING COALESCE(old.answer IS NOT NULL, false)",
         )
         .bind(Uuid::now_v7())
         .bind(&said.subject.0)
@@ -399,10 +407,19 @@ pub(super) async fn hold(
         .bind(&patients)
         .bind(said.since.map(jiff_sqlx::ToSqlx::to_sqlx))
         .bind(&said.without)
-        .execute(&mut *conn)
+        .fetch_optional(&mut *conn)
         .await?;
+        if answer == Some(true) {
+            answers.push(Identifier {
+                system: said.subject.0.clone(),
+                value: said.subject.1.clone(),
+            });
+        }
     }
-    answered(conn, events).await?;
+    answers.extend(answered(conn, events).await?);
+    for pseudonym in &answers {
+        opens_anew(conn, pseudonym).await?;
+    }
     ended(conn, events).await?;
     let named: Vec<&str> = events.iter().map(|event| event.id.as_str()).collect();
     let rows: Vec<Held> = sqlx::query_as(
@@ -428,33 +445,58 @@ pub(super) async fn hold(
 }
 
 /// Ends each open question FerroEHR concluded from a silence whose pseudonym `events`
-/// announce for a patient: that is whose it is.
-async fn answered(conn: &mut PgConnection, events: &[FeedEvent]) -> Result<(), StorageError> {
+/// announce for a patient: that is whose it is, whatever a person answered here. Returns each
+/// pseudonym a person had answered about.
+async fn answered(
+    conn: &mut PgConnection,
+    events: &[FeedEvent],
+) -> Result<Vec<Identifier>, StorageError> {
+    let mut answers = Vec::new();
     let changes = events
         .iter()
         .filter(|event| matches!(event.kind, ChangeKind::Create | ChangeKind::Update));
     for event in changes {
         for pseudonym in &event.pseudonyms {
-            sqlx::query(
+            let answer: Option<bool> = sqlx::query_scalar(
                 "UPDATE pmir_question SET state = 'decided', holder_pix = $3, since = now(), \
+                   answer = NULL, emptied = false, \
                    patients = ARRAY(SELECT DISTINCT p.pix FROM unnest(patients || $3::text) \
                      AS p (pix) ORDER BY p.pix) \
                  WHERE namespace = $1 AND lower(value) = lower($2) AND NOT stated \
-                   AND state = 'open'",
+                   AND (state = 'open' OR (answer = 'given' \
+                     AND holder_pix IS DISTINCT FROM $3)) \
+                 RETURNING old.answer IS NOT NULL",
             )
             .bind(&pseudonym.system)
             .bind(&pseudonym.value)
             .bind(&event.id)
-            .execute(&mut *conn)
+            .fetch_optional(&mut *conn)
             .await?;
+            if answer == Some(true) {
+                answers.push(pseudonym.clone());
+            }
         }
     }
-    Ok(())
+    Ok(answers)
+}
+
+/// Has each replica read again for whom `pseudonym` opens its record, which what a person
+/// answered here decides beside what a `PERSON` declares.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(super) async fn opens_anew(
+    conn: &mut PgConnection,
+    pseudonym: &Identifier,
+) -> Result<(), StorageError> {
+    let holders = plan::declarers(conn, pseudonym).await?;
+    crate::party_binding::grants::caller::store::finish(conn, holders).await
 }
 
 /// Ends each question that names nobody about a pseudonym the `PERSON` of a patient `events`
 /// delete declares. The Registry says no last word on it, and the record stays that `PERSON`'s. One
-/// the other patient is deleted of goes on, since nobody has said whose the record is.
+/// the other patient is deleted of goes on, since nobody has said whose the record is, and so
+/// does one a person answered here that the record is not of the deleted one.
 async fn ended(conn: &mut PgConnection, events: &[FeedEvent]) -> Result<(), StorageError> {
     let deleted: Vec<&str> = events
         .iter()
@@ -468,6 +510,7 @@ async fn ended(conn: &mut PgConnection, events: &[FeedEvent]) -> Result<(), Stor
         "DELETE FROM pmir_question q USING pmir_identity i, binding_record_subject b \
          WHERE (q.state = 'open' OR (q.state = 'decided' AND q.holder_pix IS NULL)) \
            AND i.pix_id = ANY ($1) \
+           AND NOT (q.answer IS NOT NULL AND i.pix_id = ANY (q.without)) \
            AND b.holder_id = i.person_id AND b.namespace = q.namespace \
            AND lower(b.subject_id) = lower(q.value)",
     )

@@ -18,6 +18,7 @@ use ferroehr::service::demographic::identity_feed::standing::Standing;
 use ferroehr::service::demographic::identity_feed::subscribe::{
     RESUMES, SubscribeOutcome, Subscription,
 };
+use ferroehr::versioning::committer::with_committer;
 use ferrohealth_health::document::State;
 use ferrohealth_health::registry::HealthIndicator as _;
 use ihe_iti::pmir::server::notification::Notice;
@@ -28,11 +29,14 @@ use uuid::Uuid;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockGuard, ResponseTemplate};
 
+use crate::ehr_index_ihe::CLINICAL;
 use crate::patient_index::{NATIONAL, sorted};
+use crate::pmir_doubt_sorted::DECIDER;
 use crate::pmir_no_holder::{Known, applied, known, receive_merge};
-use crate::pmir_operator::{read_back, retry, settle};
+use crate::pmir_operator::{operator, read_back, retry, settle};
 use crate::pmir_overtaken::assert_conflict;
 use crate::pmir_parts::was_refused;
+use crate::pmir_person::{reopened, states};
 use crate::pmir_refusals::{FEED, consumer, national, receive, trc};
 use crate::pmir_subscription::{created, subscription};
 
@@ -625,4 +629,75 @@ async fn a_merge_whose_later_message_is_refused_again_is_read_back() {
         sorted(vec![fed.a.ehr, fed.b.ehr]),
         "the merge holds"
     );
+}
+
+/// The one patient a person answered about is read back and what differs is worked in, while
+/// everybody else still waits for the reading back that is under way.
+async fn reads_the_one_answered(svc: &FerroEhrService, subscription: &Subscription) {
+    let asked = Box::pin(svc.pmir_read_answered(subscription)).await;
+    assert_eq!(asked.expect("the Registry answers"), 1, "one alone");
+    let turn = Box::pin(svc.pmir_apply_next(Uuid::now_v7(), subscription)).await;
+    assert!(matches!(turn, Ok(Some(Applied::Applied(_)))), "{turn:?}");
+    let under_way = standing(svc).await;
+    assert!(under_way.reading_since.is_some(), "{under_way:?}");
+    assert_eq!(under_way.patients_read, 0, "nobody else yet");
+    let asked = Box::pin(svc.pmir_read_answered(subscription)).await;
+    assert_eq!(asked.expect("nobody is asked about"), 0, "it agrees now");
+}
+
+/// A Registry that never says whose a pseudonym is states the patient as before, so the
+/// reading back sees nothing new but for what a person answered here (#8847). That one is read
+/// before everybody else.
+#[tokio::test]
+async fn an_answer_and_its_taking_back_are_worked_in_by_a_read_back() {
+    let fed = fed().await;
+    let (svc, pix) = (&reopened(&fed.db).await, fed.a.pix.as_str());
+    let pseudonym: String = sqlx::query_scalar("SELECT subject_id FROM clinical.ehr WHERE id = $1")
+        .bind(fed.a.ehr)
+        .fetch_one(&fed.db.pool())
+        .await
+        .expect("the EHR");
+    let other = Uuid::now_v7().to_string();
+    for (id, stated) in [("announced", &pseudonym), ("left-out", &other)] {
+        receive(svc, id, &[states(pix, &["NAT-A"], &[stated])]).await;
+        applied(svc).await;
+    }
+    assert!(trc(svc, NATIONAL, "NAT-A").await.is_empty(), "at neither");
+    let why = (DECIDER, "from the paper chart");
+    let work = svc.answer_record_in_doubt(fed.a.ehr, Some(pix), why);
+    Box::pin(with_committer(Some(operator()), work))
+        .await
+        .expect("answered");
+
+    let patient = json!({ "resourceType": "Patient", "id": pix, "active": true, "identifier": [
+        { "system": NATIONAL, "value": "NAT-A" }, { "system": CLINICAL, "value": other }
+    ] });
+    Mock::given(method("GET"))
+        .and(path(format!("/fhir/Patient/{pix}")))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-type", JSON)
+                .set_body_json(patient),
+        )
+        .mount(&fed.registry)
+        .await;
+    shows(&fed.registry, &fed.b.pix, &["NAT-B"], None).await;
+    let _active = held(&fed.registry, "active", true).await;
+    read_back(svc).await;
+    check(svc, &fed.subscription).await;
+    reads_the_one_answered(svc, &fed.subscription).await;
+    assert_eq!(trc(svc, NATIONAL, "NAT-A").await, [fed.a.ehr], "it opens");
+
+    let work = svc.withdraw_answer_in_doubt(fed.a.ehr, (DECIDER, "the wrong chart"));
+    Box::pin(with_committer(Some(operator()), work))
+        .await
+        .expect("taken back");
+    assert!(trc(svc, NATIONAL, "NAT-A").await.is_empty(), "at once");
+    let gone = MockServer::start().await;
+    let silent = subscription(&gone);
+    let unread = Box::pin(svc.pmir_read_answered(&silent)).await;
+    assert!(unread.is_err(), "the Registry is down: {unread:?}");
+    assert!(trc(svc, NATIONAL, "NAT-A").await.is_empty(), "all the same");
+    reads_the_one_answered(svc, &fed.subscription).await;
+    assert!(trc(svc, NATIONAL, "NAT-A").await.is_empty(), "at neither");
 }

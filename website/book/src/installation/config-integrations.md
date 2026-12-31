@@ -689,6 +689,25 @@ another index a pseudonym counts as in doubt once it is left out of its patient'
 What one patient's message says is about that patient: the pseudonym leaves another one
 only when theirs says so, or when the index names who has it or says that nobody can tell.
 
+**Nothing here is urgent enough to guess.** The notice stands: leave the record until
+somebody who knows the patients is there.
+
+#### What waits for a person
+
+`ferroehr pmir list --operator <name>` shows under `records_in_doubt` what waits for a
+person. The `pmir_records_in_doubt` gauge counts it, with the label
+`other_patient_restricted`, and the alerts `RecordInDoubt` and
+`RecordInDoubtOfRestrictedPatient` in `docker/observability/alerts.yml` read it:
+
+| `to_do` | What to do |
+|---|---|
+| `open` | look with a clinician whose results they are, and have a steward answer it at the index; with `"stated": false` nobody will there, so [answer here](#a-registry-that-does-not-say-what-is-in-question) |
+| `nobody-can-tell` | nobody can tell whose it is: [move its documents](#documents-of-another-patient) |
+| `answer-not-applied` | the index has said whose it is, and the message is not applied: retry the refused message, or have the index send that patient again. After an `answer` given here there is no message to retry: FerroEHR reads that patient back from the Registry, and asks again until the Registry answers |
+| `still-to-erase` | the record is of a patient who was erased meanwhile: erase it (`DELETE /admin/ehr/{ehr_id}`) |
+
+#### Until the answer
+
 | Until the answer | The pseudonym stays with its patient | It is at neither patient |
 |---|---|---|
 | The record in doubt | opens by that patient's number and takes new documents | opens by neither number, from the receipt of the message on, and takes no new document (`409`) |
@@ -704,14 +723,134 @@ documents there can be another patient's, and documents of the patient can be mi
 The answer comes from the index. When it is one patient's, the record opens by that
 patient's number. When the index says `neither`, nobody can tell any more whose it is, and
 documents of both can stand in it. It opens for nobody and takes no new document, the
-notice stays at both patients, and so does a restriction it follows, for as long as the
-record exists: have somebody move its documents. FerroEHR has no command yet that ends it
-afterwards, which comes with [#8847](https://github.com/FerroHEALTH/FerroEHR/issues/8847).
+notice stays at both patients, and so does a restriction it follows, until
+[somebody has moved its documents](#documents-of-another-patient) and says so.
 
 When the index deletes the patient who has the record, the question ends and the record
 stays as it is. **Documents of the other patient can still stand in it, and nobody is told
 any more.** When it deletes the other one, or either one while the record is at neither,
 the question stays until somebody answers.
+
+#### Documents of another patient
+
+A document can stand in a record that is not of the patient it is about: before the answer,
+after it, since a pseudonym goes to one patient as a whole, or for good when nobody can
+tell. Moving it works while the record is open and its patient still has it, so a steward
+who sees that only a few documents are the other patient's can have these moved first and
+then give the record to its patient at the index.
+
+A clinician who knows the patients, or a data steward, says whose each document is. An
+operator carries it out and names them:
+
+1. `ferroehr pmir list --operator NAME` names the record (`ehr_id`). After the answer it is
+   not in the list any more; take the `ehr_id` from the record itself.
+2. `ferroehr pmir record-in-doubt EHR_ID --operator NAME` prints its documents, who wrote
+   each, what a move leaves behind (`left_behind`), and under `move_to` the other records of
+   the patients it can be of. A patient without one gets their EHR first, under the
+   pseudonym the index gives them. `patients` and `move_to` name each patient by the index's
+   `Patient.id` alone: **look that id up at the index and compare who it is with what the
+   document says, before you fill in `to` or `patient`.**
+3. `--document OBJECT_ID` prints the latest version of one document for who decides. Read its
+   earlier versions too, by the `version_uid` of each: see
+   [a document of both](#a-document-of-both-patients).
+4. `ferroehr pmir sort-record EHR_ID --operator NAME` with `--input FILE` or standard input
+   holding the decision moves them:
+
+   ```json
+   {
+     "decision": "move",
+     "objects": ["0d6c7f1e-3b7a-4c2e-9f61-2a8e5d4c3b21"],
+     "to": "7d44b88c-4199-4bad-97dc-d78268e01398",
+     "decided_by": "J. de Vries, internist",
+     "reason": "the findings are of the other patient"
+   }
+   ```
+
+   Always name `to`: there is no default that could be the wrong patient.
+5. Went one to the wrong patient? `{"decision": "back", "objects": […], "decided_by": …,
+   "reason": …}` on the same record takes it back, with the object id it had here. Only a
+   document this command moved comes back, and only while nobody has changed, attested or
+   restricted it there.
+6. For a record nobody can place, once it holds no document: `{"decision": "empty",
+   "decided_by": …, "reason": …}`. That ends the notice, the `409` and the restriction it
+   follows. The same word of the index later opens nothing again; another word does, and so
+   does a document that comes back. Does the notice stay at a patient all the same? Look
+   under [`numbers_of_two`](#a-number-of-two-patients).
+
+`record-in-doubt` lists the first 500 versions of the documents, those that still stand
+first, and says `"truncated": true` when there are more. A document it does not list is moved
+by its object id all the same, and `empty` counts every document of the record.
+
+Under `decisions` it prints each decision on the record, the newest first: what was decided,
+by whom (`decided_by`), why, which operator carried it out and when. A later decision takes
+none of them away. The erasure of a patient the record can be of takes the reason and their
+id out of the answers; the erasure of the EHR a document was moved to does so for that move.
+Who decided and when stays.
+
+A move writes the latest version into the patient's record as a new composition and deletes
+the one here, both or neither. Content, composer, times, `FEEDER_AUDIT` and the origin the
+version was stored with stay as they were. An image kept inline, from before there was an
+object store, goes into the store. The commit is the operator's, now. Each audit names the
+other version, who decided and why, and the access log of both records names the operator.
+The change feed has one creation and one deletion, and none for a record under a restriction.
+
+| Goes along | Stays with the deleted document |
+|---|---|
+| images, a retention hold, a restriction of the whole record of either patient | attestations and a signature, tags, links from other documents, folder entries, earlier versions |
+
+Somebody attested or signed the document? Then the move is refused until you add
+`"even_if_signed": true`: the copy is neither, so have it signed again where that matters.
+
+**The earlier versions stay readable here** for who may read the versions of a deleted
+document of this record, and they are still the other patient's data. Where that is not
+acceptable, restrict the document in this record
+([restriction of processing](../compliance/retention.md#restriction-of-processing), with its
+`vo_id`): nobody reads it then until somebody lifts it. FerroEHR has no erasure of one
+document. The [erasure of the EHR](../operations-admin-apis.md#physical-deletion) a document
+was moved to takes its content out of this record too.
+
+**A restriction of processing of either patient stays in force and does not stop the
+move, or the way back.** The document is stored where it belongs (GDPR Art. 18(2)). One that
+goes to a restricted patient is restricted there, and its earlier versions are restricted
+for as long as theirs is, in every record it passed. The same holds when the patient asks for
+the restriction after the move. Lift nothing for it. A restriction on the document alone
+does stop it: lift that one first, and set it again on the copy.
+
+Tell the restricted patient which document was moved and that their restriction stands
+(GDPR Art. 18(2)), and tell whoever had received the document from the wrong record
+(Art. 19).
+
+**Tell those who treat either patient.** An allergy or a result leaves one record and
+appears in the other, and no notice tells them. The commit is of the day of
+the move and the clinical times are the old ones, so sort results by their clinical time.
+
+A document a connected system wrote is moved in that system
+(`written-by-a-connected-system`), or here with `"even_if_from_a_system": true`.
+
+##### A document of both patients
+
+A problem list, an allergy list or a medication list can hold entries of both patients, or
+be one patient's in version 1 and the other's in version 2. A move takes the latest version
+whole and takes the document from the first patient. `earlier_versions` under `left_behind`
+says how many versions stay. Where both patients are in a document, do not move it: write
+what each one needs into their own record by hand.
+
+##### By hand
+
+**With the REST API alone** a client does the same by hand, for each document:
+
+1. Read it: `GET {base}/ehr/{ehr_id}/composition/{object_id}`.
+2. Create it in the other EHR: `POST {base}/ehr/{other_ehr_id}/composition`, without its
+   `uid`, and with an audit `description` that names the version it came from, who decided
+   and why.
+3. Read the new one and compare. Only then delete the first:
+   `DELETE {base}/ehr/{ehr_id}/composition/{version_uid}`, with a `description` that names
+   the new version.
+
+These are two commits, so a failure between them leaves the document in both. A restriction
+refuses each step, nothing goes along but the content, and the committer is the client's
+user. openEHR has no operation that moves a document between two EHRs: the commands are our
+own design, on its logical deletion (RM Common IM, Logical Deletion).
 
 #### A restriction and a record in doubt
 
@@ -738,10 +877,46 @@ have an operator look, and restrict that record too.
 #### A Registry that does not say what is in question
 
 Without the extension in its messages a question ends when a later message states the
-pseudonym for a patient. FerroEHR has no command that ends it: ask the Registry to send
-that patient again. The erasure of one of the two patients does not yet say in its answer
-that a record in doubt can hold documents of theirs, so read `ferroehr pmir list` first.
-Both come with [#8847](https://github.com/FerroHEALTH/FerroEHR/issues/8847).
+pseudonym for a patient. A Registry that never does leaves it to you. When
+`ferroehr pmir list` shows the record with `"stated": false`, somebody who knows the patients
+answers here, with `ferroehr pmir sort-record`:
+
+- `{"decision": "answer", "patient": "<one of patients>", "decided_by": …, "reason": …}`:
+  the record is this patient's. FerroEHR reads this patient back from the Registry before
+  anybody else and works it in; until then the record is listed as `answer-not-applied`.
+- `{"decision": "nobody", "decided_by": …, "reason": …}`: nobody can tell. The record stays
+  closed until [its documents are moved](#documents-of-another-patient).
+
+FerroEHR knows only the `patients` of the message that left the pseudonym out. When that
+message named one of the two alone, the other one's record says nothing of the doubt and is
+not under `move_to`: write their documents there by hand, as the [REST steps](#by-hand) say.
+**Only the patient named can be given in an `answer`. When the record is the other one's, do
+not answer with the only name offered:** take `nobody`, and write by hand.
+
+The answer stands until the Registry states the pseudonym for somebody else or says a word
+of the question itself. A question the Registry asked is answered there alone.
+
+Was the answer wrong? `{"decision": "withdraw", "decided_by": …, "reason": …}` takes it back,
+an `answer` and a `nobody` alike. The record is in doubt again and takes no new document from
+then on, and each of its `patients` has the notice again. **From that moment on it opens by
+nobody's number, also while the Registry does not answer**: a look-up of the patient the
+answer named gives their own record alone. Whoever kept its `ehr_id` and may read it is told
+`record-in-doubt`; a caller in an emergency is not told. The right answer can follow at once.
+Then look for documents written meanwhile: they went to the record of the wrong patient.
+
+FerroEHR does not check `decided_by`: it is what the operator typed. Keep the decision in
+writing, and name that ticket or letter in `reason`, without an identifier of the patient.
+
+#### An erasure and a record in doubt
+
+The erasure of the EHR of one of the two patients answers `record-in-doubt` with the day in
+`ferroehr-notices`, and the erasure of their `PERSON` prints a line: documents of theirs can
+stand in the other record, which stays. Look at it with `ferroehr pmir record-in-doubt`.
+
+That answer comes when the erasure is done, so **look, and move first**. The erasure of the
+record in doubt erases the documents of the other patient in it too. After an answer the
+erasure says nothing, and documents of the erased patient can still stand in the record that
+went to the other one.
 
 #### A number of two patients
 
@@ -790,25 +965,15 @@ patient whose record the number opens (`opens_for`, `ehr_ids`) and who else it i
 for (`also_stated_for`), and never the number. `by_number_alone` is `refused`: a partner who
 has the number and nothing else gets no record by it. The `pmir_numbers_of_two` gauge counts
 them, and the alert `NumberOfTwoPatients` reads it. **Have a steward correct it at the
-Registry.** There is nothing to do in FerroEHR: once the Registry states the number for one
-of the two, that one has it after the next look of the feed, within some ten seconds.
+Registry.** Before the steward corrects it, look at what was written since that day in the
+record the number opens, and move what is the other one's [by hand](#by-hand): the notice
+ends with the correction, and `sort-record` does not take such a record. Once the Registry
+states the number for one of the two, that one has it after the next look of the feed,
+within some ten seconds.
 
 After an erasure of the patient who has the number, the other one gets it, although the
 Registry can still state it for both. No notice and no row is left of it, since nothing is
 kept of an erased patient. Have the erased patient's number taken away at the Registry.
-
-#### What waits for a person
-
-`ferroehr pmir list --operator <name>` shows under `records_in_doubt` what waits for a
-person. The `pmir_records_in_doubt` gauge counts it, with the label
-`other_patient_restricted`, and the alerts `RecordInDoubt` and
-`RecordInDoubtOfRestrictedPatient` in `docker/observability/alerts.yml` read it:
-
-| `to_do` | What to do |
-|---|---|
-| `open` | look with a clinician whose results they are, and have a steward answer it at the index |
-| `nobody-can-tell` | nobody can tell whose it is: have somebody move its documents |
-| `still-to-erase` | the record is of a patient who was erased meanwhile: erase it (`DELETE /admin/ehr/{ehr_id}`) |
 
 ## `[record.change_feed]`
 

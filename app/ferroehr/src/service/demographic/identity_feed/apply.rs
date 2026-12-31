@@ -672,6 +672,12 @@ async fn applier(service: Arc<FerroEhrService>, replica: Uuid, registry: Subscri
                 }
             }
         }
+        if let Err(error) = Box::pin(service.pmir_read_answered(&registry)).await {
+            tracing::warn!(
+                error = %crate::error::ErrorChain::new(&error),
+                "a patient a person answered about could not be read back; it is tried again"
+            );
+        }
         if let Err(error) = Box::pin(service.pmir_give_numbers(&registry)).await {
             tracing::warn!(
                 error = %crate::error::ErrorChain::new(&error),

@@ -211,6 +211,10 @@ const OF_THE_PERSON: &[&str] = &[
     "INSERT INTO party.pmir_question (id, namespace, value, state, patients, without, since, stated) \
      SELECT gen_random_uuid(), 'patients', b.subject_id, 'open', '{theirs}', '{}', now(), true \
      FROM party.binding_record_subject b WHERE b.holder_id = $1 AND b.ordinal = 900",
+    "INSERT INTO party.pmir_question_decision (id, question, decision, patient, decided_by, reason, \
+         operator) \
+     SELECT gen_random_uuid(), q.id, 'answer', 'theirs', 'a clinician', 'subject-of-8686 is theirs', \
+         'an operator' FROM party.pmir_question q WHERE q.patients = '{theirs}' AND $1 IS NOT NULL",
     "INSERT INTO party.pmir_number_claim (id, issuer, value, identifier_type, pix_id) \
      SELECT gen_random_uuid(), 'urn:example', 'number-of-8686', 'number', 'theirs' WHERE $1 IS NOT NULL",
     "INSERT INTO party.pmir_message (message_id, issuer, client_id, state, reason, identities, events) \

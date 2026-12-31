@@ -294,6 +294,9 @@ pub struct ImportNotices {
     pub references_not_judged: usize,
     /// The version before the import of each `FOLDER` of `references_dropped`.
     pub former_folders: Vec<String>,
+    /// Since when nobody knows which of two patients the EHR is of, for a caller who is
+    /// told it (#8847).
+    pub in_doubt_since: Option<jiff::Timestamp>,
 }
 
 impl ImportNotices {

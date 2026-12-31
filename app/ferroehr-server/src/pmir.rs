@@ -32,6 +32,7 @@ use ferrohealth_health::registry::HealthIndicator;
 
 use crate::operator::{committer, os_account};
 
+mod doubt;
 mod undone;
 
 /// `ferroehr pmir …` subcommands.
@@ -43,6 +44,9 @@ pub enum PmirCmd {
     /// The merges that were undone.
     #[command(flatten)]
     Undone(undone::UndoneCmd),
+    /// The records in doubt.
+    #[command(flatten)]
+    Doubt(doubt::DoubtCmd),
 }
 
 /// The subcommands on the messages of the feed.
@@ -163,6 +167,7 @@ pub async fn run(
 ) -> anyhow::Result<()> {
     let cmd = match cmd {
         PmirCmd::Undone(cmd) => return undone::run(cmd, file, sets).await,
+        PmirCmd::Doubt(cmd) => return doubt::run(cmd, file, sets).await,
         PmirCmd::Feed(cmd) => cmd,
     };
     let config = ferroehr::config::load(file, sets)?;

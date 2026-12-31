@@ -1533,14 +1533,16 @@ The PMIR feed: the messages refused, the patients read back and the merges that 
 Usage: ferroehr pmir [OPTIONS] <COMMAND>
 
 Commands:
-  list           Print the refused messages still to retry or settle, oldest first, as JSON: each with its refusal code, receipt and refusal time, attempts, the Registry's identities it names and the `PERSON`s it keeps split, as counts. No identifier value is printed
-  retry          Put a refused message back at its arrival position once its cause is fixed, such as a `[[pix.identifier_domain]]` entry or a grant added; a running replica applies it next. Refused when a message received after it that names one of its identities has applied
-  read-back      Read every patient the feed tied to a `PERSON` back from the Registry, for changes the feed cannot tell of: a message passed over at the Registry, or a subscription switched off and on again within a minute. A running replica begins within a minute; `list` says how far it is
-  settle         Close a refused message without applying it: `discard` keeps its splits, `lift-splits` removes them so its identifiers and record subjects resolve as before the message. A discarded message may still have its splits lifted
-  undone-merges  Print the undone merges as JSON, those with something to decide first
-  undone-merge   Print as JSON what was written to the records of the two patients while one merge stood: each document with who wrote it, through which system, and why it cannot be moved. The access log names each record as read
-  decide         Decide on documents written while a merge stood, and print the review as it stands then. `leave` keeps each where it is, and with no `objects` closes a review that has none left to decide on. `move` writes each into the other patient's record and then deletes it here
-  help           Print this message or the help of the given subcommand(s)
+  list             Print the refused messages still to retry or settle, oldest first, as JSON: each with its refusal code, receipt and refusal time, attempts, the Registry's identities it names and the `PERSON`s it keeps split, as counts. No identifier value is printed
+  retry            Put a refused message back at its arrival position once its cause is fixed, such as a `[[pix.identifier_domain]]` entry or a grant added; a running replica applies it next. Refused when a message received after it that names one of its identities has applied
+  read-back        Read every patient the feed tied to a `PERSON` back from the Registry, for changes the feed cannot tell of: a message passed over at the Registry, or a subscription switched off and on again within a minute. A running replica begins within a minute; `list` says how far it is
+  settle           Close a refused message without applying it: `discard` keeps its splits, `lift-splits` removes them so its identifiers and record subjects resolve as before the message. A discarded message may still have its splits lifted
+  undone-merges    Print the undone merges as JSON, those with something to decide first
+  undone-merge     Print as JSON what was written to the records of the two patients while one merge stood: each document with who wrote it, through which system, and why it cannot be moved. The access log names each record as read
+  decide           Decide on documents written while a merge stood, and print the review as it stands then. `leave` keeps each where it is, and with no `objects` closes a review that has none left to decide on. `move` writes each into the other patient's record and then deletes it here
+  record-in-doubt  Print as JSON the documents of a record two patients can be of: who wrote each, through which system, what a move leaves with the deleted one, why it cannot be moved from here, and the patients' own records it can go to. With `--document` print that document, also while a restriction of processing keeps it from everybody else. The access log names the record as read
+  sort-record      Move documents of a record two patients can be of, or say that a record nobody can place holds none any more, and print the record as it stands then. `move` writes each document into the record `to` and deletes it here, both or neither. `back` undoes such a move. `empty` ends the doubt about the record. See with `record-in-doubt` first what a move leaves behind. For an index that asked nothing and never answers, `answer` says whose the record is and `nobody` that nobody can tell; `withdraw` takes such an answer back
+  help             Print this message or the help of the given subcommand(s)
 
 Options:
       --config <PATH>
@@ -1714,6 +1716,64 @@ Options:
 
       --input <FILE>
           The file with the decision, a JSON object of `decision` (`leave` or `move`), `objects`, `reason` and, for a move, `to` (the EHR, where the other patient has more than one) and `even_if_from_a_system`; `-` reads standard input. The reason names no identifier
+          
+          [default: -]
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr pmir record-in-doubt`
+
+```text
+Print as JSON the documents of a record two patients can be of: who wrote each, through which system, what a move leaves with the deleted one, why it cannot be moved from here, and the patients' own records it can go to. With `--document` print that document, also while a restriction of processing keeps it from everybody else. The access log names the record as read
+
+Usage: ferroehr pmir record-in-doubt [OPTIONS] --operator <NAME> <EHR_ID>
+
+Arguments:
+  <EHR_ID>
+          The record, as `list` prints it
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --document <OBJECT_ID>
+          A document of it to print
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr pmir sort-record`
+
+```text
+Move documents of a record two patients can be of, or say that a record nobody can place holds none any more, and print the record as it stands then. `move` writes each document into the record `to` and deletes it here, both or neither. `back` undoes such a move. `empty` ends the doubt about the record. See with `record-in-doubt` first what a move leaves behind. For an index that asked nothing and never answers, `answer` says whose the record is and `nobody` that nobody can tell; `withdraw` takes such an answer back
+
+Usage: ferroehr pmir sort-record [OPTIONS] --operator <NAME> <EHR_ID>
+
+Arguments:
+  <EHR_ID>
+          The record
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --input <FILE>
+          The file with the decision, a JSON object of `decision` (`move`, `back`, `empty`, `answer`, `nobody` or `withdraw`), `decided_by` (the name and role of who said whose the documents are) and `reason`; for a move and a way back `objects`, as `record-in-doubt` lists them; and for a move `to` (the EHR of the patient they are about), `even_if_from_a_system` and `even_if_signed`; and for an answer `patient`, one of `patients`. `-` reads standard input. The reason names no identifier
           
           [default: -]
 

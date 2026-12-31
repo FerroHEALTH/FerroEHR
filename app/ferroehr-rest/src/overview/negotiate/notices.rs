@@ -39,7 +39,7 @@ pub(crate) fn set_notices(resp: &mut Response, extensions_path: &str, meta: &Res
         }
     }
     let mut told = counts(&counted);
-    told.extend(in_doubt(meta.record_notices()));
+    told.extend(in_doubt(meta.record_notices().in_doubt_since));
     tell(resp, told);
     for uid in meta.noticed.iter().filter_map(|(uid, _)| uid.as_ref()) {
         let link = format!(
@@ -53,10 +53,10 @@ pub(crate) fn set_notices(resp: &mut Response, extensions_path: &str, meta: &Res
 }
 
 /// Set the [`H_NOTICES`] header of an import to what it counts over the
-/// versions it stored. The versions list their own notices. Our own design
+/// versions it stored, with the doubt whose the record is. The versions list their own notices. Our own design
 /// (#8335).
 pub(crate) fn set_import_notices(resp: &mut Response, notices: &ImportNotices) {
-    let told = counts(&[
+    let mut told = counts(&[
         ("template-missing", notices.template_missing),
         ("template-refused", notices.template_refused),
         ("not-checked", notices.not_checked),
@@ -64,7 +64,14 @@ pub(crate) fn set_import_notices(resp: &mut Response, notices: &ImportNotices) {
         ("references-dropped", notices.references_dropped),
         ("references-not-judged", notices.references_not_judged),
     ]);
+    told.extend(in_doubt(notices.in_doubt_since));
     tell(resp, told);
+}
+
+/// Set the [`H_NOTICES`] header of the erasure of an EHR to the doubt about a record that
+/// can hold documents of the same patient, and stays. Our own design (#8847).
+pub(crate) fn set_erasure_notices(resp: &mut Response, in_doubt_since: Option<jiff::Timestamp>) {
+    tell(resp, in_doubt(in_doubt_since).into_iter().collect());
 }
 
 /// Count in the [`H_NOTICES`] header of an expanded read the `missing` images of its
@@ -99,11 +106,10 @@ fn counts(counted: &[(&str, usize)]) -> Vec<String> {
         .collect()
 }
 
-/// The doubt of `notices`, as the day it began: the time would say more of the other
+/// The doubt since `since`, as the day it began: the time would say more of the other
 /// patient than the reader needs.
-fn in_doubt(notices: RecordNotices) -> Option<String> {
-    let since = notices.in_doubt_since?;
-    Some(since.strftime("record-in-doubt=%Y-%m-%d").to_string())
+fn in_doubt(since: Option<jiff::Timestamp>) -> Option<String> {
+    Some(since?.strftime("record-in-doubt=%Y-%m-%d").to_string())
 }
 
 /// Put `told` into the [`H_NOTICES`] header after what it says already; nothing to
@@ -130,7 +136,7 @@ pub(crate) fn set_record_notices(resp: &mut Response, notices: RecordNotices) {
     ]
     .into_iter()
     .filter_map(|(kind, since)| Some(format!("{kind}={}", since?)))
-    .chain(in_doubt(notices))
+    .chain(in_doubt(notices.in_doubt_since))
     .collect();
     tell(resp, told);
 }
