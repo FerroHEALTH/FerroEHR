@@ -50,7 +50,8 @@ async fn what_the_patient_composed_is_told_from_what_others_did() {
     let mut unnamed = related("10", "mother", None);
     unnamed["identifiers"] = json!([{ "_type": "DV_IDENTIFIER", "id": "R-1" }]);
     let own = json!({ "_type": "PARTY_SELF" });
-    let oneself = related("0", "self", Some("Jordan Sample"));
+    let mut oneself = related("0", "self", None);
+    oneself["external_ref"] = person("", "p-2")["external_ref"].clone();
     let mut uids = Vec::new();
     for composer in [
         person("Sam Example", "p-1"),

@@ -380,10 +380,14 @@ impl Entry {
                 let composer = row
                     .iter_mut()
                     .find(|cell| {
-                        let class = cell.get("_type").and_then(serde_json::Value::as_str);
-                        class.is_some_and(|class| class.starts_with("PARTY_"))
+                        let class = cell.get("_type");
+                        class.is_some_and(|class| {
+                            class
+                                .as_str()
+                                .is_some_and(|class| class.starts_with("PARTY_"))
+                        })
                     })
-                    .map(serde_json::Value::take)
+                    .map(std::mem::take)
                     .map(serde_json::from_value)
                     .transpose()
                     .map_err(|_unread| CdrError::Shape)?;
