@@ -768,7 +768,7 @@ typing error at one source. FerroEHR then applies the message without that numbe
   `pmir_numbers_to_ask_age_seconds` says for how long the first one waits: one that only
   grows means that the Registry does not answer. The upgrade has every patient
   with a `PERSON` asked about once, and a first load does the same. One is asked about after
-  the other: with a Registry that answers at once that took 3 ms for a patient with one
+  the other: against a stub that answers at once that took 3 ms for a patient with one
   number, so 100,000 patients take about 5 minutes and the time the Registry needs for
   100,000 searches.
 - FerroEHR does not ask about a number that reaches a `PERSON` over the API or SCIM.
