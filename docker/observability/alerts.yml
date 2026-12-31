@@ -121,6 +121,17 @@ groups:
           summary: "The patient index states one number for two patients"
           description: "Have a steward of the patient index correct it there. `ferroehr pmir list` names both patients under numbers_of_two, and the record the number opens. Until then no contact point and no partner of an agreement opens a record by that number."
 
+      - alert: PatientMergeWaits
+        # A merge or a pseudonym of a patient with a sign-in or a representative. Nothing
+        # of it has moved. It fires until it is approved or undone at the patient index.
+        expr: max(pmir_waiting) > 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "A merge of the patient index waits for an administrator"
+          description: "Read `ferroehr pmir list`: waiting names both patients, whom an approval opens a record for and whom it closes one to. Approve it with `ferroehr pmir approve`, or have a steward of the patient index undo it there."
+
       - alert: ErasedRecordsHeld
         # After a restore, erased records wait for a person who decides on a
         # document in them. It fires until each is erased again.

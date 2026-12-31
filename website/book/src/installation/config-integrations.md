@@ -615,6 +615,8 @@ in the container the server runs in:
 | Retry a message once its cause is fixed, such as a `[[pix.identifier_domain]]` entry or a grant added: it goes back to its arrival position and a running instance applies it next | `ferroehr pmir retry <id> --operator <name>` |
 | Settle it without applying it: `discard` keeps its splits, `lift-splits` removes them so its identifiers and record subjects resolve as before the message; the reason is recorded | `ferroehr pmir settle <id> --decision <decision> --reason <text> --operator <name>` |
 
+| Approve a merge or a pseudonym that waits (see below). Without `--yes` it prints what the approval does and approves nothing | `ferroehr pmir approve <id> --yes --operator <name>` |
+
 A retry is refused once a message received after it that names one of
 the same identities has applied: applying the older announcement would roll
 the identity back, so settle it instead. A discarded message can still have
@@ -777,6 +779,41 @@ of the two, that one has it after the next look of the feed, within some ten sec
 After an erasure of the patient who has the number, the other one gets it, although the
 Registry can still state it for both. No notice and no row is left of it, since nothing is
 kept of an erased patient. Have the erased patient's number taken away at the Registry.
+
+#### A patient with a sign-in or a representative
+
+A patient whose `PERSON` has a sign-in (`[authz.party_binding]`) follows the Registry as every
+other one: their numbers are added and taken off, and with `demographics = true` a missing name,
+date of birth or sex is filled in. The feed never writes or removes the identifier they sign in
+with, their `userName` or their `externalId`, whatever issuer it has. It writes nothing on a
+policy party.
+
+**A merge waits for an administrator** when one of the two patients has a sign-in, is represented
+by somebody or represents somebody, now or from a later day. So does a pseudonym the Registry
+states for such a patient and their `PERSON` does not declare yet. Until the approval both
+patients keep their own numbers, and each number, sign-in and representation reaches the records
+it reached before the message. What else the Registry says of them is applied. The message itself
+is applied, so a retry approves nothing.
+
+`ferroehr pmir list --operator <name>` shows each one under `waiting`: both `Patient.id`s and
+`PERSON`s, who signs in and who represents whom, the records that move (`ehr_ids`), what an
+approval opens and closes and for whom (`after_approval`), and what holds until then
+(`until_then`). `ferroehr pmir approve <id> --operator <name>` prints the same for one of them, and
+with `--yes` it approves it. A running instance then asks the Registry once more and works in what
+it states by then. The approval keeps who gave it and when. When the Registry undoes a merge that
+waits, it leaves the list. When it undoes an approved one, each record goes back to its patient
+without an administrator.
+
+The `pmir_waiting` gauge counts them, the alert `PatientMergeWaits` reads it, and
+`pmir_refused_messages` does not count them.
+
+A refused message with the reason `protected-person` is applied but for what `left_out` names:
+
+| `left_out` | What was left out, and what to do |
+|---|---|
+| `sign-in` | A number of a domain whose `[[pix.identifier_domain]]` type is that of a sign-in. The server warns of such a domain when it starts. Give one of the two another type, then retry |
+| `policy-party` | What the message says of a policy party. Correct the `PERSON` over the Demographic API, then retry |
+| `pseudonym` | A pseudonym the Registry says is another patient's, on the `PERSON` of a patient with a sign-in or a representation. It stays closed there. Take it off over the Demographic API, then retry |
 
 #### What waits for a person
 

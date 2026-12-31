@@ -2654,7 +2654,14 @@ of `pmir_question` from receipt on, and the look after each change of one writes
 subject references it concerns into the clinical `record_doubt`, which the gate and the
 notices of a record read (#8840). A number the Registry states for two patients stays on the
 `PERSON` that carries it, and the other one is a row of `pmir_number_claim` until the applier
-finds them left alone with it and reads them back (`identity_feed::number`, #8857). A merge moves the merged `PERSON`'s
+finds them left alone with it and reads them back (`identity_feed::number`, #8857). On a `PERSON`
+with a sign-in or a representation the feed writes numbers and missing demographics alone, which
+`protect::fed` holds at the commit: the identifiers of a selector's type are left out of every read
+and write of the feed (`binding_patient_identifier.sign_in`). A merge or a new pseudonym of such a
+`PERSON` is a row of `pmir_waiting`, with the merged patient's numbers where they were, until an
+administrator approves it (`identity_feed::approval`); the approval is a `pmir_message` of the origin
+`approval` with `decided_by`, worked in as the Registry states the two by then, and an undoing gives
+back what `pmir_merge` lists without one (#8867). A merge moves the merged `PERSON`'s
 record subjects onto the survivor's; an unmerge, read from `active` true with
 no `replaced-by` link, moves the recorded ones back from the `PERSON` that
 holds them by then, through every merge that followed; an update makes the
