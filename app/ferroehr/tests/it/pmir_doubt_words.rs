@@ -8,6 +8,7 @@
 //! §2:3.93.4.1.3 leaves the Consumer's handling to its capabilities: our own design.
 
 use ihe_iti::pmir::server::notification::Notice;
+use sqlx::Connection as _;
 use uuid::Uuid;
 
 use crate::erasure_beside_commit::wait;
@@ -24,6 +25,7 @@ use crate::pmir_no_holder::applied;
 use crate::pmir_operator::retry;
 use crate::pmir_person::{consumer, states};
 use crate::pmir_refusals::{receive, trc};
+use ferroehr::db::acquire::acquire;
 use ferroehr::error::ServiceError;
 use ferroehr::ids::EhrId;
 use ferroehr::service::FerroEhrService;
@@ -354,7 +356,8 @@ async fn a_look_that_waits_for_another_writes_nothing_older() {
     let svc = consumer(&db).await;
     let two = apart(&svc).await;
     let pool = db.pool();
-    let mut other = pool.begin().await.expect("another look");
+    let mut conn = acquire(&pool).await.expect("a connection");
+    let mut other = conn.begin().await.expect("another look");
     sqlx::query("SELECT pg_advisory_xact_lock($1)")
         .bind(LOOK_LOCK)
         .execute(&mut *other)
