@@ -109,6 +109,13 @@ pub(crate) async fn commit_version_set(
 
     let modifiable = ehr_id.zip(gate.as_ref().and_then(|gate| gate.is_modifiable));
     refuse_content_into_inactive_ehr(modifiable, &plan)?;
+    if let Some((ehr_id, closed)) = ehr_id.zip(gate.as_ref().and_then(|gate| gate.closed))
+        && plan
+            .iter()
+            .any(|member| member.target.is_none() && member.data.is_some())
+    {
+        return Err(change::precondition::closed_error(ehr_id, closed));
+    }
 
     let mut changes: Vec<(AuditInput, Change)> = Vec::with_capacity(plan.len());
     let mut attested: Vec<usize> = Vec::new();

@@ -305,6 +305,10 @@ pub async fn prepare(
         .mark_undone_merges()
         .await
         .context("marking the records of the undone merges that wait for a decision")?;
+    service
+        .settle_records_in_doubt()
+        .await
+        .context("telling the clinical store which records are in doubt")?;
     let lease = Arc::new(lease);
     let renewing = Arc::clone(&lease);
     let tending = Arc::clone(service);

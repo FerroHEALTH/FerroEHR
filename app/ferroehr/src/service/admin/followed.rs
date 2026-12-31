@@ -1,0 +1,49 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The restriction a record in doubt has while a patient it can be of has one (#8840).
+//!
+//! Nobody knows yet which of the patients the record is of, so what either of them had
+//! restricted (GDPR Art. 18, `docs/law/eu/gdpr/text.html`) may stand in it. It gets a
+//! row of its own in the register, which names the one it follows and ends with it, or
+//! once the question is answered. No openEHR spec governs it: our own design.
+
+use crate::db::acquire::acquire;
+use crate::error::ServiceError;
+use crate::service::FerroEhrService;
+use crate::service::admin::marks::RESTRICTION;
+use crate::storage::{marks, record_doubt};
+use crate::system_log::event::EventActionCode;
+
+impl FerroEhrService {
+    /// Gives each record in doubt the restrictions of the patients it can be of, and
+    /// ends the ones that follow nothing any more. Doing it twice changes nothing.
+    ///
+    /// # Errors
+    /// `exception` for a failure of the store, and the refusal of an access record that
+    /// cannot be written; what was done before stays done.
+    pub(in crate::service) async fn follow_restrictions(&self) -> Result<(), ServiceError> {
+        let (missing, ended) = {
+            let mut conn = acquire(&self.pool).await?;
+            (
+                record_doubt::restrictions_to_follow(&mut conn).await?,
+                record_doubt::restrictions_that_end(&mut conn).await?,
+            )
+        };
+        for one in missing {
+            let mut conn = self.recorded_conn(&self.pool).await?;
+            let mut tx = conn.begin().await.map_err(ServiceError::Database)?;
+            record_doubt::follow(&mut tx, &one).await?;
+            let record = self.mark_record(EventActionCode::Create, one.ehr_id, None, RESTRICTION);
+            self.commit_act_recorded(tx, vec![record]).await?;
+        }
+        for (ehr_id, ids) in ended {
+            let held = marks::restrictions(&self.pool, ehr_id).await?;
+            for mut row in held.into_iter().filter(|row| ids.contains(&row.id)) {
+                row.lifted_at = Some(jiff::Timestamp::now());
+                self.put_restriction(row).await?;
+            }
+        }
+        Ok(())
+    }
+}

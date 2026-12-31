@@ -276,6 +276,7 @@ impl FerroEhrService {
         // that no *surviving* version still references (content-addressed dedup
         // means a blob shared with another EHR or a party must be kept).
         self.gc_unreferenced_blobs(candidate_blobs).await;
+        self.settle_doubt_after().await;
         Ok(true)
     }
 
@@ -414,6 +415,7 @@ impl FerroEhrService {
             deleted += removed_rows;
             self.gc_unreferenced_blobs(candidate_blobs).await;
         }
+        self.settle_doubt_after().await;
         Ok(deleted)
     }
 
@@ -714,6 +716,7 @@ impl FerroEhrService {
         // reference it again. The scan covers both domains, so a blob this
         // party shared with a clinical record survives.
         self.gc_unreferenced_blobs(candidate_blobs).await;
+        self.settle_doubt_after().await;
         Ok(())
     }
 

@@ -25,6 +25,34 @@ use crate::error::ServiceError;
 use crate::ids::EhrId;
 use crate::service::FerroEhrService;
 use crate::storage::access_projection::{EhrSubject, Revision};
+use crate::storage::ehr_repo::RecordNotices;
+
+/// `notices` of `ehr_id` as the running request is told them: a caller whom a
+/// justification admits, an emergency among them, learns of no doubt (#8840).
+///
+/// No openEHR spec governs it: our own design.
+pub(super) fn told(ehr_id: EhrId, notices: RecordNotices) -> RecordNotices {
+    let justified = current()
+        .and_then(|access| access.verdict(ehr_id))
+        .is_some_and(|verdict| verdict.grounds.justification.is_some());
+    RecordNotices {
+        in_doubt_since: notices.in_doubt_since.filter(|_| !justified),
+        ..notices
+    }
+}
+
+/// An EHR that names `subject` and was not written yet, as the evaluator reads it.
+fn unwritten(subject: Option<&EhrSubject>) -> EhrEntry {
+    EhrEntry {
+        settings: Arc::new(None),
+        subject: subject.cloned(),
+        version: None,
+        revision: Revision {
+            settings: None,
+            subject: subject.cloned(),
+        },
+    }
+}
 
 impl FerroEhrService {
     /// The facts a request that begins now is judged under, an EHR with no
@@ -138,16 +166,41 @@ impl FerroEhrService {
         let Some(access) = current() else {
             return Ok(());
         };
-        let entry = EhrEntry {
-            settings: Arc::new(None),
-            subject: subject.cloned(),
-            version: None,
-            revision: Revision {
-                settings: None,
-                subject: subject.cloned(),
-            },
-        };
+        let entry = unwritten(subject);
         Ok(access.judge_ahead(ehr_id, &Arc::new(entry)).await?)
+    }
+
+    /// Since when a record that can be the subject's is in doubt, for a request that asks
+    /// for the EHR of `subject`, which has none (#8840). `None` for a caller who could not
+    /// read that EHR, or only by a justification.
+    ///
+    /// # Errors
+    /// `service_overloaded` (`503`) when a store cannot be read.
+    pub async fn doubt_without_a_record(
+        &self,
+        subject: &EhrSubject,
+    ) -> Result<Option<jiff::Timestamp>, ServiceError> {
+        let (namespace, id) = (subject.namespace.as_str(), subject.id.as_str());
+        let since = crate::storage::record_doubt::since(&self.pool, namespace, id).await?;
+        let Some(since) = since else {
+            return Ok(None);
+        };
+        let held = crate::storage::ehr_repo::ehr_id_by_subject(&self.pool, id, namespace).await?;
+        if held.is_some() {
+            return Ok(None);
+        }
+        let Some(access) = current() else {
+            return Ok(Some(since));
+        };
+        let verdict = access
+            .judge_ehr(
+                EhrId(uuid::Uuid::now_v7()),
+                &Arc::new(unwritten(Some(subject))),
+            )
+            .await?;
+        let reads = verdict.outcome(&Item::Ehr) == Outcome::Admit
+            && verdict.grounds.justification.is_none();
+        Ok(Some(since).filter(|_| reads))
     }
 
     /// What the evaluator reads of each of `vo_ids` this store holds.

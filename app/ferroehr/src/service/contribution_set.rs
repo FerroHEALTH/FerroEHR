@@ -261,6 +261,11 @@ impl FerroEhrService {
             }
             Some(true) => {}
         }
+        if let Some(closed) = gate.closed.filter(|_| named.iter().any(Option::is_none)) {
+            return Err(crate::versioning::change::precondition::closed_error(
+                ehr_id, closed,
+            ));
+        }
         let system_id = self.effective_system_id();
         let mut placed = Vec::with_capacity(named.len());
         let mut at = gate.targets.iter().enumerate();

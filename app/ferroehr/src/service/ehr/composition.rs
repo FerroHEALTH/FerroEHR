@@ -110,6 +110,11 @@ impl FerroEhrService {
                 .await?;
                 self.ensure_gate_policy_held().await?;
                 ensure_ehr_writable(&gate, ehr_id)?;
+                if let Some(closed) = gate.closed {
+                    return Err(crate::versioning::change::precondition::closed_error(
+                        ehr_id, closed,
+                    ));
+                }
                 // A later attempt follows one that passed validation.
                 if let Some(validated) = first_attempt(validated) {
                     validated?;

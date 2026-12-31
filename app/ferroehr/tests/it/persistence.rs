@@ -137,6 +137,7 @@ async fn migrations_apply_cleanly_and_idempotently() {
             "node",
             "policy_register",
             "policy_revision",
+            "record_doubt",
             "restriction",
             "retention_anchor",
             "retention_policy",

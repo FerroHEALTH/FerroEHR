@@ -215,8 +215,9 @@ pub async fn ehrs_by_subject_ids(
 
 /// What the row of an EHR tells whoever opens the record of the whole of it.
 ///
-/// It is the same for every reader and names nobody. No openEHR spec governs
-/// either fact: our own design.
+/// It names nobody, and is the same for every reader but one admitted by a
+/// justification, who is not told of a doubt. No openEHR spec governs any of it: our
+/// own design.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RecordNotices {
     /// Since when the EHR is archived, whole or in part.
@@ -225,6 +226,9 @@ pub struct RecordNotices {
     /// while nobody has decided yet whose the documents written meanwhile are
     /// (#8332).
     pub undone_merge_since: Option<jiff::Timestamp>,
+    /// Since when a record that can be the subject's is in doubt, or this one is
+    /// (#8840).
+    pub in_doubt_since: Option<jiff::Timestamp>,
 }
 
 /// The undone merges a record waits on, each with since when
@@ -243,6 +247,9 @@ impl RecordNotices {
                 .try_get::<Option<jiff_sqlx::Timestamp>, _>("archived_at")?
                 .map(jiff_sqlx::Timestamp::to_jiff),
             undone_merge_since: undone.and_then(|Json(merges)| merges.into_values().min()),
+            in_doubt_since: row
+                .try_get::<Option<jiff_sqlx::Timestamp>, _>("in_doubt_since")?
+                .map(jiff_sqlx::Timestamp::to_jiff),
         })
     }
 }

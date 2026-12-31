@@ -76,16 +76,22 @@ fn set_counts(resp: &mut Response, counted: &[(&str, usize)]) {
 }
 
 /// Set the [`H_NOTICES`] header of an answer that opens a record to what holds
-/// of the whole of it, each since when: `archived`, and `undone-merge` while
-/// nobody has decided whose the documents written during a merge that is undone
-/// are. Neither sets no header. Our own design (#8421).
+/// of the whole of it, each since when: `archived`, `undone-merge` while nobody has
+/// decided whose the documents written during a merge that is undone are, and
+/// `record-in-doubt` while nobody knows whether another record is the patient's too.
+/// None of them sets no header. Our own design (#8421, #8840).
 pub(crate) fn set_record_notices(resp: &mut Response, notices: RecordNotices) {
+    // A date alone: the time would say more of the other patient than the reader needs.
+    let in_doubt = notices
+        .in_doubt_since
+        .map(|since| since.strftime("record-in-doubt=%Y-%m-%d").to_string());
     let told: Vec<String> = [
         ("archived", notices.archived_at),
         ("undone-merge", notices.undone_merge_since),
     ]
     .into_iter()
     .filter_map(|(kind, since)| Some(format!("{kind}={}", since?)))
+    .chain(in_doubt)
     .collect();
     if !told.is_empty()
         && let Ok(value) = HeaderValue::from_str(&told.join(", "))

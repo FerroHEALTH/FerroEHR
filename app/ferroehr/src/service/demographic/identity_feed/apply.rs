@@ -503,6 +503,7 @@ impl FerroEhrService {
         if undid {
             self.mark_undone_by(&message.message_id).await;
         }
+        self.settle_doubt_after().await;
         Ok(())
     }
 }
@@ -564,6 +565,7 @@ async fn applier(service: Arc<FerroEhrService>, replica: Uuid, registry: Subscri
                 "the undone merges could not be looked into; they are looked into again"
             );
         }
+        service.settle_doubt_after().await;
         if let Err(error) = service.pmir_refused_count().await {
             tracing::warn!(
                 error = %crate::error::ErrorChain::new(&error),

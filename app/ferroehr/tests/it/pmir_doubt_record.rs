@@ -1,0 +1,178 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! What holds of a record while nobody knows which of two patients it is of (#8840):
+//! it takes no new document, a restriction of either patient reaches it (GDPR Art. 18),
+//! and an erased patient leaves no pseudonym behind (Art. 17). No openEHR spec governs
+//! it: our own design.
+
+use sqlx::PgPool;
+
+use crate::fixtures::{composition, create_ehr_subject, uv};
+use crate::patient_index::NATIONAL;
+use crate::pmir_doubt::{ASKED, Two};
+use crate::pmir_no_holder::applied;
+use crate::pmir_person::consumer;
+use crate::pmir_refusals::{receive, trc};
+use ferroehr::error::ServiceError;
+use ferroehr::ids::{EhrId, VoId};
+use ferroehr::service::FerroEhrService;
+use ferroehr::service::ehr_index::types::SubjectRef;
+
+/// The two, taken apart with the record under the doubtful pseudonym at neither.
+async fn apart(svc: &FerroEhrService) -> Two {
+    let two = Two::as_one(svc).await;
+    receive(svc, "apart", &two.at_neither(Some(("open", ASKED)))).await;
+    applied(svc).await;
+    two
+}
+
+/// Writes a new document into `ehr`.
+async fn writes(svc: &FerroEhrService, ehr: EhrId) -> Result<(), ServiceError> {
+    let body = composition("a new document");
+    svc.create_composition(ehr, uv(&body, "249", None))
+        .await
+        .map(|_| ())
+}
+
+/// Whether `ehr` is restricted.
+async fn restricted(pool: &PgPool, ehr: EhrId) -> bool {
+    sqlx::query_scalar("SELECT restricted_at IS NOT NULL FROM clinical.ehr WHERE id = $1")
+        .bind(ehr)
+        .fetch_one(pool)
+        .await
+        .expect("the EHR")
+}
+
+/// Erases the `PERSON` that declares `pseudonym`.
+async fn erases(svc: &FerroEhrService, pool: &PgPool, pseudonym: &str) {
+    let person: VoId = sqlx::query_scalar(
+        "SELECT holder_id FROM party.binding_record_subject WHERE subject_id = $1",
+    )
+    .bind(pseudonym)
+    .fetch_one(pool)
+    .await
+    .expect("the PERSON");
+    svc.physical_party_delete(person).await.expect("erased");
+}
+
+/// How many rows of the register of the identity feed still hold `pseudonym`.
+async fn kept(pool: &PgPool, pseudonym: &str) -> i64 {
+    sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM party.pmir_identity i WHERE i.announced::text LIKE $1) \
+              + (SELECT count(*) FROM party.pmir_question q WHERE q.value LIKE $1) \
+              + (SELECT count(*) FROM clinical.record_doubt d WHERE d.value LIKE lower($1))",
+    )
+    .bind(format!("%{pseudonym}%"))
+    .fetch_one(pool)
+    .await
+    .expect("the register")
+}
+
+#[tokio::test]
+async fn a_record_in_doubt_takes_no_new_document_until_the_answer() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = apart(&svc).await;
+
+    let refused = writes(&svc, two.ehr).await.expect_err("nobody knows whose");
+    assert!(
+        matches!(&refused, ServiceError::Conflict(why) if why.to_string().contains("which of two patients")),
+        "{refused}"
+    );
+
+    receive(&svc, "answer", &two.the_seconds()).await;
+    applied(&svc).await;
+    writes(&svc, two.ehr).await.expect("it is the second one's");
+}
+
+#[tokio::test]
+async fn the_patients_own_record_takes_a_new_document() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = apart(&svc).await;
+    let own = create_ehr_subject(
+        &svc,
+        &SubjectRef::person(&two.of_first, crate::ehr_index_ihe::CLINICAL),
+    )
+    .await;
+
+    writes(&svc, own).await.expect("their own record");
+    assert_eq!(trc(&svc, NATIONAL, "NAT-A").await, [own]);
+}
+
+#[tokio::test]
+async fn a_record_in_doubt_is_restricted_while_a_patient_it_can_be_of_is() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = apart(&svc).await;
+    let subject = SubjectRef::person(&two.of_second, crate::ehr_index_ihe::CLINICAL);
+    let own = create_ehr_subject(&svc, &subject).await;
+    svc.settle_records_in_doubt().await.expect("settled");
+    assert!(!restricted(&db.pool(), two.ehr).await);
+
+    svc.restrict_processing(own, None, "gdpr-18-1-a", None)
+        .await
+        .expect("restricted");
+    assert!(restricted(&db.pool(), two.ehr).await, "with the patient");
+
+    svc.lift_restriction(own, None).await.expect("lifted");
+    assert!(!restricted(&db.pool(), two.ehr).await, "and no longer");
+}
+
+#[tokio::test]
+async fn a_followed_restriction_ends_with_the_answer_and_an_own_one_stays() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = apart(&svc).await;
+    let subject = SubjectRef::person(&two.of_first, crate::ehr_index_ihe::CLINICAL);
+    let own = create_ehr_subject(&svc, &subject).await;
+    svc.settle_records_in_doubt().await.expect("settled");
+    svc.restrict_processing(own, None, "gdpr-18-1-a", None)
+        .await
+        .expect("restricted");
+    assert!(restricted(&db.pool(), two.ehr).await);
+
+    receive(&svc, "answer", &two.the_seconds()).await;
+    applied(&svc).await;
+
+    assert!(
+        !restricted(&db.pool(), two.ehr).await,
+        "it is the other one's"
+    );
+    assert!(restricted(&db.pool(), own).await, "whose own was asked for");
+}
+
+#[tokio::test]
+async fn an_erased_patient_leaves_no_pseudonym_in_the_register() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = apart(&svc).await;
+    assert!(kept(&db.pool(), &two.of_first).await > 0);
+
+    erases(&svc, &db.pool(), &two.of_first).await;
+    assert_eq!(kept(&db.pool(), &two.of_first).await, 0);
+}
+
+/// The record can still be the other patient's, so it stays, and is listed once it
+/// turns out to be the erased one's.
+#[tokio::test]
+async fn a_record_that_turns_out_to_be_an_erased_patients_is_still_to_erase() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = apart(&svc).await;
+    erases(&svc, &db.pool(), &two.of_second).await;
+    let to_do = async || {
+        let listed =
+            serde_json::to_value(svc.pmir_refused().await.expect("the list")).expect("it writes");
+        listed["records_in_doubt"][0]["to_do"].clone()
+    };
+    assert_eq!(to_do().await, "open");
+
+    receive(&svc, "answer", &two.the_seconds()).await;
+    applied(&svc).await;
+    assert_eq!(to_do().await, "still-to-erase");
+
+    svc.admin_ehr_delete(two.ehr).await.expect("erased");
+    assert_eq!(kept(&db.pool(), &two.doubtful).await, 0);
+}

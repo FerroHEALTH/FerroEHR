@@ -67,6 +67,7 @@
 pub mod apply;
 pub mod config;
 pub mod health;
+pub mod in_doubt;
 pub mod operator;
 pub mod read_back;
 pub mod receive;

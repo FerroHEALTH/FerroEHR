@@ -27,7 +27,7 @@ use ferroehr::service::ehr_index::types::SubjectRef;
 const IN_QUESTION: &str = "https://ferropix.eu/fhir/StructureDefinition/pseudonym-in-question";
 
 /// When the question was asked, answered, and open again after the answer was undone.
-const ASKED: &str = "2026-12-31T09:30:00.000001Z";
+pub(crate) const ASKED: &str = "2026-12-31T09:30:00.000001Z";
 const ANSWERED: &str = "2026-12-31T11:30:00.000002+01:00";
 const UNDONE: &str = "2026-12-31T11:00:00Z";
 
@@ -50,16 +50,16 @@ fn in_question(notice: Notice, pseudonym: &str, (state, since): (&str, &str)) ->
 
 /// Two patients the Registry held for one while the pseudonym `doubtful` was made,
 /// each with the pseudonym it makes for them once they are apart.
-struct Two {
+pub(crate) struct Two {
     /// The Registry's id of the first, whose `PERSON` declares `doubtful`.
-    first: String,
+    pub(crate) first: String,
     /// The Registry's id of the second.
-    second: String,
-    doubtful: String,
-    of_first: String,
-    of_second: String,
+    pub(crate) second: String,
+    pub(crate) doubtful: String,
+    pub(crate) of_first: String,
+    pub(crate) of_second: String,
     /// The record under `doubtful`.
-    ehr: EhrId,
+    pub(crate) ehr: EhrId,
 }
 
 impl Two {
@@ -77,7 +77,7 @@ impl Two {
     }
 
     /// The two as one person of the Registry, applied by `svc`.
-    async fn as_one(svc: &FerroEhrService) -> Self {
+    pub(crate) async fn as_one(svc: &FerroEhrService) -> Self {
         let two = Self::new(svc).await;
         let one = states(&two.first, &["NAT-A", "NAT-B"], &[&two.doubtful]);
         receive(svc, "one", &[one]).await;
@@ -97,7 +97,7 @@ impl Two {
 
     /// Each with their own pseudonym and the doubtful one at neither, whose question
     /// is what `said` states; `None` for a Registry that says nothing of it.
-    fn at_neither(&self, said: Option<(&str, &str)>) -> [Notice; 2] {
+    pub(crate) fn at_neither(&self, said: Option<(&str, &str)>) -> [Notice; 2] {
         [
             self.first_alone(),
             states(&self.second, &["NAT-B"], &[&self.of_second]),
@@ -109,7 +109,7 @@ impl Two {
     }
 
     /// The message of the later answer "it is the second one's".
-    fn the_seconds(&self) -> [Notice; 1] {
+    pub(crate) fn the_seconds(&self) -> [Notice; 1] {
         [in_question(
             states(&self.second, &["NAT-B"], &[&self.of_second, &self.doubtful]),
             &self.doubtful,

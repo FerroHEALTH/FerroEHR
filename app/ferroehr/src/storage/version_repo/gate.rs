@@ -90,12 +90,23 @@ pub struct Ask<'a> {
     pub addressed: Option<(i32, i32, i32)>,
 }
 
+/// Why a record whose pseudonym was in question takes no new document (#8840).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Closed {
+    /// Nobody knows yet which patient it is of.
+    InDoubt,
+    /// It is of none of the patients it could be of.
+    Nobodys,
+}
+
 /// The EHR and the targets as one gate read found them.
 #[derive(Debug)]
 pub struct Gate {
     /// The promoted `is_modifiable`; `None` exactly when the EHR does not
     /// exist.
     pub is_modifiable: Option<bool>,
+    /// Why the EHR takes no new document although it is modifiable (#8840).
+    pub closed: Option<Closed>,
     /// Whether the EHR is restricted, with its settings revision; `None` when
     /// it does not exist.
     pub restriction: Restriction,
@@ -258,6 +269,8 @@ fn statement(form: Form, door: bool) -> String {
     }
     sql.push(concat!(
         "e.is_modifiable, e.restricted_at IS NOT NULL AS restricted, ",
+        "(SELECT max(q.standing) FROM record_doubt q WHERE q.value = lower(e.subject_id) \
+          AND q.namespace = e.subject_namespace AND q.standing IN ('closed', 'nobody')) AS doubt, ",
         access_revision!("e.id"),
         ", now() AS ts, "
     ));
@@ -480,6 +493,12 @@ pub async fn read(conn: &mut PgConnection, ask: Ask<'_>) -> Result<Gate, Storage
     }
     Ok(Gate {
         is_modifiable,
+        closed: first
+            .try_get::<Option<String>, _>("doubt")?
+            .map(|standing| match standing.as_str() {
+                "nobody" => Closed::Nobodys,
+                _ => Closed::InDoubt,
+            }),
         restriction,
         now,
         policy: first.try_get("policy_revision")?,

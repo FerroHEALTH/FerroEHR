@@ -24,6 +24,7 @@ use uuid::Uuid;
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
 use crate::service::content::Content;
+use crate::service::ehr::access_judge::told;
 use crate::service::ehr::create_commit::Creating;
 use crate::service::ehr::read_ahead::EhrAhead;
 use crate::service::write::Materials;
@@ -331,7 +332,7 @@ impl EhrAhead {
             .map_or(time_created, |changed| changed.max(time_created));
         let meta = ResourceMeta::new(ehr_id.to_string(), ehr_id.to_string())
             .with_last_modified(last_modified)
-            .with_notices(read.notices);
+            .with_notices(told(ehr_id, read.notices));
         Ok(ServiceResponse::new(body, meta))
     }
 }

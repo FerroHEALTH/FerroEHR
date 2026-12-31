@@ -21,6 +21,7 @@
 )]
 
 use crate::ids::{EhrId, VoId};
+use crate::service::ehr::access_judge::told;
 use crate::service::response::{RawServiceResponse, ReadBody, ResourceMeta, ServiceResponse};
 use crate::storage::error::StorageError;
 use crate::storage::stored_text::{HEAD, StoredText};
@@ -168,7 +169,7 @@ impl FerroEhrService {
                 read.time_committed,
             )
             .with_content(vec![read.content.clone()])
-            .with_notices(raw.notices);
+            .with_notices(told(ehr_id, raw.notices));
         Ok(RawServiceResponse {
             body: self.served_body(vo_id, read, raw.raw_json)?,
             meta: Some(meta),

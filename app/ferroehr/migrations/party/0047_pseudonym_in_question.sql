@@ -57,6 +57,28 @@ UPDATE pmir_identity i
          GROUP BY o.pix_id) d
  WHERE d.pix_id = i.pix_id;
 
+-- A patient whose PERSON was erased keeps no pseudonym in the register, and no question
+-- somebody else answers names them. One that can still be theirs stays, since the record
+-- under it does, and goes with that record.
+CREATE FUNCTION pmir_identity_forgotten() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path = party, pg_catalog
+    AS $$
+BEGIN
+    NEW.announced := '[]';
+    UPDATE pmir_question SET patients = array_remove(patients, NEW.pix_id)
+     WHERE patients @> ARRAY[NEW.pix_id] AND state = 'decided'
+       AND holder_pix IS DISTINCT FROM NEW.pix_id;
+    RETURN NEW;
+END;
+$$;
+COMMENT ON FUNCTION pmir_identity_forgotten() IS 'Keeps no pseudonym of a patient whose PERSON was erased in the register of the identity feed. Our own design (#8840).';
+CREATE TRIGGER pmir_identity_forgotten BEFORE INSERT OR UPDATE ON pmir_identity
+    FOR EACH ROW WHEN (NEW.erased_at IS NOT NULL AND NEW.person_id IS NULL)
+    EXECUTE FUNCTION pmir_identity_forgotten();
+-- PUBLIC holds EXECUTE by default, which would reach across the domains.
+REVOKE ALL ON FUNCTION pmir_identity_forgotten() FROM PUBLIC;
+
 DO $do$
 BEGIN
     IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'ferroehr_party') THEN

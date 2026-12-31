@@ -25,6 +25,7 @@ use uuid::Uuid;
 
 use super::Refusal;
 use super::apply::APPLY_LOCK;
+use super::in_doubt::RecordInDoubt;
 use super::receive::CHANNEL;
 use super::standing::Standing;
 use crate::db::acquire::acquire;
@@ -105,6 +106,8 @@ impl Decision {
 pub struct RefusedList {
     /// The refused messages still to settle, oldest first.
     pub messages: Vec<RefusedMessage>,
+    /// The records whose pseudonym was in question and that wait for a person.
+    pub records_in_doubt: Vec<RecordInDoubt>,
     /// Whether the feed is whole, and the last period it was not.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub feed: Option<Standing>,
@@ -197,6 +200,7 @@ impl FerroEhrService {
         drop(conn);
         Ok(RefusedList {
             messages: listed,
+            records_in_doubt: self.records_in_doubt().await?,
             feed: self.pmir_standing().await?,
         })
     }
