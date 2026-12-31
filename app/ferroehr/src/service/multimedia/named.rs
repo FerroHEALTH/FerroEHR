@@ -21,9 +21,11 @@ use futures::StreamExt as _;
 use crate::aql::sql::composition_reads::CompositionReads;
 use crate::db::acquire::acquire;
 use crate::error::{ServiceError, Violation};
-use crate::ids::VoId;
+use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
-use crate::storage::access_facts::unread_objects;
+use crate::storage::access_facts::{
+    RefusedVersions, judges_each_version, refused_versions, unread_objects,
+};
 use crate::storage::blob_ref::{self, Noted, Outcome};
 use crate::versioning::Kind;
 use crate::versioning::attestation::AttestationInput;
@@ -84,6 +86,22 @@ fn reads() -> Option<CompositionReads> {
     crate::request_scope::read(|scope| scope.composition_reads)
         .flatten()
         .map(|asked| asked())
+}
+
+/// The versions of `objects`, of the EHR `ehr_id` with its verdict at hand, the running
+/// request may not read; no statement where no rule reads a version.
+///
+/// # Errors
+/// A database failure.
+async fn versions_refused(
+    conn: &mut sqlx::PgConnection,
+    ehr_id: EhrId,
+    objects: &[VoId],
+) -> Result<RefusedVersions, ServiceError> {
+    if !judges_each_version(Some(ehr_id)) {
+        return Ok(RefusedVersions::default());
+    }
+    Ok(refused_versions(conn, objects).await?)
 }
 
 /// Refuses a write one of whose images, of the notes `noted`, is being deleted.
@@ -170,19 +188,24 @@ impl FerroEhrService {
         self.judged_by_object(ehr_id).await?;
         let mut conn = acquire(&self.pool).await?;
         let naming = blob_ref::naming(&mut conn, ehr_id, uris, &reads).await?;
-        let objects: Vec<VoId> = naming.iter().map(|(_, vo_id)| *vo_id).collect();
+        let objects: Vec<VoId> = naming.iter().map(|(_, vo_id, _)| *vo_id).collect();
         // Asked of no object too, so an image without a document costs as many statements.
         let unread = unread_objects(&mut conn, &objects).await?;
+        let refused = versions_refused(&mut conn, ehr_id, &objects).await?;
         Ok(naming
             .into_iter()
-            .filter(|(_, vo_id)| !unread.hidden.contains(vo_id) && !unread.unknown.contains(vo_id))
-            .map(|(uri, _)| uri)
+            .filter(|(_, vo_id, versions)| {
+                !unread.hidden.contains(vo_id)
+                    && !unread.unknown.contains(vo_id)
+                    && versions.iter().any(|at| !refused.at(*vo_id, *at))
+            })
+            .map(|(uri, ..)| uri)
             .collect())
     }
 
     /// The URIs of the images the object `held` of `kind` names, which a new version
-    /// of it carries on: only what the running request is served of an object of
-    /// the EHR `images` goes into.
+    /// of it carries on: only what the versions name that the running request reads of
+    /// an object of the EHR `images` goes into.
     ///
     /// # Errors
     /// As [`Self::judged_by_object`], and a database failure.
@@ -193,24 +216,29 @@ impl FerroEhrService {
     ) -> Result<BTreeSet<String>, ServiceError> {
         let pool = self.blob_pool(kind);
         let Some(ehr_id) = images.ehr_id.filter(|_| !kind.is_demographic()) else {
-            return Ok(blob_ref::named_by(pool, held, None).await?);
+            let carried = blob_ref::named_by(pool, held, None).await?;
+            return Ok(carried.into_iter().map(|(uri, _)| uri).collect());
         };
         // NOTE: our own design (#8712), outside a request the server itself writes, and it reads
         // every template.
         let reads = reads().unwrap_or_default();
         let carried = blob_ref::named_by(pool, held, Some((ehr_id, &reads))).await?;
         if carried.is_empty() {
-            return Ok(carried);
+            return Ok(BTreeSet::new());
         }
         // The verdict on the EHR, by which the object is judged below.
         self.judged_by_object(ehr_id).await?;
         let mut conn = acquire(&self.pool).await?;
         let unread = unread_objects(&mut conn, &[held]).await?;
-        if unread.hidden.is_empty() && unread.unknown.is_empty() {
-            Ok(carried)
-        } else {
-            Ok(BTreeSet::new())
+        if !unread.hidden.is_empty() || !unread.unknown.is_empty() {
+            return Ok(BTreeSet::new());
         }
+        let refused = versions_refused(&mut conn, ehr_id, &[held]).await?;
+        Ok(carried
+            .into_iter()
+            .filter(|(_, at)| !refused.at(held, *at))
+            .map(|(uri, _)| uri)
+            .collect())
     }
 
     /// Judges the images the views of `attestations` name, as [`Self::judge_named`]

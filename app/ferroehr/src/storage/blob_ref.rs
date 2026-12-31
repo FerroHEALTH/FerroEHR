@@ -22,8 +22,6 @@
 //! A row naming a blob the collector has deleted is refused by the trigger
 //! `blob_ref_holds` until the blob is uploaded again ([`collect`], #8703).
 
-use std::collections::BTreeSet;
-
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
@@ -151,9 +149,9 @@ macro_rules! version_read {
     };
 }
 
-/// The external blob URIs any version of `vo_id` references. With an EHR and the
-/// templates the caller reads, only those of versions it reads of an object of
-/// that EHR.
+/// The external blob URIs the versions of `vo_id` reference, each with the ordinal of
+/// the version. With an EHR and the templates the caller reads, only those of
+/// versions of such a template, of an object of that EHR.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -161,12 +159,12 @@ pub async fn named_by(
     pool: &PgPool,
     vo_id: VoId,
     within: Option<(EhrId, &CompositionReads)>,
-) -> Result<BTreeSet<String>, StorageError> {
+) -> Result<Vec<(String, i32)>, StorageError> {
     let statement = match within {
         Some((ehr_id, reads)) => {
             let (exact, patterns) = reads.bounds().unwrap_or_default();
-            sqlx::query_scalar(concat!(
-                "SELECT DISTINCT b.uri FROM blob_ref b JOIN vo_head h ON h.vo_id = b.vo_id \
+            sqlx::query_as(concat!(
+                "SELECT b.uri, b.sys_version FROM blob_ref b JOIN vo_head h ON h.vo_id = b.vo_id \
                  WHERE b.vo_id = $1 AND h.ehr_id = $2 AND ",
                 version_read!()
             ))
@@ -177,11 +175,10 @@ pub async fn named_by(
             .bind(patterns)
         }
         None => {
-            sqlx::query_scalar("SELECT DISTINCT uri FROM blob_ref WHERE vo_id = $1").bind(vo_id.0)
+            sqlx::query_as("SELECT uri, sys_version FROM blob_ref WHERE vo_id = $1").bind(vo_id.0)
         }
     };
-    let uris: Vec<String> = statement.fetch_all(&mut *acquire(pool).await?).await?;
-    Ok(uris.into_iter().collect())
+    Ok(statement.fetch_all(&mut *acquire(pool).await?).await?)
 }
 
 /// How many objects of an EHR [`naming`] answers for one blob at most.
@@ -193,19 +190,19 @@ const NAMING: i64 = 200;
 /// `OFFSET 0` keeps the search for the image apart from the question for its
 /// templates; without it PostgreSQL asks each document of the EHR for the image.
 pub const NAMING_OBJECTS: &str = concat!(
-    "SELECT n.uri, o.vo_id FROM unnest($2::text[]) AS n(uri) \
+    "SELECT n.uri, o.vo_id, o.versions FROM unnest($2::text[]) AS n(uri) \
      CROSS JOIN LATERAL ( \
-         SELECT DISTINCT b.vo_id FROM ( \
+         SELECT b.vo_id, array_agg(b.sys_version) AS versions FROM ( \
              SELECT r.tier, r.vo_id, r.sys_version \
              FROM blob_ref r JOIN vo_head h ON h.vo_id = r.vo_id \
              WHERE r.uri = n.uri AND h.ehr_id = $1 AND h.restricted_at IS NULL OFFSET 0) AS b \
          WHERE ",
     version_read!(),
-    " ORDER BY b.vo_id DESC LIMIT $6) AS o"
+    " GROUP BY b.vo_id ORDER BY b.vo_id DESC LIMIT $6) AS o"
 );
 
 /// The objects of `ehr_id` that name one of `uris` in a version `reads` covers, as `(uri,
-/// object)`, at most the newest 200 for each; none whose processing is
+/// object, ordinals of those versions)`, at most the newest 200 for each; none whose processing is
 /// restricted (GDPR Art. 18(2)).
 ///
 /// # Errors
@@ -215,9 +212,9 @@ pub async fn naming(
     ehr_id: EhrId,
     uris: &[String],
     reads: &CompositionReads,
-) -> Result<Vec<(String, VoId)>, StorageError> {
+) -> Result<Vec<(String, VoId, Vec<i32>)>, StorageError> {
     let (exact, patterns) = reads.bounds().unwrap_or_default();
-    let rows: Vec<(String, Uuid)> = sqlx::query_as(NAMING_OBJECTS)
+    let rows: Vec<(String, Uuid, Vec<i32>)> = sqlx::query_as(NAMING_OBJECTS)
         .bind(ehr_id.0)
         .bind(uris)
         .bind(reads.every())
@@ -228,7 +225,7 @@ pub async fn naming(
         .await?;
     Ok(rows
         .into_iter()
-        .map(|(uri, vo_id)| (uri, VoId(vo_id)))
+        .map(|(uri, vo_id, versions)| (uri, VoId(vo_id), versions))
         .collect())
 }
 

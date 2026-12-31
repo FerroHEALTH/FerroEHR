@@ -254,7 +254,7 @@ pub(crate) async fn commit(app: &Router, ehr: &str) -> String {
 
 /// The current `EHR_ACCESS` version uid and settings of `ehr`, as the admin
 /// reads them.
-async fn current_settings(app: &Router, ehr: &str) -> (String, Value) {
+pub(crate) async fn current_settings(app: &Router, ehr: &str) -> (String, Value) {
     let (status, body) = send(
         app,
         "GET",
@@ -277,7 +277,7 @@ async fn current_settings(app: &Router, ehr: &str) -> (String, Value) {
 }
 
 /// The admin commits `settings` for `ehr` over the version `preceding`.
-async fn commit_settings(
+pub(crate) async fn commit_settings(
     app: &Router,
     ehr: &str,
     preceding: &str,
