@@ -128,9 +128,11 @@ impl Shared {
 
     /// The records NAT-A, NAT-B and NAT-N open are those of `first`, `second` and `n`.
     async fn assert_opens(&self, svc: &FerroEhrService, n: &[EhrId]) {
-        assert_eq!(trc(svc, NATIONAL, "NAT-A").await, [self.first.2]);
-        assert_eq!(trc(svc, NATIONAL, "NAT-B").await, [self.second.2]);
-        assert_eq!(trc(svc, NATIONAL, "NAT-N").await, n);
+        let own = [("NAT-A", [self.first.2]), ("NAT-B", [self.second.2])];
+        for (number, ehr) in own {
+            assert_eq!(trc(svc, NATIONAL, number).await, ehr, "{number}");
+        }
+        assert_eq!(trc(svc, NATIONAL, "NAT-N").await, n, "the number of both");
     }
 }
 
@@ -153,11 +155,30 @@ async fn a_number_of_two_patients_stays_with_the_one_who_has_it() {
     };
     assert_eq!(number.domain, NATIONAL);
     assert_eq!(number.opens_for.as_ref(), Some(&two.first.0));
-    assert_eq!(number.also_stated_for, [two.second.0.clone()]);
+    assert_eq!(number.also_stated_for, std::slice::from_ref(&two.second.0));
     assert_eq!(number.ehr_ids, [two.first.2]);
     let wire = serde_json::to_string(&listed).expect("the list writes");
     assert!(!wire.contains("NAT-N"), "no number in it: {wire}");
     assert_eq!(left(&svc).await, 0, "nobody is left with it yet");
+}
+
+/// The other patient's own number is taken off them by the message that states NAT-N.
+#[tokio::test]
+async fn a_patient_who_loses_their_own_number_does_not_get_the_one_of_another() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = Shared::new(&svc).await;
+    receive(&svc, "first", &two.first(&["NAT-A", "NAT-N"])).await;
+    applied(&svc).await;
+    receive(&svc, "own", &two.second(&["NAT-B"])).await;
+    applied(&svc).await;
+    receive(&svc, "second", &two.second(&["NAT-N"])).await;
+    applied(&svc).await;
+    for number in ["NAT-A", "NAT-N"] {
+        assert_eq!(trc(&svc, NATIONAL, number).await, [two.first.2], "{number}");
+    }
+    assert_eq!(trc(&svc, NATIONAL, "NAT-B").await, Vec::<EhrId>::new());
+    assert_eq!(both(&svc).await, [(Some(two.first.0), vec![two.second.0])]);
 }
 
 #[tokio::test]

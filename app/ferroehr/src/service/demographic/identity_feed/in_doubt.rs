@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The records a pseudonym in question concerns (#8840): what the clinical store is
-//! told of them, what an operator is shown, and when a question is forgotten. The store
-//! is told of the records a number of two patients opens (`number`) in the same look.
+//! told of them, what an operator is shown, and when a question is forgotten.
+//!
+//! The same look tells it of the records a number of two patients opens (`number`).
 //!
 //! The questions stand in the party store (`question`). The party store is
 //! read first and the clinical store written after it, never both at once, so each
