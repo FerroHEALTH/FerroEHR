@@ -1294,8 +1294,9 @@ which is what makes an optional stage safe to disable:
    old settings, with no added statement. Every channel of one database is
    held on one `LISTEN` connection apart from the pools
    (`policy_register::listen::Listeners`, #5845; `[database] listen_url`,
-   `[database.<domain>] listen_url`), named `ferroehr policy listener`, so
-   the request pools may run through a transaction-mode pooler; the
+   `[database.<domain>] listen_url`), named `ferroehr policy listener`. Every
+   connection keeps its session settings, which the start checks
+   (`db::session_kept`), so a pooler between runs in session mode; the
    connections an instance opens, its pools and those sessions, stay inside
    `[database] connection_budget` (`db::pool`). Each instance writes its signing
    key fingerprint and configuration digest into `clinical.instance`

@@ -114,17 +114,15 @@ notification carries at most an id, and only a policy or definition change,
 a new or moved EHR and a stored ITI-93 message raise one, so one connection carries them all. The session names itself
 `ferroehr policy listener` in `pg_stat_activity`.
 
-PgBouncer in transaction mode hands a connection back after each transaction
-and drops a `LISTEN` with it. The request pools may run through such a pooler;
-the listeners may not. Point them at the primary directly, or at a
-session-mode pooler, with `[database] listen_url` (or `listen_url_file`).
-Unset, they connect on `[database] url`. A domain in a database of its own
+The listeners take a connection of their own with `[database] listen_url` (or
+`listen_url_file`), for example the primary while the pools go through a
+pooler. Unset, they connect on `[database] url`. A domain in a database of its own
 takes `[database.clinical] listen_url` or `[database.party] listen_url`; the
 audit domain holds no listener, so its key is refused.
 
 ```toml
 [database]
-url = "postgres://ferroehr:…@pgbouncer:6432/ferroehr"         # transaction mode
+url = "postgres://ferroehr:…@pgbouncer:6432/ferroehr"         # session mode
 listen_url = "postgres://ferroehr:…@postgres-primary:5432/ferroehr"
 ```
 
@@ -141,6 +139,23 @@ The cost of a change on the database grows with the instances: each one
 reads the change once, on its own notification. The reload load measured for
 one, two and three instances is on the
 [Performance](../performance.md#the-access-path-at-scale) page.
+
+## What a connection pooler must keep
+
+FerroEHR sets the schema, the statement timeout and other settings of a
+session once, when it opens a connection, and relies on them in every
+statement after. Give each server connection to one client for its whole
+session: connect to PostgreSQL directly, or through a pooler in session mode
+(PgBouncer's `pool_mode = session`). Transaction mode and statement mode do
+not keep the settings of a session, and FerroEHR does not run through them:
+the server checks this when it starts and refuses with the domain and this
+page.
+
+In session mode a server connection is taken for as long as FerroEHR holds
+its own, and its pools stay open. The pooler therefore saves no PostgreSQL
+connection: give it at least `[database] connection_budget` server connections
+for each instance, and count them against `max_connections`
+([Connection budget](#connection-budget)).
 
 ## Connection budget
 
@@ -167,9 +182,9 @@ two replicas plus the one a rollout adds open at most 90. A smaller budget
 keeps a smaller burst: when `db_pool_acquire_duration_seconds` rises at your
 load, raise PostgreSQL's `max_connections` and the budget with it. A
 `max_connections` set per pool must fit the budget with the listener
-connections, or the server refuses to start and names the budget. Through a
-transaction-mode pooler, the pools count against the pooler's server
-connections and only the listener connections against PostgreSQL's.
+connections, or the server refuses to start and names the budget. A pooler in
+session mode changes none of these numbers
+([What a connection pooler must keep](#what-a-connection-pooler-must-keep)).
 
 ## Every instance shares the same signing key and configuration
 

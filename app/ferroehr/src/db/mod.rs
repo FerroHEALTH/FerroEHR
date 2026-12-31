@@ -46,6 +46,7 @@ pub mod pool_name;
 mod retired;
 pub mod server_version;
 mod session;
+mod session_kept;
 pub mod snapshot;
 pub mod unkept;
 mod verifier;
@@ -136,11 +137,10 @@ pub struct DbConfig {
     /// domain on [`Self::url`]; unset reuses [`Self::url`].
     ///
     /// The listeners of one database share one connection of their own, apart
-    /// from the pools, for as long as they listen. `PgBouncer` in transaction mode ends a `LISTEN`
-    /// when the transaction ends, so a deployment whose pools reach
-    /// `PostgreSQL` through such a pooler points this key at the primary
-    /// directly or at a session-mode pooler. No openEHR spec governs the
-    /// process model: our own design (#5589).
+    /// from the pools, for as long as they listen, so a deployment whose pools
+    /// go through a pooler or a proxy may point this key at the primary. The
+    /// connection keeps its session, as every other does. No openEHR spec
+    /// governs the process model: our own design (#5589).
     pub listen_url: Option<SecretUrl>,
     /// Path to a file holding [`Self::listen_url`], read at boot in place of
     /// it. Setting both is a boot error.
@@ -352,6 +352,18 @@ pub enum DbError {
         found: i32,
         /// [`server_version::MINIMUM`].
         required: i32,
+    },
+
+    /// A domain's connections do not keep what their session sets, which every
+    /// statement reads its schema and its time limit from.
+    #[error(
+        "the {domain} database is reached over connections that do not keep their session \
+         settings, which FerroEHR needs: connect to PostgreSQL directly or through a pooler in \
+         session mode (https://ferroehr.eu/docs/latest/installation/several-instances.html)"
+    )]
+    SessionNotKept {
+        /// The domain whose pool reached the server.
+        domain: Domain,
     },
 
     /// The database was made by a version before 6, whose migration sets this
@@ -1156,7 +1168,9 @@ async fn close_quietly(conn: PgConnection) {
 /// credential cannot read a set's bookkeeping at all, or [`DbError::Sqlx`]
 /// when the check itself cannot run. In both modes, first
 /// [`DbError::UnsupportedServer`] when a domain's server is older than
-/// [`server_version::MINIMUM`], and last whatever
+/// [`server_version::MINIMUM`], then
+/// [`DbError::SessionNotKept`] when its connections do not keep their session
+/// settings, and last whatever
 /// [`verify_domain_isolation`] returns.
 pub async fn prepare(
     settings: &DbConfig,
@@ -1164,6 +1178,7 @@ pub async fn prepare(
     profile: DeploymentProfile,
 ) -> Result<(), DbError> {
     server_version::verify(pools).await?;
+    session_kept::verify(pools).await?;
     match settings.migrations {
         MigrationMode::Apply => apply_schema(settings).await?,
         MigrationMode::Verify => {
