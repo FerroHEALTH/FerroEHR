@@ -1,0 +1,273 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! Whose a number is that a message announces for a patient: theirs, or another one's
+//! who has it already (`number`, #8857).
+//!
+//! A number of another patient stays where it is, and so does one on a `PERSON` of
+//! nobody the Registry named; what else the message says is worked in. No specification
+//! governs these rules: our own design (PMIR 1.6.0 §2:3.93.4.1.3).
+
+use openehr_rm::prelude::DvIdentifier;
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+use super::super::super::number::{self, Claim};
+use super::super::super::owner::stands_for;
+use super::super::super::{ChangeKind, FeedEvent, Identifier, Refusal, body, owner, plan};
+use super::super::ApplyError;
+use super::Work;
+use crate::party_binding::grants::caller::patient::CarriedRow;
+
+/// What becomes of a number a `PERSON` carries once the message is worked in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Hold {
+    /// Its patient gives it up.
+    GivesUp,
+    /// Its patient keeps it.
+    Keeps,
+    /// The `PERSON` is of nobody the Registry named.
+    Nobodys,
+}
+
+/// Whose a number is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Whose {
+    /// Nobody else has it.
+    Theirs,
+    /// Another patient has it, or the Registry states it for one as well.
+    Anothers,
+    /// A `PERSON` of nobody the Registry named carries it.
+    Nobodys,
+}
+
+impl Work<'_> {
+    /// Makes `holder`, the `PERSON` of the patient `pix`, carry `identifier`: moved from
+    /// the `PERSON` whose identity gave it up, or written when no `PERSON` carries it.
+    /// One of another patient stays there, and `pix` waits for it.
+    ///
+    /// # Errors
+    /// [`Refusal::NoHolder`] when `holder` is deleted and
+    /// [`Refusal::UnknownDomainType`] as it says; a failure of the reads.
+    pub(super) async fn gain(
+        &mut self,
+        tx: &mut PgConnection,
+        (holder, pix): (Uuid, &str),
+        identifier: &Identifier,
+    ) -> Result<(), ApplyError> {
+        let key = (holder, identifier.system.clone(), identifier.value.clone());
+        if self.added.contains(&key) {
+            return Ok(());
+        }
+        let rows = self.rows(tx, identifier).await?;
+        if rows.iter().any(|row| row.holder == holder) {
+            return Ok(());
+        }
+        if self.person(holder).await?.is_none() {
+            return Err(ApplyError::Refused(Refusal::NoHolder));
+        }
+        let whose = self.whose_number(tx, &rows, pix, identifier).await?;
+        if whose == Whose::Nobodys {
+            return Ok(());
+        }
+        let Some(identifier_type) = self.type_of(tx, &rows, identifier).await? else {
+            tracing::error!(
+                issuer = %identifier.system,
+                "an ITI-93 message links an identifier of a domain with no DV_IDENTIFIER type: \
+                 name the domain in [[pix.identifier_domain]] and retry the message"
+            );
+            return Err(ApplyError::Refused(Refusal::UnknownDomainType));
+        };
+        if whose == Whose::Anothers {
+            self.wait(pix, identifier, identifier_type);
+            return Ok(());
+        }
+        let value = openehr_its::json::to_canonical_value(&DvIdentifier {
+            issuer: Some(identifier.system.clone()),
+            assigner: None,
+            id: identifier.value.clone(),
+            r#type: (!identifier_type.is_empty()).then_some(identifier_type),
+        });
+        let path = self.path.clone();
+        let service = self.service;
+        if let Some(person) = self.person(holder).await?
+            && !body::push_identifier(&mut person.body, &path, &value)
+        {
+            person.body = service
+                .mapped_party_body(Some(&person.body), &person.template, &[(path, value)])
+                .await?;
+        }
+        self.added.insert(key);
+        Ok(())
+    }
+
+    /// Takes the identifiers `event` announces for an identity without a `PERSON`
+    /// off every `PERSON` whose patient gives it up. One that keeps it stays, and the
+    /// identity waits for it.
+    ///
+    /// # Errors
+    /// A failure of the reads.
+    pub(super) async fn withdraw(
+        &mut self,
+        tx: &mut PgConnection,
+        event: &FeedEvent,
+    ) -> Result<(), ApplyError> {
+        for identifier in &event.identifiers {
+            let rows = self.rows(tx, identifier).await?;
+            let kind = rows.first().map(|row| row.identifier_type.clone());
+            if let Some(kind) = kind
+                && self.whose_number(tx, &rows, &event.id, identifier).await? == Whose::Anothers
+            {
+                self.wait(&event.id, identifier, kind);
+            }
+        }
+        Ok(())
+    }
+
+    /// The `PERSON`s that carry `identifier` and from which this apply did not take it.
+    async fn rows(
+        &self,
+        tx: &mut PgConnection,
+        identifier: &Identifier,
+    ) -> Result<Vec<CarriedRow>, ApplyError> {
+        let mut rows = plan::carried(tx, identifier).await?;
+        rows.retain(|row| {
+            !self
+                .removed
+                .contains(&(row.holder, row.issuer.clone(), row.value.clone()))
+        });
+        Ok(rows)
+    }
+
+    /// Whose `identifier` is, which the message announces for `pix` and `rows` carry. It
+    /// leaves the `PERSON` of each patient who gives it up.
+    async fn whose_number(
+        &mut self,
+        tx: &mut PgConnection,
+        rows: &[CarriedRow],
+        pix: &str,
+        identifier: &Identifier,
+    ) -> Result<Whose, ApplyError> {
+        let mut whose = Whose::Theirs;
+        for row in rows {
+            match self.hold(tx, row.holder, identifier).await? {
+                Hold::GivesUp => {
+                    self.remove(row.holder, &row.issuer, &row.value, &row.identifier_type)
+                        .await?;
+                }
+                Hold::Keeps if whose == Whose::Theirs => whose = Whose::Anothers,
+                Hold::Keeps => {}
+                Hold::Nobodys => {
+                    self.nobodys.insert(row.holder);
+                    whose = Whose::Nobodys;
+                }
+            }
+        }
+        if whose == Whose::Theirs && self.is_stated_for_another(tx, pix, identifier).await? {
+            whose = Whose::Anothers;
+        }
+        Ok(whose)
+    }
+
+    /// Whether the Registry states `identifier` for a patient other than `pix` who has, or
+    /// gets here, a `PERSON` it could open the record of. Neither has it then: nothing
+    /// says whose it is.
+    async fn is_stated_for_another(
+        &self,
+        tx: &mut PgConnection,
+        pix: &str,
+        identifier: &Identifier,
+    ) -> Result<bool, ApplyError> {
+        let events = &self.message.events;
+        let own = stands_for(events, pix);
+        for event in events {
+            let states = matches!(event.kind, ChangeKind::Create | ChangeKind::Update)
+                && event.replaced_by.is_none()
+                && event.active != Some(false)
+                && event.identifiers.contains(identifier)
+                && stands_for(events, &event.id) != own;
+            if states {
+                let known = plan::identity(tx, &event.id).await?.unwrap_or_default();
+                if known.person.is_some() || !(known.erased || event.pseudonyms.is_empty()) {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(number::is_claimed(tx, identifier, &self.named()).await?)
+    }
+
+    /// The `DV_IDENTIFIER` type `identifier` is written with: that of a `PERSON` it comes
+    /// from, else the one its domain has.
+    async fn type_of(
+        &self,
+        tx: &mut PgConnection,
+        rows: &[CarriedRow],
+        identifier: &Identifier,
+    ) -> Result<Option<String>, ApplyError> {
+        if let Some(row) = rows.first() {
+            return Ok(Some(row.identifier_type.clone()));
+        }
+        let configured = self.service.pmir_domains.get(&identifier.system);
+        if let Some(named) = configured.or_else(|| self.released_types.get(&identifier.system)) {
+            return Ok(Some(named.clone()));
+        }
+        if let Some(kept) = number::claimed_type(tx, identifier).await? {
+            return Ok(Some(kept));
+        }
+        Ok(plan::domain_type(tx, &identifier.system).await?)
+    }
+
+    /// Has `pix` wait for `identifier`, which another patient has.
+    fn wait(&mut self, pix: &str, identifier: &Identifier, identifier_type: String) {
+        self.claims.insert(Claim {
+            issuer: identifier.system.clone(),
+            value: identifier.value.clone(),
+            pix: pix.to_owned(),
+            identifier_type,
+        });
+    }
+
+    /// The patients the message says something of.
+    fn named(&self) -> Vec<String> {
+        let events = self.message.events.iter();
+        events.map(|event| event.id.clone()).collect()
+    }
+
+    /// Keeps which patients of the message wait for a number of another one.
+    ///
+    /// # Errors
+    /// A failure of the store.
+    pub(super) async fn keep_claims(&self, tx: &mut PgConnection) -> Result<(), ApplyError> {
+        number::keep(tx, &self.named(), &self.claims).await?;
+        Ok(())
+    }
+
+    /// The `PERSON`s of nobody the Registry named that carry a number the message
+    /// announces, which it leaves as they are.
+    pub(in super::super) fn untouched(&self) -> Vec<Uuid> {
+        self.nobodys.iter().copied().collect()
+    }
+
+    /// What becomes of `identifier` on the `PERSON` `from`: its identity gives it up when
+    /// it is merged, merged here, deleted, or announced without it.
+    async fn hold(
+        &self,
+        tx: &mut PgConnection,
+        from: Uuid,
+        identifier: &Identifier,
+    ) -> Result<Hold, ApplyError> {
+        let Some(pix) = owner::of(tx, from).await? else {
+            return Ok(Hold::Nobodys);
+        };
+        let merged = plan::identity(tx, &pix)
+            .await?
+            .is_some_and(|identity| identity.merged_into.is_some());
+        let gives_up = merged
+            || self.message.events.iter().any(|event| {
+                event.id == pix
+                    && (matches!(event.kind, ChangeKind::Merge | ChangeKind::Delete)
+                        || !event.identifiers.contains(identifier))
+            });
+        Ok(if gives_up { Hold::GivesUp } else { Hold::Keeps })
+    }
+}

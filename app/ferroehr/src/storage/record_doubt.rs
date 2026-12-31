@@ -20,7 +20,7 @@ use crate::storage::marks::refresh_restriction_marks;
 /// What a record is to a question.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Standing {
-    /// Of a patient the one in doubt can be of.
+    /// Of a patient the one in doubt can be of, or opened by a number of two patients.
     Own,
     /// In doubt, and still announced for its patient, who keeps it until the answer.
     Kept,

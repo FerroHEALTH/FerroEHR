@@ -13,17 +13,18 @@
 )]
 
 mod apart;
+mod number;
 mod pseudonym;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use openehr_rm::prelude::DvIdentifier;
 use serde_json::Value;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::super::body::{self, SubjectRef, named};
 use super::super::demographics::Demographics;
+use super::super::number::Claim;
 use super::super::owner::{self, Announced};
 use super::super::plan;
 use super::super::question::{self, Placed};
@@ -79,6 +80,10 @@ pub(super) struct Work<'a> {
     /// For an identity this apply unmerged that had no `PERSON` when it was
     /// merged: the identities its pseudonyms may stand with.
     freed: BTreeMap<String, BTreeSet<String>>,
+    /// The numbers of another patient the message states for one of its own.
+    claims: BTreeSet<Claim>,
+    /// The `PERSON`s of nobody the Registry named that carry a number of the message.
+    nobodys: BTreeSet<Uuid>,
 }
 
 impl<'a> Work<'a> {
@@ -97,6 +102,8 @@ impl<'a> Work<'a> {
             held: Vec::new(),
             undid: false,
             freed: BTreeMap::new(),
+            claims: BTreeSet::new(),
+            nobodys: BTreeSet::new(),
         }
     }
 }
@@ -445,7 +452,7 @@ impl Work<'_> {
                 .await?;
         }
         for identifier in announced {
-            self.gain(tx, holder, identifier).await?;
+            self.gain(tx, (holder, &event.id), identifier).await?;
         }
         if let Some(stated) = &event.demographics {
             self.fill(holder, stated).await?;
@@ -505,113 +512,6 @@ impl Work<'_> {
             person.removes |= body::remove_identifier(&mut person.body, &path, issuer, value);
         }
         Ok(())
-    }
-
-    /// Makes `holder` carry `identifier`: moved from the one `PERSON` whose
-    /// identity gave it up, or written when no `PERSON` carries it.
-    ///
-    /// # Errors
-    /// [`Refusal::NoHolder`] when `holder` is deleted, [`Refusal::Contested`]
-    /// and [`Refusal::UnknownDomainType`] as they say; a failure of the reads.
-    async fn gain(
-        &mut self,
-        tx: &mut PgConnection,
-        holder: Uuid,
-        identifier: &Identifier,
-    ) -> Result<(), ApplyError> {
-        let key = (holder, identifier.system.clone(), identifier.value.clone());
-        if self.added.contains(&key) {
-            return Ok(());
-        }
-        let rows: Vec<_> = plan::carried(tx, identifier)
-            .await?
-            .into_iter()
-            .filter(|row| {
-                !self
-                    .removed
-                    .contains(&(row.holder, row.issuer.clone(), row.value.clone()))
-            })
-            .collect();
-        if rows.iter().any(|row| row.holder == holder) {
-            return Ok(());
-        }
-        if self.person(holder).await?.is_none() {
-            return Err(ApplyError::Refused(Refusal::NoHolder));
-        }
-        let identifier_type = match rows.as_slice() {
-            [] => match (
-                self.service.pmir_domains.get(&identifier.system),
-                self.released_types.get(&identifier.system),
-            ) {
-                (Some(named), _) => Some(named.clone()),
-                (None, Some(released)) => Some(released.clone()),
-                (None, None) => plan::domain_type(tx, &identifier.system).await?,
-            },
-            [row] => {
-                if !self.gives_up(tx, row.holder, identifier).await? {
-                    return Err(ApplyError::Refused(Refusal::Contested));
-                }
-                let (from, issuer, value, kind) = (
-                    row.holder,
-                    row.issuer.clone(),
-                    row.value.clone(),
-                    row.identifier_type.clone(),
-                );
-                self.remove(from, &issuer, &value, &kind).await?;
-                Some(kind)
-            }
-            _ => return Err(ApplyError::Refused(Refusal::Contested)),
-        };
-        let Some(identifier_type) = identifier_type else {
-            tracing::error!(
-                issuer = %identifier.system,
-                "an ITI-93 message links an identifier of a domain with no DV_IDENTIFIER type: \
-                 name the domain in [[pix.identifier_domain]] and retry the message"
-            );
-            return Err(ApplyError::Refused(Refusal::UnknownDomainType));
-        };
-        let value = openehr_its::json::to_canonical_value(&DvIdentifier {
-            issuer: Some(identifier.system.clone()),
-            assigner: None,
-            id: identifier.value.clone(),
-            r#type: (!identifier_type.is_empty()).then_some(identifier_type),
-        });
-        let path = self.path.clone();
-        let service = self.service;
-        if let Some(person) = self.person(holder).await?
-            && !body::push_identifier(&mut person.body, &path, &value)
-        {
-            person.body = service
-                .mapped_party_body(Some(&person.body), &person.template, &[(path, value)])
-                .await?;
-        }
-        self.added.insert(key);
-        Ok(())
-    }
-
-    /// Whether the identity `from`'s `PERSON` is bound to gives up
-    /// `identifier` in this message: it is merged, merged here, deleted, or
-    /// announced without it.
-    async fn gives_up(
-        &self,
-        tx: &mut PgConnection,
-        from: Uuid,
-        identifier: &Identifier,
-    ) -> Result<bool, ApplyError> {
-        let Some(pix) = owner::of(tx, from).await? else {
-            return Ok(false);
-        };
-        if plan::identity(tx, &pix)
-            .await?
-            .is_some_and(|identity| identity.merged_into.is_some())
-        {
-            return Ok(true);
-        }
-        Ok(self.message.events.iter().any(|event| {
-            event.id == pix
-                && (matches!(event.kind, ChangeKind::Merge | ChangeKind::Delete)
-                    || !event.identifiers.contains(identifier))
-        }))
     }
 
     /// The versions the apply commits, the `PERSON`s that give something up

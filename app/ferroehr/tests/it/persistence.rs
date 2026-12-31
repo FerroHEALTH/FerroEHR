@@ -201,6 +201,7 @@ async fn migrations_apply_cleanly_and_idempotently() {
             "pmir_identity",
             "pmir_merge",
             "pmir_message",
+            "pmir_number_claim",
             "pmir_question",
             "pmir_subscription",
             "pmir_suppression",

@@ -23,7 +23,7 @@ use uuid::Uuid;
 
 use super::body::{SubjectRef, named};
 use super::question::Placed;
-use super::{ChangeKind, FeedEvent, Identifier, Refusal};
+use super::{ChangeKind, FeedEvent, Identifier, Refusal, number};
 use crate::party_binding::grants::caller::patient::{self, CarriedRow};
 use crate::storage::error::StorageError;
 
@@ -167,7 +167,8 @@ pub(super) async fn unannounced(
 
 /// Whether what `stated` says of an identity is not what the store holds of it
 /// as `known`: the merge it stands in, or, for one that stands alone, the
-/// identifiers and pseudonyms its `PERSON` carries.
+/// identifiers and pseudonyms its `PERSON` carries. A number it waits for while another
+/// patient has it (`number`) is no difference.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -180,6 +181,7 @@ pub(super) async fn differs(
     if !merge && *known == Identity::default() {
         return Ok(false);
     }
+    let stated = &number::without_claimed(conn, stated).await?;
     if moves(conn, known, stated).await? {
         return Ok(true);
     }
