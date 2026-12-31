@@ -766,8 +766,11 @@ typing error at one source. FerroEHR then applies the message without that numbe
   asking, and a Registry that does not answer is asked again after a minute. The
   `pmir_numbers_to_ask` gauge counts the patients still to ask about, and
   `pmir_numbers_to_ask_age_seconds` says for how long the first one waits: one that only
-  grows means that the Registry does not answer. The upgrade marks every patient who has a
-  `PERSON`.
+  grows means that the Registry does not answer. The upgrade has every patient
+  with a `PERSON` asked about once, and a first load does the same. One is asked about after
+  the other: with a Registry that answers at once that took 3 ms for a patient with one
+  number, so 100,000 patients take about 5 minutes and the time the Registry needs for
+  100,000 searches.
 - FerroEHR does not ask about a number that reaches a `PERSON` over the API or SCIM.
 - When the patient who has it is merged into another one, the survivor keeps it, with the
   notice.
