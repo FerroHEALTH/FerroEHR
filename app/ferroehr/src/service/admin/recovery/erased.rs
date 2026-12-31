@@ -111,7 +111,8 @@ impl FerroEhrService {
             self.hold(ehr).await?;
             return goes.map(|_| Standing::ByHand);
         }
-        self.erase_ehr(ehr, Restrictions::Weighed).await?;
+        // An EHR the store no longer has was erased beside the replay.
+        let _erased_here = self.erase_ehr(ehr, Restrictions::Weighed).await?;
         Ok(Standing::Done)
     }
 

@@ -241,30 +241,33 @@ impl FerroEhrService {
     ///   it was moved from.
     /// - `exception` — a database fault mid-transaction (rolled back).
     pub async fn admin_ehr_delete(&self, ehr_id: EhrId) -> Result<(), ServiceError> {
-        self.erase_ehr(ehr_id, Restrictions::HoldBack).await
+        if self.erase_ehr(ehr_id, Restrictions::HoldBack).await? {
+            return Ok(());
+        }
+        Err(ServiceError::not_found(
+            Missing::Ehr,
+            format!("EHR {ehr_id}"),
+        ))
     }
 
-    /// [`Self::admin_ehr_delete`] with what it does about a restriction.
+    /// Erases one EHR and answers whether the store had it.
     ///
     /// # Errors
-    /// Those of [`Self::admin_ehr_delete`], a restriction only for
-    /// [`Restrictions::HoldBack`].
+    /// - `conflict` (`409`) — as [`Self::admin_ehr_delete`], a restriction only for
+    ///   [`Restrictions::HoldBack`].
+    /// - `exception` — a database fault mid-transaction (rolled back).
     pub(super) async fn erase_ehr(
         &self,
         ehr_id: EhrId,
         restrictions: Restrictions,
-    ) -> Result<(), ServiceError> {
+    ) -> Result<bool, ServiceError> {
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await?;
         let (removed, candidate_blobs, records) =
             self.erase_ehrs(&mut tx, &[ehr_id], restrictions).await?;
         if removed.is_empty() {
-            // No such EHR → `ehr_id_does_not_exist`. Rolls back
-            // (nothing was written), so the audit capture is discarded.
-            return Err(ServiceError::not_found(
-                Missing::Ehr,
-                format!("EHR {ehr_id}"),
-            ));
+            // Rolls back: nothing was written, so the audit capture is discarded.
+            return Ok(false);
         }
         self.commit_act_recorded(tx, records).await?;
         drop(conn);
@@ -273,7 +276,7 @@ impl FerroEhrService {
         // that no *surviving* version still references (content-addressed dedup
         // means a blob shared with another EHR or a party must be kept).
         self.gc_unreferenced_blobs(candidate_blobs).await;
-        Ok(())
+        Ok(true)
     }
 
     /// Erases the content of the document `vo_id` in the record it was moved from, whose
