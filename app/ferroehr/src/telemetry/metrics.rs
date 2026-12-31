@@ -80,6 +80,8 @@ pub const ATNA_AUDIT_SEND_FAILED: &str = "atna_audit_send_failed";
 pub const ATNA_AUDIT_REAPED: &str = "atna_audit_reaped";
 /// Findings of the scheduled audit hash-chain verification (`kind`).
 pub const ATNA_AUDIT_CHAIN_FINDINGS: &str = "atna_audit_chain_findings";
+/// Images a read asked for that the object store has lost.
+pub const MULTIMEDIA_IMAGES_LOST: &str = "multimedia_images_lost";
 /// ATNA audit records a sink parked (`sink`, `reason`).
 pub const ATNA_AUDIT_PARKED: &str = "atna_audit_parked";
 /// Refusal records the system log could not take (`kind`).
@@ -208,6 +210,8 @@ pub struct Metrics {
     pub atna_audit_reaped: Counter<u64>,
     /// Findings of the scheduled audit hash-chain verification.
     pub atna_audit_chain_findings: Counter<u64>,
+    /// Images a read asked for that the object store has lost.
+    pub multimedia_images_lost: Counter<u64>,
     /// ATNA audit records a sink parked.
     pub atna_audit_parked: Counter<u64>,
     /// Refusal records the system log could not take.
@@ -342,6 +346,10 @@ impl Metrics {
                     "Findings of the scheduled audit hash-chain verification \
                      (kind = damage | unverifiable)",
                 )
+                .build(),
+            multimedia_images_lost: meter
+                .u64_counter(MULTIMEDIA_IMAGES_LOST)
+                .with_description("Images a read asked for that the object store has lost")
                 .build(),
             atna_audit_parked: meter
                 .u64_counter(ATNA_AUDIT_PARKED)

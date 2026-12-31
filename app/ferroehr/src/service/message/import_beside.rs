@@ -348,7 +348,8 @@ impl FerroEhrService {
         let named: Vec<_> = named.into_iter().collect();
         let missing = self
             .missing_images(engine, kind, &named, &std::collections::BTreeSet::new())
-            .await?;
+            .await?
+            .missing;
         let told = naming
             .into_iter()
             .filter_map(|(vo_id, version, uris)| {

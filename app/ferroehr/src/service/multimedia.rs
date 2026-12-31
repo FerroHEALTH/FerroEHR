@@ -33,6 +33,7 @@ use crate::error::Violation;
 use crate::extensions::multimedia::sweep;
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
+use crate::service::response::Expanded;
 use crate::storage::blob_ref;
 #[cfg(feature = "multimedia")]
 use crate::storage::blob_ref::Outcome;
@@ -137,9 +138,7 @@ impl FerroEhrService {
         };
         let found = engine.survey(body).map_err(refused)?;
         if !found.inline {
-            return self
-                .judge_named(engine, (kind, held), &found.named, images)
-                .await;
+            return self.judge_named(engine, (kind, held), &found, images).await;
         }
         let owned = std::mem::take(body);
         let shared = Arc::clone(engine);
@@ -154,8 +153,7 @@ impl FerroEhrService {
             .await?;
         // NOTE: our own design (#8712), a body may name an image it brings elsewhere, so the
         // object store is asked after the upload.
-        self.judge_named(engine, (kind, held), &found.named, images)
-            .await
+        self.judge_named(engine, (kind, held), &found, images).await
     }
 
     /// The slim twin: without an object store of this server no view names an
@@ -298,9 +296,7 @@ impl FerroEhrService {
         };
         let found = engine.survey_typed(rm).map_err(refused)?;
         if !found.inline {
-            return self
-                .judge_named(engine, (kind, held), &found.named, images)
-                .await;
+            return self.judge_named(engine, (kind, held), &found, images).await;
         }
         let owned = std::mem::replace(body, Body::Canonical(Value::Null));
         let shared = Arc::clone(engine);
@@ -315,8 +311,7 @@ impl FerroEhrService {
             self.upload(engine, kind, planned.map_err(refused)?, images)
                 .await?;
         }
-        self.judge_named(engine, (kind, held), &found.named, images)
-            .await
+        self.judge_named(engine, (kind, held), &found, images).await
     }
 
     /// The pool of the domain that notes the blobs of `kind`.
@@ -421,6 +416,26 @@ async fn on_the_pool<T: Send + 'static>(
         .map_err(|e| ServiceError::internal("plan the multimedia offload", e))
 }
 
+/// Says of each image of `lost`, which a read asked for, that `store` does not hold it:
+/// a line in the log and the counter.
+#[cfg(feature = "multimedia")]
+fn tell_lost(
+    store: &ferroehr_ext::multimedia::blob::BlobStore,
+    lost: &[ferroehr_ext::multimedia::blob::BlobKey],
+) {
+    for key in lost {
+        tracing::warn!(
+            uri = %store.uri_for(key),
+            "the object store does not hold an image a stored document names, so the document \
+             was served without it; when every image is missing, look at the bucket this server \
+             is configured with"
+        );
+        crate::telemetry::metrics::metrics()
+            .multimedia_images_lost
+            .add(1, &[]);
+    }
+}
+
 impl FerroEhrService {
     /// Re-inline externalized multimedia content into a canonical body before
     /// it is served (the S3/object-store externalization extension — no
@@ -428,11 +443,14 @@ impl FerroEhrService {
     /// unchanged). With no engine configured the stored form is served
     /// unchanged.
     ///
+    /// An image the object store has lost stays as it is stored and is counted, so
+    /// it never takes the rest of the document with it (#8826).
+    ///
     /// # Errors
-    /// [`ServiceError`] when the configured multimedia engine fails to expand a
-    /// reference (e.g. the external object store is unreachable).
+    /// [`ServiceError`] when the object store does not say whether it holds an
+    /// image, or gives other bytes than the image's digest names.
     #[cfg(feature = "multimedia")]
-    pub async fn expand_multimedia(&self, body: Value) -> Result<Value, ServiceError> {
+    pub async fn expand_multimedia(&self, body: Value) -> Result<Expanded, ServiceError> {
         let Some(engine) = &self.multimedia else {
             // With no store reachable, serving the stored form is correct only
             // when there is nothing to expand: answering 200 with a compact
@@ -446,14 +464,18 @@ impl FerroEhrService {
                      serve it)",
                 ));
             }
-            return Ok(body);
+            return Ok(Expanded { body, missing: 0 });
         };
         let mut body = body;
-        engine
+        let lost = engine
             .expand(&mut body)
             .await
             .map_err(|e| ServiceError::internal("expand a multimedia reference", e))?;
-        Ok(body)
+        tell_lost(engine.store(), &lost);
+        Ok(Expanded {
+            body,
+            missing: lost.len(),
+        })
     }
 
     /// [`Self::expand_multimedia`] of the content of `version`, a `VERSION`: its
@@ -462,16 +484,22 @@ impl FerroEhrService {
     ///
     /// # Errors
     /// As [`Self::expand_multimedia`].
-    pub async fn expand_version(&self, mut version: Value) -> Result<Value, ServiceError> {
+    pub async fn expand_version(&self, mut version: Value) -> Result<Expanded, ServiceError> {
         let place = if version.get("data").is_some() {
             "/data"
         } else {
             "/item/data"
         };
+        let mut missing = 0;
         if let Some(content) = version.pointer_mut(place) {
-            *content = self.expand_multimedia(std::mem::take(content)).await?;
+            let expanded = self.expand_multimedia(std::mem::take(content)).await?;
+            *content = expanded.body;
+            missing = expanded.missing;
         }
-        Ok(version)
+        Ok(Expanded {
+            body: version,
+            missing,
+        })
     }
 
     /// Serves the stored canonical form unchanged: externalization is compiled
@@ -490,8 +518,8 @@ impl FerroEhrService {
         clippy::unused_async_trait_impl,
         reason = "signature parity with the multimedia twin, which awaits"
     )]
-    pub async fn expand_multimedia(&self, body: Value) -> Result<Value, ServiceError> {
-        Ok(body)
+    pub async fn expand_multimedia(&self, body: Value) -> Result<Expanded, ServiceError> {
+        Ok(Expanded { body, missing: 0 })
     }
 }
 

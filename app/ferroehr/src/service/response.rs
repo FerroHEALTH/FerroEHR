@@ -25,6 +25,16 @@ use crate::storage::error::StorageError;
 use crate::versioning::Kind;
 use crate::versioning::notice::CommitNotices;
 
+/// A body with its externalized images back in it, as far as the object store
+/// holds them.
+#[derive(Debug)]
+pub struct Expanded {
+    /// The body; a lost image keeps its `uri` and has no `data`.
+    pub body: Value,
+    /// How many images the object store has lost.
+    pub missing: usize,
+}
+
 /// Typed metadata about a versioned resource a write/read produced, from
 /// which the protocol adapter derives the spec-mandated `ETag`/`Location`
 /// headers.

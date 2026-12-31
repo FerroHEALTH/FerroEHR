@@ -19,6 +19,8 @@
 
 use std::fmt;
 use std::str::FromStr;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
@@ -245,6 +247,8 @@ pub struct BlobStore {
     bucket: String,
     backend: &'static str,
     limits: Limits,
+    /// Whether the log says already that the backend refuses this server's key.
+    refusal_told: Arc<AtomicBool>,
 }
 
 impl fmt::Debug for BlobStore {
@@ -310,6 +314,24 @@ impl BlobStore {
             bucket,
             backend,
             limits,
+            refusal_told: Arc::default(),
+        }
+    }
+
+    /// Says in the log, once for this store, that the backend refused this server's
+    /// key where `error` says so: S3 answers `403` for a missing object to a key that
+    /// may not list the bucket, so such a key never learns that an image is lost.
+    fn tell_refusal(&self, error: &opendal::Error) {
+        if error.kind() == ErrorKind::PermissionDenied
+            && !self.refusal_told.swap(true, Ordering::Relaxed)
+        {
+            tracing::warn!(
+                backend = self.backend,
+                bucket = self.bucket,
+                "the object store refused to say whether it holds an image, so reads and commits \
+                 that ask for one can fail; the server's key needs the right to read the bucket's \
+                 objects and to list the bucket"
+            );
         }
     }
 
@@ -349,25 +371,71 @@ impl BlobStore {
         )
     }
 
-    /// Whether a blob exists under `key`.
+    /// Whether a blob exists under `key`, as [`Self::length`] answers it.
     ///
     /// # Errors
-    /// [`BlobError`] when the backend cannot answer.
+    /// As [`Self::length`].
     pub async fn exists(&self, key: &BlobKey) -> Result<bool, BlobError> {
+        Ok(self.length(key).await?.is_some())
+    }
+
+    /// The length of the blob `key` names, `None` only when the bucket is there and
+    /// does not hold it.
+    ///
+    /// # Errors
+    /// [`BlobError`] when the backend cannot answer, a missing bucket included.
+    pub async fn length(&self, key: &BlobKey) -> Result<Option<u64>, BlobError> {
         let span = self.span(BlobOp::Exists, Some(key));
         let started = Instant::now();
-        let answer = self
-            .op
-            .exists(&key.to_string())
-            .instrument(span.clone())
-            .await
-            .map_err(|source| BlobError {
+        let answer = self.length_of(key).instrument(span.clone()).await;
+        span.record("elapsed_ms", elapsed_ms(started));
+        answer.map_err(|source| {
+            self.tell_refusal(&source);
+            BlobError {
                 op: BlobOp::Exists,
                 key: Some(*key),
                 source: Box::new(source),
-            });
+            }
+        })
+    }
+
+    /// The body of [`Self::length`], inside its span.
+    async fn length_of(&self, key: &BlobKey) -> Result<Option<u64>, opendal::Error> {
+        match self.op.stat(&key.to_string()).await {
+            Ok(found) => Ok(Some(found.content_length())),
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                self.list_one().await?;
+                Ok(None)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Asks whether the bucket is there, after a blob was not found in it.
+    ///
+    /// # Errors
+    /// [`BlobError`] when the backend does not list the bucket, a missing one included.
+    pub async fn bucket_answers(&self) -> Result<(), BlobError> {
+        let span = self.span(BlobOp::List, None);
+        let started = Instant::now();
+        let answer = self.list_one().instrument(span.clone()).await;
         span.record("elapsed_ms", elapsed_ms(started));
-        answer
+        answer.map_err(|source| {
+            self.tell_refusal(&source);
+            BlobError {
+                op: BlobOp::List,
+                key: None,
+                source: Box::new(source),
+            }
+        })
+    }
+
+    /// Lists one entry of the bucket.
+    async fn list_one(&self) -> Result<(), opendal::Error> {
+        // NOTE: our own design (#8826), a missing bucket answers the same `404` as a
+        // missing blob, on Azure to a read too; only a listing tells them apart.
+        self.op.lister_with("/").limit(1).await?.try_next().await?;
+        Ok(())
     }
 
     /// Writes the blob `key` names from `chunks` unless it already exists
@@ -534,6 +602,7 @@ impl BlobStore {
         E: From<MultimediaError>,
     {
         let failed = |source| {
+            self.tell_refusal(&source);
             E::from(MultimediaError::Store(BlobError {
                 op: BlobOp::Read,
                 key: Some(*key),
@@ -551,7 +620,10 @@ impl BlobStore {
         let mut hasher = Sha256::new();
         let mut length: u64 = 0;
         while let Some(chunk) = stream.try_next().await.map_err(|e| {
-            failed(opendal::Error::new(ErrorKind::Unexpected, "read a blob chunk").set_source(e))
+            // The backend's own error keeps its kind, so a blob that is gone reads as one.
+            failed(e.downcast::<opendal::Error>().unwrap_or_else(|e| {
+                opendal::Error::new(ErrorKind::Unexpected, "read a blob chunk").set_source(e)
+            }))
         })? {
             for slice in chunk.chunks(YIELD_BYTES) {
                 hasher.update(slice);

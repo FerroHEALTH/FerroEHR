@@ -67,6 +67,12 @@ pub(crate) fn set_import_notices(resp: &mut Response, notices: &ImportNotices) {
     );
 }
 
+/// Count in the [`H_NOTICES`] header of an expanded read the `missing` images of its
+/// body the object store has lost; none sets no header. Our own design (#8826).
+pub(crate) fn set_missing_images(resp: &mut Response, missing: usize) {
+    set_counts(resp, &[("image-missing", missing)]);
+}
+
 /// Link the version before the import of each `FOLDER` of `ehr_id` that lost a
 /// reference the caller may read, by its `directory` address under `base_path`.
 /// Our own design (#8603).
@@ -92,6 +98,14 @@ fn set_counts(resp: &mut Response, counted: &[(&str, usize)]) {
         .filter(|(_, count)| *count > 0)
         .map(|(kind, count)| format!("{kind}={count}"))
         .collect();
+    tell(resp, told);
+}
+
+/// Put `told` into the [`H_NOTICES`] header after what it says already; nothing to
+/// tell sets no header.
+fn tell(resp: &mut Response, told: Vec<String>) {
+    let said = resp.headers().get(H_NOTICES).and_then(|v| v.to_str().ok());
+    let told: Vec<String> = said.map(str::to_owned).into_iter().chain(told).collect();
     if !told.is_empty()
         && let Ok(value) = HeaderValue::from_str(&told.join(", "))
     {
@@ -111,11 +125,7 @@ pub(crate) fn set_record_notices(resp: &mut Response, notices: RecordNotices) {
     .into_iter()
     .filter_map(|(kind, since)| Some(format!("{kind}={}", since?)))
     .collect();
-    if !told.is_empty()
-        && let Ok(value) = HeaderValue::from_str(&told.join(", "))
-    {
-        resp.headers_mut().insert(H_NOTICES, value);
-    }
+    tell(resp, told);
 }
 
 /// The header of a commit of access settings that names the directives covering

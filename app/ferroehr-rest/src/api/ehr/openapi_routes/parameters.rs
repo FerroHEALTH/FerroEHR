@@ -45,8 +45,11 @@ impl utoipa::IntoParams for ExpandMultimedia {
                      externalized to object storage, verifying its integrity, so the \
                      served body carries the original data again (the offload-added uri \
                      and integrity fields remain alongside it). A no-op when the body \
-                     holds no external media; an error when the content cannot be \
-                     restored, never a silent fall back to the stored reference.",
+                     holds no external media. An image the object store has lost stays \
+                     as its reference, and `ferroehr-notices: image-missing=<count>` \
+                     counts such images. An image whose uri names another bucket \
+                     is not counted. An error when the store does not answer or \
+                     an image fails its integrity check.",
                 ))
                 .required(Required::False)
                 .schema(Some(bool::schema()))

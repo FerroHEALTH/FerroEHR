@@ -153,6 +153,8 @@ mod management;
 mod management_flamegraph_signing;
 mod message_extension_http;
 #[cfg(feature = "multimedia")]
+mod multimedia_lost_http;
+#[cfg(feature = "multimedia")]
 mod multimedia_named_http;
 mod multimedia_readable_http;
 mod multimedia_scopes_http;

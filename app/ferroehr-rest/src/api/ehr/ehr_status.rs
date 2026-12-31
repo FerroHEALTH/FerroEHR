@@ -64,14 +64,14 @@ pub(crate) async fn get_by_version_id(
         .await?;
     // A DV_MULTIMEDIA committed in the object is externalized by the
     // generic versioning path, so this is where it comes back.
-    let resp = super::expand_read_if_requested(&state, q, resp).await?;
+    let (resp, media) = super::expand_read_if_requested(&state, q, resp).await?;
     // The addressed version_uid must equal the served version's full
     // three-part identity, case-insensitively (overview `Resources.md`
     // §Identifier types; BASE master05 §Composite Identifiers and Case).
     super::ensure_served_read_version(&p.version_uid, &resp)?;
     let headers = h.clone();
     let served = state.precompressed();
-    super::answered(super::expand_requested(q)?, move || {
+    super::answered(media, move || {
         negotiate::resource::read_raw_rm::<EhrStatus>(
             &headers,
             resp,
@@ -111,10 +111,10 @@ pub(crate) async fn get_at_time<T: EhrObjectType>(
         .as_ref()
         .filter(|_| T::OBJECT == EhrObject::Status)
         .map_or_default(ResourceMeta::record_notices);
-    let resp = super::expand_read_if_requested(&state, q, resp).await?;
+    let (resp, media) = super::expand_read_if_requested(&state, q, resp).await?;
     let headers = h.clone();
     let served = state.precompressed();
-    let mut out = super::answered(super::expand_requested(q)?, move || {
+    let mut out = super::answered(media, move || {
         negotiate::resource::read_raw_rm::<T>(
             &headers,
             resp,
