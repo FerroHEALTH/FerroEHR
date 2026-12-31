@@ -83,6 +83,15 @@ How to move a running deployment to a new release, and how long a release is sup
   a professional. A document that names its clinician as a performer is right as it is.
   The query misses a system whose identifier has no type; ask for that one by its issuer. It
   also misses a version that a later one has replaced.
+- **With an identity feed, upgrade FerroEHR before FerroPIX v0.0.80, and retry what v6.0.0-rc21
+  refused.** When a steward took two patients apart, v6.0.0-rc21 refused the message as
+  `pseudonym-held`, and the record they shared went on opening by the first one's number.
+  Stop every server of v6.0.0-rc21 before the first newer one starts. Then run
+  `ferroehr pmir list --operator <name>`, and retry each message refused as `pseudonym-held`,
+  the oldest first: `ferroehr pmir retry <id> --operator <name>`. **Until you do, such a
+  record still shows one patient's results at the other.** Afterwards the list names the
+  records that wait for a steward:
+  [a record in doubt](installation/config-integrations.md#a-record-in-doubt).
 - **Before you upgrade to v6.0.0-rc21, save your ADL 1.4 sources.** From that release on
   no address answers the source of a stored ADL 1.4 archetype. While the old release still
   runs, `GET {extensions}/definition/archetype/adl1.4` lists them and `GET

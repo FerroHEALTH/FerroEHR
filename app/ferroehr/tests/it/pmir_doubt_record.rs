@@ -199,6 +199,7 @@ async fn a_record_that_turns_out_to_be_an_erased_patients_is_still_to_erase() {
     assert_eq!(to_do().await, "still-to-erase");
 
     svc.admin_ehr_delete(two.ehr).await.expect("erased");
+    svc.settle_records_in_doubt().await.expect("settled");
     assert_eq!(kept(&db.pool(), &two.doubtful).await, 0);
 }
 

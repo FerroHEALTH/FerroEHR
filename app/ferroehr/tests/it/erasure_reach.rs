@@ -68,6 +68,10 @@ const NOT_OF_AN_EHR: &[(&str, &str)] = &[
     ("instance", "a server process"),
     ("policy_register", "the policies in force"),
     ("policy_revision", "a counter"),
+    (
+        "record_doubt",
+        "a pseudonym in question; goes with the question of the party domain",
+    ),
     ("retention_policy", "a definition"),
     ("stored_query", "a definition"),
     ("template_ref", "a definition"),
@@ -202,7 +206,11 @@ const OF_THE_PERSON: &[&str] = &[
      VALUES ($1, gen_random_uuid(), '{(,)}', gen_random_uuid(), 'local', 'parent', \
          'urn:example', 'two')",
     "INSERT INTO party.scim_contact_erasure (party_id, erased_at) VALUES ($1, now())",
-    "INSERT INTO party.pmir_identity (pix_id, person_id) VALUES ('theirs', $1), ('another', NULL)",
+    "INSERT INTO party.pmir_identity (pix_id, person_id, announced) \
+     VALUES ('theirs', $1, '[[\"patients\", \"subject-of-8686\"]]'), ('another', NULL, '[]')",
+    "INSERT INTO party.pmir_question (id, namespace, value, state, patients, since, stated) \
+     SELECT gen_random_uuid(), 'patients', b.subject_id, 'open', '{theirs}', now(), true \
+     FROM party.binding_record_subject b WHERE b.holder_id = $1 AND b.ordinal = 900",
     "INSERT INTO party.pmir_message (message_id, issuer, client_id, state, reason, identities, events) \
      SELECT 'refused', 'an issuer', 'a client', 'refused', 'contested', '{theirs}', \
          jsonb_build_array(jsonb_build_object('kind', 'update', 'id', 'theirs', 'identifiers', \

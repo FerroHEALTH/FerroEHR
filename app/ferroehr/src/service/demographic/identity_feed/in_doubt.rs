@@ -6,8 +6,9 @@
 //!
 //! The questions stand in the party store ([`super::question`]). The party store is
 //! read first and the clinical store written after it, never both at once, so each
-//! message that changes a question is followed by a look, and so is every start and
-//! every round of the applier. No specification governs it: our own design.
+//! message that changes a question is followed by a look, and so is the erasure of a party,
+//! every start and every round of the applier, which also sees what the erasure of an EHR
+//! leaves behind. No specification governs it: our own design.
 
 use std::collections::{BTreeMap, BTreeSet};
 
