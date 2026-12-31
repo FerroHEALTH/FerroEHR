@@ -422,6 +422,61 @@ async fn a_single_ehr_query_scans_each_of_its_ctes_once() {
     }
 }
 
+/// The indexes that find the rows of one version by its uid or its key.
+const KEYS: [&str; 4] = [
+    "idx_version_hot_uid",
+    "version_hot_pkey",
+    "pk_vo_head",
+    "node_hot_pkey",
+];
+
+/// A composition named by its uid within its EHR is read by its keys, whatever
+/// plan the connection keeps: no other version, head or root of the record is read (#8876).
+#[tokio::test]
+async fn a_composition_by_its_uid_reads_nothing_else_of_its_ehr() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
+    let ehr = Box::pin(seeded(&svc, &pool)).await;
+    let uid: String = sqlx::query_scalar(
+        "SELECT v.vo_id::text || '::' || v.creating_system_id || '::1' \
+         FROM clinical.version_hot v JOIN clinical.vo_head h USING (vo_id) \
+         WHERE h.ehr_id = $1 AND h.kind = 'COMPOSITION' AND h.trunk_head_sys_version = 1 \
+         ORDER BY v.vo_id DESC LIMIT 1",
+    )
+    .bind(ehr.0)
+    .fetch_one(&pool)
+    .await
+    .expect("a composition of one version");
+    let within = format!(
+        "FROM EHR e[ehr_id/value='{}'] CONTAINS COMPOSITION c",
+        ehr.0
+    );
+    for aql in [
+        format!("SELECT c {within} WHERE c/uid/value = '{uid}'"),
+        format!("SELECT c/name/value {within} WHERE c/uid/value = '{uid}' AND c/name/value != ''"),
+    ] {
+        let prepared = aql_sql_with(&aql, &Params::default(), Vec::new(), None);
+        for mode in MODES {
+            let mut tx = crate::storage_plans::explain_tx(&pool).await;
+            let plan = explain_prepared(&mut tx, &prepared, mode).await;
+            tx.rollback().await.expect("roll the explain back");
+            let read: Vec<String> = ["version", "vo_head", "node"]
+                .iter()
+                .flat_map(|relation| read_scans(&plan, relation))
+                .collect();
+            let elsewhere: Vec<&String> = read
+                .iter()
+                .filter(|scan| !KEYS.iter().any(|key| scan.ends_with(key)))
+                .collect();
+            assert!(
+                !read.is_empty() && elsewhere.is_empty(),
+                "{mode}: {aql}\nreads more than the composition: {elsewhere:?} of {read:?}"
+            );
+        }
+    }
+}
+
 /// The scans of `relation` a plan ran once or more, as `relation index`
 /// lines.
 fn read_scans(plan: &Value, relation: &str) -> Vec<String> {
