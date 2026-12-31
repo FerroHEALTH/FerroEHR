@@ -124,7 +124,7 @@ impl Images {
 #[tokio::test]
 async fn an_image_is_named_by_a_client_that_reads_the_template_of_its_document() {
     let images = Images::new().await;
-    let first = format!("user/composition-{FIRST}.cruds");
+    let first = format!("{CREATE} user/composition-{FIRST}.cruds");
     images
         .assert_named_by_its_readers(
             &first,
@@ -161,7 +161,7 @@ async fn a_client_that_reads_nothing_names_no_image() {
 #[tokio::test]
 async fn an_image_in_the_view_of_an_attestation_is_judged_as_one_in_a_document() {
     let images = Images::new().await;
-    let first = format!("user/composition-{FIRST}.cruds");
+    let first = format!("{CREATE} user/composition-{FIRST}.cruds");
     images
         .assert_named_by_its_readers(
             &first,

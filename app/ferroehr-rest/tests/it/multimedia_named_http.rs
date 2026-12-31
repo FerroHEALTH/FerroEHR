@@ -37,7 +37,7 @@ fn at(mut value: Value, uri: &str) -> Value {
 }
 
 /// The refusal of `headers` and the problem `said` without what differs for each
-/// request: its time, its id, and `uri`, which it names.
+/// request: its time, its id in the headers and in the body, and `uri`, which it names.
 pub(crate) fn refusal(headers: &HeaderMap, said: &str, uri: &str) -> (HeaderMap, Value) {
     let mut problem: Value = serde_json::from_str(&said.replace(uri, "it")).expect("a problem");
     let request = problem
@@ -46,12 +46,15 @@ pub(crate) fn refusal(headers: &HeaderMap, said: &str, uri: &str) -> (HeaderMap,
     assert!(request.is_some(), "a problem names its request: {said}");
     let mut headers = headers.clone();
     headers.remove(header::DATE);
+    let id = headers.remove("x-request-id");
+    assert!(id.is_some(), "an answer names its request: {headers:?}");
     (headers, problem)
 }
 
-/// The image named by `uri` alone.
+/// The image named by `uri` and its length, without its bytes.
 pub(crate) fn named(uri: &str) -> Value {
     let mut value = at(image(), uri);
+    value["size"] = json!(THRESHOLD * 2);
     if let Some(members) = value.as_object_mut() {
         members.remove("data");
     }
