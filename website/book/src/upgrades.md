@@ -141,6 +141,11 @@ How to move a running deployment to a new release, and how long a release is sup
   Have the Registry send the patients of a message still listed as `contested` again, or
   retry it with `ferroehr pmir retry <id> --operator <name>`. A retry of one that a later
   message overtook answers with a conflict: settle that one.
+- **With an identity feed from FerroPIX, look whether it brings pseudonyms.** FerroPIX sends them,
+  and the word that one is in question, only to a client named in the domain's
+  `subscriber_client_ids`, which is empty by default. Name FerroEHR's client there after this
+  upgrade, in the console of FerroPIX or over its operator API: a changed configuration file does
+  not reach a domain it holds already ([`[pix]`](installation/config-integrations.md#pix)).
 - **First in v6.0.0-rc22: look at the provisional professionals once**, if you allow
   `create_at_login`. A professional is created at the first login only by a grant that names
   who they are ([Just-in-time admission](policy-examples.md#just-in-time-admission)).

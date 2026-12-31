@@ -12,8 +12,8 @@
 use sqlx::PgConnection;
 
 use super::super::super::body::{SubjectRef, declares, named};
-use super::super::super::plan;
 use super::super::super::{ChangeKind, FeedEvent, Refusal, owner};
+use super::super::super::{plan, question};
 use super::super::ApplyError;
 use super::Work;
 
@@ -31,8 +31,14 @@ impl Work<'_> {
         tx: &mut PgConnection,
         told: &[FeedEvent],
     ) -> Result<(), ApplyError> {
-        self.give_up(tx, told).await?;
+        self.held = question::hold(tx, told).await?;
+        self.give_up(tx).await?;
         self.undoings(tx).await?;
+        // NOTE: our own design (#8865), the merge records where a pseudonym came from, and the word held
+        // says whose it is, which may be newer; it can be judged once the two stand apart.
+        if self.undid {
+            self.give_up(tx).await?;
+        }
         let events = &{ self.message }.events;
         let (deleted, others): (Vec<&FeedEvent>, Vec<&FeedEvent>) = events
             .iter()

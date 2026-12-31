@@ -110,6 +110,7 @@ config:
     - namespace: "$K8S_PIX_CLINICAL"
       name: "Probe clinical domain"
       consumer_client_ids: [$K8S_PIX_CONSUMER]
+      subscriber_client_ids: [$K8S_PIX_CONSUMER]
 extraContainers:
   - name: issuer
     image: $K8S_MACHINES_IMAGE

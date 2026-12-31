@@ -3,8 +3,8 @@
   "@id": "https://ferroehr.eu/vex/postgres-os-packages",
   "author": "Cadasto B.V.",
   "role": "vendor",
-  "timestamp": "2026-12-30T20:00:00Z",
-  "version": 36,
+  "timestamp": "2026-12-31T16:00:00Z",
+  "version": 37,
   "tooling": "hand-authored; see security/vex/README.md",
   "statements": [
     {
@@ -4683,6 +4683,42 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
       "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-162312: SQLite through 3.55.0 reads past a heap buffer in json_each, json_tree, jsonb_each and jsonb_tree, because jsonEachFilter() does not check an allocation. Whoever can execute SQL and lower PRAGMA hard_heap_limit can read heap memory of the process (trixie 3.46.1-7+deb13u2: unfixed, a minor issue without a DSA). SQLite fixed it in check-in 338ac7843fa075d3, which no release of SQLite up to 3.55.0 holds. In the image built from main (sha256:49676609f3157ceca51344dcdffb12ad93060e5f90a0f8bb3bf3275740da4bcf, both architectures, every file of every layer read on 2026-12-30) the only library naming libsqlite3.so.0 is liblastlog2, and the only program naming liblastlog2 is lslogins; gpg and keyboxd, which name it in the base image, are purged. Nothing in the image runs lslogins, login, su or lastlog2: the entrypoint starts PostgreSQL through gosu, and PostgreSQL does not link SQLite. SQLite never opens a database or parses SQL text in this image, so the defective code never runs."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-162442"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libsqlite3-0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-162442, and SQLite check-in a920708e936e798a: sqlite3ExprCodeGeneratedColumn() counts a chain of generated columns without the depth of each expression, so whoever can define a table or supply a database file can exhaust the stack and crash the process (trixie 3.46.1-7+deb13u2: listed as vulnerable, unfixed). In the image built from main (sha256:86547415569844c94419fb0b830e65616e9c87ea65339509e3b8f17c734899c0, both architectures) every layer that installs a package is the one of the image read on 2026-12-26 (sha256:f239174d1d4402d8baf6f2ad19a129cc98773b155f374a9d7534ee11444a9172), compared by digest on 2026-12-31, and the layer that purges gpg removes the same files as in the image of 2026-12-29 (sha256:862383fd56d9d8be8f6f35ef7711c697a9dec4e4b3f697a3e604115ca9a76d93). By the package list of the image only liblastlog2-2 depends on libsqlite3-0, and only util-linux on liblastlog2-2. The only library naming libsqlite3.so.0 there is liblastlog2, and the only program naming liblastlog2 is lslogins. Nothing in the image runs lslogins, login, su or lastlog2: the entrypoint starts PostgreSQL through gosu, and PostgreSQL does not link SQLite. SQLite never opens a database or parses SQL text in this image, so the defective code never runs."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-162672"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libsqlite3-0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-162672, and SQLite check-in 072c06af7c7b17bb: tabIsReadOnly() lets a trigger that a foreign key cascade of a virtual table fires write to a shadow table in defensive mode, so whoever can create tables and triggers can change the index data of FTS4, FTS5 or R-Tree (trixie 3.46.1-7+deb13u2: listed as vulnerable, unfixed). In the image built from main (sha256:86547415569844c94419fb0b830e65616e9c87ea65339509e3b8f17c734899c0, both architectures) every layer that installs a package is the one of the image read on 2026-12-26 (sha256:f239174d1d4402d8baf6f2ad19a129cc98773b155f374a9d7534ee11444a9172), compared by digest on 2026-12-31, and the layer that purges gpg removes the same files as in the image of 2026-12-29 (sha256:862383fd56d9d8be8f6f35ef7711c697a9dec4e4b3f697a3e604115ca9a76d93). By the package list of the image only liblastlog2-2 depends on libsqlite3-0, and only util-linux on liblastlog2-2. The only library naming libsqlite3.so.0 there is liblastlog2, and the only program naming liblastlog2 is lslogins. Nothing in the image runs lslogins, login, su or lastlog2: the entrypoint starts PostgreSQL through gosu, and PostgreSQL does not link SQLite. SQLite never opens a database or parses SQL text in this image, so the defective code never runs."
     }
   ]
 }

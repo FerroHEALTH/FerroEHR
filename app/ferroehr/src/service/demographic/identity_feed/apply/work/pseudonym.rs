@@ -276,21 +276,21 @@ impl Work<'_> {
         Ok(())
     }
 
-    /// Takes each pseudonym whose patient the Registry changed, by what `told` says or
-    /// what is held already, off every `PERSON` that is not its patient's, and out of
-    /// the merges that stand, whose undoing would give it back.
+    /// Takes each pseudonym whose patient the Registry changed, as it is held, off every
+    /// `PERSON` that declares it by now and is not its patient's, and out of the merges
+    /// that stand, whose undoing would give it back.
     ///
     /// # Errors
     /// A failure of the reads.
-    pub(super) async fn give_up(
-        &mut self,
-        tx: &mut PgConnection,
-        told: &[FeedEvent],
-    ) -> Result<(), ApplyError> {
-        let held = question::hold(tx, told).await?;
-        for one in &held {
+    pub(super) async fn give_up(&mut self, tx: &mut PgConnection) -> Result<(), ApplyError> {
+        for one in self.held.clone() {
             let subject = std::slice::from_ref(&one.subject);
-            for declarer in plan::declared_astray(tx, one).await? {
+            let declarers: Vec<Uuid> = self
+                .declarers(tx, &one.pseudonym())
+                .await?
+                .into_iter()
+                .collect();
+            for declarer in plan::declared_astray(tx, &one, &declarers).await? {
                 self.take_off(declarer, subject).await?;
                 if let Some(person) = self.person(declarer).await? {
                     person.removes = true;
@@ -310,7 +310,6 @@ impl Work<'_> {
                 .await?;
             }
         }
-        self.held = held;
         Ok(())
     }
 
