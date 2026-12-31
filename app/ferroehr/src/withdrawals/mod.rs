@@ -19,3 +19,4 @@ pub mod journal;
 mod now;
 pub mod restore;
 pub mod store;
+pub mod watched;
