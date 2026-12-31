@@ -36,6 +36,7 @@ use crate::service::FerroEhrService;
 use crate::storage::access_facts::Unread;
 use crate::storage::ehr_repo::{Restriction, restriction_and_revision};
 use crate::storage::version_repo::folder::current_body;
+use crate::storage::version_repo::import::lock_containers;
 use crate::system_log::access_context::access_delay_enforced_on;
 use crate::system_log::event::{AuditEvent, EventActionCode};
 use crate::versioning::Kind;
@@ -209,6 +210,7 @@ impl FerroEhrService {
         // The query judged each of these without its subject, which its objects are compared by.
         for (ehr_id, entry) in self.ehr_access_entries(&unsettled).await? {
             if entry.settings.is_some() {
+                access.mark_stale(ehr_id);
                 return Err(ServiceError::access_refreshing());
             }
             access.judge_ehr(ehr_id, &entry).await?;
@@ -300,6 +302,11 @@ impl FerroEhrService {
         if !changes.iter().any(|(_, change)| folder(change)) {
             return Ok((records, None));
         }
+        // The wait for another writer ends before the settings the set is judged by are read.
+        let objects = changes
+            .iter()
+            .filter_map(|(_, change)| change.target_vo_id());
+        lock_containers(&mut *conn, objects).await?;
         let found = restriction_and_revision(&mut *conn, ehr_id).await?;
         ensure_settings_held(ehr_id, &found)?;
         let settles = |change: &Change| matches!(change.kind(), Kind::EhrAccess | Kind::EhrStatus);

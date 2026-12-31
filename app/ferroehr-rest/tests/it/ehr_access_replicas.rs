@@ -77,7 +77,7 @@ async fn replica(pool: &PgPool, listening: bool) -> (Arc<FerroEhrService>, Route
 }
 
 /// Waits until `holds`, at most ten seconds, naming `what` on a timeout.
-async fn wait_until(holds: impl Fn() -> bool, what: &str) {
+pub(crate) async fn wait_until(holds: impl Fn() -> bool, what: &str) {
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
     while !holds() {
         assert!(std::time::Instant::now() < deadline, "{what}: timed out");
@@ -250,7 +250,7 @@ fn consent() -> Value {
 
 /// Stops the notifications of a change to any EHR's settings, as the database
 /// owner: the state of a replica whose notification has not arrived yet.
-async fn unnotified(pool: &PgPool) {
+pub(crate) async fn unnotified(pool: &PgPool) {
     sqlx::raw_sql(
         "ALTER TABLE clinical.access_settings DISABLE TRIGGER tg_access_settings_notify; \
          ALTER TABLE clinical.access_class DISABLE TRIGGER tg_access_class_notify",
@@ -519,7 +519,7 @@ async fn a_settings_store_that_cannot_answer_is_503() {
 }
 
 /// Whether the test database has a backend waiting on a lock of `locktype`.
-async fn waiting_on(pool: &PgPool, locktype: &str) -> bool {
+pub(crate) async fn waiting_on(pool: &PgPool, locktype: &str) -> bool {
     sqlx::query_scalar(
         "SELECT EXISTS (SELECT FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid \
          WHERE NOT l.granted AND l.locktype = $1 AND a.datname = current_database())",

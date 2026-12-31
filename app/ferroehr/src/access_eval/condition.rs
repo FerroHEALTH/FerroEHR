@@ -587,10 +587,16 @@ impl RequestAccess {
             %ehr_id,
             "a read found the EHR's access settings newer than this replica's copy; refused"
         );
+        self.mark_stale(ehr_id);
+        true
+    }
+
+    /// Marks this replica's copy of `ehr_id` as other than the store, so the next
+    /// request reads it anew.
+    pub fn mark_stale(&self, ehr_id: EhrId) {
         if let Some(stale) = &self.stale {
             stale.mark(ehr_id);
         }
-        true
     }
 
     /// Notes `seen`, the revision of `ehr_id` a read of this request found

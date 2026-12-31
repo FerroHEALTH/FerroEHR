@@ -16,6 +16,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use axum::Router;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
+use ferroehr::policy_register::listen::{Listened, Listeners};
 use ferroehr_ext::multimedia::blob::BlobKey;
 use http::StatusCode;
 use serde_json::{Value, json};
@@ -23,6 +24,7 @@ use serde_json::{Value, json};
 use crate::access_directory_http::{contribute_directory, folder, import_directory, shape, write};
 use crate::access_restriction_http::{commit as stored, ehr, mark, send};
 use crate::common::{self, BASE, EXT};
+use crate::ehr_access_replicas::{unnotified, wait_until, waiting_on};
 use crate::multimedia_named_http::named;
 use crate::multimedia_readable_http::{app_with, change, commit, document};
 use crate::multimedia_spool_http::{THRESHOLD, media, raw};
@@ -33,6 +35,9 @@ type Armed = Arc<Mutex<Option<(Router, String, String)>>>;
 /// An EHR with three documents and a directory that names all three.
 struct Moving {
     _db: testkit::TestDb,
+    pool: sqlx::PgPool,
+    /// The service's listener for changed settings, not yet connected.
+    listened: Arc<Listened>,
     app: Router,
     ehr: String,
     /// A document the caller reads throughout.
@@ -73,8 +78,12 @@ impl Moving {
                 }
             }
         };
-        let (db, _pool, app, engine) =
-            Box::pin(app_with(|svc| svc.with_before_objects_judged_seam(step))).await;
+        let mut listened = None;
+        let (db, pool, app, engine) = Box::pin(app_with(|svc| {
+            listened = Some(Arc::clone(svc.ehr_access_listened()));
+            svc.with_before_objects_judged_seam(step)
+        }))
+        .await;
         let ehr = ehr(&app).await;
         let (read, moved, other) = (
             stored(&app, &ehr).await,
@@ -87,6 +96,8 @@ impl Moving {
         let uri = engine.store().uri_for(&BlobKey::of(&raw(THRESHOLD * 2)));
         Self {
             _db: db,
+            pool,
+            listened: listened.expect("the service was built"),
             app,
             ehr,
             read,
@@ -238,6 +249,77 @@ async fn a_query_for_a_directory_is_asked_for_again() {
 async fn an_import_of_a_directory_is_judged_by_the_new_settings() {
     let notices = Moving::new().await.imported_without_references().await;
     assert!(notices.contains("references-dropped=1"), "{notices}");
+}
+
+/// A CONTRIBUTION waits for the directory behind another writer, and a document is
+/// restricted meanwhile: the set is judged by the settings from after the wait.
+#[tokio::test]
+async fn a_contribution_that_waited_for_the_directory_goes_by_the_settings_after_it() {
+    let moving = Moving::open().await;
+    let key = moving.directory.split("::").next().expect("an object id");
+    let mut writer = moving.pool.begin().await.expect("the other writer");
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(key)
+        .execute(&mut *writer)
+        .await
+        .expect("the lock of the directory");
+    let sent = folder("renamed", &[&moving.read], &[]);
+    let (app, ehr, preceding) = (
+        moving.app.clone(),
+        moving.ehr.clone(),
+        moving.directory.clone(),
+    );
+    let request =
+        tokio::spawn(
+            async move { contribute_directory(&app, &ehr, &preceding, &sent, None).await },
+        );
+    for _ in 0..1000 {
+        if waiting_on(&moving.pool, "advisory").await {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert!(
+        waiting_on(&moving.pool, "advisory").await,
+        "the CONTRIBUTION waits for the directory"
+    );
+    mark(&moving.app, &moving.ehr, Some(&moving.moved), false).await;
+    writer.rollback().await.expect("the other writer ends");
+    let (status, _, body) = request.await.expect("the request");
+    moving.assert_asked_again((status, &body));
+}
+
+/// The settings of an EHR are gone from the store and no notification has arrived, as on
+/// a replica that is told later: the first query finds the copy old, the next one reads anew.
+#[tokio::test]
+async fn a_query_after_settings_were_removed_is_asked_for_again_once() {
+    let moving = Moving::new().await;
+    Listeners::on(
+        (*moving.pool.connect_options()).clone(),
+        &[Arc::clone(&moving.listened)],
+    )
+    .spawn();
+    wait_until(|| moving.listened.is_listening(), "the listener connects").await;
+    let (status, body) = moving.directory_read().await;
+    assert_eq!(status, StatusCode::OK, "the copy is filled: {body}");
+    unnotified(&moving.pool).await;
+    sqlx::query("DELETE FROM clinical.access_settings WHERE ehr_id = $1::uuid")
+        .bind(&moving.ehr)
+        .execute(&moving.pool)
+        .await
+        .expect("the settings are removed");
+    let q = json!({ "q": "SELECT f FROM EHR e CONTAINS FOLDER f" }).to_string();
+    let path = format!("{BASE}/query/aql");
+    let ask = || {
+        let body = Some(("application/json", q.clone()));
+        send(&moving.app, "POST", &path, "clinician", None, body)
+    };
+    let (status, body) = ask().await;
+    moving.assert_asked_again((status, &body));
+
+    let (status, body) = ask().await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains(&moving.other), "{body}");
 }
 
 /// Of the three references that went it counts the two the caller still reads.
