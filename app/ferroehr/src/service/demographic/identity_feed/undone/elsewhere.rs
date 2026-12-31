@@ -58,6 +58,7 @@ impl FerroEhrService {
                 // move, and the document stays with the undecided.
                 let (became, _, _) = parse_object_version_id(version).ok()?;
                 let decided = Decided {
+                    decided_by: None,
                     decision: "move".to_owned(),
                     reason: reason.to_owned(),
                     by: source::name(&deletion.committer).unwrap_or(deletion.system_id),

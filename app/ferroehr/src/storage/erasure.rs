@@ -63,10 +63,9 @@ pub async fn lock_objects(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), 
 /// more statement for every EHR. A move into an erased EHR, one that stopped half way too,
 /// stays decided in every record its document passed, unnamed, which empties the document
 /// there (`moved_document_erased`) and names it for the journal. The move of one that went on
-/// to an EHR that stays names that EHR from then on (`moved_through`) and has ended, unless it
-/// came back into an erased one, whose document it is then. The
-/// statement also writes the deletion register, reads whether the journal takes a line and
-/// whether a restriction is in force, and answers the commit audits.
+/// to an EHR that stays, and into no erased one after, names that EHR (`moved_through`).
+/// The statement also writes the deletion register, reads whether the journal takes a line
+/// and whether a restriction is in force, and answers the commit audits.
 macro_rules! delete_ehrs {
     () => {
         // NOTE: our own design (#8670), an EHR restored and erased again has its row; ON CONFLICT
