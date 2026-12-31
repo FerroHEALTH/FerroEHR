@@ -22,19 +22,24 @@ use crate::storage::version_repo::gate::Gate;
 use crate::versioning::change::precondition::closed_error;
 use crate::versioning::contribution::PlannedVersion;
 
-/// `notices` of `ehr_id` as the running request is told them: a caller whom a
-/// justification admits, an emergency among them, learns of no doubt (#8840).
+/// `notices` of `ehr_id` as the running request that reads it is told them.
 ///
-/// No openEHR spec governs it: our own design.
+/// Of a doubt learns who may read the EHR, and not by a justification, an emergency among
+/// them (#8840): a look-up by the subject also names an EHR to who may not read it. No
+/// openEHR spec governs it: our own design.
 pub(super) fn told(ehr_id: EhrId, notices: RecordNotices) -> RecordNotices {
     RecordNotices {
-        in_doubt_since: doubt_told(ehr_id, notices.in_doubt_since),
+        in_doubt_since: doubt_told(ehr_id, notices.in_doubt_since).filter(|_| {
+            current()
+                .and_then(|access| access.verdict(ehr_id))
+                .is_none_or(|verdict| verdict.outcome(&Item::Ehr) == Outcome::Admit)
+        }),
         ..notices
     }
 }
 
-/// `since` as the running request on `ehr_id` is told of the doubt, by the rule of
-/// [`told`].
+/// `since` as the running request that writes into `ehr_id` is told of the doubt: not when
+/// a justification admits its caller.
 pub(in crate::service) fn doubt_told(
     ehr_id: EhrId,
     since: Option<jiff::Timestamp>,
