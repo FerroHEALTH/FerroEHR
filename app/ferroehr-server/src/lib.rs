@@ -23,7 +23,6 @@ use ferroehr::db::domain::DomainPools;
 use ferroehr::extensions::outbox::{self, OutboxGate};
 use ferroehr::ids::EhrId;
 use ferroehr::manufacturer::MANUFACTURER;
-use ferroehr::party_binding::grants::live::relays::RelayGrantsHealth;
 use ferroehr::report::Report;
 use ferroehr::service::definition::lineage::ArchetypeLineageHealth;
 use ferroehr::service::ehr_index::provider::EhrIndexProvider;
@@ -952,15 +951,7 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
     )
     .await;
 
-    indicators.push(Arc::new(indicators::PolicyListenersHealth::new(
-        service.policy_listeners(),
-    )));
-    indicators.push(Arc::new(RelayGrantsHealth::new(Arc::clone(
-        service.grants(),
-    ))));
-    indicators.push(Arc::new(indicators::LogRetentionHealth::new(Arc::clone(
-        service.access_policy(),
-    ))));
+    indicators.extend(policy::health(&service));
     // The listeners, the access copies and the audit drain, read at each
     // collection (#5591).
     let meter = telemetry.telemetry().meter(telemetry::metrics::SCOPE);
