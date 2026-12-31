@@ -19,6 +19,7 @@ use axum::response::{IntoResponse, Response};
 use http::StatusCode;
 
 use crate::api::RequestParts;
+use crate::extensions::access::authn::attested;
 use crate::overview::error::RestError;
 
 use super::response::{self, QueryScope};
@@ -28,6 +29,7 @@ use crate::overview::params::query_param;
 use crate::state::AppState;
 use ferroehr::system_log::event::EntryScope;
 use ferroehr::telemetry::stage::Stage;
+use openehr_its::rest::runtime::ApiError;
 
 /// The execution path of one query operation.
 #[derive(Debug, Clone, Copy)]
@@ -103,6 +105,16 @@ pub(crate) async fn serve(
         }
         Err(error) => return Err(error),
     };
+    // NOTE: our own design (#8857), an empty answer would read as a record that holds nothing,
+    // while the caller held no record by a number of more than one patient.
+    if outcome.served_rows == 0 && outcome.log_read.is_none() && attested::shares_its_number() {
+        let refused = RestError::from(ApiError::Forbidden(attested::SHARED_NUMBER.to_owned()));
+        return Ok(refused_naming_its_ehr(
+            &parts,
+            refused,
+            EntryScope::ByDomain,
+        ));
+    }
 
     let mut resp = {
         let _stage = negotiate::off_the_pool(Stage::Encode);

@@ -121,6 +121,29 @@ pub(super) async fn is_claimed(
     .await?)
 }
 
+/// Whether the Registry states the number `value` of the domain `issuer` for a patient
+/// beside the one it is of here, or for two who wait for it.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(in crate::service) async fn is_of_more_than_one(
+    conn: &mut PgConnection,
+    issuer: &str,
+    value: &str,
+) -> Result<bool, StorageError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM pmir_number_claim c WHERE c.issuer = $1 AND c.value = $2 \
+            AND (EXISTS (SELECT FROM binding_patient_identifier b WHERE b.issuer = c.issuer \
+                    AND b.value = c.value AND b.lifecycle_state IN ('532', '553')) \
+              OR EXISTS (SELECT FROM pmir_number_claim o WHERE o.issuer = c.issuer \
+                    AND o.value = c.value AND o.pix_id <> c.pix_id)))",
+    )
+    .bind(issuer)
+    .bind(value)
+    .fetch_one(&mut *conn)
+    .await?)
+}
+
 /// Makes the claims of the patients `named` those of `claims`: one that stands already
 /// keeps its time, and an erased patient has none.
 ///

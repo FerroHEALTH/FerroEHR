@@ -636,3 +636,63 @@ async fn under_pixm_a_contact_points_request_makes_no_pix_call() {
         "no request of a contact point waits on the PIX Manager"
     );
 }
+
+/// What a caller is told whose number is one of more than one patient.
+pub(crate) const SHARED: &str = "states this patient number for more than one patient";
+
+/// The patient index states the number `id` for each of `patients` as well.
+pub(crate) async fn stated_for(pool: &sqlx::PgPool, id: &str, patients: &[&str]) {
+    for patient in patients {
+        sqlx::query(
+            "INSERT INTO party.pmir_number_claim (id, issuer, value, identifier_type, pix_id) \
+             VALUES ($1, $2, $3, 'NI', $4)",
+        )
+        .bind(uuid::Uuid::now_v7())
+        .bind(NAMESPACE)
+        .bind(id)
+        .bind(patient)
+        .execute(pool)
+        .await
+        .expect("the claim is stored");
+    }
+}
+
+/// A contact point knows its patient by the number alone, so one the patient index states
+/// for two patients opens no record, and the answer says why, the same for every EHR it
+/// names. It ends once the index states the number for one (#8857).
+#[tokio::test]
+async fn a_contact_point_opens_no_record_by_a_number_of_two_patients() {
+    let (db, svc, app) = serve(eprescription(24)).await;
+    let mine = patient_ehr(&svc, "SYNTHETIC-1").await;
+    let theirs = patient_ehr(&svc, "SYNTHETIC-2").await;
+    let pool = db.pool();
+    stated_for(&pool, "SYNTHETIC-1", &["pix-a", "pix-b"]).await;
+    let credential = token(Some("SYNTHETIC-1"), PROVIDER, &json!({}));
+    for ehr in [&mine, &theirs] {
+        let (status, body) = send(&app, "GET", &format!("/ehr/{ehr}"), &credential, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+        assert!(body.contains(SHARED), "{body}");
+        assert!(body.contains("ERROR_EP_NOT_FOUND"), "{body}");
+        let problem: Value = serde_json::from_str(&body).expect("a problem document");
+        let said = problem["detail"].as_str().expect("a detail");
+        for hidden in [mine.as_str(), "SYNTHETIC", "pix-", "two"] {
+            assert!(!said.contains(hidden), "{hidden} is named: {said}");
+        }
+    }
+    crate::party_binding_http::refusal_rows(&pool, "refused-trc-patient-mismatch", 2).await;
+    let noted: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit.audit_event \
+         WHERE binding_detail -> 'patient-number' = '[\"shared\"]'::jsonb",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("the access log reads");
+    assert_eq!(noted, 2, "the audit says why");
+
+    sqlx::query("DELETE FROM party.pmir_number_claim")
+        .execute(&pool)
+        .await
+        .expect("the index states it for one");
+    let (status, body) = send(&app, "GET", &format!("/ehr/{mine}"), &credential, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}

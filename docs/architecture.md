@@ -2582,7 +2582,9 @@ the `PERSON` that carries the TRC identifier by issuer and value. Then the
 `PERSON`'s references
 name its EHRs. Under `local` the identifier also names the EHR whose
 `EHR_STATUS` carries it. An identifier no `PERSON`, or more than one,
-carries finds nothing, and the request is refused with `trc-patient-mismatch`.
+carries finds nothing, and the request is refused with `trc-patient-mismatch`. So does one
+with a row in `pmir_number_claim` beside its patient (`stated_patient`, #8857), here and for
+`attested_care`, since such a caller has the number alone; the refusal says why.
 So the TRC confinement makes no ITI-83 call, and an unavailable PIX Manager
 refuses no contact point. **Our own design:** the projection, the match on
 issuer and value, the refusal of an ambiguous identifier, and reaching a

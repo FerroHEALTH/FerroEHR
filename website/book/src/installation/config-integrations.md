@@ -719,6 +719,13 @@ typing error at one source. FerroEHR then applies the message without that numbe
   whoever looks the other patient up by the number gets the first one's record, so new
   documents there can be the other one's and be missing in their own. A query, a read of one
   document and a caller in an emergency are not told.
+- **A caller who has the number and nothing else gets no record by it**: a MyHealth@EU
+  [contact point](../identity-providers.md#the-myhealtheu-contact-point-route) and a
+  credential that attests care under an agreement of `attested_care`. They cannot check
+  whose record it is. The refusal says why, also in place of an empty query result, and it
+  holds for the partner of the first patient too. A carer with a stored relation, an access
+  with a justification such as an emergency, and the patients themselves reach the record as
+  before.
 - A number neither patient had here opens nobody's record while both have a `PERSON`. When
   one of them has none, it opens the other one's record, with the notice.
 - When the patient who has it is merged into another one, the survivor keeps it, with the
