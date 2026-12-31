@@ -532,6 +532,44 @@ async fn an_erasure_after_two_moves_leaves_nothing_in_either_record() {
     assert_eq!(left(&copy, &[moving.document, middle]).await, (0, 0));
 }
 
+/// The document went on to a third person before the one in the middle was erased: it is the
+/// third one's, so what stands of it elsewhere stays, also after a restore of a backup from
+/// before the moves. It goes with the third one's record.
+#[tokio::test]
+async fn an_erasure_takes_no_document_that_moved_on_to_another_person() {
+    let mut db = testkit::db().await.expect("testkit database");
+    let place = Place::new();
+    let svc = consumer(&db, true).await;
+    begun(&pool_of(&db, "clinical"), &place, "clinical").await;
+    let moving = Moving::undone(&svc).await;
+    let last = known(&svc, "C", "NAT-C").await;
+    journalled(&db, &place, "clinical").await;
+    drop(svc);
+    let copy = db.backup().await.expect("a backup");
+    let svc = consumer(&db, false).await;
+    moving.ends(&svc).await;
+    let middle = moved_on(&db, &svc, moving.both[0].ehr, last.ehr).await;
+    svc.admin_ehr_delete(moving.both[0].ehr)
+        .await
+        .expect("erased");
+    assert!(left(&db, &[moving.document]).await.0 > 0, "it is another's");
+    let to: Vec<Uuid> =
+        sqlx::query_scalar("SELECT to_ehr_id FROM clinical.undone_merge_decision WHERE vo_id = $1")
+            .bind(moving.document)
+            .fetch_all(&db.pool())
+            .await
+            .expect("the move");
+    assert_eq!(to, [last.ehr.0], "the move names whose it is");
+
+    journalled(&db, &place, "clinical").await;
+    let done = restored(&copy, &place, "clinical").await;
+    assert!(!done.contains(&Standing::Failed), "{done:?}");
+    assert_eq!(left(&copy, &[moving.document]).await.1, 1, "it stands");
+
+    svc.admin_ehr_delete(last.ehr).await.expect("erased");
+    assert_eq!(left(&db, &[moving.document, middle]).await, (0, 0));
+}
+
 /// An EHR and a party that were made and erased after the backup: the registers hold them
 /// after the replay with the time of their lines, and an extract brings neither back.
 #[tokio::test]

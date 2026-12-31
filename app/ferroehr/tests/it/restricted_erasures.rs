@@ -128,6 +128,37 @@ async fn an_erasure_of_many_stops_at_a_restriction_set_meanwhile_and_says_how_fa
     assert_eq!(stands(&svc, &[first, held]).await, [false, true]);
 }
 
+/// A move into the EHR that is written while its erasure waits for it: the erasure had seen
+/// none, so it asked for no restriction on the document and is refused.
+#[tokio::test]
+async fn an_erasure_does_not_pass_over_a_move_that_began_beside_it() {
+    let (_db, pool, svc) = repository().await;
+    let (from, to) = (create_ehr(&svc).await, create_ehr(&svc).await);
+    let document = a_document_of(&pool, from).await;
+    let mut beside = pool.begin().await.expect("a transaction");
+    sqlx::query(
+        "INSERT INTO clinical.undone_merge_decision (merge_id, ehr_id, vo_id, decision, \
+                reason, decided_by, to_ehr_id, moved_from) \
+         SELECT gen_random_uuid(), $1, $2, 'move', 'theirs', 'operator', e.id, 'a version' \
+           FROM clinical.ehr e WHERE e.id = $3 FOR KEY SHARE",
+    )
+    .bind(from.0)
+    .bind(document.0)
+    .bind(to.0)
+    .execute(&mut *beside)
+    .await
+    .expect("the move begins");
+    let (answer, ()) = tokio::join!(svc.admin_ehr_delete(to), async {
+        testkit::lock_waits::queued(&pool, 1)
+            .await
+            .expect("the erasure waits");
+        beside.commit().await.expect("the move is written");
+    });
+    let said = refused(answer);
+    assert!(said.contains("send it again"), "{said}");
+    assert_eq!(stands(&svc, &[from, to]).await, [true; 2]);
+}
+
 /// The backup has the EHR under a restriction, which was lifted before it was erased.
 #[tokio::test]
 async fn a_replay_erases_an_ehr_the_backup_has_restricted() {

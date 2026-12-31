@@ -16,7 +16,7 @@ use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::service::admin::delete::Restrictions;
 use crate::service::operator::Act;
-use crate::storage::erasure;
+use crate::storage::moved_documents;
 use crate::system_log::event::{EventActionCode, ObjectClass};
 use crate::versioning::committer::CommitterIdentity;
 use crate::withdrawals::restore::Owed;
@@ -47,7 +47,7 @@ impl FerroEhrService {
     /// How the store stands to the erasure of the content of `document`.
     pub(super) async fn document_standing(&self, document: VoId) -> Result<Standing, ServiceError> {
         let mut conn = acquire(&self.pool).await?;
-        let emptied = erasure::document_emptied(&mut conn, document).await?;
+        let emptied = moved_documents::document_emptied(&mut conn, document).await?;
         Ok(match emptied {
             None => Standing::NotInStore,
             Some(true) => Standing::AlreadyDone,

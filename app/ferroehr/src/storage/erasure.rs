@@ -33,193 +33,6 @@ pub async fn all_ehr_ids(pool: &PgPool) -> Result<Vec<EhrId>, StorageError> {
         .await?)
 }
 
-/// A document that was moved out of a record, or was to be, as it is there when the content
-/// it was moved for is erased.
-#[derive(Debug, Clone, sqlx::FromRow)]
-pub struct Moved {
-    /// The EHR it was moved from.
-    pub ehr_id: EhrId,
-    /// The document.
-    pub vo_id: VoId,
-    /// Whether it stands there still, since its move stopped before the deletion.
-    pub stands: bool,
-    /// Whether its processing or that of its EHR is restricted (GDPR Art. 18).
-    pub restricted: bool,
-    /// `EHR_STATUS.is_modifiable` of that EHR.
-    pub is_modifiable: bool,
-}
-
-/// The columns of a [`Moved`], off an `ehr` `e` and the `vo_head` `h` of the document.
-/// One that has a deleted version was deleted by its move.
-macro_rules! moved {
-    () => {
-        "e.id AS ehr_id, h.vo_id, h.lifecycle_state <> '523' AND NOT EXISTS ( \
-           SELECT 1 FROM version d WHERE d.vo_id = h.vo_id AND d.lifecycle_state = '523') \
-           AS stands, COALESCE(h.restricted_at, e.restricted_at) IS NOT NULL AS restricted, \
-         e.is_modifiable"
-    };
-}
-
-/// Locks the rows of `ehr_ids`, and of the EHRs a document was moved into them from,
-/// until the erasure ends, in one order, and answers those documents (`moved_into`).
-///
-/// A document of an EHR that is erased itself is not among them (#8693, #8711).
-///
-/// Every CONTRIBUTION holds the row of its EHR until it is committed
-/// (PostgreSQL, "Row-Level Locks": a foreign key takes `FOR KEY SHARE`), so a commit
-/// under way ends first and the statements after this one see what it wrote.
-///
-/// # Errors
-/// [`StorageError::Database`] on a driver failure.
-pub async fn lock_ehrs(
-    tx: &mut PgConnection,
-    ehr_ids: &[EhrId],
-) -> Result<Vec<Moved>, StorageError> {
-    let locked: Vec<Option<EhrId>> = sqlx::query_scalar(
-        "SELECT CASE WHEN id <> ALL($1) THEN id END FROM ehr WHERE id = ANY(ARRAY(SELECT unnest($1::uuid[]) UNION \
-           SELECT m.ehr_id FROM moved_into($1) m)) \
-         ORDER BY id FOR UPDATE",
-    )
-    .bind(ehr_ids)
-    .fetch_all(&mut *tx)
-    .await?;
-    if locked.iter().all(Option::is_none) {
-        return Ok(Vec::new());
-    }
-    moved_into(tx, ehr_ids).await
-}
-
-/// The documents that were moved into `ehr_ids` out of another EHR, over every record they
-/// passed, or that a move which stopped was to bring there.
-///
-/// # Errors
-/// [`StorageError::Database`] on a driver failure.
-async fn moved_into(
-    conn: &mut PgConnection,
-    ehr_ids: &[EhrId],
-) -> Result<Vec<Moved>, StorageError> {
-    Ok(sqlx::query_as(concat!(
-        "SELECT ",
-        moved!(),
-        " FROM (SELECT DISTINCT m.vo_id FROM moved_into($1) m WHERE m.ehr_id <> ALL($1)) m \
-           JOIN vo_head h ON h.vo_id = m.vo_id JOIN ehr e ON e.id = h.ehr_id \
-         ORDER BY h.vo_id"
-    ))
-    .bind(ehr_ids)
-    .fetch_all(conn)
-    .await?)
-}
-
-/// Locks the EHR that holds the document `vo_id` until the erasure of its content ends;
-/// `None` when no EHR holds it.
-///
-/// # Errors
-/// [`StorageError::Database`] on a driver failure.
-pub async fn lock_document(
-    tx: &mut PgConnection,
-    vo_id: VoId,
-) -> Result<Option<Moved>, StorageError> {
-    sqlx::query(
-        "SELECT FROM ehr WHERE id = (SELECT ehr_id FROM vo_head WHERE vo_id = $1) FOR UPDATE",
-    )
-    .bind(vo_id)
-    .execute(&mut *tx)
-    .await?;
-    Ok(sqlx::query_as(concat!(
-        "SELECT ",
-        moved!(),
-        " FROM vo_head h JOIN ehr e ON e.id = h.ehr_id WHERE h.vo_id = $1"
-    ))
-    .bind(vo_id)
-    .fetch_optional(tx)
-    .await?)
-}
-
-/// Whether the content of the document `vo_id` was erased with the EHR it was moved to;
-/// `None` when no EHR holds the document.
-///
-/// # Errors
-/// [`StorageError::Database`] on a driver failure.
-pub async fn document_emptied(
-    conn: &mut PgConnection,
-    vo_id: VoId,
-) -> Result<Option<bool>, StorageError> {
-    Ok(sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM undone_merge_decision u WHERE u.ehr_id = h.ehr_id \
-            AND u.vo_id = h.vo_id AND u.decision = 'leave' AND u.moved_from IS NOT NULL) \
-           FROM vo_head h WHERE h.vo_id = $1",
-    )
-    .bind(vo_id)
-    .fetch_optional(conn)
-    .await?)
-}
-
-/// Takes every version of `standing`, documents whose move stopped before their deletion,
-/// for what the move was to bring: one that was committed since is of the same document.
-///
-/// # Errors
-/// [`StorageError::Database`] on a driver failure.
-pub async fn whole_documents(tx: &mut PgConnection, standing: &[VoId]) -> Result<(), StorageError> {
-    if standing.is_empty() {
-        return Ok(());
-    }
-    sqlx::query(
-        "UPDATE undone_merge_decision u \
-            SET moved_from = v.vo_id::text || '::' || v.creating_system_id || '::' \
-                || v.trunk_version::text || CASE WHEN v.branch_number = 0 THEN '' \
-                   ELSE '.' || v.branch_number::text || '.' || v.branch_version::text END \
-           FROM vo_head h JOIN version v ON v.tier = h.tier AND v.vo_id = h.vo_id \
-                AND v.sys_version = h.head_sys_version \
-          WHERE u.vo_id = ANY($1) AND u.vo_id = h.vo_id AND u.decision = 'move'",
-    )
-    .bind(standing)
-    .execute(tx)
-    .await?;
-    Ok(())
-}
-
-/// Erases the content of the document `moved` in the record it was moved from, as the
-/// erasure of the EHR it went to does (`moved_document_erased`).
-///
-/// A backup from before the move knows of none, so the row that says so is written first,
-/// under the nil id: no merge of the party domain has it.
-///
-/// # Errors
-/// [`StorageError::Database`] on a driver failure.
-pub async fn empty_document(tx: &mut PgConnection, moved: &Moved) -> Result<(), StorageError> {
-    sqlx::query(
-        "INSERT INTO undone_merge_decision (merge_id, ehr_id, vo_id, decision, reason, \
-                decided_by, to_ehr_id, moved_from) \
-         SELECT '00000000-0000-0000-0000-000000000000', $1, $2, 'move', \
-                'erased with the EHR it was moved to', 'the replay after a restore', $1, \
-                v.vo_id::text || '::' || v.creating_system_id || '::' || v.trunk_version::text \
-                || CASE WHEN v.branch_number = 0 THEN '' \
-                   ELSE '.' || v.branch_number::text || '.' || v.branch_version::text END \
-           FROM version v WHERE v.vo_id = $2 \
-            AND NOT EXISTS (SELECT 1 FROM undone_merge_decision u \
-                             WHERE u.ehr_id = $1 AND u.vo_id = $2 AND u.moved_from IS NOT NULL) \
-          ORDER BY v.lifecycle_state = '523', v.sys_version DESC LIMIT 1",
-    )
-    .bind(moved.ehr_id)
-    .bind(moved.vo_id)
-    .execute(&mut *tx)
-    .await?;
-    if moved.stands {
-        whole_documents(&mut *tx, &[moved.vo_id]).await?;
-    }
-    sqlx::query(
-        "UPDATE undone_merge_decision SET decision = 'leave', \
-                done_at = COALESCE(done_at, now()), to_ehr_id = NULL, moved_to = NULL, \
-                leased_until = NULL \
-          WHERE ehr_id = $1 AND vo_id = $2 AND decision = 'move'",
-    )
-    .bind(moved.ehr_id)
-    .bind(moved.vo_id)
-    .execute(tx)
-    .await?;
-    Ok(())
-}
-
 /// Locks the head rows and the versions of `vo_ids` until the erasure ends, in one
 /// order, and no row of another object.
 ///
@@ -249,7 +62,9 @@ pub async fn lock_objects(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), 
 /// decisions on an undone merge have no foreign key into `ehr`, whose cascade is one
 /// more statement for every EHR. A move into an erased EHR, one that stopped half way too,
 /// stays decided in every record its document passed, unnamed, which empties the document
-/// there (`moved_document_erased`) and names it for the journal. It records each
+/// there (`moved_document_erased`) and names it for the journal. A document that moved on to
+/// an EHR that stays is that one's: its move names that EHR from then on
+/// (`moved_through`). It records each
 /// deleted EHR in the deletion register in the same statement, whose new row is also
 /// the note for the journal of withdrawals, and reads whether that can be written and
 /// whether a restriction of processing is in force in one of the EHRs. It answers the
@@ -274,6 +89,9 @@ macro_rules! delete_ehrs {
               w AS (DELETE FROM event_outbox_withheld w USING e WHERE w.ehr_id = e.id), \
               u AS (DELETE FROM undone_merge_decision u USING e \
                  WHERE u.ehr_id = e.id), \
+              o AS (UPDATE undone_merge_decision o SET to_ehr_id = m.to_ehr_id, \
+                 moved_to = m.moved_to FROM moved_through($1) m \
+                 WHERE o.merge_id = m.merge_id AND o.vo_id = m.vo_id), \
               f AS (UPDATE undone_merge_decision f \
                  SET decision = 'leave', done_at = COALESCE(f.done_at, now()), \
                      to_ehr_id = NULL, moved_to = NULL, leased_until = NULL \
@@ -296,7 +114,7 @@ macro_rules! delete_ehrs {
                  ) r GROUP BY r.ehr_id) \
          SELECT x.id, CASE WHEN h.refusing THEN 'refusing' WHEN EXISTS (SELECT 1 \
                  FROM restriction c WHERE c.ehr_id = ANY($1) AND c.lifted_at IS NULL) \
-                 THEN 'restricted' ELSE '' END, a.ids FROM x CROSS JOIN withdrawal_head h \
+                 THEN 'restricted' WHEN EXISTS (SELECT 1 FROM f) THEN 'moved' ELSE '' END, a.ids FROM x CROSS JOIN withdrawal_head h \
               LEFT JOIN a ON a.ehr_id = x.id"
     };
 }
@@ -324,11 +142,13 @@ pub async fn delete_ehrs(
         ehr_ids: Vec::with_capacity(rows.len()),
         commit_audits: Vec::new(),
         restricted: false,
+        moved: false,
     };
     for row in &rows {
         match row.try_get(1)? {
             "refusing" => return Err(StorageError::JournalRefuses),
-            held => deleted.restricted |= held == "restricted",
+            "restricted" => deleted.restricted = true,
+            held => deleted.moved |= held == "moved",
         }
         deleted.ehr_ids.push(row.try_get(0)?);
         let audits: Option<Vec<Uuid>> = row.try_get(2)?;
@@ -348,6 +168,8 @@ pub struct Deleted {
     /// Whether a restriction of processing was in force on one of them, or on an object in
     /// one (GDPR Art. 18).
     pub restricted: bool,
+    /// Whether a move into one of them was settled, where none was `restricted`.
+    pub moved: bool,
 }
 
 /// How many restrictions of processing are in force in `ehr_ids` and on the documents that

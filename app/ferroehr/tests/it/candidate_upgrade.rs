@@ -22,6 +22,7 @@ const ADDED_SINCE: &[&[&str]] = &[
     &[
         "DROP FUNCTION clinical.moved_document_erased_head() CASCADE",
         "DROP FUNCTION clinical.moved_into(uuid[])",
+        "DROP FUNCTION clinical.moved_through(uuid[])",
     ],
     &[
         "DROP TRIGGER contribution_events_deleted ON clinical.contribution",

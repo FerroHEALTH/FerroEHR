@@ -37,8 +37,8 @@ use crate::service::FerroEhrService;
 use crate::service::demographic::identity_feed::apply::APPLY_LOCK;
 #[cfg(feature = "multimedia")]
 use crate::storage::blob_ref;
-use crate::storage::erasure::Moved;
 use crate::storage::error::StorageError;
+use crate::storage::moved_documents::{self, Moved};
 use crate::storage::version_repo::commit::advisory_lock;
 use crate::storage::{erasure, template_repo, version_repo};
 use crate::system_log::event::{AuditEvent, EventActionCode};
@@ -286,7 +286,7 @@ impl FerroEhrService {
     pub(super) async fn erase_moved_document(&self, vo_id: VoId) -> Result<(), ServiceError> {
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await?;
-        let Some(moved) = erasure::lock_document(&mut tx, vo_id).await? else {
+        let Some(moved) = moved_documents::lock_document(&mut tx, vo_id).await? else {
             return Ok(());
         };
         #[cfg(feature = "multimedia")]
@@ -295,7 +295,7 @@ impl FerroEhrService {
         let blobs = self.want_blobs(&mut tx, &blobs).await?;
         #[cfg(not(feature = "multimedia"))]
         let blobs: Vec<String> = Vec::new();
-        erasure::empty_document(&mut tx, &moved).await?;
+        moved_documents::empty_document(&mut tx, &moved).await?;
         let records = self.moved_documents_erased(&mut tx, &[moved]).await?;
         self.commit_act_recorded(tx, records).await?;
         drop(conn);
@@ -430,7 +430,9 @@ impl FerroEhrService {
         ehr_ids: &[EhrId],
         restrictions: Restrictions,
     ) -> Result<(Vec<EhrId>, Vec<String>, Vec<AuditEvent>), ServiceError> {
-        let moved = erasure::lock_ehrs(&mut *tx, ehr_ids).await?;
+        let moved = moved_documents::lock_ehrs(&mut *tx, ehr_ids).await?;
+        let none_moved = moved.is_none();
+        let moved = moved.unwrap_or_default();
         if restrictions == Restrictions::HoldBack
             && let Some(held) = moved.iter().find(|document| document.restricted)
         {
@@ -438,7 +440,7 @@ impl FerroEhrService {
         }
         let standing = moved.iter().filter(|document| document.stands);
         let standing: Vec<VoId> = standing.map(|document| document.vo_id).collect();
-        erasure::whole_documents(&mut *tx, &standing).await?;
+        moved_documents::whole_documents(&mut *tx, &standing).await?;
         #[cfg(feature = "multimedia")]
         let blobs = self.referenced_blob_uris(&mut *tx, ehr_ids).await?;
         // Externalization is compiled out of this build, so no stored version
@@ -451,6 +453,12 @@ impl FerroEhrService {
             .map_err(held_back)?;
         if deleted.restricted && restrictions == Restrictions::HoldBack {
             return Err(held_in(ehr_ids));
+        }
+        if deleted.moved && none_moved {
+            return Err(ServiceError::conflict(
+                "the erasure removed nothing: a document was moved into the EHR while it began; \
+                 send it again",
+            ));
         }
         let removed = deleted.ehr_ids;
         erasure::delete_commit_audits(&mut *tx, &deleted.commit_audits)

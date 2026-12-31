@@ -10,8 +10,31 @@
 --
 -- Runs with search_path = clinical, ext, public.
 
+-- The moves that brought a document into one of the EHRs from where it moved on, by a move
+-- that ended, to one that is not among them: whose it is today, and as which version.
+CREATE FUNCTION moved_through(p_ehrs uuid[])
+    RETURNS TABLE (merge_id uuid, vo_id uuid, to_ehr_id uuid, moved_to text)
+    LANGUAGE sql STABLE ROWS 5
+    AS $$
+    WITH RECURSIVE n AS (
+        SELECT u.merge_id, u.vo_id, u.ehr_id, u.to_ehr_id, u.moved_to
+          FROM clinical.undone_merge_decision u
+         WHERE u.to_ehr_id = ANY (p_ehrs) AND u.done_at IS NOT NULL
+        UNION
+        SELECT n.merge_id, n.vo_id, n.ehr_id, u.to_ehr_id, u.moved_to
+          FROM n JOIN clinical.undone_merge_decision u ON u.ehr_id = n.to_ehr_id
+           AND u.vo_id::text = split_part(n.moved_to, '::', 1)
+           AND u.decision = 'move' AND u.done_at IS NOT NULL
+         WHERE n.to_ehr_id = ANY (p_ehrs))
+    SELECT n.merge_id, n.vo_id, n.to_ehr_id, n.moved_to FROM n
+     WHERE n.to_ehr_id <> ALL (p_ehrs) AND n.ehr_id <> ALL (p_ehrs)
+$$;
+REVOKE ALL ON FUNCTION moved_through(uuid[]) FROM PUBLIC;
+COMMENT ON FUNCTION moved_through(uuid[]) IS 'The moves after an undone merge whose document went on from one of the EHRs to another person, with where it is. Our own design (#8711).';
+
 -- The moves that brought a document into one of the EHRs, whether or not they ended, and
--- those that brought it into the record it was moved from. It names its table by schema
+-- those that brought it into the record it was moved from; without the documents that moved
+-- on, which are another person's. It names its table by schema
 -- and sets no search_path, so PostgreSQL inlines it into the statement that calls it.
 CREATE FUNCTION moved_into(p_ehrs uuid[])
     RETURNS TABLE (merge_id uuid, vo_id uuid, ehr_id uuid, done_at timestamptz)
@@ -20,6 +43,8 @@ CREATE FUNCTION moved_into(p_ehrs uuid[])
     WITH RECURSIVE m AS (
         SELECT u.merge_id, u.vo_id, u.ehr_id, u.done_at
           FROM clinical.undone_merge_decision u WHERE u.to_ehr_id = ANY (p_ehrs)
+           AND NOT EXISTS (SELECT 1 FROM clinical.moved_through(p_ehrs) o
+                            WHERE o.merge_id = u.merge_id AND o.vo_id = u.vo_id)
         UNION
         SELECT u.merge_id, u.vo_id, u.ehr_id, u.done_at
           FROM m JOIN clinical.undone_merge_decision u ON u.to_ehr_id = m.ehr_id
@@ -31,7 +56,7 @@ COMMENT ON FUNCTION moved_into(uuid[]) IS 'The moves after an undone merge that 
 DO $$
 BEGIN
     IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'ferroehr_clinical') THEN
-        GRANT EXECUTE ON FUNCTION moved_into(uuid[]) TO ferroehr_clinical;
+        GRANT EXECUTE ON FUNCTION moved_into(uuid[]), moved_through(uuid[]) TO ferroehr_clinical;
     END IF;
 END
 $$;
