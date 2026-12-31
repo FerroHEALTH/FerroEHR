@@ -6,11 +6,13 @@
 //! after a restore carries out an erasure that was done. No openEHR spec governs a
 //! restriction or a physical deletion: our own design.
 
+use ferroehr::db::acquire::acquire;
 use ferroehr::error::ServiceError;
 use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::admin::existence::Existence;
 use ferroehr::service::admin::recovery::Standing;
+use sqlx::Connection as _;
 use uuid::Uuid;
 
 use crate::admin_fixture::repository;
@@ -135,7 +137,8 @@ async fn an_erasure_does_not_pass_over_a_move_that_began_beside_it() {
     let (_db, pool, svc) = repository().await;
     let (from, to) = (create_ehr(&svc).await, create_ehr(&svc).await);
     let document = a_document_of(&pool, from).await;
-    let mut beside = pool.begin().await.expect("a transaction");
+    let mut conn = acquire(&pool).await.expect("a connection");
+    let mut beside = conn.begin().await.expect("a transaction");
     sqlx::query(
         "INSERT INTO clinical.undone_merge_decision (merge_id, ehr_id, vo_id, decision, \
                 reason, decided_by, to_ehr_id, moved_from) \
