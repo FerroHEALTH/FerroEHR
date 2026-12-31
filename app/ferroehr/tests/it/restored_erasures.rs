@@ -36,6 +36,7 @@ use crate::pmir_undone::{
     allow_deletions, delete, document, merge, refuse_deletions, relocate, review, undo, write,
 };
 use crate::policy_fixtures::create;
+use crate::recovery_replay::{erased, replayed_from_records};
 use crate::withdrawals::Place;
 
 const THEIRS: &str = "Written For The Other";
@@ -115,6 +116,17 @@ async fn restrict(svc: &FerroEhrService, ehr: EhrId, document: Uuid) {
         .expect("restricted");
 }
 
+/// The restrictions of processing in force on `document`.
+async fn restrictions(db: &testkit::TestDb, document: Uuid) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM clinical.restriction WHERE vo_id = $1 AND lifted_at IS NULL",
+    )
+    .bind(document)
+    .fetch_one(&db.pool())
+    .await
+    .expect("the register reads")
+}
+
 /// Two patients, a document of `a` in the record of `b`, and how far its move came.
 struct Moving {
     both: [Known; 2],
@@ -159,8 +171,32 @@ enum Backup {
     UndoneAndHeld,
     /// When the document stood in both records.
     HalfWay,
+    /// The same, with a restriction on the document.
+    HalfWayAndHeld,
     /// Once the document was moved.
     Moved,
+    /// The same, with a restriction on what is left where it was.
+    MovedAndHeld,
+}
+
+impl Backup {
+    /// Whether the document was copied by then.
+    fn copied(self) -> bool {
+        !matches!(self, Self::Undone | Self::UndoneAndHeld)
+    }
+
+    /// Whether the move had ended by then.
+    fn moved(self) -> bool {
+        matches!(self, Self::Moved | Self::MovedAndHeld)
+    }
+
+    /// Whether the document was under a restriction by then.
+    fn held(self) -> bool {
+        matches!(
+            self,
+            Self::UndoneAndHeld | Self::HalfWayAndHeld | Self::MovedAndHeld
+        )
+    }
 }
 
 /// The record a document was moved to is erased after the backup, which is replayed and,
@@ -173,27 +209,31 @@ async fn erased_after(backup: Backup) {
     let moving = Moving::undone(&svc).await;
     let theirs = [moving.document];
     let b = moving.both[1].ehr;
-    if backup == Backup::UndoneAndHeld {
-        restrict(&svc, b, moving.document).await;
-        deactivate(&svc, b).await;
-    }
-    if matches!(backup, Backup::HalfWay | Backup::Moved) {
+    if backup.copied() {
         moving.stops(&db, &svc).await;
     }
-    if backup == Backup::Moved {
+    if backup.moved() {
         moving.ends(&svc).await;
+    }
+    if backup.held() {
+        restrict(&svc, b, moving.document).await;
+    }
+    if backup == Backup::UndoneAndHeld {
+        deactivate(&svc, b).await;
     }
     journalled(&db, &place, "clinical").await;
     drop(svc);
     let mut copy = db.backup().await.expect("a backup");
     let svc = consumer(&db, false).await;
-    if backup == Backup::UndoneAndHeld {
+    if backup.held() {
         svc.lift_restriction(b, Some(VoId(moving.document)))
             .await
             .expect("lifted");
+    }
+    if backup == Backup::UndoneAndHeld {
         reactivated(&db, b).await;
     }
-    if backup != Backup::Moved {
+    if !backup.moved() {
         moving.ends(&svc).await;
     }
     svc.admin_ehr_delete(moving.both[0].ehr)
@@ -201,10 +241,29 @@ async fn erased_after(backup: Backup) {
         .expect("erased");
     assert_eq!(left(&db, &theirs).await, (0, 0), "{backup:?}: at first");
     journalled(&db, &place, "clinical").await;
+    if backup.held() {
+        // What was done on the other record last comes after the erasure in the journal, so
+        // the restriction of the backup is in force when the replay erases.
+        svc.set_research_objection(b, true, None)
+            .await
+            .expect("an objection");
+        journalled(&db, &place, "clinical").await;
+        let lines = journal(&place, "clinical").read(1).expect("it reads");
+        let last = lines
+            .iter()
+            .filter_map(|line| line.sealed.as_ref())
+            .next_back();
+        assert_eq!(last.map(|act| act.object), Some(b.0), "{backup:?}");
+    }
 
     let again = copy.backup().await.expect("the backup stays");
     for (time, copy) in [("once", &copy), ("twice", &again)] {
-        if backup != Backup::Moved {
+        assert_eq!(
+            restrictions(copy, moving.document).await,
+            i64::from(backup.held()),
+            "{backup:?}: {time}"
+        );
+        if !backup.moved() {
             let (held, _) = left(copy, &theirs).await;
             assert!(held > 0, "{backup:?}: the backup holds the document");
         }
@@ -254,6 +313,32 @@ async fn a_backup_from_the_middle_of_a_move_keeps_nothing_of_the_erased_record()
 #[tokio::test]
 async fn a_backup_from_after_a_move_keeps_nothing_of_the_erased_record() {
     Box::pin(erased_after(Backup::Moved)).await;
+}
+
+#[tokio::test]
+async fn a_replay_erases_a_half_moved_document_the_backup_has_restricted() {
+    Box::pin(erased_after(Backup::HalfWayAndHeld)).await;
+}
+
+#[tokio::test]
+async fn a_replay_erases_a_moved_document_the_backup_has_restricted() {
+    Box::pin(erased_after(Backup::MovedAndHeld)).await;
+}
+
+/// The same from the records of the audit repository, for a store without a journal.
+#[tokio::test]
+async fn a_replay_without_a_journal_erases_what_the_backup_has_restricted() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db, true).await;
+    let moving = Moving::undone(&svc).await;
+    let [a, b] = &moving.both;
+    moving.ends(&svc).await;
+    restrict(&svc, b.ehr, moving.document).await;
+    let records = [erased(jiff::Timestamp::now(), a.ehr)];
+    let (_, applied) = Box::pin(replayed_from_records(&svc, &records)).await;
+    let done: Vec<Standing> = applied.acts.iter().map(|act| act.standing).collect();
+    assert_eq!(done, [Standing::Done], "{applied:?}");
+    assert_eq!(left(&db, &[moving.document]).await, (0, 0));
 }
 
 /// The tombstones of `document` in the change feed, which name no EHR: one with an `ehr_id`
@@ -309,15 +394,21 @@ async fn an_erasure_beside_a_move_that_stopped_leaves_nothing_in_the_first_recor
 
 /// GDPR Art. 18(1)(c): the person may need the data for a legal claim, so the erasure is
 /// refused as a whole until somebody lifts the restriction.
-#[tokio::test]
-async fn an_erasure_waits_for_a_restriction_on_a_document_that_did_not_move_yet() {
+async fn waits_for_a_restriction(ends: bool, whole_ehr: bool) {
     let db = testkit::db().await.expect("testkit database");
     let svc = consumer(&db, true).await;
     let moving = Moving::undone(&svc).await;
     let [a, b] = &moving.both;
     moving.stops(&db, &svc).await;
-    restrict(&svc, b.ehr, moving.document).await;
+    if ends {
+        moving.ends(&svc).await;
+    }
+    let held = (!whole_ehr).then_some(VoId(moving.document));
+    svc.restrict_processing(b.ehr, held, "gdpr-18-1-c", None)
+        .await
+        .expect("restricted");
     let before = left(&db, &[moving.document]).await;
+    assert!(before.0 > 0, "the first record holds content");
 
     let refused = svc.admin_ehr_delete(a.ehr).await.expect_err("refused");
     let ServiceError::Conflict(refusal) = &refused else {
@@ -334,11 +425,24 @@ async fn an_erasure_waits_for_a_restriction_on_a_document_that_did_not_move_yet(
     let known = svc.admin_ehr_existence(&[a.ehr]).await.expect("reads");
     assert!(matches!(known.as_slice(), [(_, Existence::Exists)]));
 
-    svc.lift_restriction(b.ehr, Some(VoId(moving.document)))
-        .await
-        .expect("lifted");
+    svc.lift_restriction(b.ehr, held).await.expect("lifted");
     svc.admin_ehr_delete(a.ehr).await.expect("erased");
     assert_eq!(left(&db, &[moving.document]).await, (0, 0));
+}
+
+#[tokio::test]
+async fn an_erasure_waits_for_a_restriction_on_a_document_that_did_not_move_yet() {
+    Box::pin(waits_for_a_restriction(false, false)).await;
+}
+
+#[tokio::test]
+async fn an_erasure_waits_for_a_restriction_on_a_document_that_moved() {
+    Box::pin(waits_for_a_restriction(true, false)).await;
+}
+
+#[tokio::test]
+async fn an_erasure_waits_for_a_restriction_on_the_ehr_a_document_moved_from() {
+    Box::pin(waits_for_a_restriction(true, true)).await;
 }
 
 /// Moves the document of `moving` on from the record of the first patient to `to`, as the
