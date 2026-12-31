@@ -23,9 +23,7 @@ use crate::db::acquire::acquire;
 use crate::error::{ServiceError, Violation};
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
-use crate::storage::access_facts::{
-    RefusedVersions, judges_each_version, refused_versions, unread_objects,
-};
+use crate::storage::access_facts::{RefusedVersions, judges_each_version, refused_versions};
 use crate::storage::blob_ref::{self, Noted, Outcome};
 use crate::versioning::Kind;
 use crate::versioning::attestation::AttestationInput;
@@ -123,7 +121,11 @@ async fn versions_refused(
     if !judges_each_version(Some(ehr_id)) {
         return Ok(RefusedVersions::default());
     }
-    Ok(refused_versions(conn, objects).await?)
+    let refused = refused_versions(conn, objects).await?;
+    if refused.moved() {
+        return Err(ServiceError::access_refreshing());
+    }
+    Ok(refused)
 }
 
 /// Refuses a write one of whose images, of the notes `noted`, is being deleted.
@@ -217,7 +219,7 @@ impl FerroEhrService {
         let naming = blob_ref::naming(&mut conn, ehr_id, uris, &reads).await?;
         let objects: Vec<VoId> = naming.iter().map(|(_, vo_id, _)| *vo_id).collect();
         // Asked of no object too, so an image without a document costs as many statements.
-        let unread = unread_objects(&mut conn, &objects).await?;
+        let unread = self.unread_of(&mut conn, &objects).await?;
         let refused = versions_refused(&mut conn, ehr_id, &objects).await?;
         Ok(naming
             .into_iter()
@@ -256,7 +258,7 @@ impl FerroEhrService {
         // The verdict on the EHR, by which the object is judged below.
         self.judged_by_object(ehr_id).await?;
         let mut conn = acquire(&self.pool).await?;
-        let unread = unread_objects(&mut conn, &[held]).await?;
+        let unread = self.unread_of(&mut conn, &[held]).await?;
         if !unread.hidden.is_empty() || !unread.unknown.is_empty() {
             return Ok(BTreeSet::new());
         }

@@ -20,6 +20,7 @@ pub(crate) type Step = Arc<dyn Fn() -> Pin<Box<dyn Future<Output = ()> + Send>> 
 pub(crate) struct Seams {
     after_admission: Option<Step>,
     after_gate: Option<Step>,
+    before_objects_judged: Option<Step>,
     after_fence_copy: Option<Step>,
     before_fence_copy: Option<Step>,
     before_fence_check: Option<Step>,
@@ -31,6 +32,10 @@ impl std::fmt::Debug for Seams {
         f.debug_struct("Seams")
             .field("after_admission", &self.after_admission.is_some())
             .field("after_gate", &self.after_gate.is_some())
+            .field(
+                "before_objects_judged",
+                &self.before_objects_judged.is_some(),
+            )
             .field("after_fence_copy", &self.after_fence_copy.is_some())
             .field("before_fence_copy", &self.before_fence_copy.is_some())
             .field("before_fence_check", &self.before_fence_check.is_some())
@@ -44,6 +49,14 @@ impl Seams {
     /// statement, when one is installed.
     pub(crate) async fn after_gate(&self) {
         if let Some(step) = &self.after_gate {
+            step().await;
+        }
+    }
+
+    /// Runs the seam before the objects a request names are judged, when one is
+    /// installed.
+    pub(crate) async fn before_objects_judged(&self) {
+        if let Some(step) = &self.before_objects_judged {
             step().await;
         }
     }
@@ -113,6 +126,18 @@ impl FerroEhrService {
         Fut: Future<Output = ()> + Send + 'static,
     {
         self.seams.after_gate = Some(Arc::new(move || Box::pin(step())));
+        self
+    }
+
+    /// The same service, running `step` before the objects a request names are
+    /// judged, after its EHR was (#8838): a test changes the settings of the EHR there.
+    #[must_use]
+    pub fn with_before_objects_judged_seam<F, Fut>(mut self, step: F) -> Self
+    where
+        F: Fn() -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = ()> + Send + 'static,
+    {
+        self.seams.before_objects_judged = Some(Arc::new(move || Box::pin(step())));
         self
     }
 

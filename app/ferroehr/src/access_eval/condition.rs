@@ -542,6 +542,13 @@ impl RequestAccess {
             .insert(ehr_id, judged);
     }
 
+    /// Whether `ehr_id` was judged by [`Self::judge_unsettled`], without its subject.
+    #[must_use]
+    pub fn unsettled(&self, ehr_id: EhrId) -> bool {
+        self.judgement(ehr_id)
+            .is_some_and(|judged| Arc::ptr_eq(&judged.entry, &UNSETTLED))
+    }
+
     /// The verdict judged for `ehr_id` in this request.
     #[must_use]
     pub fn verdict(&self, ehr_id: EhrId) -> Option<Arc<Verdict>> {
@@ -580,10 +587,16 @@ impl RequestAccess {
             %ehr_id,
             "a read found the EHR's access settings newer than this replica's copy; refused"
         );
+        self.mark_stale(ehr_id);
+        true
+    }
+
+    /// Marks this replica's copy of `ehr_id` as other than the store, so the next
+    /// request reads it anew.
+    pub fn mark_stale(&self, ehr_id: EhrId) {
         if let Some(stale) = &self.stale {
             stale.mark(ehr_id);
         }
-        true
     }
 
     /// Notes `seen`, the revision of `ehr_id` a read of this request found

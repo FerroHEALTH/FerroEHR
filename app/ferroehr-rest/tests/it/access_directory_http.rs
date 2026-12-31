@@ -31,7 +31,7 @@ fn item(vo: &str) -> Value {
 }
 
 /// A `FOLDER` named `name`.
-fn folder(name: &str, items: &[&str], folders: &[Value]) -> Value {
+pub(crate) fn folder(name: &str, items: &[&str], folders: &[Value]) -> Value {
     let mut folder = json!({
         "_type": "FOLDER",
         "archetype_node_id": "openEHR-EHR-FOLDER.generic.v1",
@@ -50,7 +50,7 @@ fn folder(name: &str, items: &[&str], folders: &[Value]) -> Value {
 
 /// The names and references of the tree `folder`, each folder as its name,
 /// its references and its sub-folders.
-fn shape(folder: &Value) -> Value {
+pub(crate) fn shape(folder: &Value) -> Value {
     let list = |member: &str| folder[member].as_array().cloned().unwrap_or_default();
     json!([
         folder["name"]["value"],
@@ -80,7 +80,7 @@ async fn read(app: &Router, ehr: &str, path: &str) -> Value {
 /// The clinician's write of the directory: a `POST`, or with `preceding` a
 /// `PUT` over that version. Answers the status, the new version uid and the
 /// body.
-async fn write(
+pub(crate) async fn write(
     app: &Router,
     ehr: &str,
     preceding: Option<&str>,
@@ -427,9 +427,8 @@ async fn a_hidden_composition_is_named_as_an_unknown_one_is() {
     }
 }
 
-/// The answer to the clinician's CONTRIBUTION that commits `tree` over the
-/// directory version `preceding`, signed `signature`: the status, the header
-/// names, the CONTRIBUTION's uid and the body, with its versions resolved.
+/// [`contribute_directory`], which lands: the status, the header names, the
+/// CONTRIBUTION's uid and the body.
 async fn contribute(
     app: &Router,
     ehr: &str,
@@ -437,6 +436,23 @@ async fn contribute(
     tree: &Value,
     signature: Option<&str>,
 ) -> (StatusCode, Vec<String>, String, String) {
+    let (status, headers, body) = contribute_directory(app, ehr, preceding, tree, signature).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let mut names: Vec<String> = headers.keys().map(ToString::to_string).collect();
+    names.sort_unstable();
+    names.dedup();
+    (status, names, common::etag_uid(&headers), body)
+}
+
+/// The answer to the clinician's CONTRIBUTION that commits `tree` over the
+/// directory version `preceding`, signed `signature`, with its versions resolved.
+pub(crate) async fn contribute_directory(
+    app: &Router,
+    ehr: &str,
+    preceding: &str,
+    tree: &Value,
+    signature: Option<&str>,
+) -> (StatusCode, http::HeaderMap, String) {
     let coded = |code: &str, value: &str| {
         json!({ "_type": "DV_CODED_TEXT", "value": value,
             "defining_code": { "_type": "CODE_PHRASE", "code_string": code,
@@ -460,12 +476,7 @@ async fn contribute(
             json!({ "audit": audit, "versions": [version] }).to_string(),
         ))
         .expect("a request");
-    let (status, headers, body) = common::send(app, request).await;
-    assert_eq!(status, StatusCode::CREATED, "{body}");
-    let mut names: Vec<String> = headers.keys().map(ToString::to_string).collect();
-    names.sort_unstable();
-    names.dedup();
-    (status, names, common::etag_uid(&headers), body)
+    common::send(app, request).await
 }
 
 /// A CONTRIBUTION that modifies the directory keeps what is hidden as the
@@ -645,16 +656,27 @@ fn members(value: &Value) -> Value {
     }
 }
 
-/// The clinician's export of the EHR with its directory alone, as a second
-/// version that names `items`, or whose `data` is what was exported for `None`,
-/// and the import of it into the same EHR: the `ferroehr-notices` and the links
-/// of the answer.
+/// [`import_directory`], which lands: the `ferroehr-notices` and the links of the answer.
 async fn imported_directory(
     app: &Router,
     ehr: &str,
     exported: &str,
     items: Option<&[&str]>,
 ) -> (Option<String>, Vec<String>) {
+    let (status, headers, body) = import_directory(app, ehr, exported, items).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    crate::composition_notices_http::noticed(&headers)
+}
+
+/// The clinician's export of the EHR with its directory alone, as a second
+/// version that names `items`, or whose `data` is what was exported for `None`,
+/// and the answer to the import of it into the same EHR.
+pub(crate) async fn import_directory(
+    app: &Router,
+    ehr: &str,
+    exported: &str,
+    items: Option<&[&str]>,
+) -> (StatusCode, http::HeaderMap, String) {
     let mut extract: Value = serde_json::from_str(exported).expect("an EXTRACT");
     let chapters = extract["chapters"].as_array_mut().expect("chapters");
     for chapter in chapters {
@@ -685,9 +707,7 @@ async fn imported_directory(
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(extract.to_string()))
         .expect("a request");
-    let (status, headers, body) = common::send(app, request).await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
-    crate::composition_notices_http::noticed(&headers)
+    common::send(app, request).await
 }
 
 /// An import that brings a directory without references it had says which of them

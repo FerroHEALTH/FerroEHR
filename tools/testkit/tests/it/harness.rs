@@ -131,14 +131,17 @@ async fn sweep_spares_a_young_foreign_template() {
     let stand_ins = [(young_fp.as_str(), now), (old_fp.as_str(), 1)];
     for (fingerprint, built) in stand_ins {
         let name = format!("ferroehr_tk_tpl_{fingerprint}");
-        // Two statements: `CREATE DATABASE` refuses to run inside the implicit
-        // transaction a multi-statement simple query opens.
-        let create = format!("CREATE DATABASE {name}");
+        // Stamped under a name no sweep looks at, then renamed: another process's sweep
+        // reclaims a template it finds without a stamp. One statement each, since
+        // `CREATE DATABASE` refuses to run in the transaction several in one query open.
+        let staging = format!("harness_{fingerprint}");
+        let create = format!("CREATE DATABASE {staging}");
         let stamp = format!(
-            "COMMENT ON DATABASE {name} IS \
+            "COMMENT ON DATABASE {staging} IS \
              'ferroehr-testkit fingerprint={fingerprint} complete at={built}'"
         );
-        for sql in [create, stamp] {
+        let publish = format!("ALTER DATABASE {staging} RENAME TO {name}");
+        for sql in [create, stamp, publish] {
             sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
                 .execute(&pool)
                 .await

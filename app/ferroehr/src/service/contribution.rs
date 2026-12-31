@@ -314,12 +314,11 @@ async fn write_contribution(
     if let Some(outcome) = commit_member_set(cx, ehr_id, party_only, &mut write).await? {
         return Ok(outcome);
     }
-    let by_object = match ehr_id {
-        Some(ehr_id) if write.changes.iter().any(|(_, c)| c.kind() == Kind::Folder) => {
-            cx.judged_by_object(ehr_id).await?
-        }
-        _ => false,
-    };
+    if let Some(ehr_id) = ehr_id
+        && write.names(Kind::Folder)
+    {
+        cx.judged_by_object(ehr_id).await?;
+    }
     let mut act = ehr_id.and_then(|id| cx.settings_act(id, &write.changes));
     let mut conn = cx.recorded_conn(domain_pool(cx, party_only)).await?;
     let mut tx = conn.begin().await?;
@@ -345,12 +344,12 @@ async fn write_contribution(
                 .await?;
         }
     }
-    let mut records = match ehr_id.filter(|_| by_object) {
+    let (mut records, found) = match ehr_id {
         Some(ehr_id) => {
             cx.keep_hidden_references(&mut tx, ehr_id, &mut write.changes)
                 .await?
         }
-        None => Vec::new(),
+        None => (Vec::new(), None),
     };
     records.extend(act);
     // NOTE: our own design (#6256), from here the set may land, so the request is
@@ -362,7 +361,7 @@ async fn write_contribution(
         write.supplied_uid,
         write.audit,
         (write.changes, &write.listed),
-        (write.attests, None),
+        (write.attests, found),
         &cx.signing_ctx(),
     )
     .await

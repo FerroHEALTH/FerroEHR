@@ -37,6 +37,7 @@ use crate::versioning::lifecycle::state::DELETED;
 
 use super::composition::guard_of;
 use super::folder_refs::{Kept, UNSIGNED};
+use super::named_objects::ensure_settings_held;
 
 impl FerroEhrService {
     /// Create the EHR's directory (its root FOLDER).
@@ -189,6 +190,7 @@ impl FerroEhrService {
                     if let Some(validation) = first_attempt(validated) {
                         validation?;
                     }
+                    ensure_settings_held(ehr_id, &gate.restriction)?;
                     let kept = if by_object {
                         self.kept_of_folder(conn, target.vo_id).await?
                     } else {
