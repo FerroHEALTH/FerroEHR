@@ -208,8 +208,8 @@ const OF_THE_PERSON: &[&str] = &[
     "INSERT INTO party.scim_contact_erasure (party_id, erased_at) VALUES ($1, now())",
     "INSERT INTO party.pmir_identity (pix_id, person_id, announced) \
      VALUES ('theirs', $1, '[[\"patients\", \"subject-of-8686\"]]'), ('another', NULL, '[]')",
-    "INSERT INTO party.pmir_question (id, namespace, value, state, patients, since, stated) \
-     SELECT gen_random_uuid(), 'patients', b.subject_id, 'open', '{theirs}', now(), true \
+    "INSERT INTO party.pmir_question (id, namespace, value, state, patients, without, since, stated) \
+     SELECT gen_random_uuid(), 'patients', b.subject_id, 'open', '{theirs}', '{}', now(), true \
      FROM party.binding_record_subject b WHERE b.holder_id = $1 AND b.ordinal = 900",
     "INSERT INTO party.pmir_message (message_id, issuer, client_id, state, reason, identities, events) \
      SELECT 'refused', 'an issuer', 'a client', 'refused', 'contested', '{theirs}', \

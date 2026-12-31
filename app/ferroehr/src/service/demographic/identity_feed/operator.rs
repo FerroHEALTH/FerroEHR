@@ -143,8 +143,14 @@ type RefusedRow = (
     Vec<String>,
 );
 
-/// The state, the sequence, the identities and the events of a stored message.
-type Stored = (String, i64, Vec<String>, sqlx::types::Json<Vec<FeedEvent>>);
+/// The state, the sequence, the identities and the events of a stored message, which one that
+/// is done with keeps no more.
+type Stored = (
+    String,
+    i64,
+    Vec<String>,
+    Option<sqlx::types::Json<Vec<FeedEvent>>>,
+);
 
 impl FerroEhrService {
     /// The refused messages still to settle, oldest first, each recorded as
@@ -285,7 +291,9 @@ impl FerroEhrService {
         }
         // NOTE: our own design (#8840), an answer v6.0.0-rc21 refused is held from here on, so its
         // restriction is in force before it opens a record (GDPR Art. 18).
-        Self::withhold_splits(&mut tx, message_id, &events.0).await?;
+        if let Some(events) = events {
+            Self::withhold_splits(&mut tx, message_id, &events.0).await?;
+        }
         sqlx::query(
             "UPDATE pmir_message SET state = 'received', reason = NULL, \
              leased_by = NULL, leased_until = NULL WHERE message_id = $1",
