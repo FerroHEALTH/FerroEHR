@@ -21,9 +21,10 @@ CREATE TABLE record_doubt (
     namespace text NOT NULL,
     value     text NOT NULL,
     -- 'own': the record of a patient the one in doubt can be of. 'kept': the one in
-    -- doubt, which a patient keeps until the answer. 'closed': the one in doubt, which
-    -- opens for no patient. 'nobody': one that is of none of them. 'answered': one the
-    -- answer gave to a patient. 'holder': another record of that patient.
+    -- doubt, which a patient keeps until the answer. 'closed': one that opens for no
+    -- patient, in doubt or with an answer that is not worked in yet. 'nobody': one that is of
+    -- none of them. 'answered': one the answer gave to a patient. 'holder': another
+    -- record of that patient.
     standing  text NOT NULL,
     -- Since when the question stands, or since when it is answered.
     since     timestamptz NOT NULL,

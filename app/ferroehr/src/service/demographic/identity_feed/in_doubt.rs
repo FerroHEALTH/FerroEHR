@@ -71,8 +71,8 @@ struct Row {
     persons: Vec<Uuid>,
     /// The `PERSON` of the patient the answer named.
     holders: Vec<Uuid>,
-    /// Whether a `PERSON` of one of them declares it.
-    declared: bool,
+    /// Whether it opens for whoever a `PERSON` declares it for.
+    opens: bool,
     /// Whether whoever it can be of, or is of, was erased.
     erased: bool,
 }
@@ -113,9 +113,11 @@ const QUESTIONS: &str = "SELECT q.id, q.namespace, q.value, q.state, q.patients,
               WHERE i.pix_id = ANY (q.patients) AND i.person_id IS NOT NULL) AS persons, \
        ARRAY(SELECT i.person_id FROM pmir_identity i \
               WHERE i.pix_id = q.holder_pix AND i.person_id IS NOT NULL) AS holders, \
-       EXISTS (SELECT FROM pmir_identity i JOIN binding_record_subject b ON b.holder_id = i.person_id \
-                WHERE i.pix_id = ANY (q.patients) AND b.namespace = q.namespace \
-                  AND lower(b.subject_id) = lower(q.value)) AS declared, \
+       EXISTS (SELECT FROM binding_record_subject b \
+                WHERE b.namespace = q.namespace AND lower(b.subject_id) = lower(q.value) \
+                  AND NOT EXISTS (SELECT FROM pmir_suppression s \
+                        WHERE s.kind = 'subject' AND s.holder_id = b.holder_id \
+                          AND s.namespace = b.namespace AND lower(s.value) = lower(b.subject_id))) AS opens, \
        (SELECT coalesce(bool_and(i.erased_at IS NOT NULL AND i.person_id IS NULL), false) \
           FROM unnest(CASE WHEN q.holder_pix IS NULL THEN q.patients ELSE ARRAY[q.holder_pix] END) p (pix) \
                LEFT JOIN pmir_identity i ON i.pix_id = p.pix) AS erased \
@@ -163,9 +165,9 @@ impl FerroEhrService {
                 since: row.since.to_jiff(),
             };
             let standing = match row.state.as_str() {
-                "open" if row.declared => Standing::Kept,
-                "open" => Standing::Closed,
                 "nobody" => Standing::Nobody,
+                _ if !row.opens => Standing::Closed,
+                "open" => Standing::Kept,
                 _ => Standing::Answered,
             };
             let others = match standing {

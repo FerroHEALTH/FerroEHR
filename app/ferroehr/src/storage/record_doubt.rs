@@ -24,7 +24,7 @@ pub enum Standing {
     Own,
     /// In doubt, and still announced for its patient, who keeps it until the answer.
     Kept,
-    /// In doubt, and it opens for no patient.
+    /// It opens for no patient: in doubt, or its answer is not worked in yet.
     Closed,
     /// Of none of the patients.
     Nobody,
