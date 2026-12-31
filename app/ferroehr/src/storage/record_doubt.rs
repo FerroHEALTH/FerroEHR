@@ -22,12 +22,16 @@ use crate::storage::marks::refresh_restriction_marks;
 pub enum Standing {
     /// Of a patient the one in doubt can be of.
     Own,
-    /// In doubt, and its patient keeps it until the answer.
+    /// In doubt, and still announced for its patient, who keeps it until the answer.
     Kept,
     /// In doubt, and it opens for no patient.
     Closed,
     /// Of none of the patients.
     Nobody,
+    /// In doubt no longer: the answer named its patient.
+    Answered,
+    /// Another one of the patient the answer named.
+    Holder,
 }
 
 impl Standing {
@@ -37,6 +41,8 @@ impl Standing {
             Self::Kept => "kept",
             Self::Closed => "closed",
             Self::Nobody => "nobody",
+            Self::Answered => "answered",
+            Self::Holder => "holder",
         }
     }
 }
@@ -113,7 +119,7 @@ pub async fn replace(tx: &mut PgConnection, doubts: &BTreeSet<Doubt>) -> Result<
          INSERT INTO record_doubt AS d (question, namespace, value, standing, since) \
          SELECT question, namespace, value, standing, since FROM wanted \
          ON CONFLICT (question, namespace, value) DO UPDATE \
-           SET standing = EXCLUDED.standing, since = EXCLUDED.since \
+           SET standing = EXCLUDED.standing, since = EXCLUDED.since, told_at = now() \
            WHERE (d.standing, d.since) IS DISTINCT FROM (EXCLUDED.standing, EXCLUDED.since)",
     )
     .bind(questions)
@@ -138,7 +144,7 @@ pub async fn since(
 ) -> Result<Option<jiff::Timestamp>, StorageError> {
     let since: Option<jiff_sqlx::Timestamp> = sqlx::query_scalar(
         "SELECT min(since) FROM record_doubt \
-         WHERE namespace = $1 AND value = lower($2) AND standing <> 'nobody'",
+         WHERE namespace = $1 AND value = lower($2) AND standing IN ('own', 'kept', 'closed')",
     )
     .bind(namespace)
     .bind(value)
@@ -147,47 +153,72 @@ pub async fn since(
     Ok(since.map(jiff_sqlx::Timestamp::to_jiff))
 }
 
-/// A restriction a record in doubt has to get because a patient it can be of has one.
+/// The records in doubt that stay with their patient while a restriction of the whole
+/// EHR of another one they can be of is in force, by their subject reference.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn beside_a_restriction(
+    conn: &mut PgConnection,
+) -> Result<BTreeSet<(String, String)>, StorageError> {
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT DISTINCT d.namespace, d.value FROM record_doubt d \
+           JOIN record_doubt o ON o.question = d.question AND o.standing = 'own' \
+           JOIN ehr p ON p.subject_namespace = o.namespace \
+                     AND p.subject_id IN (o.value, upper(o.value)) \
+           JOIN restriction r ON r.ehr_id = p.id AND r.vo_id IS NULL AND r.lifted_at IS NULL \
+          WHERE d.standing = 'kept'",
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(rows.into_iter().collect())
+}
+
+/// A restriction a record has to get because a patient it can be of, or turned out to
+/// be of, has one.
 #[derive(Debug, sqlx::FromRow)]
 pub struct Follows {
     /// The id its register row gets, the same each time it is computed.
     pub id: Uuid,
-    /// The record in doubt.
+    /// The record.
     pub ehr_id: EhrId,
     /// The ground of the restriction it follows.
     pub ground: String,
     /// The register row it follows.
-    pub follows: Uuid,
+    pub source: Uuid,
 }
 
-/// The restrictions of the whole EHR of each patient of an open question that the
-/// record in doubt does not have yet.
+/// The restrictions of a whole EHR that a record does not have yet: those of each patient
+/// it can be of while it is at none, and those its patient had when the answer named them.
+/// One an operator lifted after the answer stays lifted.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn restrictions_to_follow(conn: &mut PgConnection) -> Result<Vec<Follows>, StorageError> {
     Ok(sqlx::query_as(
-        "SELECT w.* FROM (SELECT DISTINCT encode(substring(sha256(convert_to(concat_ws('/', r.id, x.id, \
+        "SELECT w.id, w.ehr_id, w.ground, w.source FROM (SELECT DISTINCT encode(substring(sha256(convert_to(concat_ws('/', r.id, x.id, \
                     extract(epoch FROM d.since)), 'UTF8')) FOR 16), 'hex')::uuid AS id, \
-                x.id AS ehr_id, r.ground, r.id AS follows \
+                x.id AS ehr_id, r.ground, r.id AS source, d.standing = 'answered' AS answered \
            FROM record_doubt d \
-           JOIN record_doubt o ON o.question = d.question AND o.standing = 'own' \
+           JOIN record_doubt o ON o.question = d.question \
+                AND (d.standing, o.standing) IN (('closed', 'own'), ('answered', 'holder')) \
            JOIN ehr p ON p.subject_namespace = o.namespace \
                      AND p.subject_id IN (o.value, upper(o.value)) \
            JOIN restriction r ON r.ehr_id = p.id AND r.vo_id IS NULL AND r.lifted_at IS NULL \
+                AND (d.standing = 'closed' OR r.requested_at <= d.told_at) \
            JOIN ehr x ON x.subject_namespace = d.namespace \
-                     AND x.subject_id IN (d.value, upper(d.value)) AND x.id <> p.id \
-          WHERE d.standing IN ('kept', 'closed')) w \
+                     AND x.subject_id IN (d.value, upper(d.value)) AND x.id <> p.id) w \
          WHERE NOT EXISTS (SELECT FROM restriction h \
-                            WHERE h.id = w.id AND h.lifted_at IS NULL AND h.follows IS NOT NULL) \
+                 WHERE h.ehr_id = w.ehr_id AND h.follows = w.source \
+                   AND (h.lifted_at IS NULL OR (h.id = w.id AND w.answered))) \
          ORDER BY w.ehr_id, w.id",
     )
     .fetch_all(&mut *conn)
     .await?)
 }
 
-/// Each record with a restriction that followed one of a patient it is no longer in
-/// doubt about, or one that is lifted: the register rows that end.
+/// Each record with a restriction that follows one that is lifted, or one of a patient the
+/// record is not and can no longer be of: the register rows that end.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -200,10 +231,10 @@ pub async fn restrictions_that_end(
            AND NOT EXISTS (SELECT FROM restriction r \
                  JOIN ehr p ON p.id = r.ehr_id JOIN ehr x ON x.id = f.ehr_id \
                  JOIN record_doubt o ON o.namespace = p.subject_namespace \
-                      AND o.value = lower(p.subject_id) AND o.standing = 'own' \
+                      AND o.value = lower(p.subject_id) \
                  JOIN record_doubt d ON d.question = o.question \
                       AND d.namespace = x.subject_namespace AND d.value = lower(x.subject_id) \
-                      AND d.standing IN ('kept', 'closed') \
+                      AND (d.standing, o.standing) IN (('closed', 'own'), ('answered', 'holder')) \
                 WHERE r.id = f.follows AND r.lifted_at IS NULL) \
          GROUP BY f.ehr_id ORDER BY f.ehr_id",
     )
@@ -224,7 +255,7 @@ pub async fn follow(tx: &mut PgConnection, one: &Follows) -> Result<(), StorageE
     .bind(one.id)
     .bind(one.ehr_id)
     .bind(&one.ground)
-    .bind(one.follows)
+    .bind(one.source)
     .execute(&mut *tx)
     .await?;
     refresh_restriction_marks(tx, one.ehr_id).await

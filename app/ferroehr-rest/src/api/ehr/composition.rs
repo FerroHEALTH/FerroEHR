@@ -511,8 +511,12 @@ pub(crate) async fn delete(state: AppState, parts: RequestParts) -> Result<Respo
             // The deleted version carries no content, so the access record is
             // classified by the version it deleted (EHDS Annex II 3.2(c)), which
             // the delete's gate read found (`Committed::deleted`).
-            let resp = ServiceResponse::deleted(commit_meta(ehr_id, uid, &committed));
-            Ok(negotiate::resource::deleted_with_headers(&resp))
+            let meta = commit_meta(ehr_id, uid, &committed);
+            let extensions = state.config().api.extensions_path();
+            let mut out =
+                negotiate::resource::deleted_with_headers(&ServiceResponse::deleted(meta.clone()));
+            set_notices(&mut out, &extensions, &meta);
+            Ok(out)
         }
         // The 409 and the volunteered-If-Match 412 both carry the latest
         // `version_uid` in `ETag` (overview §"If-Match and accidental
@@ -665,6 +669,7 @@ fn commit_meta(ehr_id: EhrId, uid: String, committed: &Committed) -> ResourceMet
         .with_last_modified(committed.time_committed)
         .with_content(committed.content_ids().into_iter().collect())
         .with_noticed([committed])
+        .with_doubt(committed.in_doubt_since)
 }
 
 /// The typed value of a read body; the stored text is our own jsonb

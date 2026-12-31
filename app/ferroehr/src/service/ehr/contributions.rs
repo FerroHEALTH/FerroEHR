@@ -90,6 +90,7 @@ impl FerroEhrService {
             .with_last_modified(committed.time_committed)
             .with_noticed(&committed.versions)
             .with_uncovering(committed.uncovering.clone())
+            .with_doubt(committed.in_doubt_since)
             .with_content(self.written_content(None, &committed.versions).await);
         Ok(ServiceResponse::stored(meta, body).await)
     }
@@ -271,6 +272,7 @@ impl FerroEhrService {
                 .with_last_modified(committed.time_committed)
                 .with_noticed(&committed.versions)
                 .with_uncovering(committed.uncovering.clone())
+                .with_doubt(committed.in_doubt_since)
                 .with_content(self.written_content(None, &committed.versions).await);
             Ok(ServiceResponse::new(Value::Null, meta))
         }

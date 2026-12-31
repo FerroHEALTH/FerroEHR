@@ -24,9 +24,9 @@ pub(crate) const H_NOTICES: &str = "ferroehr-notices";
 /// The relation type of the link to a version's notices (RFC 8288 §2.1.2).
 const NOTICES_RELATION: &str = "https://ferroehr.eu/rel/notices";
 
-/// Set the [`H_NOTICES`] header of the commit `meta` describes, and a `Link`
-/// to the notices of each version that has any. A commit with none sets
-/// neither.
+/// Set the [`H_NOTICES`] header of the commit `meta` describes, with the doubt whose
+/// the record is, and a `Link` to the notices of each version that has any. A commit
+/// with none sets neither.
 pub(crate) fn set_notices(resp: &mut Response, extensions_path: &str, meta: &ResourceMeta) {
     let mut counted = CommitNotices::default().counts();
     for (_, notices) in &meta.noticed {
@@ -34,7 +34,9 @@ pub(crate) fn set_notices(resp: &mut Response, extensions_path: &str, meta: &Res
             *sum += count;
         }
     }
-    set_counts(resp, &counted);
+    let mut told = counts(&counted);
+    told.extend(in_doubt(meta.record_notices()));
+    set_told(resp, &told);
     for (uid, _) in &meta.noticed {
         let link = format!(
             "<{extensions_path}/ehr/{}/composition/{uid}/notices>; rel=\"{NOTICES_RELATION}\"",
@@ -50,24 +52,32 @@ pub(crate) fn set_notices(resp: &mut Response, extensions_path: &str, meta: &Res
 /// versions it stored. The versions list their own notices. Our own design
 /// (#8335).
 pub(crate) fn set_import_notices(resp: &mut Response, notices: ImportNotices) {
-    set_counts(
-        resp,
-        &[
-            ("template-missing", notices.template_missing),
-            ("template-refused", notices.template_refused),
-            ("not-checked", notices.not_checked),
-        ],
-    );
+    let told = counts(&[
+        ("template-missing", notices.template_missing),
+        ("template-refused", notices.template_refused),
+        ("not-checked", notices.not_checked),
+    ]);
+    set_told(resp, &told);
 }
 
-/// Set the [`H_NOTICES`] header to each kind of `counted` with something to
-/// count; none sets no header.
-fn set_counts(resp: &mut Response, counted: &[(&str, usize)]) {
-    let told: Vec<String> = counted
+/// Each kind of `counted` with something to count.
+fn counts(counted: &[(&str, usize)]) -> Vec<String> {
+    counted
         .iter()
         .filter(|(_, count)| *count > 0)
         .map(|(kind, count)| format!("{kind}={count}"))
-        .collect();
+        .collect()
+}
+
+/// The doubt of `notices`, as the day it began: the time would say more of the other
+/// patient than the reader needs.
+fn in_doubt(notices: RecordNotices) -> Option<String> {
+    let since = notices.in_doubt_since?;
+    Some(since.strftime("record-in-doubt=%Y-%m-%d").to_string())
+}
+
+/// Set the [`H_NOTICES`] header to `told`; nothing told sets no header.
+fn set_told(resp: &mut Response, told: &[String]) {
     if !told.is_empty()
         && let Ok(value) = HeaderValue::from_str(&told.join(", "))
     {
@@ -81,23 +91,15 @@ fn set_counts(resp: &mut Response, counted: &[(&str, usize)]) {
 /// `record-in-doubt` while nobody knows whether another record is the patient's too.
 /// None of them sets no header. Our own design (#8421, #8840).
 pub(crate) fn set_record_notices(resp: &mut Response, notices: RecordNotices) {
-    // A date alone: the time would say more of the other patient than the reader needs.
-    let in_doubt = notices
-        .in_doubt_since
-        .map(|since| since.strftime("record-in-doubt=%Y-%m-%d").to_string());
     let told: Vec<String> = [
         ("archived", notices.archived_at),
         ("undone-merge", notices.undone_merge_since),
     ]
     .into_iter()
     .filter_map(|(kind, since)| Some(format!("{kind}={}", since?)))
-    .chain(in_doubt)
+    .chain(in_doubt(notices))
     .collect();
-    if !told.is_empty()
-        && let Ok(value) = HeaderValue::from_str(&told.join(", "))
-    {
-        resp.headers_mut().insert(H_NOTICES, value);
-    }
+    set_told(resp, &told);
 }
 
 /// The header of a commit of access settings that names the directives covering

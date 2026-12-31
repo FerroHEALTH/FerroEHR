@@ -123,7 +123,7 @@ pub(in crate::storage::version_repo) const UNREAD_PARAMS: usize = 8;
 fn unread_held(sql: &mut SqlText, ehr: Token, first: usize) {
     sql.push(
         "NOT EXISTS (SELECT FROM ehr s JOIN record_doubt q ON q.value = lower(s.subject_id) \
-           AND q.namespace = s.subject_namespace AND q.standing IN ('closed', 'nobody') \
+           AND q.namespace = s.subject_namespace AND q.standing IN ('kept', 'closed', 'nobody') \
          WHERE s.id = ",
     )
     .token(ehr)

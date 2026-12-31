@@ -18,7 +18,7 @@ use ferroehr::error::ServiceError;
 use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::ehr_index::types::SubjectRef;
-use ferroehr::telemetry::metrics::PMIR_RECORDS_IN_DOUBT;
+use ferroehr::telemetry::metrics::{OTHER_PATIENT_RESTRICTED, PMIR_RECORDS_IN_DOUBT};
 
 /// The two, taken apart with the record under the doubtful pseudonym at neither.
 async fn apart(svc: &FerroEhrService) -> Two {
@@ -28,12 +28,34 @@ async fn apart(svc: &FerroEhrService) -> Two {
     two
 }
 
-/// Writes a new document into `ehr`.
-async fn writes(svc: &FerroEhrService, ehr: EhrId) -> Result<(), ServiceError> {
+/// The two, taken apart with the doubtful pseudonym still at the first, and the record of
+/// the second one's own.
+async fn asked_in_place(svc: &FerroEhrService) -> (Two, EhrId) {
+    let two = Two::as_one(svc).await;
+    receive(svc, "asked", &two.asked_in_place()).await;
+    applied(svc).await;
+    let subject = SubjectRef::person(&two.of_second, crate::ehr_index_ihe::CLINICAL);
+    let own = create_ehr_subject(svc, &subject).await;
+    svc.settle_records_in_doubt().await.expect("settled");
+    (two, own)
+}
+
+/// Restricts the processing of the whole of `ehr`.
+async fn restricts(svc: &FerroEhrService, ehr: EhrId) {
+    svc.restrict_processing(ehr, None, "gdpr-18-1-a", None)
+        .await
+        .expect("restricted");
+}
+
+/// Writes a new document into `ehr`; since when its answer says the record is in doubt.
+async fn writes(
+    svc: &FerroEhrService,
+    ehr: EhrId,
+) -> Result<Option<jiff::Timestamp>, ServiceError> {
     let body = composition("a new document");
     svc.create_composition(ehr, uv(&body, "249", None))
         .await
-        .map(|_| ())
+        .map(|committed| committed.in_doubt_since)
 }
 
 /// Whether `ehr` is restricted.
@@ -84,7 +106,8 @@ async fn a_record_in_doubt_takes_no_new_document_until_the_answer() {
 
     receive(&svc, "answer", &two.the_seconds()).await;
     applied(&svc).await;
-    writes(&svc, two.ehr).await.expect("it is the second one's");
+    let told = writes(&svc, two.ehr).await.expect("it is the second one's");
+    assert_eq!(told, None, "nothing is in doubt any more");
 }
 
 #[tokio::test]
@@ -98,7 +121,8 @@ async fn the_patients_own_record_takes_a_new_document() {
     )
     .await;
 
-    writes(&svc, own).await.expect("their own record");
+    let told = writes(&svc, own).await.expect("their own record");
+    assert_eq!(told, None, "this document is theirs");
     assert_eq!(trc(&svc, NATIONAL, "NAT-A").await, [own]);
 }
 
@@ -207,6 +231,96 @@ async fn a_patient_is_told_of_the_doubt_while_the_other_ones_restriction_holds()
 #[test]
 fn an_alert_says_that_a_record_waits_for_a_person() {
     let alerts = include_str!("../../../../docker/observability/alerts.yml");
-    let rule = format!("expr: max({PMIR_RECORDS_IN_DOUBT}) > 0");
-    assert!(alerts.contains(&rule), "the alert reads the gauge");
+    for rule in [
+        format!("expr: max({PMIR_RECORDS_IN_DOUBT}) > 0"),
+        format!("expr: max({PMIR_RECORDS_IN_DOUBT}{{{OTHER_PATIENT_RESTRICTED}=\"true\"}}) > 0"),
+    ] {
+        assert!(alerts.contains(&rule), "{rule}");
+    }
+}
+
+/// It is the first patient's current pseudonym, so all their results arrive under it.
+#[tokio::test]
+async fn a_record_its_patient_still_has_takes_a_new_document_and_says_that_it_is_in_doubt() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let (two, own) = asked_in_place(&svc).await;
+    let asked = Some(ASKED.parse().expect("an instant"));
+
+    let told = writes(&svc, two.ehr).await.expect("the first one's record");
+    assert_eq!(told, asked, "the answer says it");
+    for ehr in [two.ehr, own] {
+        assert_eq!(record_notices(&svc, ehr).await.in_doubt_since, asked);
+    }
+}
+
+#[tokio::test]
+async fn a_record_its_patient_still_has_stays_open_while_the_other_one_is_restricted() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let (two, own) = asked_in_place(&svc).await;
+    let marked = async || {
+        let listed =
+            serde_json::to_value(svc.pmir_refused().await.expect("the list")).expect("it writes");
+        listed["records_in_doubt"][0]["other_patient_restricted"].clone()
+    };
+    assert_eq!(marked().await, false);
+
+    restricts(&svc, own).await;
+    assert!(
+        !restricted(&db.pool(), two.ehr).await,
+        "the first one's care"
+    );
+    let told = record_notices(&svc, two.ehr).await.in_doubt_since;
+    assert!(told.is_some(), "with the notice");
+    assert_eq!(marked().await, true, "an operator sees it");
+}
+
+#[tokio::test]
+async fn a_record_that_turns_out_to_be_a_restricted_patients_is_restricted() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let (two, own) = asked_in_place(&svc).await;
+    restricts(&svc, own).await;
+
+    receive(&svc, "answer", &two.the_seconds()).await;
+    applied(&svc).await;
+    assert!(restricted(&db.pool(), two.ehr).await, "with the answer");
+
+    svc.lift_restriction(own, None).await.expect("lifted");
+    assert!(!restricted(&db.pool(), two.ehr).await, "and no longer");
+}
+
+/// While the clinical store does not take the restriction, the answer waits.
+#[tokio::test]
+async fn an_answer_opens_no_record_before_the_restriction_of_its_patient_is_in_force() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let (two, own) = asked_in_place(&svc).await;
+    restricts(&svc, own).await;
+    for statement in [
+        "CREATE FUNCTION clinical.refuses() RETURNS trigger LANGUAGE plpgsql \
+         AS $$ BEGIN RAISE EXCEPTION 'no'; END $$",
+        "CREATE TRIGGER refuses BEFORE INSERT ON clinical.restriction \
+         FOR EACH ROW EXECUTE FUNCTION clinical.refuses()",
+    ] {
+        sqlx::query(statement)
+            .execute(&db.pool())
+            .await
+            .expect("the store refuses");
+    }
+
+    receive(&svc, "answer", &two.the_seconds()).await;
+    crate::pmir_registry::apply_next(&svc)
+        .await
+        .expect_err("the answer waits");
+    assert!(!trc(&svc, NATIONAL, "NAT-B").await.contains(&two.ehr));
+
+    sqlx::query("DROP TRIGGER refuses ON clinical.restriction")
+        .execute(&db.pool())
+        .await
+        .expect("it takes it again");
+    applied(&svc).await;
+    assert!(trc(&svc, NATIONAL, "NAT-B").await.contains(&two.ehr));
+    assert!(restricted(&db.pool(), two.ehr).await);
 }

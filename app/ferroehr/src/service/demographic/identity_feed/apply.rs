@@ -417,6 +417,11 @@ impl FerroEhrService {
         told: &[FeedEvent],
         concerned: &[String],
     ) -> Result<(), ApplyError> {
+        // NOTE: our own design (#8840), a restriction of the patient an answer names is in
+        // force on the record before the message opens it by their number (GDPR Art. 18).
+        if self.has_a_question(concerned).await? {
+            self.settle_records_in_doubt().await?;
+        }
         let mut conn = self
             .recorded_conn(&self.demographic_pool)
             .await

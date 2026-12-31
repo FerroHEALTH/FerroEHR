@@ -191,9 +191,9 @@ const shell = {
         undoneMerge: "This record was joined with another patient's until {since}",
         undoneMergeLine:
             'Documents from that time may belong to someone else. Check them with the patient before you rely on them.',
-        inDoubt: "Part of this patient's record is in doubt since {since}",
+        inDoubt: 'Nobody knows yet whose some documents are, since {since}',
         inDoubtLine:
-            'Results from before that day may be missing here, because they can be of someone else. Ask the patient and check the source.',
+            "Documents here can be another patient's, and documents of this patient can be missing. Ask the patient and check the source.",
     },
     hold: {
         title: 'Hold a composition from the person',

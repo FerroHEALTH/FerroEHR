@@ -107,6 +107,8 @@ pub struct Gate {
     pub is_modifiable: Option<bool>,
     /// Why the EHR takes no new document although it is modifiable (#8840).
     pub closed: Option<Closed>,
+    /// Since when nobody knows which of two patients the EHR is of (#8840).
+    pub in_doubt_since: Option<jiff::Timestamp>,
     /// Whether the EHR is restricted, with its settings revision; `None` when
     /// it does not exist.
     pub restriction: Restriction,
@@ -269,8 +271,9 @@ fn statement(form: Form, door: bool) -> String {
     }
     sql.push(concat!(
         "e.is_modifiable, e.restricted_at IS NOT NULL AS restricted, ",
-        "(SELECT max(q.standing) FROM record_doubt q WHERE q.value = lower(e.subject_id) \
-          AND q.namespace = e.subject_namespace AND q.standing IN ('closed', 'nobody')) AS doubt, ",
+        "(SELECT jsonb_build_array(q.standing, q.since) FROM record_doubt q \
+          WHERE q.value = lower(e.subject_id) AND q.namespace = e.subject_namespace \
+            AND q.standing IN ('kept', 'closed', 'nobody') LIMIT 1) AS doubt, ",
         access_revision!("e.id"),
         ", now() AS ts, "
     ));
@@ -491,14 +494,21 @@ pub async fn read(conn: &mut PgConnection, ask: Ask<'_>) -> Result<Gate, Storage
     if !cold.is_empty() {
         promote(conn, &cold).await?;
     }
+    let doubt = first
+        .try_get::<Option<sqlx::types::Json<(String, jiff::Timestamp)>>, _>("doubt")?
+        .map(|doubt| doubt.0);
     Ok(Gate {
         is_modifiable,
-        closed: first
-            .try_get::<Option<String>, _>("doubt")?
-            .map(|standing| match standing.as_str() {
-                "nobody" => Closed::Nobodys,
-                _ => Closed::InDoubt,
+        closed: doubt
+            .as_ref()
+            .and_then(|(standing, _)| match standing.as_str() {
+                "closed" => Some(Closed::InDoubt),
+                "nobody" => Some(Closed::Nobodys),
+                _ => None,
             }),
+        in_doubt_since: doubt
+            .filter(|(standing, _)| standing != "nobody")
+            .map(|(_, since)| since),
         restriction,
         now,
         policy: first.try_get("policy_revision")?,

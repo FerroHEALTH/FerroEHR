@@ -644,24 +644,49 @@ message to its capabilities.
 
 ### A record in doubt
 
-A steward who takes two patients apart at the index may not know whose a pseudonym is
-that was made while they were held for one person. Each gets a pseudonym of their own
-then, and the record under the shared one is in doubt. FerroPIX says so in its messages,
-until a steward answers. From another index a pseudonym counts as in doubt once it is
-left out of its patient's list.
+A pseudonym can be of either of two patients who were held for one person while it was
+made. The record under it is in doubt until a steward answers at the index. FerroPIX says
+so in its messages, and says whether the pseudonym stays with its patient meanwhile. From
+another index a pseudonym counts as in doubt once it is left out of its patient's list.
 
-| Until the answer | |
-|---|---|
-| The record in doubt | opens by neither patient's number, from the receipt of the message on. It takes no new document (`409`); one that stands in it can be changed and deleted |
-| The patients' own records | say `record-in-doubt` with the day ([what holds of the whole record](../using-the-api/resources.md#what-holds-of-the-whole-record)), so what is missing is not taken for never done |
-| A restriction of processing on the whole record of either patient | holds for the record in doubt too, as a row of its own in the register, and ends with the one it follows |
-| An erasure of one of them | leaves the record in doubt, since it can be the other one's |
+| Until the answer | The pseudonym stays with its patient | It is at neither patient |
+|---|---|---|
+| The record in doubt | opens by that patient's number and takes new documents | opens by neither number, from the receipt of the message on, and takes no new document (`409`) |
+| A document that stands in it | can be changed and deleted | can be changed and deleted |
+| A restriction of processing on the whole record of the other patient | does not close it: [read what that means](#a-restriction-and-a-record-in-doubt) | holds for it too, as a row of its own in the register, and ends with the one it follows |
+| An erasure of one of them | leaves it, since it can be the other one's | leaves it too |
+
+Both patients' own records, and the record in doubt where it opens, say `record-in-doubt`
+with the day
+([what holds of the whole record](../using-the-api/resources.md#what-holds-of-the-whole-record)):
+documents there can be another patient's, and documents of the patient can be missing.
 
 The answer comes from the index. When it is one patient's, the record opens by that
-patient's number. When it is nobody's, it stays closed and takes no new document.
+patient's number. When it is nobody's, it opens for nobody and takes no new document.
+
+#### A restriction and a record in doubt
+
+A record its patient still has stays open for their care when the *other* patient has a
+restriction of processing. **Documents of the restricted patient can stand in it until the
+steward answers.** `ferroehr pmir list` marks it with `other_patient_restricted`, so ask
+the steward first about these. When the answer is that the record is the restricted
+patient's, the restriction is in force on it before it opens by their number, and ends
+when theirs is lifted.
+
+#### A Registry that does not say what is in question
+
+Without the extension in its messages a question ends when a later message states the
+pseudonym for a patient. FerroEHR has no command that ends it: ask the Registry to send
+that patient again. The erasure of one of the two patients does not yet say in its answer
+that a record in doubt can hold documents of theirs, so read `ferroehr pmir list` first.
+Both come with [#8847](https://github.com/FerroHEALTH/FerroEHR/issues/8847).
+
+#### What waits for a person
 
 `ferroehr pmir list --operator <name>` shows under `records_in_doubt` what waits for a
-person, and the `pmir_records_in_doubt` gauge counts it:
+person. The `pmir_records_in_doubt` gauge counts it, with the label
+`other_patient_restricted`, and the alerts `RecordInDoubt` and
+`RecordInDoubtOfRestrictedPatient` in `docker/observability/alerts.yml` read it:
 
 | `to_do` | What to do |
 |---|---|

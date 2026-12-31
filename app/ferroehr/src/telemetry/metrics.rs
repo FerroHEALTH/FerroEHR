@@ -92,6 +92,9 @@ pub const PMIR_PERSONS_NOT_MADE: &str = "pmir_persons_not_made";
 pub const PMIR_UNDONE_MERGES_OPEN: &str = "pmir_undone_merges_open";
 /// The records whose pseudonym was in question that wait for a person (#8840).
 pub const PMIR_RECORDS_IN_DOUBT: &str = "pmir_records_in_doubt";
+/// The label of [`PMIR_RECORDS_IN_DOUBT`] that says whether the record stays open while
+/// another patient it can be of has a restriction in force.
+pub const OTHER_PATIENT_RESTRICTED: &str = "other_patient_restricted";
 /// For how long the PMIR feed may have missed changes, 0 while it is whole,
 /// sampled as a gauge.
 pub const PMIR_FEED_BEHIND: &str = "pmir_feed_behind";

@@ -21,7 +21,7 @@ use crate::hospital::world::{
 };
 
 /// The term `code` of the openEHR terminology, whose text is `rubric`.
-fn openehr(code: &str, rubric: &str) -> Value {
+pub(super) fn openehr(code: &str, rubric: &str) -> Value {
     let mut term = coded_in("openehr", code);
     term["value"] = json!(rubric);
     term

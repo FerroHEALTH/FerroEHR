@@ -109,6 +109,16 @@ impl Two {
         })
     }
 
+    /// The doubtful pseudonym in question while the first patient still has it, which
+    /// their `PERSON` declares since the two were one.
+    pub(crate) fn asked_in_place(&self) -> [Notice; 2] {
+        [
+            states(&self.first, &["NAT-A"], &[&self.doubtful]),
+            states(&self.second, &["NAT-B"], &[&self.of_second]),
+        ]
+        .map(|notice| in_question(notice, &self.doubtful, ("open", ASKED)))
+    }
+
     /// The message of the later answer "it is the second one's".
     pub(crate) fn the_seconds(&self) -> [Notice; 1] {
         [in_question(
@@ -192,19 +202,7 @@ async fn a_pseudonym_in_question_that_its_patient_still_has_stays() {
     let db = testkit::db().await.expect("testkit database");
     let svc = consumer(&db).await;
     let two = Two::as_one(&svc).await;
-    let asked = [
-        in_question(
-            states(&two.first, &["NAT-A"], &[&two.doubtful]),
-            &two.doubtful,
-            ("open", ASKED),
-        ),
-        in_question(
-            states(&two.second, &["NAT-B"], &[&two.of_second]),
-            &two.doubtful,
-            ("open", ASKED),
-        ),
-    ];
-    receive(&svc, "asked", &asked).await;
+    receive(&svc, "asked", &two.asked_in_place()).await;
     applied(&svc).await;
 
     assert_eq!(

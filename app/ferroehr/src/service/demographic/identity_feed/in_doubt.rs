@@ -11,6 +11,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use opentelemetry::KeyValue;
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -23,6 +24,7 @@ use crate::storage::access_projection::EhrSubject;
 use crate::storage::error::StorageError;
 use crate::storage::record_doubt::{self, Doubt, Standing};
 use crate::storage::subject_ehrs::ehrs_of_subjects;
+use crate::telemetry::metrics::OTHER_PATIENT_RESTRICTED;
 
 /// What a person has to do about a record a pseudonym was in question for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -49,6 +51,9 @@ pub struct RecordInDoubt {
     pub patients: Vec<String>,
     /// Whether the Registry said so, or left the pseudonym out without a word.
     pub stated: bool,
+    /// Whether the record stays open for its patient while another one it can be of has a
+    /// restriction in force.
+    pub other_patient_restricted: bool,
 }
 
 /// One question as the party store holds it.
@@ -63,6 +68,8 @@ struct Row {
     stated: bool,
     /// The `PERSON`s of the patients it can be of.
     persons: Vec<Uuid>,
+    /// The `PERSON` of the patient the answer named.
+    holders: Vec<Uuid>,
     /// Whether a `PERSON` of one of them declares it.
     declared: bool,
     /// Whether whoever it can be of, or is of, was erased.
@@ -72,6 +79,20 @@ struct Row {
 impl Row {
     fn subject(&self) -> SubjectRef {
         (self.namespace.clone(), self.value.clone())
+    }
+
+    /// Whether its subject reference is one of `subjects`, whose values are in lower case.
+    fn is_among(&self, subjects: &BTreeSet<SubjectRef>) -> bool {
+        subjects.contains(&(self.namespace.clone(), self.value.to_lowercase()))
+    }
+
+    /// The `PERSON`s whose records the question concerns.
+    fn concerned(&self) -> &[Uuid] {
+        match self.state.as_str() {
+            "open" => &self.persons,
+            "decided" => &self.holders,
+            _ => &[],
+        }
     }
 
     /// What a person has to do about the record; `None` when nothing.
@@ -89,6 +110,8 @@ impl Row {
 const QUESTIONS: &str = "SELECT q.id, q.namespace, q.value, q.state, q.patients, q.since, q.stated, \
        ARRAY(SELECT i.person_id FROM pmir_identity i \
               WHERE i.pix_id = ANY (q.patients) AND i.person_id IS NOT NULL) AS persons, \
+       ARRAY(SELECT i.person_id FROM pmir_identity i \
+              WHERE i.pix_id = q.holder_pix AND i.person_id IS NOT NULL) AS holders, \
        EXISTS (SELECT FROM pmir_identity i JOIN binding_record_subject b ON b.holder_id = i.person_id \
                 WHERE i.pix_id = ANY (q.patients) AND b.namespace = q.namespace \
                   AND lower(b.subject_id) = lower(q.value)) AS declared, \
@@ -108,8 +131,7 @@ impl FerroEhrService {
         let mut owners: BTreeMap<Uuid, Vec<SubjectRef>> = BTreeMap::new();
         let persons: Vec<Uuid> = rows
             .iter()
-            .filter(|row| row.state == "open")
-            .flat_map(|row| row.persons.iter().copied())
+            .flat_map(|row| row.concerned().iter().copied())
             .collect::<BTreeSet<Uuid>>()
             .into_iter()
             .collect();
@@ -143,16 +165,23 @@ impl FerroEhrService {
                 "open" if row.declared => Standing::Kept,
                 "open" => Standing::Closed,
                 "nobody" => Standing::Nobody,
-                _ => continue,
+                _ => Standing::Answered,
+            };
+            let others = match standing {
+                Standing::Answered => Standing::Holder,
+                _ => Standing::Own,
             };
             doubts.insert(doubt(&row.namespace, &row.value, standing));
             if standing == Standing::Nobody || !recorded {
                 continue;
             }
-            let own = row.persons.iter().filter_map(|person| owners.get(person));
+            let own = row
+                .concerned()
+                .iter()
+                .filter_map(|person| owners.get(person));
             for (namespace, value) in own.flatten() {
                 if *namespace != row.namespace || *value != row.value.to_lowercase() {
-                    doubts.insert(doubt(namespace, value, Standing::Own));
+                    doubts.insert(doubt(namespace, value, others));
                 }
             }
         }
@@ -169,13 +198,23 @@ impl FerroEhrService {
                 .await
                 .map_err(StorageError::from)?;
         }
-        let waiting = rows
-            .iter()
-            .filter(|row| row.to_do().is_some() && held.contains(&row.subject()))
-            .count();
-        crate::telemetry::metrics::metrics()
-            .pmir_records_in_doubt
-            .record(u64::try_from(waiting).unwrap_or(u64::MAX), &[]);
+        let beside = {
+            let mut conn = acquire(&self.pool).await?;
+            record_doubt::beside_a_restriction(&mut conn).await?
+        };
+        for restricted in [false, true] {
+            let waiting = rows
+                .iter()
+                .filter(|row| row.to_do().is_some() && held.contains(&row.subject()))
+                .filter(|row| row.is_among(&beside) == restricted)
+                .count();
+            crate::telemetry::metrics::metrics()
+                .pmir_records_in_doubt
+                .record(
+                    u64::try_from(waiting).unwrap_or(u64::MAX),
+                    &[KeyValue::new(OTHER_PATIENT_RESTRICTED, restricted)],
+                );
+        }
         Ok(())
     }
 
@@ -188,6 +227,21 @@ impl FerroEhrService {
                 "the records in doubt could not be told; they are looked into again"
             );
         }
+    }
+
+    /// Whether a pseudonym was in question for one of the Registry's `identities`.
+    ///
+    /// # Errors
+    /// [`ServiceError`] when the store does not answer.
+    pub(super) async fn has_a_question(&self, identities: &[String]) -> Result<bool, ServiceError> {
+        let mut conn = acquire(&self.demographic_pool).await?;
+        Ok(
+            sqlx::query_scalar("SELECT EXISTS (SELECT FROM pmir_question WHERE patients && $1)")
+                .bind(identities)
+                .fetch_one(&mut *conn)
+                .await
+                .map_err(StorageError::from)?,
+        )
     }
 
     /// The questions the party store holds.
@@ -214,11 +268,16 @@ impl FerroEhrService {
             .await?
             .into_iter()
             .collect();
+        let beside = {
+            let mut conn = acquire(&self.pool).await?;
+            record_doubt::beside_a_restriction(&mut conn).await?
+        };
         Ok(rows
             .into_iter()
             .zip(asked)
             .filter_map(|(row, subject)| {
                 Some(RecordInDoubt {
+                    other_patient_restricted: row.is_among(&beside),
                     ehr_id: *held.get(&subject)?,
                     to_do: row.to_do()?,
                     since: row.since.to_jiff(),

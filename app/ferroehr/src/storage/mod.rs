@@ -271,7 +271,7 @@ macro_rules! record_notices {
         concat!(
             "e.archived_at, e.undone_merges, ",
             "(SELECT min(q.since) FROM record_doubt q WHERE q.value = lower(e.subject_id) \
-              AND q.namespace = e.subject_namespace AND q.standing <> 'nobody') AS in_doubt_since, "
+              AND q.namespace = e.subject_namespace AND q.standing IN ('own', 'kept', 'closed')) AS in_doubt_since, "
         )
     };
 }

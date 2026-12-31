@@ -130,6 +130,7 @@ impl FerroEhrService {
                 )
                 .at(gate.now)
                 .gated(gate.restriction.clone())
+                .in_doubt(gate.in_doubt_since)
                 .guarded(guard_of(&gate, None)))
             }
         })
@@ -498,6 +499,7 @@ impl FerroEhrService {
                 .guarded(guard_of(&gate, pre.head))
                 .placed(pre.placement)
                 .gated(gate.restriction.clone())
+                .in_doubt(gate.in_doubt_since)
                 .object_marked(pre.restricted))
             }
         })
@@ -704,6 +706,7 @@ impl FerroEhrService {
                 .guarded(guard_of(&gate, target.head))
                 .placed(target.placement)
                 .gated(gate.restriction.clone())
+                .in_doubt(gate.in_doubt_since)
                 .object_marked(target.restricted)
                 .deleting(deleted))
             }

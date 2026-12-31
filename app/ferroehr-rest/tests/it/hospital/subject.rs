@@ -14,9 +14,10 @@ use http::StatusCode;
 use serde_json::{Value, json};
 
 use crate::common::BASE;
-use crate::hospital::build::world;
+use crate::hospital::build::{composition, world};
+use crate::hospital::care_by_contribution::openehr;
 use crate::hospital::own_record::lookup;
-use crate::hospital::world::{Answer, World, call};
+use crate::hospital::world::{Answer, ENCOUNTER, PERSONS, World, call, call_matching};
 
 /// The answer `caller` gets at `route`, asking to treat.
 async fn read(world: &World, caller: &str, route: &str) -> Answer {
@@ -208,15 +209,16 @@ async fn who_opens_the_record_is_told_what_holds_of_the_whole_of_it() {
     assert_eq!(notices(&back).as_deref(), Some(undone));
 }
 
-/// Tells the clinical store that a record can be that of Eva too,
-/// as a question of the Patient Identity Registry does.
-async fn in_doubt(world: &World) {
+/// Tells the clinical store that what Eva's record is to a question of the Patient
+/// Identity Registry.
+async fn in_doubt(world: &World, standing: &str) {
     sqlx::query(
         "INSERT INTO clinical.record_doubt (question, namespace, value, standing, since) \
-         VALUES ($1, 'demographic', lower($2), 'own', '2026-12-30T22:15:00Z')",
+         VALUES ($1, 'demographic', lower($2), $3, '2026-12-30T22:15:00Z')",
     )
     .bind(uuid::Uuid::now_v7())
     .bind(&world.eva)
+    .bind(standing)
     .execute(&world.pool)
     .await
     .expect("a question stands");
@@ -230,7 +232,7 @@ const IN_DOUBT: &str = "record-in-doubt=2026-12-30";
 #[tokio::test]
 async fn who_opens_the_record_is_told_that_another_one_is_in_doubt() {
     let world = Box::pin(world()).await;
-    in_doubt(&world).await;
+    in_doubt(&world, "own").await;
     let patient = format!("eva:{}", world.ehr);
     for route in [
         format!("{BASE}/ehr/{}", world.ehr),
@@ -263,7 +265,7 @@ async fn who_asks_for_a_record_that_is_not_there_is_told_that_one_is_in_doubt() 
     assert_eq!(nothing.status, StatusCode::NOT_FOUND, "{}", nothing.body);
     assert_eq!(notices(&nothing), None, "nothing is in doubt");
 
-    in_doubt(&world).await;
+    in_doubt(&world, "own").await;
     for (caller, purpose, told) in [
         ("jansen", "TREAT", Some(IN_DOUBT)),
         ("gina", "TREAT", None),
@@ -273,4 +275,64 @@ async fn who_asks_for_a_record_that_is_not_there_is_told_that_one_is_in_doubt() 
         assert_eq!(missing.status, StatusCode::NOT_FOUND, "{}", missing.body);
         assert_eq!(notices(&missing).as_deref(), told, "{caller}");
     }
+}
+
+/// Whoever writes into the record is told as whoever opens it is, by a COMPOSITION route
+/// as by a CONTRIBUTION (#8840).
+#[tokio::test]
+async fn who_writes_into_a_record_in_doubt_is_told() {
+    let world = Box::pin(world()).await;
+    in_doubt(&world, "kept").await;
+    let route = format!("{BASE}/ehr/{}/composition", world.ehr);
+    let body = composition(ENCOUNTER, "Follow-up encounter", "Dr. Anna Jansen");
+    let treat = Some("TREAT");
+    let created = call(&world.app, "jansen", "POST", &route, treat, Some(&body)).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    assert_eq!(notices(&created).as_deref(), Some(IN_DOUBT));
+
+    let version = created.etag();
+    let object = version.split("::").next().expect("the object's id");
+    let one = format!("{route}/{object}");
+    let changed = composition(ENCOUNTER, "Follow-up encounter, amended", "Dr. Anna Jansen");
+    let updated = call_matching(&world.app, "jansen", ("PUT", &one), &version, &changed).await;
+    assert!(updated.status.is_success(), "{}", updated.body);
+    assert_eq!(notices(&updated).as_deref(), Some(IN_DOUBT));
+
+    let audit = json!({
+        "change_type": openehr("249", "creation"),
+        "committer": { "_type": "PARTY_IDENTIFIED", "identifiers": [
+            { "_type": "DV_IDENTIFIER", "issuer": PERSONS, "id": "jansen" }] }
+    });
+    let set = json!({ "audit": audit, "versions": [{
+        "data": body, "commit_audit": audit,
+        "lifecycle_state": openehr("532", "complete") }] });
+    let route = format!("{BASE}/ehr/{}/contribution", world.ehr);
+    let committed = call(&world.app, "jansen", "POST", &route, treat, Some(&set)).await;
+    assert_eq!(committed.status, StatusCode::CREATED, "{}", committed.body);
+    assert_eq!(notices(&committed).as_deref(), Some(IN_DOUBT));
+}
+
+#[tokio::test]
+async fn a_new_document_for_a_record_that_opens_for_nobody_is_refused() {
+    let world = Box::pin(world()).await;
+    in_doubt(&world, "closed").await;
+    let route = format!("{BASE}/ehr/{}/composition", world.ehr);
+    let body = composition(ENCOUNTER, "Follow-up encounter", "Dr. Anna Jansen");
+    let refused = call(
+        &world.app,
+        "jansen",
+        "POST",
+        &route,
+        Some("TREAT"),
+        Some(&body),
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::CONFLICT, "{}", refused.body);
+    assert!(
+        refused
+            .body
+            .contains("nobody knows yet which of two patients"),
+        "{}",
+        refused.body
+    );
 }

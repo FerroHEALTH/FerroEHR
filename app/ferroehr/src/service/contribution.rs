@@ -24,6 +24,7 @@ use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::service::contribution_scope;
 use crate::service::demographic::validate::Container;
+use crate::service::ehr::access_judge::doubt_told;
 use crate::service::ehr::kind_rules::reject_duplicate_singleton;
 use crate::service::ehr::scope::ScopeJudge;
 use crate::service::ehr::status::SubjectColumns;
@@ -117,6 +118,10 @@ pub(crate) async fn commit_version_set(
         return Err(change::precondition::closed_error(ehr_id, closed));
     }
 
+    let in_doubt_since = ehr_id
+        .zip(gate.as_ref().and_then(|gate| gate.in_doubt_since))
+        .and_then(|(ehr_id, since)| doubt_told(ehr_id, Some(since)));
+
     let mut changes: Vec<(AuditInput, Change)> = Vec::with_capacity(plan.len());
     let mut attested: Vec<usize> = Vec::new();
     // 666 attestations of existing versions (committing no new version).
@@ -184,6 +189,7 @@ pub(crate) async fn commit_version_set(
     .await?;
 
     outcome.uncovering = uncovering;
+    outcome.in_doubt_since = in_doubt_since;
 
     // Meter the COMPOSITION versions this CONTRIBUTION landed, after the commit
     // (a rolled-back contribution counts nothing).

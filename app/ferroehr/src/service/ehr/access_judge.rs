@@ -32,13 +32,23 @@ use crate::storage::ehr_repo::RecordNotices;
 ///
 /// No openEHR spec governs it: our own design.
 pub(super) fn told(ehr_id: EhrId, notices: RecordNotices) -> RecordNotices {
+    RecordNotices {
+        in_doubt_since: doubt_told(ehr_id, notices.in_doubt_since),
+        ..notices
+    }
+}
+
+/// `since` as the running request on `ehr_id` is told of the doubt, by the rule of
+/// [`told`].
+pub(in crate::service) fn doubt_told(
+    ehr_id: EhrId,
+    since: Option<jiff::Timestamp>,
+) -> Option<jiff::Timestamp> {
+    let since = since?;
     let justified = current()
         .and_then(|access| access.verdict(ehr_id))
         .is_some_and(|verdict| verdict.grounds.justification.is_some());
-    RecordNotices {
-        in_doubt_since: notices.in_doubt_since.filter(|_| !justified),
-        ..notices
-    }
+    (!justified).then_some(since)
 }
 
 /// An EHR that names `subject` and was not written yet, as the evaluator reads it.
@@ -200,7 +210,7 @@ impl FerroEhrService {
             .await?;
         let reads = verdict.outcome(&Item::Ehr) == Outcome::Admit
             && verdict.grounds.justification.is_none();
-        Ok(Some(since).filter(|_| reads))
+        Ok(reads.then_some(since))
     }
 
     /// What the evaluator reads of each of `vo_ids` this store holds.

@@ -1,12 +1,13 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The restriction a record in doubt has while a patient it can be of has one (#8840).
+//! The restriction a record gets because a patient it can be of has one (#8840).
 //!
-//! Nobody knows yet which of the patients the record is of, so what either of them had
-//! restricted (GDPR Art. 18, `docs/law/eu/gdpr/text.html`) may stand in it. It gets a
-//! row of its own in the register, which names the one it follows and ends with it, or
-//! once the question is answered. No openEHR spec governs it: our own design.
+//! What either patient had restricted (GDPR Art. 18, `docs/law/eu/gdpr/text.html`) may
+//! stand in a record that opens for neither of them. It gets a row of its own in the
+//! register, which names the one it follows and ends with it, or once the record turns
+//! out to be somebody else's. A record its patient still has stays open for their care.
+//! No openEHR spec governs it: our own design.
 
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
@@ -16,8 +17,8 @@ use crate::storage::{marks, record_doubt};
 use crate::system_log::event::EventActionCode;
 
 impl FerroEhrService {
-    /// Gives each record in doubt the restrictions of the patients it can be of, and
-    /// ends the ones that follow nothing any more. Doing it twice changes nothing.
+    /// Gives each record the restrictions of the patients it can be of, or was found to be
+    /// of, and ends the ones that follow nothing any more. Doing it twice changes nothing.
     ///
     /// # Errors
     /// `exception` for a failure of the store, and the refusal of an access record that

@@ -349,6 +349,13 @@ anything.
 | `POST {ext}/admin/ehr-access` | `{"ehr_id": "…", "preceding_version_uid": "…", "settings": {…} or null}` | **200** `{"ehr_id", "version_uid"}`: the `EHR_ACCESS` settings are committed on the person's instruction as a new version over `preceding_version_uid`; they hold the EHDS Art. 8 restriction and the Art. 10 opt-out as `restriction` and `opt_out` directives ([Security](access-control.md#restriction-of-access-by-health-professionals-ehds-art-8)); **400** for settings that do not parse; **422** for settings that break an invariant of the draft model, a restricted object id that names no versioned object, or an `opt_out` directive while `[authz.grants] allowed` does not allow `access_service`; **412** when `preceding_version_uid` is not the current version |
 | `GET {ext}/admin/ehr-access` | `?ehr_id=…` | **200** `{"ehr_id", "versions": [{"version_uid", "settings"}]}`: every `EHR_ACCESS` version, newest first, so the person's lifted restrictions and reversed opt-outs stay readable |
 
+**A restriction of a patient whose documents can stand in another record.** After two
+patients were held for one person, nobody may know yet whose a record is. While it opens
+for neither, a restriction of either one's whole record holds for it too. While it stays
+with one of them, it stays open for that patient's care, and documents of the restricted
+one can stand in it until a steward answers:
+[a restriction and a record in doubt](installation/config-integrations.md#a-restriction-and-a-record-in-doubt).
+
 Two acts on the same data are commands: `ferroehr ehr-access repair` gives an EHR
 held closed by settings that do not parse new ones
 ([Security](access-control.md#per-ehr-access-control-ehr_access)), and `ferroehr

@@ -309,6 +309,8 @@ pub(crate) struct Known {
     /// The written object's own restriction mark; `None` makes the gate read
     /// it.
     pub(crate) object_restricted: Option<bool>,
+    /// Since when nobody knows which of two patients the EHR is of (#8840).
+    pub(crate) in_doubt_since: Option<jiff::Timestamp>,
 }
 
 impl Known {
@@ -318,6 +320,7 @@ impl Known {
             now: Some(now),
             restriction: None,
             object_restricted: None,
+            in_doubt_since: None,
         }
     }
 }
@@ -329,6 +332,17 @@ impl super::change::Write {
         Self {
             known: Known {
                 restriction: Some(restriction),
+                ..self.known
+            },
+            ..self
+        }
+    }
+
+    /// The same write, into an EHR of which nobody knows since `since` whose it is.
+    pub(crate) fn in_doubt(self, since: Option<jiff::Timestamp>) -> Self {
+        Self {
+            known: Known {
+                in_doubt_since: since,
                 ..self.known
             },
             ..self

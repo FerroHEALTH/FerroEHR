@@ -89,15 +89,26 @@ groups:
   - name: ferroehr-security
     rules:
       - alert: RecordInDoubt
-        # Nobody opens the record until a person answers, and results are missing in the
-        # records of the patients it can be of. It fires until nothing waits.
+        # Documents are missing for a patient, or another one's stand in their record, until
+        # a person answers. It fires until nothing waits.
         expr: max(pmir_records_in_doubt) > 0
-        for: 5m
+        for: 1h
         labels:
           severity: warning
         annotations:
           summary: "A record waits for somebody to say whose it is"
           description: "The patient index took a pseudonym away from a patient. `ferroehr pmir list` names each such record under records_in_doubt, with what to do."
+
+      - alert: RecordInDoubtOfRestrictedPatient
+        # A record stays open for its patient, and documents of one who had their processing
+        # restricted can stand in it (GDPR Art. 18).
+        expr: max(pmir_records_in_doubt{other_patient_restricted="true"}) > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "A record that is open can hold documents of a restricted patient"
+          description: "Have a steward of the patient index answer whose it is. `ferroehr pmir list` marks it with other_patient_restricted."
 
       - alert: ErasedRecordsHeld
         # After a restore, erased records wait for a person who decides on a
