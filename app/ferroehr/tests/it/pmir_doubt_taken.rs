@@ -23,7 +23,10 @@ use ferroehr::service::demographic::identity_feed::in_doubt::sorting::SortedReco
 use ferroehr::versioning::committer::with_committer;
 
 /// Takes back the answer about `ehr`.
-pub(crate) async fn withdraws(svc: &FerroEhrService, ehr: EhrId) -> Result<SortedRecord, ServiceError> {
+pub(crate) async fn withdraws(
+    svc: &FerroEhrService,
+    ehr: EhrId,
+) -> Result<SortedRecord, ServiceError> {
     let work = svc.withdraw_answer_in_doubt(ehr, ("A. Bakker, internist", "the wrong chart"));
     Box::pin(with_committer(Some(operator()), work)).await
 }
