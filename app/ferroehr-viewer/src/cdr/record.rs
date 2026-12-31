@@ -42,7 +42,7 @@ pub const MOST_RECENT: usize = 4;
 /// The record's latest compositions, newest first.
 pub const RECENT: &str = "SELECT c/uid/value, \
      v/lifecycle_state/defining_code/code_string, \
-     c/name/value, c/composer/name, c/context/start_time/value \
+     c/name/value, c/composer, c/context/start_time/value \
      FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c \
      WHERE e/ehr_id/value = $ehr_id \
      ORDER BY c/context/start_time/value DESC LIMIT 4";
@@ -323,6 +323,8 @@ pub struct Entry {
     pub draft: Option<Draft>,
     /// Whom the entry is about, `None` for a row that is no entry.
     pub subject: Option<PartyProxy>,
+    /// Who composed the composition, `None` for a row whose query does not ask.
+    pub composer: Option<PartyProxy>,
     /// The text of each further cell, `None` where it is empty or no text.
     pub cells: Vec<Option<String>>,
     /// The sections around the entry, `None` where they were not read.
@@ -346,17 +348,45 @@ pub struct Entries {
     pub more: bool,
 }
 
+/// Takes the column `column` out of `set`: the party of each row.
+///
+/// # Errors
+/// Returns [`CdrError::Shape`] for a row that holds no party the reference
+/// model knows there.
+pub(super) fn parties(set: &mut ResultSet, column: usize) -> Result<Vec<PartyProxy>, CdrError> {
+    set.rows
+        .iter_mut()
+        .map(|row| {
+            if row.len() <= column {
+                return Err(CdrError::Shape);
+            }
+            serde_json::from_value(row.remove(column)).map_err(|_unread| CdrError::Shape)
+        })
+        .collect()
+}
+
 impl Entry {
     /// The entries of `set`, one per row, whose second column is the lifecycle
     /// state of the version that holds each.
     ///
     /// # Errors
     /// Returns [`CdrError::Shape`] for a row without a state, which could be a
-    /// draft and is never drawn as finished.
+    /// draft and is never drawn as finished, and for a party that the reference
+    /// model does not know.
     pub fn of(set: ResultSet) -> Result<Vec<Self>, CdrError> {
         set.rows
             .into_iter()
-            .map(|row| {
+            .map(|mut row| {
+                let composer = row
+                    .iter_mut()
+                    .find(|cell| {
+                        let class = cell.get("_type").and_then(serde_json::Value::as_str);
+                        class.is_some_and(|class| class.starts_with("PARTY_"))
+                    })
+                    .map(serde_json::Value::take)
+                    .map(serde_json::from_value)
+                    .transpose()
+                    .map_err(|_unread| CdrError::Shape)?;
                 let mut cells = row.into_iter().map(|cell| {
                     // NOTE: no specification governs this: our own design; a number and a
                     // boolean are kept as their JSON text, and a cell that holds neither (an absent node is `null`) is empty.
@@ -375,6 +405,7 @@ impl Entry {
                     composition,
                     draft,
                     subject: None,
+                    composer,
                     cells: cells.collect(),
                     headings: None,
                 })
@@ -388,15 +419,7 @@ impl Entry {
     /// Returns [`CdrError::Shape`] for a row that holds no subject the
     /// reference model knows, and the errors of [`Entry::of`].
     pub(super) fn about(mut set: ResultSet) -> Result<Vec<Self>, CdrError> {
-        let mut subjects = Vec::with_capacity(set.rows.len());
-        for row in &mut set.rows {
-            if row.len() < 3 {
-                return Err(CdrError::Shape);
-            }
-            let subject: PartyProxy =
-                serde_json::from_value(row.remove(2)).map_err(|_unread| CdrError::Shape)?;
-            subjects.push(subject);
-        }
+        let subjects = parties(&mut set, 2)?;
         let mut rows = Self::of(set)?;
         for (row, subject) in rows.iter_mut().zip(subjects) {
             row.subject = Some(subject);

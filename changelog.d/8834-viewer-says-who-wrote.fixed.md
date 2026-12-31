@@ -1,0 +1,1 @@
+- **The viewer says in its lists who wrote a document** (#8834): "The patient", or the relationship with the name for a representative, in a record's compositions, its summary, problems and medication, and in the compositions of a template. The **Composer** filter offers the patient beside the names.

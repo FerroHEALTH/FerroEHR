@@ -43,6 +43,9 @@ pub struct NarrowInput {
     /// The composer names to keep.
     #[serde(default)]
     composer: Vec<String>,
+    /// Whether to keep what the patient composed, beside those names.
+    #[serde(default)]
+    patient: bool,
     /// The zero-based page.
     page: Option<u32>,
     /// The page size.
@@ -55,6 +58,7 @@ impl std::fmt::Debug for NarrowInput {
             .field("q", &self.q.is_some())
             .field("template", &self.template.len())
             .field("composer", &self.composer.len())
+            .field("patient", &self.patient)
             .field("page", &self.page)
             .field("size", &self.size)
             .finish()
@@ -93,6 +97,7 @@ pub async fn narrow(
             .filter(|q| !q.is_empty()),
         templates: input.template,
         composers: input.composer,
+        patient: input.patient,
     };
     render(&cdr, &credential, ehr_id, narrowing, window).await
 }
@@ -139,6 +144,7 @@ async fn render(
         search: narrowing.name.unwrap_or_default(),
         templates: narrowing.templates,
         composers: narrowing.composers,
+        patient: narrowing.patient,
         listing: Part::of("compositions", listed, std::convert::identity),
         options: Part::of("composition filters", options, std::convert::identity),
     };

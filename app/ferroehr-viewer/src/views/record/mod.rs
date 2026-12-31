@@ -10,6 +10,7 @@ pub mod order;
 pub mod problem;
 pub mod reading;
 pub mod result;
+pub mod writer;
 
 use std::fmt;
 
@@ -24,6 +25,7 @@ use crate::views::record::about::About;
 use crate::views::record::order::Order;
 use crate::views::record::problem::Problem;
 use crate::views::record::reading::Reading;
+use crate::views::record::writer::Writer;
 
 /// A composition of the summary's recent list.
 #[derive(Clone, PartialEq, Eq, Serialize)]
@@ -35,8 +37,8 @@ pub struct Recent {
     pub draft: Option<Draft>,
     /// Its name.
     pub name: Option<String>,
-    /// The name of its composer.
-    pub composer: Option<String>,
+    /// Who composed it.
+    pub composer: Option<Writer>,
     /// When its context started.
     pub start: Option<String>,
 }
@@ -49,13 +51,14 @@ impl fmt::Debug for Recent {
 
 impl From<Entry> for Recent {
     fn from(entry: Entry) -> Self {
+        // The composer's own cell is empty: [`Entry::of`] took the party out of it.
         let mut cells = entry.cells.into_iter();
         Self {
             composition: entry.composition,
             draft: entry.draft,
             name: cells.next().flatten(),
-            composer: cells.next().flatten(),
-            start: cells.next().flatten(),
+            composer: entry.composer.as_ref().map(Writer::from),
+            start: cells.nth(1).flatten(),
         }
     }
 }
@@ -263,6 +266,7 @@ mod sample {
             composition: Some(composition.to_owned()),
             draft: None,
             subject: Some(subject),
+            composer: None,
             cells: cells
                 .iter()
                 .map(|cell| Some((*cell).to_owned()).filter(|cell| !cell.is_empty()))
