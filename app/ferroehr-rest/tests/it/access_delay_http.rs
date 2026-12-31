@@ -373,7 +373,7 @@ async fn a_hold_and_a_restriction_end_while_the_journal_cannot_be_written() {
     let (_db, pool, _svc, app) = app(true).await;
     let (ehr, vo) = record(&app, &pool).await;
     let person = patient(&ehr);
-    let held = json!({ "ehr_id": ehr, "vo_id": vo });
+    let document = json!({ "ehr_id": ehr, "vo_id": vo });
     let hold = json!({ "ehr_id": ehr, "vo_id": vo, "note": "to discuss" });
     let restriction = json!({ "ehr_id": ehr, "ground": "gdpr-18-1-a" });
     let (status, answer) = admin(&app, "restriction", &restriction).await;
@@ -384,7 +384,7 @@ async fn a_hold_and_a_restriction_end_while_the_journal_cannot_be_written() {
         .expect("the store notes it");
 
     for (path, body) in [
-        ("access-delay/release", &held),
+        ("access-delay/release", &document),
         ("restriction/lift", &json!({ "ehr_id": ehr })),
     ] {
         let (status, answer) = admin(&app, path, body).await;
