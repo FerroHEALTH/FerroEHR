@@ -18,7 +18,7 @@ pub(super) const LIMIT: i32 = 5;
 
 /// The SQLSTATE of `error` when a concurrent commit stopped this one: a unique violation, a
 /// serialization failure or a deadlock (`PostgreSQL` 18 docs, Appendix A).
-pub(super) fn sqlstate(error: &ServiceError) -> Option<String> {
+pub(super) fn sqlstate(error: &ServiceError) -> Option<&'static str> {
     let driver = match error {
         ServiceError::Storage(StorageError::Database(driver)) | ServiceError::Database(driver) => {
             driver
@@ -28,8 +28,12 @@ pub(super) fn sqlstate(error: &ServiceError) -> Option<String> {
         }
         _ => return None,
     };
-    let code = driver.as_database_error()?.code()?;
-    matches!(&*code, "23505" | "40001" | "40P01").then(|| code.into_owned())
+    match &*driver.as_database_error()?.code()? {
+        "23505" => Some("23505"),
+        "40001" => Some("40001"),
+        "40P01" => Some("40P01"),
+        _ => None,
+    }
 }
 
 impl FerroEhrService {

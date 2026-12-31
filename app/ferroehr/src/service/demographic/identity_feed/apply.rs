@@ -75,7 +75,7 @@ pub(super) enum ApplyError {
     Refused(Refusal),
     /// A concurrent commit stopped it, with the SQLSTATE of the database.
     #[error("a concurrent commit stopped it")]
-    Stopped(#[source] ServiceError, String),
+    Stopped(#[source] Box<ServiceError>, &'static str),
     /// The store stopped it; it applies on a later turn.
     #[error(transparent)]
     Transient(ServiceError),
@@ -105,7 +105,7 @@ impl From<Resolved> for ApplyError {
 impl From<ServiceError> for ApplyError {
     fn from(error: ServiceError) -> Self {
         if let Some(sqlstate) = stopped::sqlstate(&error) {
-            return Self::Stopped(error, sqlstate);
+            return Self::Stopped(Box::new(error), sqlstate);
         }
         match error {
             ServiceError::Storage(_)
@@ -278,10 +278,10 @@ impl FerroEhrService {
                     self.give_way(message, refusal).await.map(Some)
                 }
                 Err(ApplyError::Stopped(error, sqlstate)) => {
-                    if self.count_stopped(&message.message_id, &sqlstate).await? {
+                    if self.count_stopped(&message.message_id, sqlstate).await? {
                         self.give_way(message, Refusal::Commit).await.map(Some)
                     } else {
-                        Err(error)
+                        Err(*error)
                     }
                 }
                 Err(ApplyError::Transient(error)) => {
