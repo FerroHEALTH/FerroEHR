@@ -1,17 +1,18 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The watch a running server keeps over its two journals: each act is copied, and
-//! while a journal takes none the store refuses the next one and an operator is told.
-//! No openEHR spec governs it: our own design (#8361).
+//! The watch a running server keeps over its two journals.
+//!
+//! Each act is copied, and while a journal takes none the store refuses the next one and
+//! an operator is told. No openEHR spec governs it: our own design (#8361).
 
-use std::convert::Infallible;
+use std::pin::pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use tokio::sync::watch;
-use tokio::time::Instant;
+use tokio::time::{Instant, timeout};
 
 use super::journal::JournalError;
 use super::store::{CopyError, Standing, Store, Waits};
@@ -77,9 +78,12 @@ impl Watched {
     /// every line do not hide it.
     pub async fn run(mut self) -> String {
         let stores = self.stores.clone();
-        tokio::select! {
-            apart = self.copying() => apart,
-            never = counting(&stores) => match never {},
+        let mut copying = pin!(self.copying());
+        loop {
+            let look = timeout(ASKED.saturating_mul(LOOKED), &mut copying);
+            if let ((), Ok(apart)) = tokio::join!(count(&stores), look) {
+                return apart;
+            }
         }
     }
 
@@ -171,15 +175,12 @@ impl Watched {
     }
 }
 
-/// Counts what waits in each of `stores`, as often as the journals are looked at.
-async fn counting(stores: &[Store; 2]) -> Infallible {
-    loop {
-        for store in stores {
-            if let Err(error) = store.behind().await {
-                tracing::warn!(error = %error, "what waits for the journal is not counted");
-            }
+/// Counts what waits in each of `stores`.
+async fn count(stores: &[Store; 2]) {
+    for store in stores {
+        if let Err(error) = store.behind().await {
+            tracing::warn!(error = %error, "what waits for the journal is not counted");
         }
-        tokio::time::sleep(ASKED.saturating_mul(LOOKED)).await;
     }
 }
 
