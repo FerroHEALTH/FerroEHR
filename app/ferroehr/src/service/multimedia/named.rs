@@ -5,11 +5,12 @@
 //!
 //! RM `DV_MULTIMEDIA.uri` (`org.openehr.rm.data_types.dv_multimedia.adoc`) may
 //! refer to anything outside the record, and only a URI of this server's own
-//! bucket is judged: the object store has to hold the image. A write that names
-//! a new one it does not hold is refused; one that carries on an image its
-//! object named before is stored and says that the image is gone, so a lost
-//! image never blocks a correction. No openEHR spec governs where an image is
-//! kept: our own design.
+//! bucket is judged. A write names a new image only where its writer may read a
+//! document of the same EHR that holds it, and the object store has to hold it;
+//! any other write brings the bytes. One that carries on an image its object
+//! named before is stored and says when the image is gone, so a lost image never
+//! blocks a correction. No openEHR spec governs where an image is kept: our own
+//! design.
 
 use std::collections::BTreeSet;
 
@@ -17,16 +18,24 @@ use ferroehr_ext::multimedia::MultimediaEngine;
 use ferroehr_ext::multimedia::blob::BlobKey;
 use futures::StreamExt as _;
 
+use crate::db::acquire::acquire;
 use crate::error::{ServiceError, Violation};
 use crate::ids::VoId;
 use crate::service::FerroEhrService;
+use crate::storage::access_facts::unread_objects;
 use crate::storage::blob_ref::{self, Noted, Outcome};
 use crate::versioning::Kind;
 use crate::versioning::notice::Notice;
 
+use super::Images;
+
 /// How long a deletion of an image takes at most, in seconds; the object
 /// store's client answers within it.
 const DELETION_SECONDS: u64 = 600;
+
+/// How long a write waits before it asks again for an image the object store
+/// gave no answer for, in seconds.
+const SILENT_SECONDS: u64 = 30;
 
 /// How many images the object store is asked for at once.
 const AT_ONCE: usize = 16;
@@ -55,6 +64,17 @@ fn deleting(running: u64) -> ServiceError {
     ServiceError::overloaded(DELETING, Deleting).retrying_after(running.min(left).max(1))
 }
 
+/// The refusal of a write that names the new image `uri`.
+fn not_held(uri: &str) -> ServiceError {
+    ServiceError::content_invalid(
+        Violation::new(format!(
+            "names the image {uri}, and no document of this record that you may read holds it; \
+             send the image as `data` without `uri`"
+        ))
+        .with_path("DV_MULTIMEDIA.uri"),
+    )
+}
+
 /// Refuses a write one of whose images, of the notes `noted`, is being deleted.
 ///
 /// # Errors
@@ -68,8 +88,8 @@ pub(super) fn refuse_deleting(noted: &[Noted]) -> Result<(), ServiceError> {
 
 impl FerroEhrService {
     /// Asks the object store for each blob of `named`, which a write of `kind`
-    /// names, and answers the URIs of those it does not hold. An image an
-    /// erasure had deleted and that is back has its note lifted.
+    /// names, and answers the URIs of those it does not hold. The note on a deletion
+    /// that ended is lifted, so it refuses no write that may name a missing image.
     ///
     /// The images of `carried` never refuse the write: one the store does not
     /// answer for is taken as held, with a line in the log.
@@ -109,54 +129,93 @@ impl FerroEhrService {
                     error = %crate::error::ErrorChain::new(&error),
                     "the object store did not say whether it holds an image a new version carries on"
                 ),
-                Err(error) => return Err(ServiceError::overloaded(UNANSWERED, error)),
+                Err(error) => {
+                    return Err(
+                        ServiceError::overloaded(UNANSWERED, error).retrying_after(SILENT_SECONDS)
+                    );
+                }
             }
         }
-        let back: Vec<uuid::Uuid> = noted
-            .iter()
-            .filter(|note| !missing.contains(&note.uri))
-            .map(|note| note.id)
-            .collect();
-        blob_ref::settle(pool, Outcome::Kept, &back).await?;
+        let ended: Vec<uuid::Uuid> = noted.iter().map(|note| note.id).collect();
+        blob_ref::settle(pool, Outcome::Kept, &ended).await?;
         Ok(missing)
+    }
+
+    /// The URIs of `uris` that a document of the EHR `images` goes into names and
+    /// the running request is served; none for a party or an EHR it creates.
+    ///
+    /// # Errors
+    /// As [`Self::judged_by_object`], and a database failure.
+    async fn readable_images(
+        &self,
+        images: &Images,
+        uris: &[String],
+    ) -> Result<BTreeSet<String>, ServiceError> {
+        let Some(ehr_id) = images.ehr_id else {
+            return Ok(BTreeSet::new());
+        };
+        // The verdict on the EHR, by which the objects are judged below.
+        self.judged_by_object(ehr_id).await?;
+        let mut conn = acquire(&self.pool).await?;
+        let naming = blob_ref::naming(&mut conn, ehr_id, uris).await?;
+        let objects: Vec<VoId> = naming.iter().map(|(_, vo_id)| *vo_id).collect();
+        // Asked of no object too, so an image without a document costs as many statements.
+        let unread = unread_objects(&mut conn, &objects).await?;
+        Ok(naming
+            .into_iter()
+            .filter(|(_, vo_id)| !unread.hidden.contains(vo_id) && !unread.unknown.contains(vo_id))
+            .map(|(uri, _)| uri)
+            .collect())
     }
 
     /// Judges the blobs `named` a body of `kind` names without bringing them:
     /// a notice for each the object store does not hold and the object `held`
     /// named before.
     ///
-    /// A demographic version keeps no notice, so the log says it instead.
+    /// A new one is judged by what the writer may read before the object store is
+    /// asked, so the answer for it is one whatever the store holds. A demographic
+    /// version keeps no notice, so the log says it instead.
     ///
     /// # Errors
-    /// [`ServiceError::Unprocessable`] (`422`) for an image nobody holds that is
-    /// new to the object, and as [`Self::missing_images`].
+    /// [`ServiceError::Unprocessable`] (`422`) for an image that is new to the
+    /// object, that the write does not bring and that no document of the EHR the
+    /// writer may read holds, and as [`Self::missing_images`].
     pub(super) async fn judge_named(
         &self,
         engine: &MultimediaEngine,
-        kind: Kind,
-        held: Option<VoId>,
+        (kind, held): (Kind, Option<VoId>),
         named: &[BlobKey],
+        images: &Images,
     ) -> Result<Vec<Notice>, ServiceError> {
         if named.is_empty() {
             return Ok(Vec::new());
         }
         let carried = match held {
-            Some(vo_id) => blob_ref::named_by(self.blob_pool(kind), vo_id).await?,
+            Some(vo_id) => {
+                let ehr_id = images.ehr_id.filter(|_| !kind.is_demographic());
+                blob_ref::named_by(self.blob_pool(kind), vo_id, ehr_id).await?
+            }
             None => BTreeSet::new(),
         };
+        let new: Vec<String> = named
+            .iter()
+            .map(|key| engine.store().uri_for(key))
+            .filter(|uri| !carried.contains(uri) && !images.brought.contains(uri))
+            .collect();
+        if !new.is_empty() {
+            let readable = self.readable_images(images, &new).await?;
+            if let Some(uri) = new.iter().find(|uri| !readable.contains(*uri)) {
+                return Err(not_held(uri));
+            }
+        }
         let missing = self.missing_images(engine, kind, named, &carried).await?;
         if let Some(uri) = missing.iter().find(|uri| !carried.contains(*uri)) {
-            return Err(ServiceError::content_invalid(
-                Violation::new(format!(
-                    "names the image {uri}, which the object store of this server does not \
-                     hold; send the image as `data` without `uri`"
-                ))
-                .with_path("DV_MULTIMEDIA.uri"),
-            ));
+            return Err(not_held(uri));
         }
         if kind.is_demographic() {
-            if !missing.is_empty() {
+            if let Some(party) = held.filter(|_| !missing.is_empty()) {
                 tracing::warn!(
+                    party = %party,
                     images = missing.len(),
                     kind = kind.as_str(),
                     "a new version of a party carries on images the object store does not hold"

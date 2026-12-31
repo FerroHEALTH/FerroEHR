@@ -65,6 +65,8 @@ pub(super) struct Checking {
     images: Vec<NoticedVersion>,
     /// The images the parties beside them name so, which keep no notice.
     party_images: usize,
+    /// The images the import names without their bytes, held or not.
+    named_images: usize,
     /// The one task that hands the compositions to the CPU pool.
     task: JoinSet<Result<Vec<NoticedVersion>, CpuPoolError>>,
 }
@@ -155,8 +157,14 @@ impl Checking {
             noted,
             images: Vec::new(),
             party_images: 0,
+            named_images: 0,
             task,
         }
+    }
+
+    /// How many images the import names without bringing their bytes.
+    pub(super) const fn named_images(&self) -> usize {
+        self.named_images
     }
 
     /// Writes the notices of every version on `tx`, the transaction that holds
@@ -234,8 +242,8 @@ impl FerroEhrService {
         containers: &[ImportContainer],
         parties: &[ImportContainer],
     ) -> Result<Checking, ServiceError> {
-        let images = self.imported_images(Kind::Composition, containers).await?;
-        let of_parties = self.imported_images(Kind::Person, parties).await?;
+        let (images, named) = self.imported_images(Kind::Composition, containers).await?;
+        let (of_parties, party_named) = self.imported_images(Kind::Person, parties).await?;
         let unasked = match self.terminology_server() {
             Some(_) => Unchecked::ServerNotAsked,
             None => Unchecked::NoTerminologyServer,
@@ -304,13 +312,14 @@ impl FerroEhrService {
         }
         let mut checking = Checking::start(noted, jobs);
         checking.images = images;
+        checking.named_images = named + party_named;
         checking.party_images = of_parties.iter().map(|party| party.notices.len()).sum();
         Ok(checking)
     }
 
     /// The versions of `containers`, kept in the domain of `kind`, that name an
     /// image by a URI of this server's object store that it does not hold, with a
-    /// notice for each.
+    /// notice for each, and how many images they name so at all.
     ///
     /// # Errors
     /// `503` while the deletion of one runs and when the object store does not
@@ -320,9 +329,9 @@ impl FerroEhrService {
         &self,
         kind: Kind,
         containers: &[ImportContainer],
-    ) -> Result<Vec<NoticedVersion>, ServiceError> {
+    ) -> Result<(Vec<NoticedVersion>, usize), ServiceError> {
         let Some(engine) = &self.multimedia else {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), 0));
         };
         let mut naming: Vec<(VoId, &ImportVersion, Vec<String>)> = Vec::new();
         let mut named = std::collections::BTreeSet::new();
@@ -344,7 +353,7 @@ impl FerroEhrService {
         let missing = self
             .missing_images(engine, kind, &named, &std::collections::BTreeSet::new())
             .await?;
-        Ok(naming
+        let told = naming
             .into_iter()
             .filter_map(|(vo_id, version, uris)| {
                 let notices: Vec<Notice> = uris
@@ -354,7 +363,8 @@ impl FerroEhrService {
                     .collect();
                 (!notices.is_empty()).then(|| noticed(vo_id, version, notices))
             })
-            .collect())
+            .collect();
+        Ok((told, named.len()))
     }
 
     /// The slim twin: no object store is configured, so every URI is a reference
@@ -372,8 +382,8 @@ impl FerroEhrService {
         &self,
         _kind: Kind,
         _containers: &[ImportContainer],
-    ) -> Result<Vec<NoticedVersion>, ServiceError> {
-        Ok(Vec::new())
+    ) -> Result<(Vec<NoticedVersion>, usize), ServiceError> {
+        Ok((Vec::new(), 0))
     }
 
     /// What this server has of the template `template_id`.

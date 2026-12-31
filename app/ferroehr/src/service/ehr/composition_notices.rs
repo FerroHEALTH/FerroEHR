@@ -34,7 +34,12 @@ impl FerroEhrService {
         incomplete: bool,
     ) -> Result<Result<(), ServiceError>, ServiceError> {
         let accepted = self
-            .accept_body(Kind::Composition, held, composition, incomplete)
+            .accept_body(
+                Kind::Composition,
+                (Some(ehr_id), held),
+                composition,
+                incomplete,
+            )
             .await?;
         Ok(match accepted {
             Ok(notices) => {

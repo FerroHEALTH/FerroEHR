@@ -646,13 +646,14 @@ fn members(value: &Value) -> Value {
 }
 
 /// The clinician's export of the EHR with its directory alone, as a second
-/// version that names `items`, and the import of it into the same EHR: the
-/// `ferroehr-notices` and the links of the answer.
+/// version that names `items`, or whose `data` is what was exported for `None`,
+/// and the import of it into the same EHR: the `ferroehr-notices` and the links
+/// of the answer.
 async fn imported_directory(
     app: &Router,
     ehr: &str,
     exported: &str,
-    items: &[&str],
+    items: Option<&[&str]>,
 ) -> (Option<String>, Vec<String>) {
     let mut extract: Value = serde_json::from_str(exported).expect("an EXTRACT");
     let chapters = extract["chapters"].as_array_mut().expect("chapters");
@@ -668,6 +669,9 @@ async fn imported_directory(
                 version["preceding_version_uid"] =
                     json!({ "_type": "OBJECT_VERSION_ID", "value": first });
                 version["uid"]["value"] = json!(format!("{second}::2"));
+                let Some(items) = items else {
+                    continue;
+                };
                 version["data"]["uid"] =
                     json!({ "_type": "OBJECT_VERSION_ID", "value": format!("{second}::2") });
                 version["data"]["items"] = items.iter().map(|vo| item(vo)).collect();
@@ -693,7 +697,7 @@ async fn imported_directory(
 async fn an_import_tells_of_the_references_a_directory_lost_and_of_no_hidden_one() {
     let (_db, pool, app) = Box::pin(app()).await;
     let mut answers = Vec::new();
-    for hides in [false, true] {
+    for (as_exported, hides) in [(false, false), (false, true), (true, false), (true, true)] {
         let ehr = ehr(&app).await;
         let seen = commit(&app, &ehr).await;
         let other = commit(&app, &ehr).await;
@@ -707,7 +711,9 @@ async fn an_import_tells_of_the_references_a_directory_lost_and_of_no_hidden_one
         mark(&app, &ehr, Some(&other), false).await;
         let path = format!("{EXT}/message/export/{ehr}");
         let (_, exported) = send(&app, "GET", &path, "clinician", None, None).await;
-        answers.push(imported_directory(&app, &ehr, &exported, &[&seen]).await);
+        let items = [seen.as_str()];
+        let items = (!as_exported).then_some(items.as_slice());
+        answers.push(imported_directory(&app, &ehr, &exported, items).await);
         let directory = first.split("::").next().expect("an object id");
         let record = format!("directory-references-dropped:{directory}");
         assert_eq!(
@@ -715,14 +721,13 @@ async fn an_import_tells_of_the_references_a_directory_lost_and_of_no_hidden_one
             usize::from(hides)
         );
     }
-    assert_eq!(
-        answers[0], answers[1],
-        "nothing hidden and something hidden"
-    );
-    assert_eq!(
-        answers[0],
-        (Some("references-not-judged=1".to_owned()), vec![])
-    );
+    for answer in answers {
+        assert_eq!(
+            answer,
+            (Some("references-not-judged=1".to_owned()), vec![]),
+            "nothing hidden and something hidden, changed and as exported"
+        );
+    }
 }
 
 /// The references an import took that its caller may read are counted, and the
@@ -740,7 +745,7 @@ async fn an_import_links_the_directory_that_still_has_the_references() {
     mark(&app, &ehr, Some(&hidden), false).await;
     let path = format!("{EXT}/message/export/{ehr}");
     let (_, exported) = send(&app, "GET", &path, "clinician", None, None).await;
-    let told = imported_directory(&app, &ehr, &exported, &[&kept]).await;
+    let told = imported_directory(&app, &ehr, &exported, Some(&[&kept])).await;
     let former = format!("{BASE}/ehr/{ehr}/directory/{first}");
     assert_eq!(
         told,

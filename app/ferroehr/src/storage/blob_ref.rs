@@ -28,7 +28,7 @@ use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::db::acquire::acquire;
-use crate::ids::VoId;
+use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
 
 /// The URI scheme an externalized blob is addressed by
@@ -135,17 +135,62 @@ pub async fn noted(pool: &PgPool, uris: &[String]) -> Result<Vec<Noted>, Storage
         .collect())
 }
 
-/// The external blob URIs any version of `vo_id` references.
+/// The external blob URIs any version of `vo_id` references, none when it is of
+/// another EHR than `ehr_id`; `None` asks for no EHR.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
-pub async fn named_by(pool: &PgPool, vo_id: VoId) -> Result<BTreeSet<String>, StorageError> {
-    let uris: Vec<String> =
-        sqlx::query_scalar("SELECT DISTINCT uri FROM blob_ref WHERE vo_id = $1")
-            .bind(vo_id.0)
-            .fetch_all(&mut *acquire(pool).await?)
-            .await?;
+pub async fn named_by(
+    pool: &PgPool,
+    vo_id: VoId,
+    ehr_id: Option<EhrId>,
+) -> Result<BTreeSet<String>, StorageError> {
+    let statement = match ehr_id {
+        Some(ehr_id) => sqlx::query_scalar(
+            "SELECT DISTINCT b.uri FROM blob_ref b JOIN vo_head h ON h.vo_id = b.vo_id \
+             WHERE b.vo_id = $1 AND h.ehr_id = $2",
+        )
+        .bind(vo_id.0)
+        .bind(ehr_id.0),
+        None => {
+            sqlx::query_scalar("SELECT DISTINCT uri FROM blob_ref WHERE vo_id = $1").bind(vo_id.0)
+        }
+    };
+    let uris: Vec<String> = statement.fetch_all(&mut *acquire(pool).await?).await?;
     Ok(uris.into_iter().collect())
+}
+
+/// How many objects of an EHR [`naming`] answers for one blob at most.
+const NAMING: i64 = 200;
+
+/// [`naming`]: `$1` the EHR, `$2` the URIs, `$3` [`NAMING`].
+pub const NAMING_OBJECTS: &str = "SELECT n.uri, o.vo_id FROM unnest($2::text[]) AS n(uri) \
+     CROSS JOIN LATERAL ( \
+         SELECT DISTINCT b.vo_id FROM blob_ref b JOIN vo_head h ON h.vo_id = b.vo_id \
+         WHERE b.uri = n.uri AND h.ehr_id = $1 AND h.restricted_at IS NULL \
+         ORDER BY b.vo_id DESC LIMIT $3) AS o";
+
+/// The objects of `ehr_id` that name one of `uris` in any version, as `(uri,
+/// object)`, at most the newest [`NAMING`] for each; none whose processing is
+/// restricted (GDPR Art. 18(2)).
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn naming(
+    conn: &mut PgConnection,
+    ehr_id: EhrId,
+    uris: &[String],
+) -> Result<Vec<(String, VoId)>, StorageError> {
+    let rows: Vec<(String, Uuid)> = sqlx::query_as(NAMING_OBJECTS)
+        .bind(ehr_id.0)
+        .bind(uris)
+        .bind(NAMING)
+        .fetch_all(conn)
+        .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(uri, vo_id)| (uri, VoId(vo_id)))
+        .collect())
 }
 
 /// How a collection ended for a blob.

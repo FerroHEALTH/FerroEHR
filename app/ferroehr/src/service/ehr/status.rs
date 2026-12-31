@@ -376,9 +376,14 @@ impl FerroEhrService {
         // A valid body's large media go to the blob store before a connection is held.
         let validated = match &mut resolved {
             Ok(parts) => Some(
-                self.accept_body(Kind::EhrStatus, held, &mut content, parts.incomplete)
-                    .await?
-                    .map(|told| parts.envelope.notices = told),
+                self.accept_body(
+                    Kind::EhrStatus,
+                    (Some(ehr_id), held),
+                    &mut content,
+                    parts.incomplete,
+                )
+                .await?
+                .map(|told| parts.envelope.notices = told),
             ),
             Err(_) => None,
         };

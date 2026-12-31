@@ -37,7 +37,7 @@ fn at(mut value: Value, uri: &str) -> Value {
 }
 
 /// The image named by `uri` alone.
-fn named(uri: &str) -> Value {
+pub(crate) fn named(uri: &str) -> Value {
     let mut value = at(image(), uri);
     if let Some(members) = value.as_object_mut() {
         members.remove("data");
@@ -137,17 +137,71 @@ async fn a_deletion_that_runs_says_how_long_to_wait() {
     let uri = engine.store().uri_for(&key());
     // 400 of the 600 seconds a deletion takes at most.
     note(&db, &uri, "noted", 400.0).await;
-    for value in [image(), named(&uri)] {
-        let body = composition_with(&app, &value).await.to_string();
-        let (status, headers, said) = commit(&app, &ehr, &body).await;
-        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{said}");
-        let wait: u64 = headers[header::RETRY_AFTER]
-            .to_str()
-            .ok()
-            .and_then(|text| text.parse().ok())
-            .expect("seconds");
-        assert!((2..=200).contains(&wait), "{wait} s of the 200 s left");
+    let body = composition_with(&app, &image()).await.to_string();
+    let (status, headers, said) = commit(&app, &ehr, &body).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{said}");
+    let wait: u64 = headers[header::RETRY_AFTER]
+        .to_str()
+        .ok()
+        .and_then(|text| text.parse().ok())
+        .expect("seconds");
+    assert!((2..=200).contains(&wait), "{wait} s of the 200 s left");
+
+    // One that no document of the EHR holds is refused for that, whatever runs.
+    let body = composition_with(&app, &named(&uri)).await.to_string();
+    let (status, _, said) = commit(&app, &ehr, &body).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{said}");
+}
+
+/// A document names an image where a document of the same EHR holds it; for any
+/// other the answer is that for an image nobody holds.
+#[tokio::test]
+async fn an_image_is_named_where_a_document_of_the_ehr_holds_it() {
+    let (_db, app, _inline, engine, ehr) = routers().await;
+    let body = composition_with(&app, &image()).await.to_string();
+    let (status, _, said) = commit(&app, &ehr, &body).await;
+    assert_eq!(status, StatusCode::CREATED, "{said}");
+    let uri = engine.store().uri_for(&key());
+    let again = composition_with(&app, &named(&uri)).await.to_string();
+    let (status, headers, said) = commit(&app, &ehr, &again).await;
+    assert_eq!(status, StatusCode::CREATED, "{said}");
+    assert_eq!(noticed(&headers), (None, vec![]));
+
+    let other = common::create_ehr(&app).await;
+    let nobody = engine.store().uri_for(&BlobKey::of(b"nobody holds this"));
+    let absent = composition_with(&app, &named(&nobody)).await.to_string();
+    let mut answers = Vec::new();
+    for (body, uri) in [(again, uri), (absent, nobody)] {
+        let (status, _, said) = commit(&app, &other, &body).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{said}");
+        answers.push(said.replace(&uri, "it"));
     }
+    assert_eq!(answers[0], answers[1]);
+}
+
+/// A CONTRIBUTION may name in one version the image another brings.
+#[tokio::test]
+async fn a_contribution_names_an_image_it_brings() {
+    let (_db, app, _inline, engine, ehr) = routers().await;
+    let uri = engine.store().uri_for(&key());
+    let coded = |code: &str, value: &str| {
+        json!({ "_type": "DV_CODED_TEXT", "value": value,
+            "defining_code": { "_type": "CODE_PHRASE", "code_string": code,
+                "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" } } })
+    };
+    let audit = json!({ "change_type": coded("249", "creation"),
+        "committer": { "_type": "PARTY_IDENTIFIED", "name": "A committer" } });
+    let mut versions = Vec::new();
+    for value in [image(), named(&uri)] {
+        versions.push(json!({ "lifecycle_state": coded("532", "complete"),
+            "commit_audit": audit, "data": composition_with(&app, &value).await }));
+    }
+    let request = common::req("POST", format!("{BASE}/ehr/{ehr}/contribution"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(json!({ "audit": audit, "versions": versions }).to_string())
+        .build();
+    let (status, _, said) = common::send(&app, request).await;
+    assert_eq!(status, StatusCode::CREATED, "{said}");
 }
 
 #[tokio::test]

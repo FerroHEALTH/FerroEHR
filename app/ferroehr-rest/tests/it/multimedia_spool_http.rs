@@ -25,7 +25,7 @@ use crate::common;
 use crate::common::BASE;
 
 /// The template whose ACTION holds an ELEMENT that admits `application/pdf`.
-const TEMPLATE_ID: &str = "obs_act.en.v1";
+pub(crate) const TEMPLATE_ID: &str = "obs_act.en.v1";
 
 /// The offload threshold of both engines.
 pub(crate) const THRESHOLD: usize = 256 * 1024;
@@ -65,7 +65,8 @@ pub(crate) async fn routers() -> (
     (db, offloading, inline, engine, ehr_id)
 }
 
-fn opt_xml() -> String {
+/// The template [`TEMPLATE_ID`].
+pub(crate) fn opt_xml() -> String {
     std::fs::read_to_string(
         std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../corpus/fixtures/opt/valid/minimal_all_entries.opt"),
@@ -111,7 +112,8 @@ pub(crate) async fn composition_with(app: &Router, media: &Value) -> Value {
     example
 }
 
-fn replace_media(node: &mut Value, media: &Value) -> usize {
+/// Puts `media` in the place of every `DV_MULTIMEDIA` under `node`; how many.
+pub(crate) fn replace_media(node: &mut Value, media: &Value) -> usize {
     match node {
         Value::Object(map) if map.get("_type").and_then(Value::as_str) == Some("DV_MULTIMEDIA") => {
             *node = media.clone();
@@ -135,7 +137,11 @@ fn media_of<'a>(node: &'a Value, found: &mut Vec<&'a Value>) {
 }
 
 /// Commits `body` to `app` in frames of 4 KiB, with its `Content-Length`.
-pub(crate) async fn commit(app: &Router, ehr_id: &str, body: &str) -> (StatusCode, header::HeaderMap, String) {
+pub(crate) async fn commit(
+    app: &Router,
+    ehr_id: &str,
+    body: &str,
+) -> (StatusCode, header::HeaderMap, String) {
     let frames: Vec<Result<bytes::Bytes, std::io::Error>> = body
         .as_bytes()
         .chunks(4096)
@@ -150,7 +156,12 @@ pub(crate) async fn commit(app: &Router, ehr_id: &str, body: &str) -> (StatusCod
 }
 
 /// The `DV_MULTIMEDIA` values of the stored composition `version_uid`.
-pub(crate) async fn stored_media(app: &Router, ehr_id: &str, version_uid: &str, query: &str) -> Vec<Value> {
+pub(crate) async fn stored_media(
+    app: &Router,
+    ehr_id: &str,
+    version_uid: &str,
+    query: &str,
+) -> Vec<Value> {
     let uri = format!("{BASE}/ehr/{ehr_id}/composition/{version_uid}{query}");
     let (status, stored) = common::send_json(app, common::req("GET", uri).build()).await;
     assert_eq!(status, StatusCode::OK, "read: {stored}");

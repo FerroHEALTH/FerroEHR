@@ -16,8 +16,9 @@ use openehr_rm::v1_2::common::archetyped::archetyped::Archetyped;
 
 use super::validation::{Submitted, rm_verdict};
 use crate::error::{ServiceError, Violation};
-use crate::ids::VoId;
+use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
+use crate::service::multimedia::Images;
 use crate::versioning::Kind;
 use crate::versioning::body::Body;
 use crate::versioning::notice::Notice;
@@ -32,8 +33,8 @@ pub(super) fn object_of(preceding: Option<&ObjectVersionId>) -> Option<VoId> {
 
 impl FerroEhrService {
     /// Validates a commit body and, when it is valid, externalizes its large
-    /// media, before any connection is held. `held` is the object the write is a
-    /// new version of.
+    /// media, before any connection is held. The write goes into `ehr_id`, `None` for
+    /// an EHR it creates, and `held` is the object it is a new version of.
     ///
     /// The outer error is the offload's, which refuses the write at once; the
     /// inner result is that of the content, which the caller surfaces after its
@@ -44,7 +45,7 @@ impl FerroEhrService {
     pub(crate) async fn accept_body(
         &self,
         kind: Kind,
-        held: Option<VoId>,
+        (ehr_id, held): (Option<EhrId>, Option<VoId>),
         body: &mut Body,
         incomplete: bool,
     ) -> Result<Result<Vec<Notice>, ServiceError>, ServiceError> {
@@ -52,7 +53,8 @@ impl FerroEhrService {
             Ok(told) => told,
             Err(refused) => return Ok(Err(refused)),
         };
-        match self.externalize_body(kind, held, body).await {
+        let mut images = Images::of(ehr_id);
+        match self.externalize_body(kind, held, body, &mut images).await {
             Ok(more) => told.extend(more),
             Err(refused @ ServiceError::Unprocessable { .. }) => return Ok(Err(refused)),
             Err(fault) => return Err(fault),

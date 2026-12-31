@@ -163,16 +163,16 @@ async fn an_import_says_what_no_template_checked() {
     );
 }
 
-/// An import stores a composition whose image its object store does not hold, and
-/// the answer and the version say so (#8712).
-#[tokio::test]
-async fn an_import_says_which_images_did_not_come_with_it() {
-    let with_store = |db: &testkit::TestDb| {
-        let store = ferroehr_ext::multimedia::blob::BlobStore::in_memory("media");
-        let engine = ferroehr_ext::multimedia::MultimediaEngine::from_parts(store, 256);
-        FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&db.pool()))
-            .with_multimedia(std::sync::Arc::new(engine))
-    };
+/// The service over `db` with an empty object store in memory.
+fn with_store(db: &testkit::TestDb) -> FerroEhrService {
+    let store = ferroehr_ext::multimedia::blob::BlobStore::in_memory("media");
+    let engine = ferroehr_ext::multimedia::MultimediaEngine::from_parts(store, 256);
+    FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&db.pool()))
+        .with_multimedia(std::sync::Arc::new(engine))
+}
+
+/// The export of an EHR with one composition, whose image it names by its URI.
+async fn exported_with_an_image() -> (ferroehr::ids::EhrId, Value) {
     let source_db = testkit::db().await.expect("testkit database");
     let source = with_store(&source_db);
     let ehr = create_ehr(&source).await;
@@ -182,7 +182,40 @@ async fn an_import_says_which_images_did_not_come_with_it() {
         .await
         .expect("the source commits");
     let exported = source.export_ehr(ehr, &Unscoped).await.expect("the export");
+    (ehr, exported)
+}
 
+/// An image an erasure took hours ago refuses no import of a document that names
+/// it, and it does not come back (#8712).
+#[tokio::test]
+async fn an_import_names_an_image_an_erasure_took() {
+    let (ehr, exported) = exported_with_an_image().await;
+    let text = exported.to_string();
+    let (_, rest) = text.split_once("s3://media/").expect("a URI");
+    let (digest, _) = rest.split_once('"').expect("its end");
+    let target_db = testkit::db().await.expect("testkit database");
+    let target = with_store(&target_db);
+    sqlx::query(
+        "INSERT INTO clinical.blob_collected (uri, state, at) \
+         VALUES ($1, 'gone', clock_timestamp() - interval '3 hours')",
+    )
+    .bind(format!("s3://media/{digest}"))
+    .execute(&target_db.pool())
+    .await
+    .expect("the note of the erasure");
+    let imported = target
+        .import_ehr(None, extract_of(&exported), &Unscoped)
+        .await
+        .expect("the import");
+    assert_eq!(imported.ehr_id, ehr);
+    assert_eq!(imported.notices.image_missing, 1, "{:?}", imported.notices);
+}
+
+/// An import stores a composition whose image its object store does not hold, and
+/// the answer and the version say so (#8712).
+#[tokio::test]
+async fn an_import_says_which_images_did_not_come_with_it() {
+    let (ehr, exported) = exported_with_an_image().await;
     let target_db = testkit::db().await.expect("testkit database");
     let target = with_store(&target_db);
     let imported = target

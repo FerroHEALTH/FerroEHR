@@ -24,6 +24,7 @@ use axum::Router;
 use axum::body::Body;
 use ferroehr::config::authz::AuthzConfig;
 use ferroehr::party_binding::BindingMapping;
+use ferroehr::service::FerroEhrService;
 use ferroehr::system_log::config::AuditConfig;
 use ferroehr::system_log::sender::{AuditHandle, start};
 use ferroehr::system_log::store::AuditStore;
@@ -81,6 +82,13 @@ pub(crate) async fn app() -> (testkit::TestDb, PgPool, Router) {
 
 /// [`app`] whose service binds logins by `mapping`.
 pub(crate) async fn app_mapped(mapping: BindingMapping) -> (testkit::TestDb, PgPool, Router) {
+    app_changed(|svc| svc.with_binding_mapping(mapping)).await
+}
+
+/// [`app`] whose service is changed by `change` before it serves.
+pub(crate) async fn app_changed(
+    change: impl FnOnce(FerroEhrService) -> FerroEhrService,
+) -> (testkit::TestDb, PgPool, Router) {
     let (db, pool) = common::migrated_pool().await;
     let audit = AuditConfig {
         purpose_codes: vec!["TREAT".to_owned(), "ETREAT".to_owned()],
@@ -90,8 +98,7 @@ pub(crate) async fn app_mapped(mapping: BindingMapping) -> (testkit::TestDb, PgP
         .await
         .expect("the audit sender");
     let svc = Arc::new(
-        common::binding_service(&pool)
-            .with_binding_mapping(mapping)
+        change(common::binding_service(&pool))
             .with_audit(sender)
             .with_audit_store(AuditStore::new(pool.clone())),
     );

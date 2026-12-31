@@ -208,8 +208,9 @@ impl FerroEhrService {
         if touches_ehr_access {
             crate::service::ehr::access_projection::project_current(&mut tx, ehr_id).await?;
         }
+        let named = checking.named_images();
         let notices = checking.recorded(&mut tx).await?;
-        let records = self.import_record(&mut tx, ehr_id, &landed).await;
+        let records = self.import_record(&mut tx, ehr_id, &landed, named).await;
         self.commit_act_recorded(tx, records).await?;
         // NOTE: our own design (#5879), the connection goes back before the next read, which
         // would otherwise wait for a second one while every connection is held so.
@@ -345,11 +346,15 @@ impl FerroEhrService {
                 kept.unchanged_by(current.as_ref())?;
             }
         }
+        let images = checking.named_images();
         let mut notices = checking.recorded(&mut tx).await?;
         let mut records = self
             .tell_dropped(&mut tx, an_ehr_id, folders, &mut notices)
             .await?;
-        records.extend(self.import_record(&mut tx, an_ehr_id, &landed).await);
+        records.extend(
+            self.import_record(&mut tx, an_ehr_id, &landed, images)
+                .await,
+        );
         self.commit_act_recorded(tx, records).await?;
         // NOTE: our own design (#5879), the connection goes back before the next read, as above.
         drop(conn);

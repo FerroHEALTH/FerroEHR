@@ -20,7 +20,7 @@ use crate::ids::EhrId;
 use crate::service::FerroEhrService;
 use crate::service::ehr::folder_refs::references_gone;
 use crate::storage::access_facts::unread_objects;
-use crate::storage::version_repo::folder::{CurrentFolder, current_body, current_folder};
+use crate::storage::version_repo::folder::{CurrentFolder, current_folder};
 use crate::system_log::access_context::{AccessDelay, access_delay};
 use crate::system_log::event::{AuditEvent, EventActionCode};
 use crate::versioning::Kind;
@@ -77,14 +77,15 @@ impl FerroEhrService {
         for former in folders.former {
             // NOTE: RM common master06 §Logical Deletion: a deletion the source committed
             // takes the whole tree, and the version says so itself.
-            let Some(now) = current_body(&mut *tx, former.vo_id).await? else {
+            let Some(now) = current_folder(&mut *tx, former.vo_id).await? else {
                 continue;
             };
-            if now == former.body {
+            // Equal bodies would tell that nothing was hidden, so the version is compared.
+            if now.version_uid() == former.version_uid() {
                 continue;
             }
             notices.references_not_judged += usize::from(access_is_judged());
-            let gone = references_gone(&former.body, &now)?;
+            let gone = references_gone(&former.body, &now.body)?;
             if gone.is_empty() {
                 continue;
             }
