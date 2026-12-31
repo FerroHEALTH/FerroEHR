@@ -1272,6 +1272,7 @@ probes_hospital() {
   hospital_viewer_form
   hospital_viewer_states
   hospital_viewer_allergies
+  hospital_viewer_versions
   hospital_log
   hospital_pixm
 
@@ -2182,6 +2183,60 @@ h_allergy_second() {
           ($status | coded("local"; $s) | element("at0063"; "Verification status")),
           root("CLUSTER"; "openEHR-EHR-CLUSTER.adverse_reaction_event.v1"; "Adverse reaction event")
             + {items:["Hives" | coded("probe"; "hives") | element("at0006"; "Manifestation")]}]}}]}]')"
+}
+
+# The medication orders and the vital signs of the older versions of their
+# archetypes (#8796). The nodes the viewer reads stand in the same place in each,
+# so the templates are derived from the ones of the later version.
+hospital_viewer_versions() {
+  probe "P-HOSP-VIEWER-VERSIONS" "$PROBE_WORKING" "server" "#8796" \
+    "the summary shows medication orders and vital signs recorded with the older versions of their archetypes"
+  local version ehr
+  ehr="$(hv ehr_dutch)"
+  sed -E -e 's/<value>Vital signs</<value>ferroehr_probe_vital_signs.v1</' \
+    -e 's/OBSERVATION\.(blood_pressure|body_temperature|respiration)\.v2/OBSERVATION.\1.v1/; s/OBSERVATION\.pulse\.v2/OBSERVATION.pulse.v0/' \
+    corpus/templates/ckm/vital-signs.opt > "$PROBE_TMP/older-vitals.opt"
+  h_call 1 admin POST /definition/template/adl1.4 "@$PROBE_TMP/older-vitals.opt" "" application/xml
+  [[ "$H_CODE" = 201 || "$H_CODE" = 409 ]] || h_fail_call "the template of the older vital signs"
+  h_commit_values c_older_vitals "$ehr" "$(h_example ferroehr_probe_vital_signs.v1 medium | jq -c '
+    def reads: {"openEHR-EHR-OBSERVATION.blood_pressure.v1":{at0004:[123,"mm[Hg]"],at0005:[81,"mm[Hg]"]},
+      "openEHR-EHR-OBSERVATION.pulse.v0":{at0004:[67,"/min"]},
+      "openEHR-EHR-OBSERVATION.body_temperature.v1":{at0004:[36.5,"Cel"]},
+      "openEHR-EHR-OBSERVATION.respiration.v1":{at0004:[15,"/min"]}};
+    .content |= map(select(reads[.archetype_node_id])
+      | reads[.archetype_node_id] as $read
+      | .data.events |= .[0:1]
+      | .data.events[0] |= (._type = "POINT_EVENT" | del(.math_function, .width, .sample_count)
+        | .time.value = (now | todate)
+        | (.data.items[] | select($read[.archetype_node_id])) |= ($read[.archetype_node_id] as $of
+          | .value = {_type:"DV_QUANTITY",magnitude:$of[0],units:$of[1]})))')"
+  for version in v0 v1 v2; do
+    sed -e "s/INSTRUCTION\.minimal\.v1/INSTRUCTION.medication_order.$version/" \
+      -e "s/minimal_instruction\.en\.v1/ferroehr_probe_medication_order_$version.v1/" \
+      -e 's/DV_DURATION/DV_TEXT/; s/>DURATION</>STRING</; s/C_DURATION/C_STRING/; s/>PTM</>.*</; s/at0003/at0070/' \
+      corpus/fixtures/opt/valid/minimal_instruction.opt > "$PROBE_TMP/order-$version.opt"
+    h_call 1 admin POST /definition/template/adl1.4 "@$PROBE_TMP/order-$version.opt" "" application/xml
+    [[ "$H_CODE" = 201 || "$H_CODE" = 409 ]] || h_fail_call "the template of the order of $version"
+    h_commit_values "c_older_order_$version" "$ehr" "$(h_example "ferroehr_probe_medication_order_$version.v1" medium \
+      | jq -c --arg n "Synthetic $version" '(.. | objects | select(.archetype_node_id? == "at0002") | .items) = [{_type:"ELEMENT",
+        archetype_node_id:"at0070",name:{_type:"DV_TEXT",value:"Medication item"},value:{_type:"DV_TEXT",value:$n}}]')"
+  done
+  if ! h_viewer_sign_in carla; then
+    probe_fail "Dr. Smit signed in to the viewer" "the sign-in stopped"
+    probe_done
+    return 0
+  fi
+  h_viewer_page "/patients/$ehr"
+  assert_eq "200 read bloodPressure 123/81, pulse 67, respiration 15, temperature 36.5" \
+    "$H_CODE $(h_viewer_prop '.props.summary.vitals | "\(.state) \([.value[]
+      | select(.vital | IN("bloodPressure", "pulse", "temperature", "respiration"))
+      | "\(.vital) \([.value, .second // empty | tonumber + 0] | join("/"))"]
+      | sort | join(", "))"')" "the latest vital signs, of the older versions of their archetypes"
+  assert_eq "read Synthetic v0, Synthetic v1, Synthetic v2" \
+    "$(h_viewer_prop '.props.summary.medication | "\(.state) \([.value[].medication] | sort | join(", "))"')" \
+    "the medication orders of the older versions of their archetype"
+  h_viewer_leave
+  probe_done
 }
 
 # The problems named `name` on the page h_viewer_page read: the headings of
