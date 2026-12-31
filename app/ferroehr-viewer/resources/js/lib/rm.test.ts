@@ -258,6 +258,24 @@ describe('each data type an element can hold', () => {
         expect(text({ _type: 'DV_EHR_URI', value: 'ehr:/1' })).toBe('ehr:/1');
     });
 
+    it('names an image the CDR keeps outside the document, and no other file', () => {
+        const image = {
+            _type: 'DV_MULTIMEDIA',
+            media_type: coded('IANA_media-types', 'image/png'),
+            uri: { value: 's3://media/9f86' },
+        };
+        const imageOf = (value: object) => {
+            const items = [{ _type: 'ELEMENT', name: { value: 'Image' }, value }];
+            const entry = { _type: 'EVALUATION', name: { value: 'Report' }, data: { _type: 'ITEM_TREE', items } };
+            const read = readComposition(JSON.stringify({ _type: 'COMPOSITION', content: [entry] }), how);
+            return read.content[0]?.entry?.lines[0]?.image;
+        };
+        expect(imageOf(image)).toBe('s3://media/9f86');
+        expect(imageOf({ ...image, uri: { value: 'https://example.org/x.png' } })).toBeUndefined();
+        expect(imageOf({ ...image, media_type: coded('IANA_media-types', 'application/pdf') })).toBeUndefined();
+        expect(imageOf({ ...image, compression_algorithm: coded('openehr', 'gzip') })).toBeUndefined();
+    });
+
     it('says why an element has no value, so a null flavour is never read as one', () => {
         const element = {
             _type: 'ELEMENT',

@@ -3,6 +3,7 @@
 
 import { done, fixture, get, json, lifecycleState, post, problem, put, read, type Answer } from '../answer.ts';
 import { BRANCHED, SENDER } from '../branched.ts';
+import { DRAWING, HELD, IMAGES, LOST, NOTICED } from '../images.ts';
 
 /** The magnitude that makes the stub refuse a new composition as the template would, `422`, and a new version as stale, `412`. */
 const REFUSED_MAGNITUDE = 999;
@@ -214,19 +215,67 @@ const entries = [
     }),
 ];
 
+/** An observation of the image `uri`, with its bytes when a read expands them. */
+function imaging(name: string, uri: string, text: string, data?: string): object {
+    const code = (terminology: string, value: string) => ({
+        _type: 'CODE_PHRASE',
+        terminology_id: { _type: 'TERMINOLOGY_ID', value: terminology },
+        code_string: value,
+    });
+    const image = {
+        _type: 'DV_MULTIMEDIA',
+        media_type: code('IANA_media-types', 'image/png'),
+        size: 48213,
+        uri: { _type: 'DV_URI', value: uri },
+        alternate_text: text,
+        ...(data === undefined ? {} : { data }),
+    };
+    const time = { _type: 'DV_DATE_TIME', value: '2026-12-18T10:42:00Z' };
+    const event = {
+        _type: 'POINT_EVENT',
+        name: { _type: 'DV_TEXT', value: 'Any event' },
+        archetype_node_id: 'at0003',
+        time,
+        data: tree('Image', image),
+    };
+    const history = { _type: 'DV_TEXT', value: 'History' };
+    const held = { _type: 'HISTORY', name: history, archetype_node_id: 'at0002', origin: time, events: [event] };
+    return entry('OBSERVATION', name, 'imaging_exam_result.v1', { data: held });
+}
+
+/** The entries of the composition with images, as a read gives them that expands them or not. */
+const imaged = (expanded: boolean) => [
+    imaging('Chest', HELD, 'Chest, front view', expanded ? DRAWING : undefined),
+    imaging('Left hand', LOST, 'Left hand, from above'),
+    imaging('Right knee', NOTICED, 'Right knee, from the side'),
+];
+
 /** A composition, in the formats and versions its page reads, and the ones the form commits. */
 export const answers: Answer[] = [
     get('extensions/v1/access/caller', json(caller)),
-    get(/openehr\/v1\/ehr\/[0-9a-f-]+\/composition\/[^/]+/, ({ accept }) => {
+    get(/extensions\/v1\/ehr\/[0-9a-f-]+\/composition\/([^/]+)\/notices/, ({ parts }) => {
+        const uid = decodeURIComponent(parts[0] ?? '');
+        const notices = uid === IMAGES ? [{ kind: 'image-missing', counted: true, uri: NOTICED }] : [];
+        return json({ version_uid: uid, notices });
+    }),
+    get(/openehr\/v1\/ehr\/[0-9a-f-]+\/composition\/([^/]+)/, ({ accept, parts }) => {
+        if (decodeURIComponent(parts[0] ?? '') === IMAGES) {
+            const { data } = read<{ data: object }>('composition-version-1.json');
+            return json({ ...data, content: imaged(true) });
+        }
         const document = documents.get(accept);
         return { status: document ? 200 : 406, type: accept, body: document ?? '' };
     }),
     // A saved version is what was sent, version 1 the invented base, any other the second.
     get(/openehr\/v1\/ehr\/[0-9a-f-]+\/versioned_composition\/[0-9a-f-]+\/version\/(.+)/, ({ parts }) => {
         const uid = parts[0] ?? '';
-        if (decodeURIComponent(uid) === ENTRIES) {
+        const invented = new Map([
+            [ENTRIES, entries],
+            [IMAGES, imaged(false)],
+        ]).get(decodeURIComponent(uid));
+        if (invented) {
             const version = read<{ data: object }>('composition-version-1.json');
-            return json({ ...version, data: { ...version.data, content: entries } });
+            return json({ ...version, data: { ...version.data, content: invented } });
         }
         const name = uid.endsWith('::1') ? 'composition-version-1.json' : 'composition-version-2.json';
         const [, system, number] = decodeURIComponent(uid).split('::');

@@ -1,0 +1,1 @@
+- **The viewer shows the images of a document.** Beside an image the CDR keeps in its object store, the document page has a button "Show image", and asks for the image only when you open it. An image the store has lost says "This image is not in the store", and one the document was stored without says so at once.

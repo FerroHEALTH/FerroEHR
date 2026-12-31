@@ -17,14 +17,18 @@ use std::str::FromStr;
 
 use http::{Method, StatusCode};
 use openehr_its::rest::client::{ClientError, Request, path_segment};
+use openehr_rm::v1_2::access::{AsRm as _, RmObject};
 use openehr_rm::v1_2::common::change_control::original_version::OriginalVersion;
 use openehr_rm::v1_2::common::change_control::version::Version;
 use openehr_rm::v1_2::common::generic::audit_details::AuditDetails;
 use openehr_rm::v1_2::common::generic::revision_history::RevisionHistory;
 use openehr_rm::v1_2::composition::composition::Composition;
+use openehr_rm::v1_2::data_types::encapsulated::dv_multimedia::DvMultimedia;
+use openehr_rm::v1_2::data_types::uri::dv_uri::DvUri;
+use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::cdr::{Cdr, CdrError, Credential, text};
+use crate::cdr::{Cdr, CdrError, Credential, decode, text};
 
 /// The id of one version of a composition, `{uuid}::{system}::{tree}`
 /// (openEHR BASE 1.2.0, `OBJECT_VERSION_ID`), the address of a composition
@@ -228,7 +232,92 @@ impl Format {
     }
 }
 
+/// The kinds of image a page draws, by their IANA media types.
+const DRAWN: [&str; 4] = ["image/gif", "image/jpeg", "image/png", "image/webp"];
+
+/// The image that names `uri` under `node`, as a `data:` URL; `None` where none that
+/// a page draws has its bytes.
+fn image_under(node: &dyn RmObject, uri: &str) -> Option<String> {
+    if let Some(value) = node.as_any().downcast_ref::<DvMultimedia>()
+        && let Some(DvUri::DvUri(named)) = &value.uri
+        && named.value == uri
+        && let Some(data) = &value.data
+        && let kind = value.media_type.code_string.to_ascii_lowercase()
+        && DRAWN.contains(&kind.as_str())
+    {
+        return Some(format!("data:{kind};base64,{data}"));
+    }
+    node.children()
+        .into_iter()
+        .find_map(|(_, _, child)| image_under(child, uri))
+}
+
+/// What the CDR says of one version beside its content, as far as a page asks: the
+/// images its object store did not hold when the version was stored.
+#[derive(Deserialize)]
+struct Notices {
+    notices: Vec<Notice>,
+}
+
+/// One of the [`Notices`].
+#[derive(Deserialize)]
+struct Notice {
+    kind: String,
+    uri: Option<String>,
+}
+
 impl Cdr {
+    /// Reads the image `uri` of the version `uid` of a composition, as a `data:` URL
+    /// (`GET {api}ehr/{ehr_id}/composition/{uid}?expand_multimedia=true`); `None` when
+    /// the CDR's object store has lost it.
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`, and the errors of
+    /// the call.
+    pub async fn composition_image(
+        &self,
+        credential: &Credential,
+        ehr_id: Uuid,
+        uid: &VersionUid,
+        uri: &str,
+    ) -> Result<Option<String>, CdrError> {
+        let path = format!(
+            "/ehr/{ehr_id}/composition/{}?expand_multimedia=true",
+            path_segment(uid)
+        );
+        let composition: Composition = self
+            .send(Request::new(Method::GET, path), credential)
+            .await?;
+        Ok(image_under(composition.as_rm(), uri))
+    }
+
+    /// Reads the URIs of the images the object store did not hold when the version
+    /// `uid` was stored (`GET {extensions}ehr/{ehr_id}/composition/{uid}/notices`).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`, and the errors of
+    /// the call.
+    pub async fn missing_images(
+        &self,
+        credential: &Credential,
+        ehr_id: Uuid,
+        uid: &VersionUid,
+    ) -> Result<Vec<String>, CdrError> {
+        let path = format!("/ehr/{ehr_id}/composition/{}/notices", path_segment(uid));
+        let request = Request::new(Method::GET, path);
+        let told: Notices = decode(
+            &self
+                .answer(&self.extensions, request, credential, StatusCode::OK)
+                .await?,
+        )?;
+        Ok(told
+            .notices
+            .into_iter()
+            .filter(|notice| notice.kind == "image-missing")
+            .filter_map(|notice| notice.uri)
+            .collect())
+    }
+
     /// Reads the version `uid` of a composition of the EHR `ehr_id`
     /// (`GET {api}ehr/{ehr_id}/versioned_composition/{object}/version/{uid}`).
     ///

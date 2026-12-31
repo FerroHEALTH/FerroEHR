@@ -4,6 +4,7 @@
 import { DefinitionList, StatusBadge } from '@ferrohealth/ui';
 import type { ReactNode } from 'react';
 
+import { StoredImage } from '@/components/StoredImage';
 import { useViewerMessages } from '@/lang';
 import type { Content, Entry, Line, Section } from '@/lib/rm';
 
@@ -22,6 +23,7 @@ export function lineItems(lines: readonly Line[], of: string) {
                         {note}
                     </span>
                 ))}
+                {line.image === undefined ? null : <StoredImage uri={line.image} label={line.value} />}
             </span>
         ),
     }));
