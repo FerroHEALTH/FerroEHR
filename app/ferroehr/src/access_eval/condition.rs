@@ -542,6 +542,13 @@ impl RequestAccess {
             .insert(ehr_id, judged);
     }
 
+    /// Whether `ehr_id` was judged by [`Self::judge_unsettled`], without its subject.
+    #[must_use]
+    pub fn unsettled(&self, ehr_id: EhrId) -> bool {
+        self.judgement(ehr_id)
+            .is_some_and(|judged| Arc::ptr_eq(&judged.entry, &UNSETTLED))
+    }
+
     /// The verdict judged for `ehr_id` in this request.
     #[must_use]
     pub fn verdict(&self, ehr_id: EhrId) -> Option<Arc<Verdict>> {

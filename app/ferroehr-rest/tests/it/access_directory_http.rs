@@ -427,9 +427,8 @@ async fn a_hidden_composition_is_named_as_an_unknown_one_is() {
     }
 }
 
-/// The answer to the clinician's CONTRIBUTION that commits `tree` over the
-/// directory version `preceding`, signed `signature`: the status, the header
-/// names, the CONTRIBUTION's uid and the body, with its versions resolved.
+/// [`contribute_directory`], which lands: the status, the header names, the
+/// CONTRIBUTION's uid and the body.
 async fn contribute(
     app: &Router,
     ehr: &str,
@@ -437,6 +436,23 @@ async fn contribute(
     tree: &Value,
     signature: Option<&str>,
 ) -> (StatusCode, Vec<String>, String, String) {
+    let (status, headers, body) = contribute_directory(app, ehr, preceding, tree, signature).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let mut names: Vec<String> = headers.keys().map(ToString::to_string).collect();
+    names.sort_unstable();
+    names.dedup();
+    (status, names, common::etag_uid(&headers), body)
+}
+
+/// The answer to the clinician's CONTRIBUTION that commits `tree` over the
+/// directory version `preceding`, signed `signature`, with its versions resolved.
+pub(crate) async fn contribute_directory(
+    app: &Router,
+    ehr: &str,
+    preceding: &str,
+    tree: &Value,
+    signature: Option<&str>,
+) -> (StatusCode, http::HeaderMap, String) {
     let coded = |code: &str, value: &str| {
         json!({ "_type": "DV_CODED_TEXT", "value": value,
             "defining_code": { "_type": "CODE_PHRASE", "code_string": code,
@@ -460,12 +476,7 @@ async fn contribute(
             json!({ "audit": audit, "versions": [version] }).to_string(),
         ))
         .expect("a request");
-    let (status, headers, body) = common::send(app, request).await;
-    assert_eq!(status, StatusCode::CREATED, "{body}");
-    let mut names: Vec<String> = headers.keys().map(ToString::to_string).collect();
-    names.sort_unstable();
-    names.dedup();
-    (status, names, common::etag_uid(&headers), body)
+    common::send(app, request).await
 }
 
 /// A CONTRIBUTION that modifies the directory keeps what is hidden as the

@@ -12,9 +12,28 @@
 use sqlx::PgConnection;
 
 use crate::error::ServiceError;
-use crate::ids::VoId;
+use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::storage::access_facts::{Unread, unread_objects};
+use crate::storage::ehr_repo::Restriction;
+
+/// Refuses a write into `ehr_id` that `found`, what it commits under, judges by other
+/// settings than the request judged the EHR on. Asked before the verdict of the request
+/// says whether anything is hidden: one of an EHR that was open says no.
+///
+/// # Errors
+/// `access-refreshing`.
+pub(in crate::service) fn ensure_settings_held(
+    ehr_id: EhrId,
+    found: &Restriction,
+) -> Result<(), ServiceError> {
+    match found {
+        Some((_, seen)) if crate::access_eval::condition::stale(ehr_id, seen) => {
+            Err(ServiceError::access_refreshing())
+        }
+        _ => Ok(()),
+    }
+}
 
 impl FerroEhrService {
     /// The objects among `vo_ids` the running request is not served

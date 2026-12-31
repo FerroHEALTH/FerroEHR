@@ -6,7 +6,10 @@
 //!
 //! Neither the old settings nor the new ones judge the whole request, so the answer asks
 //! for it again and says nothing of its content. Sent again it is judged by the new
-//! ones. An import judges its EHR a second time and needs no asking. No openEHR spec governs this: our own design.
+//! ones. An EHR that was open when the request began is one of these: its first
+//! restriction hides an object that no verdict of the request asks about. An import
+//! judges its EHR again under its lock, whatever the first verdict was, and goes by that
+//! one alone. No openEHR spec governs this: our own design.
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -17,7 +20,7 @@ use ferroehr_ext::multimedia::blob::BlobKey;
 use http::StatusCode;
 use serde_json::{Value, json};
 
-use crate::access_directory_http::{folder, import_directory, shape, write};
+use crate::access_directory_http::{contribute_directory, folder, import_directory, shape, write};
 use crate::access_restriction_http::{commit as stored, ehr, mark, send};
 use crate::common::{self, BASE, EXT};
 use crate::multimedia_named_http::named;
@@ -27,14 +30,16 @@ use crate::multimedia_spool_http::{THRESHOLD, media, raw};
 /// The object whose restriction the next request meets half way.
 type Armed = Arc<Mutex<Option<(Router, String, String)>>>;
 
-/// An EHR with three documents, one of them restricted, so its objects are judged one
-/// by one, and a directory that names all three.
+/// An EHR with three documents and a directory that names all three.
 struct Moving {
     _db: testkit::TestDb,
     app: Router,
     ehr: String,
     /// A document the caller reads throughout.
     read: String,
+    /// A document that is restricted before any request, or read throughout in an EHR
+    /// that begins open.
+    other: String,
     /// The document that is restricted while a request runs.
     moved: String,
     /// The version of the directory.
@@ -45,7 +50,15 @@ struct Moving {
 }
 
 impl Moving {
+    /// The EHR with one document restricted, so its objects are judged one by one.
     async fn new() -> Self {
+        let moving = Self::open().await;
+        mark(&moving.app, &moving.ehr, Some(&moving.other), false).await;
+        moving
+    }
+
+    /// The EHR without settings, so nothing in it is judged by itself.
+    async fn open() -> Self {
         let armed = Armed::default();
         let next = Arc::clone(&armed);
         let step = move || {
@@ -63,21 +76,21 @@ impl Moving {
         let (db, _pool, app, engine) =
             Box::pin(app_with(|svc| svc.with_before_objects_judged_seam(step))).await;
         let ehr = ehr(&app).await;
-        let (read, moved, hidden) = (
+        let (read, moved, other) = (
             stored(&app, &ehr).await,
             stored(&app, &ehr).await,
             stored(&app, &ehr).await,
         );
-        let tree = folder("record", &[&read, &moved, &hidden], &[]);
+        let tree = folder("record", &[&read, &moved, &other], &[]);
         let (status, directory, body) = write(&app, &ehr, None, &tree).await;
         assert_eq!(status, StatusCode::CREATED, "{body}");
-        mark(&app, &ehr, Some(&hidden), false).await;
         let uri = engine.store().uri_for(&BlobKey::of(&raw(THRESHOLD * 2)));
         Self {
             _db: db,
             app,
             ehr,
             read,
+            other,
             moved,
             directory,
             uri,
@@ -103,6 +116,49 @@ impl Moving {
         assert!(self.changed(), "the settings changed during the request");
         assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
         assert!(body.contains("ask again shortly"), "{body}");
+    }
+
+    /// Writes the directory without the document that was restricted meanwhile, as `put`
+    /// or in a CONTRIBUTION: the first answer asks for it again, the second lands, and
+    /// the directory still names the document once it is no longer restricted.
+    async fn assert_reference_kept(&self, put: bool) {
+        let sent = folder("renamed", &[&self.read], &[]);
+        let ask = async || {
+            if put {
+                let (status, _, body) =
+                    write(&self.app, &self.ehr, Some(&self.directory), &sent).await;
+                (status, body)
+            } else {
+                let (status, _, body) =
+                    contribute_directory(&self.app, &self.ehr, &self.directory, &sent, None).await;
+                (status, body)
+            }
+        };
+        self.arm();
+        let (status, body) = ask().await;
+        self.assert_asked_again((status, &body));
+
+        let (status, body) = ask().await;
+        assert!(status.is_success(), "still the latest: {status} {body}");
+        assert!(!body.contains(&self.moved), "{body}");
+        mark(&self.app, &self.ehr, Some(&self.moved), true).await;
+        let (status, body) = self.directory_read().await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(body.contains(&self.moved), "the reference is kept: {body}");
+    }
+
+    /// Imports the directory without its references while a document of it is
+    /// restricted; the notices of the answer.
+    async fn imported_without_references(&self) -> String {
+        let path = format!("{EXT}/message/export/{}", self.ehr);
+        let (_, exported) = send(&self.app, "GET", &path, "clinician", None, None).await;
+        self.arm();
+        let (status, headers, body) =
+            import_directory(&self.app, &self.ehr, &exported, Some(&[])).await;
+        assert!(self.changed(), "the settings changed during the import");
+        assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+        let (notices, _) = crate::composition_notices_http::noticed(&headers);
+        notices.expect("notices")
     }
 
     /// The clinician's read of the directory.
@@ -139,19 +195,22 @@ async fn a_directory_read_is_asked_for_again() {
 
 #[tokio::test]
 async fn a_directory_write_is_asked_for_again_and_stores_nothing() {
-    let moving = Moving::new().await;
-    let next = folder("renamed", &[&moving.read], &[]);
-    let preceding = Some(moving.directory.as_str());
-    moving.arm();
-    let (status, _, body) = write(&moving.app, &moving.ehr, preceding, &next).await;
-    moving.assert_asked_again((status, &body));
+    Moving::new().await.assert_reference_kept(true).await;
+}
 
-    let (status, _, body) = write(&moving.app, &moving.ehr, preceding, &next).await;
-    assert_eq!(
-        status,
-        StatusCode::OK,
-        "the version is still the latest: {body}"
-    );
+#[tokio::test]
+async fn a_directory_write_that_meets_the_first_restriction_is_asked_for_again() {
+    Moving::open().await.assert_reference_kept(true).await;
+}
+
+#[tokio::test]
+async fn a_contribution_with_a_directory_is_asked_for_again_and_stores_nothing() {
+    Moving::new().await.assert_reference_kept(false).await;
+}
+
+#[tokio::test]
+async fn a_contribution_that_meets_the_first_restriction_is_asked_for_again() {
+    Moving::open().await.assert_reference_kept(false).await;
 }
 
 #[tokio::test]
@@ -177,17 +236,51 @@ async fn a_query_for_a_directory_is_asked_for_again() {
 /// judge all of it: of the references that went it counts the one the caller reads.
 #[tokio::test]
 async fn an_import_of_a_directory_is_judged_by_the_new_settings() {
-    let moving = Moving::new().await;
-    let path = format!("{EXT}/message/export/{}", moving.ehr);
-    let (_, exported) = send(&moving.app, "GET", &path, "clinician", None, None).await;
-    moving.arm();
-    let (status, headers, body) =
-        import_directory(&moving.app, &moving.ehr, &exported, Some(&[])).await;
-    assert!(moving.changed(), "the settings changed during the import");
-    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
-    let (notices, _) = crate::composition_notices_http::noticed(&headers);
-    let notices = notices.expect("notices");
+    let notices = Moving::new().await.imported_without_references().await;
     assert!(notices.contains("references-dropped=1"), "{notices}");
+}
+
+/// Of the three references that went it counts the two the caller still reads.
+#[tokio::test]
+async fn an_import_that_meets_the_first_restriction_is_judged_by_it() {
+    let notices = Moving::open().await.imported_without_references().await;
+    assert!(notices.contains("references-dropped=2"), "{notices}");
+}
+
+/// An EHR without settings whose status names a subject has not changed between a query
+/// over every EHR and the judgement of the objects its directory names.
+#[tokio::test]
+async fn a_query_over_every_ehr_serves_the_directories_of_those_without_settings() {
+    let (_db, _pool, app) = Box::pin(crate::access_restriction_http::app()).await;
+    let mut documents = Vec::new();
+    for subject in ["first-subject", "second-subject"] {
+        let status = Some(("application/json", common::subject_status(subject)));
+        let (code, body) = send(
+            &app,
+            "POST",
+            &format!("{BASE}/ehr"),
+            "clinician",
+            None,
+            status,
+        )
+        .await;
+        assert_eq!(code, StatusCode::CREATED, "{body}");
+        let created: Value = serde_json::from_str(&body).expect("an EHR");
+        let ehr = created["ehr_id"]["value"].as_str().expect("ehr_id");
+        let document = stored(&app, ehr).await;
+        let tree = folder("record", &[&document], &[]);
+        let (code, _, body) = write(&app, ehr, None, &tree).await;
+        assert_eq!(code, StatusCode::CREATED, "{body}");
+        documents.push(document);
+    }
+    let q = json!({ "q": "SELECT f FROM EHR e CONTAINS FOLDER f" }).to_string();
+    let path = format!("{BASE}/query/aql");
+    let body = Some(("application/json", q));
+    let (status, body) = send(&app, "POST", &path, "clinician", None, body).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    for document in &documents {
+        assert!(body.contains(document), "{document}: {body}");
+    }
 }
 
 #[tokio::test]

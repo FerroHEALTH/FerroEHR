@@ -34,6 +34,7 @@ use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::storage::access_facts::Unread;
+use crate::storage::ehr_repo::{Restriction, restriction_and_revision};
 use crate::storage::version_repo::folder::current_body;
 use crate::system_log::access_context::access_delay_enforced_on;
 use crate::system_log::event::{AuditEvent, EventActionCode};
@@ -41,6 +42,8 @@ use crate::versioning::Kind;
 use crate::versioning::audit::AuditInput;
 use crate::versioning::body::Body;
 use crate::versioning::change::Change;
+
+use super::named_objects::ensure_settings_held;
 
 /// The name the access log gives a client signature a write of a `FOLDER` did
 /// not store, since it does not sign the tree the write committed. Only a
@@ -96,9 +99,7 @@ impl FerroEhrService {
             Some(access) => self.ehr_verdict(&access, ehr_id).await?.item_dependent(),
             None => false,
         };
-        if by_object {
-            self.seams.before_objects_judged().await;
-        }
+        self.seams.before_objects_judged().await;
         Ok(by_object)
     }
 
@@ -200,6 +201,18 @@ impl FerroEhrService {
             .iter()
             .filter_map(|facts| facts.ehr_id)
             .collect();
+        let unsettled: Vec<EhrId> = ehrs
+            .iter()
+            .copied()
+            .filter(|ehr_id| access.unsettled(*ehr_id))
+            .collect();
+        // The query judged each of these without its subject, which its objects are compared by.
+        for (ehr_id, entry) in self.ehr_access_entries(&unsettled).await? {
+            if entry.settings.is_some() {
+                return Err(ServiceError::access_refreshing());
+            }
+            access.judge_ehr(ehr_id, &entry).await?;
+        }
         for ehr_id in ehrs {
             self.ehr_verdict(&access, ehr_id).await?;
         }
@@ -261,17 +274,39 @@ impl FerroEhrService {
     /// Puts the hidden references of each stored `FOLDER` that `changes`, the
     /// members of one CONTRIBUTION, modify back into its new
     /// version ([`Kept::put_into`]). Answers the access-log record of each
-    /// client signature that is not stored for it ([`UNSIGNED`]).
+    /// client signature that is not stored for it ([`UNSIGNED`]), and the
+    /// restriction and settings the set is judged by: none for a set without
+    /// such a `FOLDER`, or one that writes settings or the subject itself.
     ///
     /// # Errors
-    /// As [`Self::kept_of_folder`] and [`Kept::put_into`].
+    /// `access-refreshing` for settings other than those the request judged the
+    /// EHR on, [`Self::kept_of_folder`] and [`Kept::put_into`].
     pub(in crate::service) async fn keep_hidden_references(
         &self,
         conn: &mut PgConnection,
         ehr_id: EhrId,
         changes: &mut [(AuditInput, Change)],
-    ) -> Result<Vec<AuditEvent>, ServiceError> {
+    ) -> Result<(Vec<AuditEvent>, Option<Restriction>), ServiceError> {
         let mut records = Vec::new();
+        let folder = |change: &Change| {
+            matches!(
+                change,
+                Change::Modify {
+                    kind: Kind::Folder,
+                    ..
+                }
+            )
+        };
+        if !changes.iter().any(|(_, change)| folder(change)) {
+            return Ok((records, None));
+        }
+        let found = restriction_and_revision(&mut *conn, ehr_id).await?;
+        ensure_settings_held(ehr_id, &found)?;
+        let settles = |change: &Change| matches!(change.kind(), Kind::EhrAccess | Kind::EhrStatus);
+        let found = (!changes.iter().any(|(_, change)| settles(change))).then_some(found);
+        if !self.judged_by_object(ehr_id).await? {
+            return Ok((records, found));
+        }
         for (_, change) in changes {
             let Change::Modify {
                 vo_id,
@@ -296,7 +331,7 @@ impl FerroEhrService {
                 ));
             }
         }
-        Ok(records)
+        Ok((records, found))
     }
 }
 

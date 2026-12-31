@@ -49,8 +49,8 @@ fn access_is_judged() -> bool {
 }
 
 impl FerroEhrService {
-    /// Whether the running import of `containers` into `ehr_id` is judged per
-    /// object where it brings a `FOLDER`; asked before a connection is held.
+    /// Judges `ehr_id` for the running import of `containers`, where it brings a
+    /// `FOLDER`, before a connection is held.
     ///
     /// # Errors
     /// As [`Self::judged_by_object`].
@@ -58,9 +58,11 @@ impl FerroEhrService {
         &self,
         ehr_id: EhrId,
         containers: &[ImportContainer],
-    ) -> Result<bool, ServiceError> {
-        Ok(containers.iter().any(|c| c.kind == Kind::Folder)
-            && self.judged_by_object(ehr_id).await?)
+    ) -> Result<(), ServiceError> {
+        if containers.iter().any(|c| c.kind == Kind::Folder) {
+            self.judged_by_object(ehr_id).await?;
+        }
+        Ok(())
     }
 
     /// Counts in `notices` the references the versions that landed on `tx` left
@@ -112,7 +114,8 @@ impl FerroEhrService {
     }
 
     /// Reads on `tx`, before the import lands, the `FOLDER`s of `containers` the
-    /// store holds and, `by_object`, which of the objects they name the caller reads.
+    /// store holds and which of the objects they name the caller reads, by the verdict
+    /// on `ehr_id` that `judge_into` left on `tx`.
     /// An object the import brings itself is no secret to its caller.
     ///
     /// # Errors
@@ -120,15 +123,15 @@ impl FerroEhrService {
     pub(super) async fn folders_before(
         &self,
         tx: &mut PgConnection,
+        ehr_id: EhrId,
         containers: &[ImportContainer],
-        by_object: bool,
     ) -> Result<Folders, ServiceError> {
         let mut former = Vec::new();
         for container in containers.iter().filter(|c| c.kind == Kind::Folder) {
             former.extend(current_folder(&mut *tx, container.vo_id).await?);
         }
         let mut named = BTreeSet::new();
-        if by_object {
+        if !former.is_empty() && self.judged_by_object(ehr_id).await? {
             for folder in &former {
                 named.extend(named_in(&folder.body)?);
             }

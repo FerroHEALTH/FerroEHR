@@ -278,7 +278,7 @@ impl FerroEhrService {
         self.check_imported_episodes(&containers, &parties, Some(an_ehr_id))
             .await?;
         let checking = self.check_beside(&containers, &parties).await?;
-        let by_object = self.folders_judged(an_ehr_id, &containers).await?;
+        self.folders_judged(an_ehr_id, &containers).await?;
 
         let audit = self.audit(change_type::CREATION, "EHR Extract import");
         let signing = self.signing_ctx();
@@ -313,7 +313,7 @@ impl FerroEhrService {
         } else {
             None
         };
-        let folders = self.folders_before(&mut tx, &containers, by_object).await?;
+        let folders = self.folders_before(&mut tx, an_ehr_id, &containers).await?;
         commit_import(
             &mut tx,
             &signing,
