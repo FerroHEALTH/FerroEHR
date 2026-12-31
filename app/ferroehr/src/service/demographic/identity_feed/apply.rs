@@ -45,7 +45,7 @@ use work::Work;
 const LEASE_SECONDS: f64 = 60.0;
 
 /// The longest the applier waits between two looks at the queue.
-const IDLE: Duration = Duration::from_secs(10);
+pub(super) const IDLE: Duration = Duration::from_secs(10);
 
 /// The transaction-level advisory lock an apply holds, and an operator's
 /// retry takes, so the two never interleave ("pmia" in ASCII).
@@ -184,6 +184,7 @@ impl FerroEhrService {
     /// stored messages as they arrive, asking `registry` whether each still
     /// holds.
     pub fn spawn_pmir_applier(self: &Arc<Self>, replica: Uuid, registry: Subscription) {
+        tokio::spawn(super::ask::asker(Arc::clone(self), registry.clone()));
         tokio::spawn(applier(Arc::clone(self), replica, registry));
     }
 

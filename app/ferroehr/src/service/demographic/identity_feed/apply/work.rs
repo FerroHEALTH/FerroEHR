@@ -196,12 +196,18 @@ impl Work<'_> {
         merged_into: Option<&str>,
     ) -> Result<(), ApplyError> {
         sqlx::query(
-            "INSERT INTO pmir_identity (pix_id, person_id, merged_into, erased_at) \
+            "INSERT INTO pmir_identity \
+               (pix_id, person_id, merged_into, erased_at, numbers_to_ask_since) \
              VALUES ($1, $2, $3, CASE WHEN $2 IS NULL THEN (SELECT d.deleted_at \
-               FROM party_deletion d WHERE d.vo_id = pmir_identity_digest($1)) END) \
+               FROM party_deletion d WHERE d.vo_id = pmir_identity_digest($1)) END, \
+               CASE WHEN $2 IS NOT NULL THEN now() END) \
              ON CONFLICT (pix_id) DO UPDATE SET \
                person_id = COALESCE(EXCLUDED.person_id, pmir_identity.person_id), \
                merged_into = EXCLUDED.merged_into, updated_at = now(), \
+               numbers_to_ask_since = CASE \
+                 WHEN EXCLUDED.person_id IS DISTINCT FROM pmir_identity.person_id \
+                 THEN COALESCE(pmir_identity.numbers_to_ask_since, EXCLUDED.numbers_to_ask_since) \
+                 ELSE pmir_identity.numbers_to_ask_since END, \
                erased_at = CASE WHEN EXCLUDED.person_id IS NULL THEN pmir_identity.erased_at END",
         )
         .bind(pix)
