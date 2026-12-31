@@ -73,6 +73,19 @@ groups:
           summary: "The audit chainer is behind the intake"
           description: "Records are stored; the chains, checkpoints and feeds lag. See the audit_sender readiness indicator."
 
+  - name: ferroehr-recovery
+    rules:
+      - alert: WithdrawalJournalUnwritable
+        # The journal outside the database takes no act: new ones are refused, and those
+        # that wait would be lost with the database.
+        expr: max(withdrawal_journal_unwritable) > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The journal of withdrawals cannot be written"
+          description: "The erasure of an EHR, a new restriction, hold or objection, and every change of access settings, of the access policy and of an EHR's status flags and subject are answered 503. withdrawal_journal_waiting counts the acts in force that the journal does not hold yet. See the withdrawal_journal health indicator."
+
   - name: ferroehr-security
     rules:
       - alert: AuthFailureSpike

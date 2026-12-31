@@ -28,6 +28,8 @@ mod amend;
 #[cfg(test)]
 mod aql;
 #[cfg(test)]
+mod archetype_versions;
+#[cfg(test)]
 #[cfg(test)]
 #[cfg(test)]
 #[cfg(test)]

@@ -40,12 +40,12 @@ impl Drop for Place {
     }
 }
 
-fn journal(place: &Path) -> Arc<Journal> {
+pub(crate) fn journal(place: &Path) -> Arc<Journal> {
     Arc::new(Journal::open(place, "clinical", KEY).expect("the journal opens"))
 }
 
 /// Erases an EHR with the statement the server deletes one with.
-async fn erase(pool: &PgPool) -> Result<Uuid, StorageError> {
+pub(crate) async fn erase(pool: &PgPool) -> Result<Uuid, StorageError> {
     erase_as(pool, EhrId(Uuid::now_v7())).await
 }
 
@@ -58,7 +58,7 @@ async fn erase_as(pool: &PgPool, ehr: EhrId) -> Result<Uuid, StorageError> {
     Ok(ehr.0)
 }
 
-async fn deleted(pool: &PgPool, ehr: EhrId) -> Result<(), StorageError> {
+pub(crate) async fn deleted(pool: &PgPool, ehr: EhrId) -> Result<(), StorageError> {
     let mut conn = acquire(pool).await?;
     let mut tx = sqlx::Connection::begin(&mut *conn).await?;
     let (erased, _) = delete_ehrs(&mut tx, &[ehr], None).await?;
@@ -85,7 +85,7 @@ pub(crate) async fn head(pool: &PgPool) -> (i64, String) {
 }
 
 /// A store whose journal began in `place`.
-async fn begun(pool: &PgPool, place: &Path) -> Store {
+pub(crate) async fn begun(pool: &PgPool, place: &Path) -> Store {
     let store = Store::new(pool.clone(), journal(place), Arc::default());
     store.begin().await.expect("a start");
     if standing(&store).await == Standing::NotBegun {
@@ -301,7 +301,16 @@ async fn a_line_that_is_being_replaced_is_no_damage() {
     let store = begun(&pool, &place.0).await;
     erase(&pool).await.expect("erased");
     store.copy().await.expect("copied");
-    let sealed = place.0.join("clinical").join(format!("{:020}.sealed", 2));
+    let sealed = std::fs::read_dir(place.0.join("clinical"))
+        .expect("the directory reads")
+        .map(|entry| entry.expect("an entry").path())
+        .find(|path| {
+            let name = path.file_name().and_then(|name| name.to_str());
+            name.is_some_and(|name| {
+                name.starts_with(&format!("{:020}.", 2)) && name.ends_with(".sealed")
+            })
+        })
+        .expect("line 2 has its content");
     let away = place.0.join("away");
 
     let mut conn = acquire(&pool).await.expect("a connection");

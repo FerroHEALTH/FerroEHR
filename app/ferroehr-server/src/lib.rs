@@ -914,7 +914,9 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
     let upkeep = service.spawn_upkeep();
     let fence_copier = service.spawn_fence_copier();
     pmir::start(&service, &config, &mut indicators).context("starting the PMIR consumer")?;
-    indicators.extend(withdrawals.as_ref().map(withdrawals::health));
+    if let Some(watched) = &withdrawals {
+        indicators.push(Arc::new(watched.health()));
+    }
     let listener_sessions = policy::listen(&service, &config, config.pix.is_some()).await?;
     tracing::info!(
         budget = config.database.connection_budget,
@@ -949,12 +951,7 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
     )
     .await;
 
-    indicators.push(Arc::new(indicators::PolicyListenersHealth::new(
-        service.policy_listeners(),
-    )));
-    indicators.push(Arc::new(indicators::LogRetentionHealth::new(Arc::clone(
-        service.access_policy(),
-    ))));
+    indicators.extend(policy::health(&service));
     // The listeners, the access copies and the audit drain, read at each
     // collection (#5591).
     let meter = telemetry.telemetry().meter(telemetry::metrics::SCOPE);

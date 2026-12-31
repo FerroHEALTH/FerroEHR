@@ -943,8 +943,13 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   was done on an object since the restore, or while no journal was kept, is left to a person in
   every run. A newer line removes the content of the older ones, so
   the journal holds no history of a person's choices, and lines go after
-  `keep_days`. While the journal cannot be written the clinical store refuses
-  the act (`FE361`, `503`); the party store never refuses to end an access. No
+  `keep_days`. The file work runs on a thread of its own
+  (`withdrawals::disk`): a call that does not return for five seconds is given up, which
+  frees the connection and the lock of the head, and no other is started while it hangs.
+  The link of the open file makes a line and names its sealed part by its digest, so a call
+  the volume carries out late spoils no line of another replica. While the journal cannot be
+  written or does not answer the clinical store refuses an act (`FE361`, `503`), but not
+  the release of a hold or the lift of a restriction; the party store never refuses to end an access. No
   openEHR spec governs a restore: our own design.
 - **One checkout per pool per request.** Every REST request runs inside
   `db::acquire::request_scope`: the connection a request takes from a pool is
@@ -1981,8 +1986,8 @@ qualifier codes `not_before` and `not_after` bound it finer than a day,
 `template` (a federation agreement's), `facility` (an element of a `DV_IDENTIFIER`, or a cluster of
 `issuer` with `identifier` or `identifier_prefix`), `subject_namespace`,
 `creating_system`, `origin`, `reader`, `binding_issuer` and `token_scope`
-scope it, `origin` (`relay` or `device`) and `device_identifier_issuer`
-qualify a `commit_composition` grant, and `role` and `scope` name what a
+scope it, `origin` (`relay` or `device`), `device_identifier_issuer` and
+`professional_identifier_issuer` qualify a `commit_composition` grant, and `role` and `scope` name what a
 `hold_roles` or `hold_scopes` grant gives; `acts_for` codes the acts-for
 relationship.
 That is the RM's `ITEM_STRUCTURE` with a terminology binding, which any
@@ -2851,7 +2856,8 @@ governs a data-sharing agreement's form.
 the act needs (a device's registration under `device`, recognised by a
 composer identifier of a `device_identifier_issuer` equal to
 `feeder_audit.originating_system_audit.system_id`; any other act under
-`relay`, naming the professional) and covers the facility it names (EHDS
+`relay`, naming the professional by an identifier of a
+`professional_identifier_issuer` and not of the type `device`, #8589) and covers the facility it names (EHDS
 Art. 13(4)). Which templates it commits is a controller rule (#5624). A `ROLE` whose grant lacks the terms its operation is checked by
 is `422` at its commit (`party_binding::grants::check_role`), the boot
 refusals the table had. The import grant of #5438 is held to its scope:

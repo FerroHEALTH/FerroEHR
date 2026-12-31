@@ -1,0 +1,1 @@
+- The viewer's summary shows medication orders, blood pressures, pulses, body temperatures and respirations recorded with the older versions of their archetypes (`medication_order.v0` to `v2`, `pulse.v0` and `v1`, version 1 of the others). It read the newest version alone, so an entry of an older one was missing from the page. The versions each list reads are a table in the book.

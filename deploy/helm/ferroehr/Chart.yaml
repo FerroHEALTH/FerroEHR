@@ -23,7 +23,7 @@ type: application
 # A published OCI version is immutable by refusal rather than by the registry —
 # `helm push` over an existing tag replaces it silently — so a correction always
 # ships as a NEW version and the published one stands as it was.
-version: 45.0.0-rc21
+version: 45.0.0-rc22
 # The DEFAULT container image tag (overridable via image.tag). Equals the
 # workspace version in Cargo.toml, bumped in the release PR beside the
 # docker-compose.yml image tags — one version sweep, the compose treatment
@@ -51,7 +51,7 @@ appVersion: "6.0.0-rc21"
 # fetches it into charts/ before any render (deploy/helm/validate.sh does).
 dependencies:
   - name: ferropix
-    version: 0.6.16
+    version: 0.6.18
     repository: oci://ghcr.io/ferrohealth/charts
     condition: ferropix.enabled
 
@@ -225,7 +225,7 @@ annotations:
     # to `ferroehr.bridgePinnedVersion` in _helpers.tpl and
     # `bridge.image.digest` in values.yaml.
     - name: ferrobridge
-      image: ghcr.io/ferrohealth/ferrobridge:0.0.49@sha256:8bab4d46d3422bffbc0f06616fb5f065452a1ade795f1f76e75593c85bd66456  # party: third
+      image: ghcr.io/ferrohealth/ferrobridge:0.0.50@sha256:e6eea7ed7786651b8c23f710e2fa3bf7d3a686450723f3589e1b93c3d4d928f1  # party: third
       platforms:
         - linux/amd64
         - linux/arm64
@@ -234,7 +234,7 @@ annotations:
     # release line, so third party on the FerroTERM reasoning; tag and digest
     # are the ones `ferropix.image.digest` in values.yaml pins.
     - name: ferropix
-      image: ghcr.io/ferrohealth/ferropix:0.0.77@sha256:5e8a2d96057a1d7d2be0a60760a4c682bf8da724a18a890064f3a2947b12d934  # party: third
+      image: ghcr.io/ferrohealth/ferropix:0.0.79@sha256:7d3e3e8329efc01d96bd549d0b8f3e9e25ccd4f1010fae049326997e2fc45862  # party: third
       platforms:
         - linux/amd64
         - linux/arm64

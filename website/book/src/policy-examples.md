@@ -72,10 +72,12 @@ First its `AGENT`, `POST /demographic/agent`:
 Its grant is a `ROLE` it performs, `POST /demographic/role`, with the
 `AGENT` `5b8e2c91-7d4a-4f3e-8a1c-6e9f0b2d4c73` the first call returned as
 `performer`. Its capability grants `commit_composition` with the origin
-`relay`, the template it writes and the facility it writes at, each element
-named by its `openehr_access` code. A system that also registers
-device measurements holds a second capability with the origin `device` and
-its `device_identifier_issuer`.
+`relay`, the issuer of the numbers of the professionals whose acts it relays,
+the template it writes and the facility it writes at, each element
+named by its `openehr_access` code. A system that also sends what no
+clinician did, such as a device measurement or a result that names nobody, holds a
+second capability with the origin `device`, its `device_identifier_issuer` and the same
+facility.
 
 <!-- policy-example: system-client-role -->
 ```json
@@ -122,6 +124,11 @@ its `device_identifier_issuer`.
           "_type": "ELEMENT", "archetype_node_id": "id18",
           "name": { "_type": "DV_CODED_TEXT", "value": "Origin", "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr_access" }, "code_string": "origin" } },
           "value": { "_type": "DV_CODED_TEXT", "value": "Relay", "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr_access" }, "code_string": "relay" } }
+        },
+        {
+          "_type": "ELEMENT", "archetype_node_id": "id20",
+          "name": { "_type": "DV_CODED_TEXT", "value": "Professional identifier issuer", "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr_access" }, "code_string": "professional_identifier_issuer" } },
+          "value": { "_type": "DV_TEXT", "value": "https://professionals.example.org" }
         },
         {
           "_type": "ELEMENT", "archetype_node_id": "id9",

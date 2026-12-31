@@ -56,6 +56,7 @@ use crate::storage::error::StorageError;
 mod episodic;
 mod fence;
 mod held;
+pub mod relays;
 mod resolved;
 pub mod revisions;
 #[cfg(test)]

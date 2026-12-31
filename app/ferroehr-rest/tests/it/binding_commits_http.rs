@@ -133,7 +133,7 @@ fn relayed() -> Value {
         object.remove("uid");
     }
     composition["composer"] = json!({ "_type": "PARTY_IDENTIFIED", "name": "Dr A",
-        "identifiers": [{ "_type": "DV_IDENTIFIER", "issuer": "https://professionals.example",
+        "identifiers": [{ "_type": "DV_IDENTIFIER", "issuer": crate::system_grants::PROFESSIONALS,
                           "id": "hp-1" }] });
     composition["context"]["health_care_facility"] = json!({ "_type": "PARTY_IDENTIFIED",
         "name": "Ward 7",

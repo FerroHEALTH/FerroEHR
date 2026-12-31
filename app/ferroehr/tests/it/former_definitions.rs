@@ -39,6 +39,14 @@ const FORMER: [(&str, &str); 2] = [
 /// what its sex codes mean.
 const BEFORE_BINDINGS: &str = include_str!("former_definitions/patient.v3.0.0-rc17.adls");
 
+/// The id of the `ROLE` a system performs.
+const SYSTEM_CLIENT: &str = "openEHR-DEMOGRAPHIC-ROLE.system_client.v1.0.0";
+
+/// The text of that `ROLE` from v6.0.0-rc18 to v6.0.0-rc21, which has no place for
+/// the issuers of the professionals a relay names.
+const BEFORE_PROFESSIONAL_ISSUERS: &str =
+    include_str!("former_definitions/system_client.v1.0.0-rc18.adls");
+
 /// A replica over `db`, before its boot seeds the definitions.
 fn replica(db: &testkit::TestDb) -> FerroEhrService {
     FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&db.pool()))
@@ -221,12 +229,36 @@ fn unbounded_names() -> Vec<(&'static str, String)> {
     ferroehr::party_binding::policy::DEFINITIONS
         .iter()
         .filter_map(|(file, text)| {
+            let id = file.strip_suffix(".adls")?;
+            let text = if id == SYSTEM_CLIENT {
+                BEFORE_PROFESSIONAL_ISSUERS
+            } else {
+                text
+            };
             let (before, after) = text.split_once("PARTY_IDENTITY[")?;
             let after = after.replacen(" occurrences matches {0..1}", "", 1);
-            let id = file.strip_suffix(".adls")?;
             Some((id, format!("{before}PARTY_IDENTITY[{after}")))
         })
         .collect()
+}
+
+/// `role`, which relays what people did, as one that sends what its own device
+/// measured: the text before the list of professional issuers takes that too.
+fn of_a_device(role: &Value) -> Value {
+    let text = [
+        ("\"id20\"", "\"id14\""),
+        (
+            "\"professional_identifier_issuer\"",
+            "\"device_identifier_issuer\"",
+        ),
+        ("\"relay\"", "\"device\""),
+    ]
+    .iter()
+    .fold(role.to_string(), |text, (relay, device)| {
+        assert!(text.contains(relay), "the example role holds {relay}");
+        text.replace(relay, device)
+    });
+    serde_json::from_str(&text).expect("the role parses")
 }
 
 /// A second name is refused once the present text is stored. A role and an agent
@@ -259,7 +291,7 @@ async fn an_access_role_and_the_agent_take_one_name() {
         policy_parties::as_admin(policy_parties::create(&svc, PartyKind::Agent, &agent))
             .await
             .expect("the former text takes two names");
-    let one_role = body("system-client-role", &[(AGENT, agent_vo)]);
+    let one_role = of_a_device(&body("system-client-role", &[(AGENT, agent_vo)]));
     let role = named_twice(one_role.clone());
     let (role_vo, role_uid) =
         policy_parties::as_admin(policy_parties::create(&svc, PartyKind::Role, &role))
@@ -318,6 +350,34 @@ async fn an_access_role_and_the_agent_take_one_name() {
     }
 }
 
+/// A store of v6.0.0-rc21 takes the list of a relay grant once the next release
+/// started on it, and not before (#8589).
+#[tokio::test]
+async fn a_relay_grant_lists_its_issuers_after_the_first_start() {
+    let (db, svc) = mapped().await;
+    sqlx::query("UPDATE adl2_artefact SET adl = $2 WHERE hrid = $1")
+        .bind(SYSTEM_CLIENT)
+        .bind(BEFORE_PROFESSIONAL_ISSUERS)
+        .execute(&db.pool())
+        .await
+        .expect("the store of v6.0.0-rc21");
+    let agent = body("agent", &[]);
+    let (agent_vo, _) =
+        policy_parties::as_admin(policy_parties::create(&svc, PartyKind::Agent, &agent))
+            .await
+            .expect("the AGENT commits");
+    let role = body("system-client-role", &[(AGENT, agent_vo)]);
+    policy_parties::as_admin(policy_parties::create(&svc, PartyKind::Role, &role))
+        .await
+        .expect_err("the former text has no place for the list");
+    svc.seed_default_definitions()
+        .await
+        .expect("the next boot seeds");
+    policy_parties::as_admin(policy_parties::create(&svc, PartyKind::Role, &role))
+        .await
+        .expect("the present text has one");
+}
+
 /// The record of the former texts holds each of them, under a definition this
 /// release carries and never the text it carries now.
 #[test]
@@ -332,6 +392,7 @@ fn the_record_of_former_texts_is_the_texts_former_releases_shipped() {
         .map(|(_, text)| *text)
         .chain([BEFORE_BINDINGS])
         .map(|text| line(text, PATIENT))
+        .chain([line(BEFORE_PROFESSIONAL_ISSUERS, SYSTEM_CLIENT)])
         .chain(unbounded_names().iter().map(|(id, text)| line(text, id)))
         .collect();
     let sorted = |mut lines: Vec<String>| {
