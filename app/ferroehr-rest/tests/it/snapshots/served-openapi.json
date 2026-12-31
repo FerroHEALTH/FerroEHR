@@ -15897,10 +15897,10 @@
                 "description": "That version's commit instant as an HTTP-date — \"derived from VERSION.commit_audit.time_committed.value\" (§\"ETag and Last-Modified\"). The bare COMPOSITION body carries no commit audit, so the instant comes from the version metadata."
               },
               "ferroehr-notices": {
-                "description": "OUR EXTENSION (no openEHR spec governs it): `image-missing=<count>` counts, on a read with `expand_multimedia=true`, the images the object store has lost; absent when it counts none. An image whose `uri` names another bucket is not counted.",
                 "schema": {
                   "type": "string"
-                }
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): `image-missing=<count>` counts, on a read with `expand_multimedia=true`, the images the object store has lost; absent when it counts none. An image whose `uri` names another bucket is not counted."
               }
             },
             "content": {
@@ -17963,10 +17963,10 @@
                 "description": "That version's commit instant as an HTTP-date — \"derived from VERSION.commit_audit.time_committed.value\" (§\"ETag and Last-Modified\": both headers \"SHOULD be included in responses for VERSION, VERSIONED_OBJECT, or other resources that have versioning or unique state identifiers\")."
               },
               "ferroehr-notices": {
-                "description": "OUR EXTENSION (no openEHR spec governs it): `image-missing=<count>` counts, on a read with `expand_multimedia=true`, the images the object store has lost; absent when it counts none. An image whose `uri` names another bucket is not counted.",
                 "schema": {
                   "type": "string"
-                }
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): `image-missing=<count>` counts, on a read with `expand_multimedia=true`, the images the object store has lost; absent when it counts none. An image whose `uri` names another bucket is not counted."
               }
             },
             "content": {
@@ -18945,10 +18945,10 @@
                 "description": "That version's own `commit_audit.time_committed` as an HTTP-date — \"For openEHR resources, this value should be derived from VERSION.commit_audit.time_committed.value\" (§\"ETag and Last-Modified\")."
               },
               "ferroehr-notices": {
-                "description": "OUR EXTENSION (no openEHR spec governs it): `image-missing=<count>` counts, on a read with `expand_multimedia=true`, the images the object store has lost; absent when it counts none. An image whose `uri` names another bucket is not counted.",
                 "schema": {
                   "type": "string"
-                }
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): `image-missing=<count>` counts, on a read with `expand_multimedia=true`, the images the object store has lost; absent when it counts none. An image whose `uri` names another bucket is not counted."
               }
             },
             "content": {
@@ -19966,10 +19966,10 @@
                 "description": "That version's commit instant as an HTTP-date — \"derived from VERSION.commit_audit.time_committed.value\" (§\"ETag and Last-Modified\"). The bare EHR_STATUS body carries no commit audit, so the instant comes from the version metadata."
               },
               "ferroehr-notices": {
-                "description": "OUR EXTENSION (no openEHR spec governs it): `image-missing=<count>` counts, on a read with `expand_multimedia=true`, the images the object store has lost; absent when it counts none. An image whose `uri` names another bucket is not counted.",
                 "schema": {
                   "type": "string"
-                }
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): `image-missing=<count>` counts, on a read with `expand_multimedia=true`, the images the object store has lost; absent when it counts none. An image whose `uri` names another bucket is not counted."
               }
             },
             "content": {
@@ -20534,10 +20534,10 @@
                 "description": "The version's own `commit_audit.time_committed` as an HTTP-date — \"For openEHR resources, this value should be derived from VERSION.commit_audit.time_committed.value\" (§\"ETag and Last-Modified\")."
               },
               "ferroehr-notices": {
-                "description": "OUR EXTENSION (no openEHR spec governs it): `image-missing=<count>` counts, on a read with `expand_multimedia=true`, the images the object store has lost; absent when it counts none. An image whose `uri` names another bucket is not counted.",
                 "schema": {
                   "type": "string"
-                }
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): `image-missing=<count>` counts, on a read with `expand_multimedia=true`, the images the object store has lost; absent when it counts none. An image whose `uri` names another bucket is not counted."
               }
             },
             "content": {
@@ -20848,10 +20848,10 @@
                 "description": "The version's own `commit_audit.time_committed` as an HTTP-date — \"For openEHR resources, this value should be derived from VERSION.commit_audit.time_committed.value\" (§\"ETag and Last-Modified\")."
               },
               "ferroehr-notices": {
-                "description": "OUR EXTENSION (no openEHR spec governs it): `image-missing=<count>` counts, on a read with `expand_multimedia=true`, the images the object store has lost; absent when it counts none. An image whose `uri` names another bucket is not counted.",
                 "schema": {
                   "type": "string"
-                }
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): `image-missing=<count>` counts, on a read with `expand_multimedia=true`, the images the object store has lost; absent when it counts none. An image whose `uri` names another bucket is not counted."
               }
             },
             "content": {
@@ -21402,10 +21402,10 @@
                 "description": "The version's own `commit_audit.time_committed` as an HTTP-date — \"For openEHR resources, this value should be derived from VERSION.commit_audit.time_committed.value\" (§\"ETag and Last-Modified\")."
               },
               "ferroehr-notices": {
-                "description": "OUR EXTENSION (no openEHR spec governs it): `image-missing=<count>` counts, on a read with `expand_multimedia=true`, the images the object store has lost; absent when it counts none. An image whose `uri` names another bucket is not counted.",
                 "schema": {
                   "type": "string"
-                }
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): `image-missing=<count>` counts, on a read with `expand_multimedia=true`, the images the object store has lost; absent when it counts none. An image whose `uri` names another bucket is not counted."
               }
             },
             "content": {
@@ -21614,10 +21614,10 @@
                 "description": "The version's own `commit_audit.time_committed` as an HTTP-date — \"For openEHR resources, this value should be derived from VERSION.commit_audit.time_committed.value\" (§\"ETag and Last-Modified\")."
               },
               "ferroehr-notices": {
-                "description": "OUR EXTENSION (no openEHR spec governs it): `image-missing=<count>` counts, on a read with `expand_multimedia=true`, the images the object store has lost; absent when it counts none. An image whose `uri` names another bucket is not counted.",
                 "schema": {
                   "type": "string"
-                }
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): `image-missing=<count>` counts, on a read with `expand_multimedia=true`, the images the object store has lost; absent when it counts none. An image whose `uri` names another bucket is not counted."
               }
             },
             "content": {
