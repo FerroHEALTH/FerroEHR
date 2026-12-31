@@ -224,6 +224,10 @@ const OF_THE_PERSON: &[&str] = &[
          '[[\"patients\", \"subject-of-8686\"]]', '[]')",
     "INSERT INTO party.pmir_suppression (message_id, holder_id, kind, namespace, value) \
      VALUES ('refused', $1, 'identifier', 'urn:example', 'number-of-8686')",
+    "INSERT INTO party.pmir_waiting (id, pix_id, person_id, survivor_pix, survivor_person, namespace, \
+         value, message_id) \
+     VALUES (gen_random_uuid(), 'theirs', $1, 'another', gen_random_uuid(), NULL, NULL, 'refused'), \
+         (gen_random_uuid(), 'theirs', $1, NULL, NULL, 'patients', 'subject-of-8686', 'refused')",
     "INSERT INTO party.access_fence_party (party_id, revision, xact) \
      VALUES ($1, 1, pg_current_xact_id()) ON CONFLICT DO NOTHING",
 ];
