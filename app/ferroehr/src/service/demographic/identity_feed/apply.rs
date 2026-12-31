@@ -35,6 +35,7 @@ use super::{ChangeKind, FeedEvent, FeedSender, Refusal, standing};
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::party_binding::grants::capabilities::{Actor, with_capabilities};
+use crate::party_binding::protect::fed::feeding;
 use crate::policy_register::listen::Listened;
 use crate::service::FerroEhrService;
 use crate::storage::error::StorageError;
@@ -541,6 +542,8 @@ impl FerroEhrService {
         let withheld = work.withheld();
         let undid = work.undid();
         let untouched = work.untouched();
+        let left_out = work.left_out();
+        let fed = work.fed();
         let changes = work.changes().await?;
         if !changes.is_empty() {
             let description = message.description();
@@ -553,14 +556,17 @@ impl FerroEhrService {
                     _ => (audit.clone(), change),
                 })
                 .collect();
-            change::commit_contribution(
-                &mut tx,
-                None,
-                None,
-                &audit,
-                (changes, &change::set::Listed::default()),
-                (Vec::new(), None),
-                &self.signing_ctx(),
+            feeding(
+                fed,
+                change::commit_contribution(
+                    &mut tx,
+                    None,
+                    None,
+                    &audit,
+                    (changes, &change::set::Listed::default()),
+                    (Vec::new(), None),
+                    &self.signing_ctx(),
+                ),
             )
             .await?;
         }
@@ -577,8 +583,15 @@ impl FerroEhrService {
         Self::withhold_waiting(&mut tx, message).await?;
         // NOTE: our own design (#8857), a number on a PERSON the feed did not make is for an
         // operator, so the message stays with them and what else it says holds already.
-        if untouched.is_empty() {
+        let whole = untouched.is_empty() && left_out.is_empty();
+        if whole {
             Self::done(&mut tx, message).await?;
+        } else {
+            sqlx::query("UPDATE pmir_message SET left_out = $2 WHERE message_id = $1")
+                .bind(&message.message_id)
+                .bind(&left_out)
+                .execute(&mut *tx)
+                .await?;
         }
         let record = self.party_record(
             EventActionCode::Update,
@@ -588,7 +601,7 @@ impl FerroEhrService {
         self.commit_act_recorded(tx, vec![record]).await?;
         tracing::info!(
             changes = message.events.len(),
-            whole = untouched.is_empty(),
+            whole,
             "an ITI-93 message is applied"
         );
         drop(conn);
@@ -596,8 +609,10 @@ impl FerroEhrService {
             self.mark_undone_by(&message.message_id).await;
         }
         self.settle_doubt_after().await;
-        if untouched.is_empty() {
+        if whole {
             Ok(())
+        } else if !left_out.is_empty() {
+            Err(ApplyError::Refused(Refusal::ProtectedPerson))
         } else {
             Err(ApplyError::Refused(Refusal::Contested))
         }

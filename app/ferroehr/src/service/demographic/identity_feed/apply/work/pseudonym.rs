@@ -265,6 +265,7 @@ impl Work<'_> {
             let subject = [reference(pseudonym)];
             for declarer in self.declarers(tx, pseudonym).await? {
                 if self.whose(tx, declarer, &event.id, None).await? == Whose::Survivors {
+                    self.may_move([declarer, declarer], &subject);
                     self.take_off(declarer, &subject).await?;
                     self.forget(tx, &event.id, &subject).await?;
                 }
@@ -433,6 +434,7 @@ impl Work<'_> {
         match self.whose(tx, declarer, pix, None).await? {
             Whose::Merging => Ok(()),
             Whose::Survivors => {
+                self.may_move([declarer, holder], &subject);
                 self.rehome(declarer, holder, &subject, &subject).await?;
                 self.forget(tx, pix, &subject).await
             }

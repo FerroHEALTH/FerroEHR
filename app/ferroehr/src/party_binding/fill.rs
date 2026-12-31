@@ -196,6 +196,7 @@ impl Lease {
         .execute(&mut *tx)
         .await?;
         if !first {
+            mark_sign_ins(&mut tx, mapping).await?;
             key_space::reconcile(&mut tx, LEASE_TTL).await?;
         }
         // NOTE: our own design (#5762), the binding fill, which runs at boot and in the background.
@@ -449,6 +450,19 @@ async fn stored_digest(conn: &mut PgConnection) -> Result<Option<String>, FillEr
         Some(row) => Some(row.try_get("digest")?),
         None => None,
     })
+}
+
+/// Says of each patient identifier an earlier release derived whether it is a
+/// sign-in's. Under one digest the types are the same for every replica.
+async fn mark_sign_ins(tx: &mut PgConnection, mapping: &BindingMapping) -> Result<(), FillError> {
+    sqlx::query(
+        "UPDATE binding_patient_identifier SET sign_in = identifier_type = ANY($1) \
+         WHERE sign_in IS NULL",
+    )
+    .bind(mapping.sign_in_types())
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
 }
 
 /// Stores `digest` as the one the table was filled under.

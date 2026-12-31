@@ -78,7 +78,7 @@ pub mod standing;
 pub mod subscribe;
 pub mod undone;
 
-mod body;
+pub(crate) mod body;
 mod confirm;
 pub(in crate::service) mod demographics;
 mod holders;
@@ -244,6 +244,10 @@ pub enum Refusal {
     /// named, which stays as it is. What else the message says is worked in.
     #[error("an announced identifier is on a PERSON of no patient the Registry named")]
     Contested,
+    /// Something the message says is not for the feed to write ([`LeftOut`]). What else
+    /// it says is worked in.
+    #[error("the message says something the feed may not write")]
+    ProtectedPerson,
     /// A merge names a survivor the store holds no identity of, or that is
     /// itself merged.
     #[error("a merge names a survivor that is unknown or itself merged")]
@@ -279,6 +283,29 @@ pub enum Refusal {
     Commit,
 }
 
+/// What the feed leaves out of a `PERSON` it may not write whole (#8867).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum LeftOut {
+    /// A number whose domain has the `DV_IDENTIFIER` type of a sign-in.
+    SignIn,
+    /// Everything said of a policy party.
+    PolicyParty,
+    /// A pseudonym the Registry says is another patient's.
+    Pseudonym,
+}
+
+impl LeftOut {
+    /// The code stored on the message row.
+    #[must_use]
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::SignIn => "sign-in",
+            Self::PolicyParty => "policy-party",
+            Self::Pseudonym => "pseudonym",
+        }
+    }
+}
+
 impl Refusal {
     /// The code stored on the message row.
     #[must_use]
@@ -287,6 +314,7 @@ impl Refusal {
             Self::MergedStateMissing => "merged-state-missing",
             Self::Ambiguous => "ambiguous",
             Self::Contested => "contested",
+            Self::ProtectedPerson => "protected-person",
             Self::Survivor => "survivor",
             Self::NoHolder => "no-holder",
             Self::UnknownDomainType => "unknown-domain-type",

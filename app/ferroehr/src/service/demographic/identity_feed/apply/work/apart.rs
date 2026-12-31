@@ -140,6 +140,7 @@ impl Work<'_> {
                     .filter(|s| named(&brought.standing, s) || !named(&brought.reverted, s))
                     .cloned()
                     .collect();
+                self.may_move([from, to], &subjects);
                 self.rehome(from, to, &subjects, &needed).await?;
                 let theirs: Vec<SubjectRef> = subjects
                     .into_iter()
@@ -189,6 +190,7 @@ impl Work<'_> {
     ) -> Result<(), ApplyError> {
         let trail = plan::trail(tx, merge).await?;
         for (from, subjects) in &trail.homes {
+            self.may_move([*from, *from], subjects);
             self.take_off(*from, subjects).await?;
         }
         for moved in std::iter::once(merge).chain(&trail.onward) {

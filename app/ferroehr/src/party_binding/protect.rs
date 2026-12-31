@@ -58,6 +58,7 @@ use crate::storage::version_repo::gate::Prior;
 use crate::versioning::Kind;
 use crate::versioning::change::Committed;
 
+pub(crate) mod fed;
 pub(crate) mod judged;
 pub(crate) mod membership;
 mod named;
@@ -203,7 +204,9 @@ pub(crate) async fn check(
         Err(_) => false,
     };
     if !(owner || administrator(mapping)) {
-        if care_writer_roster(tx, (kind, vo_id), [current, previous]).await? {
+        if care_writer_roster(tx, (kind, vo_id), [current, previous]).await?
+            || fed::writes(tx, mapping, (kind, vo_id), [current, previous]).await?
+        {
             return Ok(());
         }
         return Err(unowned(kind, vo_id));
@@ -326,15 +329,7 @@ async fn care_writer_roster(
     if kind != Kind::Person || !Capabilities::current().holds(Operation::WriteCareRelationship) {
         return Ok(false);
     }
-    let states: i64 = sqlx::query_scalar(
-        "SELECT count(DISTINCT v.lifecycle_state) FROM version v \
-         WHERE v.vo_id = $1 AND v.sys_version = ANY($2)",
-    )
-    .bind(vo_id)
-    .bind([current, previous])
-    .fetch_one(&mut *tx)
-    .await?;
-    if states != 1 {
+    if !one_state(tx, vo_id, [current, previous]).await? {
         return Ok(false);
     }
     let (Some(after), Some(before)) = (
@@ -344,6 +339,23 @@ async fn care_writer_roster(
         return Ok(false);
     };
     Ok(only_care_differs(&before, &after)?)
+}
+
+/// Whether the `versions` of `vo_id` are in one lifecycle state.
+async fn one_state(
+    tx: &mut PgConnection,
+    vo_id: VoId,
+    versions: [i32; 2],
+) -> Result<bool, ServiceError> {
+    let states: i64 = sqlx::query_scalar(
+        "SELECT count(DISTINCT v.lifecycle_state) FROM version v \
+         WHERE v.vo_id = $1 AND v.sys_version = ANY($2)",
+    )
+    .bind(vo_id)
+    .bind(versions)
+    .fetch_one(&mut *tx)
+    .await?;
+    Ok(states == 1)
 }
 
 /// Judges the commit `committed` of a standalone `PARTY_RELATIONSHIP`, whose

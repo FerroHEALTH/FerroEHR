@@ -14,7 +14,8 @@ use uuid::Uuid;
 
 use super::super::super::number::{self, Claim};
 use super::super::super::owner::stands_for;
-use super::super::super::{ChangeKind, FeedEvent, Identifier, Refusal, body, owner, plan};
+use super::super::super::plan::Row;
+use super::super::super::{ChangeKind, FeedEvent, Identifier, LeftOut, Refusal, body, owner, plan};
 use super::super::ApplyError;
 use super::Work;
 use crate::party_binding::grants::caller::patient::CarriedRow;
@@ -39,6 +40,15 @@ enum Whose {
     Anothers,
     /// A `PERSON` of nobody the Registry named carries it.
     Nobodys,
+}
+
+/// The identifier `row` carries, without who carries it.
+fn named(row: &CarriedRow) -> Row {
+    Row {
+        issuer: row.issuer.clone(),
+        value: row.value.clone(),
+        identifier_type: row.identifier_type.clone(),
+    }
 }
 
 impl Work<'_> {
@@ -78,6 +88,16 @@ impl Work<'_> {
             );
             return Err(ApplyError::Refused(Refusal::UnknownDomainType));
         };
+        // NOTE: our own design (#8867), a number of a sign-in's type would be a way to sign in.
+        if self
+            .service
+            .binding
+            .sign_in_types()
+            .contains(&identifier_type)
+        {
+            self.left_out.insert(LeftOut::SignIn);
+            return Ok(());
+        }
         if whose == Whose::Anothers {
             self.wait(pix, identifier, identifier_type);
             return Ok(());
@@ -136,11 +156,7 @@ impl Work<'_> {
         identifier: &Identifier,
     ) -> Result<Vec<CarriedRow>, ApplyError> {
         let mut rows = plan::carried(tx, identifier).await?;
-        rows.retain(|row| {
-            !self
-                .removed
-                .contains(&(row.holder, row.issuer.clone(), row.value.clone()))
-        });
+        rows.retain(|row| !self.removed.contains(&(row.holder, named(row))));
         Ok(rows)
     }
 
@@ -155,10 +171,13 @@ impl Work<'_> {
     ) -> Result<Whose, ApplyError> {
         let mut whose = Whose::Theirs;
         for row in rows {
+            if self.is_policy_party(tx, row.holder).await? {
+                whose = Whose::Nobodys;
+                continue;
+            }
             match self.hold(tx, row.holder, identifier).await? {
                 Hold::GivesUp(patient) => {
-                    self.remove(row.holder, &row.issuer, &row.value, &row.identifier_type)
-                        .await?;
+                    self.remove(row.holder, named(row)).await?;
                     self.given_up.insert((
                         patient,
                         identifier.system.clone(),

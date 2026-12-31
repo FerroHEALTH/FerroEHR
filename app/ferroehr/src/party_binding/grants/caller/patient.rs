@@ -47,7 +47,11 @@ const CARRYING: &str = concat!(
 
 /// The rows of every `PERSON` that carries the identifier, a received PMIR
 /// message's split or not, sorted: what applying a message moves.
-const CARRIED: &str = concat!("SELECT * FROM (", carried_rows!(), ") c ORDER BY 1, 3");
+const CARRIED: &str = concat!(
+    "SELECT * FROM (",
+    carried_rows!(),
+    " AND b.sign_in IS NOT TRUE) c ORDER BY 1, 3"
+);
 
 /// One patient identifier row a `PERSON` carries.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -105,11 +109,15 @@ pub(crate) fn steps(head: GrantHead<'_>) -> (Step<'_>, Step<'_>) {
     let issuer: Vec<&str> = carried.iter().map(|i| i.issuer.as_str()).collect();
     let id_type: Vec<&str> = carried.iter().map(|i| i.id_type.as_str()).collect();
     let value: Vec<&str> = carried.iter().map(|i| i.id.as_str()).collect();
+    let sign_in: &[String] = head
+        .live()
+        .map_or(&[], |facts| facts.sign_in_types.as_slice());
     let came = Step::new(
         "pi",
         "INSERT INTO binding_patient_identifier \
-             (holder_id, ordinal, issuer, identifier_type, value, lifecycle_state) \
-         SELECT $1, t.ordinal, t.issuer, t.identifier_type, t.value, $2 \
+             (holder_id, ordinal, issuer, identifier_type, value, lifecycle_state, sign_in) \
+         SELECT $1, t.ordinal, t.issuer, t.identifier_type, t.value, $2, \
+                t.identifier_type = ANY($7::text[]) \
          FROM unnest($3::integer[], $4::text[], $5::text[], $6::text[]) \
               AS t(ordinal, issuer, identifier_type, value)",
         None,
@@ -121,6 +129,7 @@ pub(crate) fn steps(head: GrantHead<'_>) -> (Step<'_>, Step<'_>) {
                 .bind(issuer)
                 .bind(id_type)
                 .bind(value)
+                .bind(sign_in)
         },
     )
     .writing(writes);
@@ -145,7 +154,7 @@ pub(crate) async fn carrying(
 }
 
 /// The rows of every patient `PERSON` that carries the identifier `value`
-/// under `issuer`, whether or not a received PMIR message has split it off,
+/// under `issuer`, but as a sign-in's, whether or not a received PMIR message has split it off,
 /// read on `conn`.
 ///
 /// # Errors

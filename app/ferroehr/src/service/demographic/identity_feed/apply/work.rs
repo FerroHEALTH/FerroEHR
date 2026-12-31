@@ -26,14 +26,16 @@ use super::super::body::{self, SubjectRef, named};
 use super::super::demographics::Demographics;
 use super::super::number::Claim;
 use super::super::owner::{self, Announced};
-use super::super::plan;
+use super::super::plan::{self, Row};
 use super::super::question::{self, Placed};
 use super::super::receive::Origin;
-use super::super::{ChangeKind, FeedEvent, Identifier, Refusal};
+use super::super::{ChangeKind, FeedEvent, Identifier, LeftOut, Refusal};
 use super::{ApplyError, Claimed};
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::ids::{AllocatedVoId, VoId};
+use crate::party_binding::policy_mark;
+use crate::party_binding::protect::fed::Fed;
 use crate::service::FerroEhrService;
 use crate::service::demographic::held::Held;
 use crate::service::demographic::types::PartyKind;
@@ -69,7 +71,7 @@ pub(super) struct Work<'a> {
     message: &'a Claimed,
     path: String,
     persons: BTreeMap<Uuid, Person>,
-    removed: BTreeSet<(Uuid, String, String)>,
+    removed: BTreeSet<(Uuid, Row)>,
     added: BTreeSet<(Uuid, String, String)>,
     released_types: BTreeMap<String, String>,
     withheld: Vec<Uuid>,
@@ -84,6 +86,10 @@ pub(super) struct Work<'a> {
     claims: BTreeSet<Claim>,
     /// The `PERSON`s of nobody the Registry named that carry a number of the message.
     nobodys: BTreeSet<Uuid>,
+    /// What the message says that the feed may not write.
+    left_out: BTreeSet<LeftOut>,
+    /// What the commit may write on a protected `PERSON` beside numbers.
+    fed: Fed,
     /// The numbers this apply took off a `PERSON`, each with the patient who had it once the
     /// merges of the message are made.
     given_up: BTreeSet<(String, String, String)>,
@@ -107,6 +113,8 @@ impl<'a> Work<'a> {
             freed: BTreeMap::new(),
             claims: BTreeSet::new(),
             nobodys: BTreeSet::new(),
+            left_out: BTreeSet::new(),
+            fed: Fed::default(),
             given_up: BTreeSet::new(),
         }
     }
@@ -287,6 +295,39 @@ impl Work<'_> {
         std::mem::take(&mut self.withheld)
     }
 
+    /// What this apply left out for the feed may not write it.
+    pub(super) fn left_out(&self) -> Vec<&'static str> {
+        self.left_out.iter().map(|kind| kind.code()).collect()
+    }
+
+    /// Whether `person` is a policy party, which only an administrator writes: what the
+    /// message says of it is left out, and what it splits there stays split.
+    async fn is_policy_party(
+        &mut self,
+        tx: &mut PgConnection,
+        person: Uuid,
+    ) -> Result<bool, ApplyError> {
+        let marked = policy_mark::marked(tx, VoId(person)).await?;
+        if marked {
+            self.left_out.insert(LeftOut::PolicyParty);
+            self.nobodys.insert(person);
+        }
+        Ok(marked)
+    }
+
+    /// What the commit of this apply may write on a protected `PERSON` beside numbers.
+    pub(super) fn fed(&mut self) -> Fed {
+        std::mem::take(&mut self.fed)
+    }
+
+    /// Lets the commit move `subjects` between `persons`.
+    fn may_move(&mut self, persons: [Uuid; 2], subjects: &[SubjectRef]) {
+        for person in persons {
+            let own = self.fed.subjects.entry(person).or_default();
+            own.extend_from_slice(subjects);
+        }
+    }
+
     /// Whether this apply undid a merge.
     pub(super) const fn undid(&self) -> bool {
         self.undid
@@ -361,6 +402,9 @@ impl Work<'_> {
         if let (Some(from), Some(to)) = (merged, survivor_person)
             && from != to
         {
+            if self.is_policy_party(tx, from).await? || self.is_policy_party(tx, to).await? {
+                return Ok(());
+            }
             let own = self
                 .person(to)
                 .await?
@@ -444,6 +488,9 @@ impl Work<'_> {
             Self::bind(tx, &event.id, None, None).await?;
             return Ok(());
         };
+        if self.is_policy_party(tx, holder).await? {
+            return Ok(());
+        }
         for pseudonym in pseudonyms {
             self.declare(tx, holder, event, pseudonym).await?;
         }
@@ -452,8 +499,7 @@ impl Work<'_> {
             _ => &event.identifiers,
         };
         for row in plan::unannounced(tx, holder, announced).await? {
-            self.remove(holder, &row.issuer, &row.value, &row.identifier_type)
-                .await?;
+            self.remove(holder, row).await?;
         }
         for identifier in announced {
             self.gain(tx, (holder, &event.id), identifier).await?;
@@ -491,29 +537,21 @@ impl Work<'_> {
             person.body = service
                 .mapped_party_body(Some(&person.body), &person.template, &values)
                 .await?;
+            self.fed.filled.insert(holder);
         }
         Ok(())
     }
 
-    /// Removes the identifier `issuer` `value` (as stored) from `holder`.
-    async fn remove(
-        &mut self,
-        holder: Uuid,
-        issuer: &str,
-        value: &str,
-        identifier_type: &str,
-    ) -> Result<(), ApplyError> {
-        if !self
-            .removed
-            .insert((holder, issuer.to_owned(), value.to_owned()))
-        {
+    /// Removes the identifier `row` names from `holder`.
+    async fn remove(&mut self, holder: Uuid, row: Row) -> Result<(), ApplyError> {
+        if !self.removed.insert((holder, row.clone())) {
             return Ok(());
         }
         self.released_types
-            .insert(issuer.to_owned(), identifier_type.to_owned());
+            .insert(row.issuer.clone(), row.identifier_type.clone());
         let path = self.path.clone();
         if let Some(person) = self.person(holder).await? {
-            person.removes |= body::remove_identifier(&mut person.body, &path, issuer, value);
+            person.removes |= body::remove_identifier(&mut person.body, &path, &row);
         }
         Ok(())
     }

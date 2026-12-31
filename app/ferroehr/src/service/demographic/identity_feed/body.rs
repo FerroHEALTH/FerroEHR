@@ -21,11 +21,13 @@
 use serde_json::Value;
 
 use crate::party_binding::policy_mark::{coded, coded_term};
+use crate::service::demographic::identity_feed::plan::Row;
 use crate::service::demographic::mapped_write::{held, step_parts};
+use crate::storage::error::StorageError;
 use openehr_rm::draft::access_control::terminology::{RecordSubject, TERMINOLOGY_ID_ACCESS, Term};
 
 /// A record subject reference: its namespace and its id.
-pub(super) type SubjectRef = (String, String);
+pub(crate) type SubjectRef = (String, String);
 
 /// Whether `subjects` holds `subject`: its namespace as written and its id in
 /// any ASCII case.
@@ -141,12 +143,13 @@ pub(super) fn emptied(mut drawn: Value) -> Value {
 }
 
 /// Removes from `body` each `ELEMENT` at the patient identifier `path` whose
-/// value is a `DV_IDENTIFIER` of `issuer` carrying `id` as stored; whether
-/// one was removed.
-pub(super) fn remove_identifier(body: &mut Value, path: &str, issuer: &str, id: &str) -> bool {
+/// value is the `DV_IDENTIFIER` `row` names by its issuer, its type and the id as
+/// stored; whether one was removed. A sign-in's of the same issuer and id has a type of
+/// its own and stays.
+pub(super) fn remove_identifier(body: &mut Value, path: &str, row: &Row) -> bool {
     at_path(body, &steps(path), true, &mut |items, node_id| {
         let before = items.len();
-        items.retain(|item| !(held(item, node_id) && carries(item.get("value"), issuer, id)));
+        items.retain(|item| !(held(item, node_id) && carries(item.get("value"), row)));
         items.len() != before
     })
 }
@@ -167,6 +170,69 @@ pub(super) fn push_identifier(body: &mut Value, path: &str, value: &Value) -> bo
         items.push(element);
         true
     })
+}
+
+/// Whether the stored bodies `before` and `after` of a `PERSON` differ only in what the
+/// feed may write: the identifiers at `path` of a type that is none of `sign_in`, the
+/// record subjects `moved`, and, when it `filled` something in, what was added.
+///
+/// # Errors
+/// [`StorageError::Database`] on a body that is not JSON.
+pub(crate) fn only_fed_differs(
+    (before, after): (&str, &str),
+    (path, sign_in): (&str, &[String]),
+    moved: &[SubjectRef],
+    filled: bool,
+) -> Result<bool, StorageError> {
+    let rest = |body: &str| -> Result<Value, StorageError> {
+        let mut body: Value = serde_json::from_str(body).map_err(StorageError::body_decode)?;
+        if let Some(body) = body.as_object_mut() {
+            body.remove("uid");
+        }
+        at_path(&mut body, &steps(path), true, &mut |items, node_id| {
+            items.retain(|item| !(held(item, node_id) && is_number(item.get("value"), sign_in)));
+            true
+        });
+        take_record_subjects(&mut body, moved);
+        if let Some(details) = body.pointer_mut("/details").and_then(Value::as_object_mut)
+            && details
+                .get("items")
+                .and_then(Value::as_array)
+                .is_some_and(Vec::is_empty)
+        {
+            details.remove("items");
+        }
+        Ok(body)
+    };
+    let (before, after) = (rest(before)?, rest(after)?);
+    Ok(before == after || (filled && adds_only(&before, &after)))
+}
+
+/// Whether `value` is a `DV_IDENTIFIER` of a type that is none of `sign_in`.
+fn is_number(value: Option<&Value>, sign_in: &[String]) -> bool {
+    value.is_some_and(|value| {
+        let kind = value.get("type").and_then(Value::as_str);
+        value.get("_type").and_then(Value::as_str) == Some("DV_IDENTIFIER")
+            && !kind.is_some_and(|kind| sign_in.iter().any(|one| one == kind))
+    })
+}
+
+/// Whether `after` holds everything `before` does, in the same order, and more.
+fn adds_only(before: &Value, after: &Value) -> bool {
+    match (before, after) {
+        (Value::Object(before), Value::Object(after)) => before.iter().all(|(key, value)| {
+            after
+                .get(key)
+                .is_some_and(|written| adds_only(value, written))
+        }),
+        (Value::Array(before), Value::Array(after)) => {
+            let mut written = after.iter();
+            before
+                .iter()
+                .all(|value| written.any(|written| adds_only(value, written)))
+        }
+        _ => before == after,
+    }
 }
 
 /// The steps of an `ELEMENT` path, without a trailing `/value`.
@@ -209,12 +275,17 @@ fn at_path(
     }
 }
 
-/// Whether `value` is a `DV_IDENTIFIER` of `issuer` carrying `id`.
-fn carries(value: Option<&Value>, issuer: &str, id: &str) -> bool {
+/// Whether `value` is the `DV_IDENTIFIER` `row` names.
+fn carries(value: Option<&Value>, row: &Row) -> bool {
     value.is_some_and(|value| {
         value.get("_type").and_then(Value::as_str) == Some("DV_IDENTIFIER")
-            && value.get("issuer").and_then(Value::as_str) == Some(issuer)
-            && value.get("id").and_then(Value::as_str) == Some(id)
+            && value.get("issuer").and_then(Value::as_str) == Some(row.issuer.as_str())
+            && value
+                .get("type")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                == row.identifier_type
+            && value.get("id").and_then(Value::as_str) == Some(row.value.as_str())
     })
 }
 
@@ -312,6 +383,44 @@ mod tests {
     }
 
     #[test]
+    fn a_number_is_the_feeds_to_write_and_a_sign_in_or_a_name_is_not() {
+        let login = json!({ "_type": "ELEMENT", "archetype_node_id": "id3",
+            "value": { "_type": "DV_IDENTIFIER", "issuer": "urn:oid:2.999.4", "id": "A-1",
+                       "type": "login" } });
+        let of = |items: &[Value], name: Option<&str>| {
+            let mut body = person(items);
+            body["details"]["archetype_node_id"] = json!("id2");
+            if let Some(name) = name {
+                body["identities"] = json!([{ "name": name }]);
+            }
+            body.to_string()
+        };
+        let own = subject("urn:ns", "P-A");
+        let number = identifier("urn:oid:2.999.4", "A-1");
+        let before = of(&[login.clone(), own.clone()], None);
+        let differs = |after: &str, moved: &[SubjectRef], filled: bool| {
+            let at = ("/details[id2]/items[id3]", &["login".to_owned()][..]);
+            only_fed_differs((&before, after), at, moved, filled).expect("both are JSON")
+        };
+        let numbered = of(&[login.clone(), own.clone(), number.clone()], None);
+        assert!(differs(&numbered, &[], false));
+        assert!(
+            !differs(&of(&[own.clone(), number], None), &[], true),
+            "no sign-in"
+        );
+        let bare = of(&[login.clone()], None);
+        assert!(!differs(&bare, &[], true), "no record subject");
+        assert!(differs(
+            &bare,
+            &[("urn:ns".to_owned(), "p-a".to_owned())],
+            false
+        ));
+        let named = of(&[login, own], Some("Eva"));
+        assert!(!differs(&named, &[], false));
+        assert!(differs(&named, &[], true));
+    }
+
+    #[test]
     fn an_identifier_is_removed_by_issuer_and_stored_id_at_its_path() {
         let mut body = person(&[
             identifier("urn:oid:2.999.4", "A-1"),
@@ -319,20 +428,19 @@ mod tests {
             subject("urn:oid:2.999.4", "A-1"),
         ]);
         let path = "/details[id2]/items[id3]";
-        assert!(!remove_identifier(
-            &mut body,
-            path,
-            "urn:oid:2.999.4",
-            "A-1"
-        ));
+        let row = |identifier_type: &str| Row {
+            issuer: "urn:oid:2.999.4".to_owned(),
+            value: "A-1".to_owned(),
+            identifier_type: identifier_type.to_owned(),
+        };
+        assert!(!remove_identifier(&mut body, path, &row("NI")));
         body["details"]["archetype_node_id"] = json!("id2");
-        assert!(remove_identifier(&mut body, path, "urn:oid:2.999.4", "A-1"));
-        assert!(!remove_identifier(
-            &mut body,
-            path,
-            "urn:oid:2.999.4",
-            "A-1"
-        ));
+        assert!(
+            !remove_identifier(&mut body, path, &row("login")),
+            "of another type"
+        );
+        assert!(remove_identifier(&mut body, path, &row("NI")));
+        assert!(!remove_identifier(&mut body, path, &row("NI")));
         let items = body
             .pointer("/details/items")
             .and_then(Value::as_array)
