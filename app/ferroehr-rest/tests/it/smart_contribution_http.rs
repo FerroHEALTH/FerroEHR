@@ -10,6 +10,7 @@
 use std::sync::Arc;
 
 use axum::Router;
+use ferroehr::service::FerroEhrService;
 use http::{StatusCode, header};
 use serde_json::{Value, json};
 use stub_server::MockServer;
@@ -46,34 +47,42 @@ impl World {
     pub(crate) async fn new() -> Self {
         let issuer = issuer().await;
         let trusting = config(&issuer.uri(), false);
-        Self::over(issuer, common::migrated_pool().await, trusting, false).await
+        let store = common::migrated_pool().await;
+        Self::over(issuer, store, (trusting, false), |svc| svc).await
     }
 
     /// [`Self::new`], its bearers bound to a professional's `PERSON`, who alone
     /// attests (RM common master04 §Attestation).
     pub(crate) async fn attesting() -> Self {
+        Self::attesting_changed(|svc| svc).await
+    }
+
+    /// [`Self::attesting`] whose service is changed by `change` before it serves.
+    pub(crate) async fn attesting_changed(
+        change: impl FnOnce(FerroEhrService) -> FerroEhrService,
+    ) -> Self {
         let issuer = issuer().await;
         let mut binding = config(&issuer.uri(), false);
         common::bind_issuer(&mut binding, &issuer.uri());
         let (db, pool) = common::migrated_pool().await;
         common::bind_subjects(&pool, &[(issuer.uri().as_str(), "alice")]).await;
-        Self::over(issuer, (db, pool), binding, true).await
+        Self::over(issuer, (db, pool), (binding, true), change).await
     }
 
     /// A world over the store `db`, its server configured by `config`, which
-    /// binds its bearers when `bound`.
+    /// binds its bearers when `bound`, and its service changed by `change`.
     async fn over(
         issuer: MockServer,
         (db, pool): (testkit::TestDb, sqlx::PgPool),
-        config: ferroehr_rest::config::AppConfig,
-        bound: bool,
+        (config, bound): (ferroehr_rest::config::AppConfig, bool),
+        change: impl FnOnce(FerroEhrService) -> FerroEhrService,
     ) -> Self {
         let (sender, handle) =
             ferroehr::system_log::sender::start(common::local_audit(), None, pool.clone())
                 .await
                 .expect("the audit sender");
         let svc = Arc::new(
-            common::binding_service(&pool)
+            change(common::binding_service(&pool))
                 .with_audit(sender)
                 .with_audit_store(ferroehr::system_log::store::AuditStore::new(pool.clone())),
         );

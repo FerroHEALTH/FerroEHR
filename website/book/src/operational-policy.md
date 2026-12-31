@@ -446,7 +446,9 @@ delegated acting mode.
 **Importing.** `message_import_ehr` admits a caller with an `import_ehr`
 grant whose `subject_namespace` names the EHR's subject namespace;
 `message_import_ehr_extract` the same with an `import_ehr_extract` grant
-([What a system client may do](#what-a-system-client-may-do)).
+([What a system client may do](#what-a-system-client-may-do)). Give both to systems, never
+to a person or an app. An import stores each document as its source wrote it, its images
+included. The access log counts the images an import named (`import-images-named`).
 
 **Composing for another professional.** A professional's `COMPOSITION`
 names the professional as its composer. Under a `compose_for` grant in force

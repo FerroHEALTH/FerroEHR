@@ -47,6 +47,8 @@ pub struct RestError {
     hint: Option<&'static str>,
     /// Whether the caller's SMART scopes refused ([`ServiceError::ScopeRefused`]).
     of_scopes: bool,
+    /// The seconds a `503` asks to wait ([`ServiceError::retry_after`]).
+    retry_after: Option<u64>,
 }
 
 impl RestError {
@@ -130,6 +132,7 @@ impl RestError {
                     details: self.details,
                     hint: Some(VALIDATION_HINT),
                     of_scopes: false,
+                    retry_after: None,
                 };
                 refused.with_detail(Detail::Errors(violations))
             }
@@ -225,6 +228,7 @@ impl From<ApiError> for RestError {
             details: Vec::new(),
             hint: None,
             of_scopes: false,
+            retry_after: None,
         }
     }
 }
@@ -259,8 +263,10 @@ impl From<ServiceError> for RestError {
             _ => None,
         };
         let of_scopes = matches!(&e, ServiceError::ScopeRefused(_));
+        let retry_after = e.retry_after();
         let refused = Self {
             of_scopes,
+            retry_after,
             ..Self::from(crate::overview::service_error::api_error(e))
         };
         let refused = match aql {
@@ -414,8 +420,10 @@ impl IntoResponse for RestError {
         // A `503` condition is transient by definition (RFC 9110 §15.6.4), so
         // every one carries a `Retry-After` hint.
         if status == StatusCode::SERVICE_UNAVAILABLE {
-            resp.headers_mut()
-                .insert(header::RETRY_AFTER, HeaderValue::from_static("1"));
+            resp.headers_mut().insert(
+                header::RETRY_AFTER,
+                HeaderValue::from(self.retry_after.unwrap_or(1)),
+            );
         }
         resp
     }

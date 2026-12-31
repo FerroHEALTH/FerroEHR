@@ -80,6 +80,9 @@ pub struct Curated {
     pub message: Cow<'static, str>,
     /// The failure this fault was raised for.
     source: Option<Arc<dyn std::error::Error + Send + Sync>>,
+    /// The seconds after which a `503` asks for the request again, where its
+    /// cause says how long it lasts.
+    retry_after: Option<u64>,
 }
 
 impl std::fmt::Display for Curated {
@@ -175,6 +178,7 @@ impl super::ServiceError {
         Self::Fault(Curated {
             message: Cow::Borrowed(message),
             source: None,
+            retry_after: None,
         })
     }
 
@@ -188,6 +192,7 @@ impl super::ServiceError {
         Self::Fault(Curated {
             message: Cow::Owned(message),
             source: Some(Arc::new(source)),
+            retry_after: None,
         })
     }
 
@@ -201,6 +206,7 @@ impl super::ServiceError {
         Self::Fault(Curated {
             message: Cow::Borrowed(message),
             source: Some(Arc::new(source)),
+            retry_after: None,
         })
     }
 
@@ -215,7 +221,28 @@ impl super::ServiceError {
         Self::Overloaded(Curated {
             message: Cow::Borrowed(message),
             source: Some(Arc::new(source)),
+            retry_after: None,
         })
+    }
+
+    /// This `503` asking for the request again after `seconds`; any other refusal
+    /// is unchanged.
+    #[must_use]
+    pub fn retrying_after(mut self, seconds: u64) -> Self {
+        if let Self::Overloaded(curated) = &mut self {
+            curated.retry_after = Some(seconds);
+        }
+        self
+    }
+
+    /// The seconds after which a `503` asks for the request again, where its cause
+    /// says how long it lasts.
+    #[must_use]
+    pub fn retry_after(&self) -> Option<u64> {
+        match self {
+            Self::Overloaded(curated) => curated.retry_after,
+            _ => None,
+        }
     }
 
     /// A `503` for a request whose access copy is still older than the store
@@ -228,6 +255,7 @@ impl super::ServiceError {
                  ask again shortly",
             ),
             source: None,
+            retry_after: None,
         })
     }
 

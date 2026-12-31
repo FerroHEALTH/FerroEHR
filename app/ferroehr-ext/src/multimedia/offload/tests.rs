@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::multimedia::text::Base64Text;
+use openehr_rm::v1_2::access::AsRm as _;
 use serde_json::json;
 
 fn store() -> BlobStore {
@@ -39,7 +40,7 @@ fn below_threshold_is_untouched() {
     let pending = plan_offload(&mut comp, 256, &s).unwrap();
     assert_eq!(pending, Vec::<Pending>::new());
     assert_eq!(comp, before, "small inline media must be byte-identical");
-    assert!(!needs_offload(&comp, 256).unwrap());
+    assert!(!survey(&comp, 256, &s).unwrap().inline);
 }
 
 #[test]
@@ -49,7 +50,7 @@ fn above_threshold_offloads_and_honours_invariants() {
     let want = BlobKey::of(&raw);
     let want_ic = b64().encode(want.digest());
     let mut comp = wrap(multimedia(1000));
-    assert!(needs_offload(&comp, 256).unwrap());
+    assert!(survey(&comp, 256, &s).unwrap().inline);
     let pending = plan_offload(&mut comp, 256, &s).unwrap();
 
     assert_eq!(pending.len(), 1);
@@ -57,7 +58,7 @@ fn above_threshold_offloads_and_honours_invariants() {
     assert_eq!(pending[0].size, 1000);
     assert_eq!(pending[0].data, Source::Text(b64().encode(&raw)));
     assert!(
-        !needs_offload(&comp, 256).unwrap(),
+        !survey(&comp, 256, &s).unwrap().inline,
         "nothing left to offload"
     );
 
@@ -262,7 +263,6 @@ fn referenced_keys_finds_our_blobs_only() {
 /// included, and plans the same uploads.
 #[test]
 fn the_typed_offload_writes_what_the_canonical_one_writes() {
-    use openehr_rm::v1_2::access::AsRm as _;
     let mut large = multimedia(64);
     large["thumbnail"] = multimedia(40);
     let element = |value: Value| {
@@ -284,5 +284,64 @@ fn the_typed_offload_writes_what_the_canonical_one_writes() {
     assert_eq!(openehr_its::json::to_canonical_value(&typed), expected);
     assert_eq!(typed_planned, planned);
     assert_eq!(planned.len(), 2);
-    assert!(!needs_offload_typed(typed.as_rm(), 16, &Spools::default()).unwrap());
+    let left = survey_typed(typed.as_rm(), 16, &store, &Spools::default()).unwrap();
+    assert!(!left.inline);
+    assert_eq!(left.named, survey(&expected, 16, &store).unwrap().named);
+    assert_eq!(left.named.len(), 2);
+}
+
+/// A tree of one `ELEMENT` holding `value`, canonical and typed.
+fn tree(value: &Value) -> (Value, openehr_rm::prelude::ItemTree) {
+    let canonical = json!({
+        "_type": "ITEM_TREE", "archetype_node_id": "at0000",
+        "name": { "_type": "DV_TEXT", "value": "tree" },
+        "items": [{ "_type": "ELEMENT", "archetype_node_id": "at0001",
+            "name": { "_type": "DV_TEXT", "value": "image" }, "value": value }]
+    });
+    let typed = openehr_its::json::from_canonical_value(&canonical).unwrap();
+    (canonical, typed)
+}
+
+#[test]
+fn an_image_sent_with_its_own_uri_is_externalized_whatever_its_size() {
+    let s = store();
+    let key = BlobKey::of(&[0x42u8; 8]);
+    let mut value = multimedia(8);
+    value["uri"] = json!({ "_type": "DV_URI", "value": s.uri_for(&key) });
+    let (mut canonical, mut typed) = tree(&value);
+    let found = survey(&canonical, 256, &s).unwrap();
+    assert!(found.inline);
+    assert_eq!(found.named, []);
+    let spools = Spools::default();
+    assert!(
+        survey_typed(typed.as_rm(), 256, &s, &spools)
+            .unwrap()
+            .inline
+    );
+    let planned = plan_offload(&mut canonical, 256, &s).unwrap();
+    assert_eq!(planned.len(), 1);
+    assert_eq!(planned[0].key, key);
+    assert_eq!(
+        plan_offload_typed(typed.as_rm_mut(), 256, &s, &spools).unwrap(),
+        planned
+    );
+    assert_eq!(openehr_its::json::to_canonical_value(&typed), canonical);
+    assert_eq!(canonical.pointer("/items/0/value/data"), None);
+    assert_eq!(survey(&canonical, 256, &s).unwrap().named, [key]);
+}
+
+#[test]
+fn an_image_beside_the_uri_of_another_is_refused() {
+    let s = store();
+    let mut value = multimedia(8);
+    value["uri"] = json!({ "_type": "DV_URI", "value": s.uri_for(&BlobKey::of(b"another")) });
+    let (mut canonical, mut typed) = tree(&value);
+    assert!(matches!(
+        plan_offload(&mut canonical, 256, &s),
+        Err(MultimediaError::OtherImage { .. })
+    ));
+    assert!(matches!(
+        plan_offload_typed(typed.as_rm_mut(), 256, &s, &Spools::default()),
+        Err(MultimediaError::OtherImage { .. })
+    ));
 }

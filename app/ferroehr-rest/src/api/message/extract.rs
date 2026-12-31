@@ -220,9 +220,11 @@ guarded_handler! {
                                  template checked, as `template-missing=<count>` for \
                                  the COMPOSITION versions whose operational template \
                                  this server does not hold, `template-refused=<count>` \
-                                 for those a commit would refuse, and \
+                                 for those a commit would refuse, \
                                  `not-checked=<count>` for the codes nobody could \
-                                 check. They are stored as the source committed them \
+                                 check, and `image-missing=<count>` for the images \
+                                 the object store of this server does not hold. \
+                                 They are stored as the source committed them \
                                  (RM common `master06` §Copying), and each version \
                                  lists its own at \
                                  `/ehr/{ehr_id}/composition/{version_uid}/notices`. A \
@@ -286,14 +288,28 @@ guarded_handler! {
                                  template checked, as `template-missing=<count>` for \
                                  the COMPOSITION versions whose operational template \
                                  this server does not hold, `template-refused=<count>` \
-                                 for those a commit would refuse, and \
+                                 for those a commit would refuse, \
                                  `not-checked=<count>` for the codes nobody could \
-                                 check. They are stored as the source committed them \
+                                 check, and `image-missing=<count>` for the images \
+                                 the object store of this server does not hold. \
+                                 They are stored as the source committed them \
                                  (RM common `master06` §Copying), and each version \
                                  lists its own at \
                                  `/ehr/{ehr_id}/composition/{version_uid}/notices`. A \
                                  kind with none is left out; absent when there is \
-                                 none at all.")
+                                 none at all. \
+                                 `references-dropped=<count>` counts the references a \
+                                 FOLDER lost to the import that the caller may read, \
+                                 and `references-not-judged=<count>` the FOLDERs that \
+                                 got a new latest version, on every such import \
+                                 where this server decides what a caller may read: \
+                                 whether another reference went is not told."),
+                 ("Link" = String,
+                  description = "OUR EXTENSION: one link per FOLDER counted in \
+                                 `references-dropped`, to its version before the \
+                                 import, with \
+                                 `rel=\"https://ferroehr.eu/rel/former-directory\"`; \
+                                 absent when there is none.")
              )),
             (status = 400, description = "The body is not a well-formed `EXTRACT`, \
                                           `ehr_id` is not a well-formed UUID, or a \
@@ -432,7 +448,7 @@ pub(crate) async fn import_ehr(
     };
     let mut resp =
         negotiate::prefer::identifier_response(h, StatusCode::CREATED, &created.ehr_id.to_string());
-    negotiate::notices::set_import_notices(&mut resp, created.notices);
+    negotiate::notices::set_import_notices(&mut resp, &created.notices);
     Ok(resp)
 }
 
@@ -450,7 +466,13 @@ pub(crate) async fn import_ehr_extract(
         Err(refusal) => return Ok(refusal),
     };
     let mut resp = negotiate::body::empty(StatusCode::NO_CONTENT);
-    negotiate::notices::set_import_notices(&mut resp, notices);
+    negotiate::notices::set_import_notices(&mut resp, &notices);
+    negotiate::notices::link_former_folders(
+        &mut resp,
+        &state.config().api.base_path,
+        ehr_id,
+        &notices,
+    );
     Ok(resp)
 }
 

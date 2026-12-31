@@ -102,7 +102,7 @@ where
         .await?;
     // The envelope carries the same externalized media the bare
     // resource does, so it re-inlines on the same request.
-    resp.body = super::expand_multimedia_if_requested(&state, q, resp.body).await?;
+    resp.body = super::expand_version_if_requested(&state, q, resp.body).await?;
     let headers = h.clone();
     super::answered(super::expand_requested(q)?, move || {
         negotiate::resource::read_rm::<Version<T>>(&headers, &resp, VERSION_ROOT_TAG)
@@ -137,7 +137,7 @@ where
     super::ensure_served_version(&p.version_uid, &resp.body)?;
     // The VERSION envelope carries the same externalized media the bare
     // resource does, so it re-inlines on the same request.
-    resp.body = super::expand_multimedia_if_requested(&state, q, resp.body).await?;
+    resp.body = super::expand_version_if_requested(&state, q, resp.body).await?;
     let headers = h.clone();
     super::answered(super::expand_requested(q)?, move || {
         negotiate::resource::read_rm::<Version<T>>(&headers, &resp, VERSION_ROOT_TAG)

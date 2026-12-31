@@ -31,6 +31,7 @@ use crate::service::demographic::scim_written::ScimWritten;
 use crate::service::demographic::template::TemplateFit;
 use crate::service::demographic::user_lifecycle::{Transition, transition};
 use crate::service::demographic::user_roles::{RoleChanges, RoleWrite};
+use crate::service::multimedia::Images;
 use crate::storage::error::StorageError;
 use crate::versioning::Kind;
 use crate::versioning::audit::change_type;
@@ -425,8 +426,9 @@ impl FerroEhrService {
             member,
         } = commit;
         // The set's large media go to the blob store before a connection is held.
+        let mut images = Images::of(None);
         for change in &mut changes {
-            self.externalize_change(change).await?;
+            self.externalize_change(change, &mut images).await?;
         }
         let audit = self.audit(change, "SCIM provisioning");
         let changes = changes

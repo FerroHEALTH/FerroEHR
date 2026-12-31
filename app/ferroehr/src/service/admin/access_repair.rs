@@ -39,6 +39,7 @@ use crate::service::FerroEhrService;
 use crate::service::ehr::access::written_marking;
 use crate::service::ehr::access_settings::{EhrAccessSettings, check_written_settings};
 use crate::service::ehr::access_view::MARKING;
+use crate::service::multimedia::Images;
 use crate::service::response::ResourceMeta;
 use crate::storage::version_repo::ehr_access::current_ehr_access_body;
 use crate::storage::version_repo::read::VersionAt;
@@ -320,7 +321,14 @@ impl FerroEhrService {
         }
         self.validate_for_commit(Kind::EhrAccess, &access, false)
             .await?;
-        self.externalize(Kind::EhrAccess, &mut access).await?;
+        let notices = self
+            .externalize(
+                Kind::EhrAccess,
+                Some(vo_id),
+                &mut access,
+                &mut Images::of(Some(ehr_id)),
+            )
+            .await?;
         let access = crate::versioning::body::decoded(Kind::EhrAccess, access, false)?;
         let audit = self.audit(change_type::MODIFICATION, description);
         let committed = self
@@ -333,7 +341,10 @@ impl FerroEhrService {
                         access,
                         Some(tip),
                         None,
-                        WriteEnvelope::default(),
+                        WriteEnvelope {
+                            notices: notices.clone(),
+                            ..WriteEnvelope::default()
+                        },
                     ),
                     audit,
                 ))
