@@ -201,7 +201,7 @@ pub async fn restrictions_to_follow(conn: &mut PgConnection) -> Result<Vec<Follo
     Ok(sqlx::query_as(
         "SELECT w.id, w.ehr_id, w.ground, w.source FROM (SELECT DISTINCT encode(substring(sha256(convert_to(concat_ws('/', r.id, x.id, \
                     extract(epoch FROM d.since)), 'UTF8')) FOR 16), 'hex')::uuid AS id, \
-                x.id AS ehr_id, r.ground, r.id AS source, d.standing = 'answered' AS answered \
+                x.id AS ehr_id, r.ground, r.id AS source, d.told_at, d.standing = 'answered' AS answered \
            FROM record_doubt d \
            JOIN record_doubt o ON o.question = d.question \
                 AND (d.standing, o.standing) IN (('closed', 'own'), ('answered', 'holder')) \
@@ -213,7 +213,7 @@ pub async fn restrictions_to_follow(conn: &mut PgConnection) -> Result<Vec<Follo
                      AND x.subject_id IN (d.value, upper(d.value)) AND x.id <> p.id) w \
          WHERE NOT EXISTS (SELECT FROM restriction h \
                  WHERE h.ehr_id = w.ehr_id AND h.follows = w.source \
-                   AND (h.lifted_at IS NULL OR (h.id = w.id AND w.answered))) \
+                   AND (h.lifted_at IS NULL OR (w.answered AND h.lifted_at >= w.told_at))) \
          ORDER BY w.ehr_id, w.id",
     )
     .fetch_all(&mut *conn)
@@ -221,7 +221,8 @@ pub async fn restrictions_to_follow(conn: &mut PgConnection) -> Result<Vec<Follo
 }
 
 /// Each record with a restriction that follows one that is lifted, or one of a patient the
-/// record is not and can no longer be of: the register rows that end.
+/// record is not and can no longer be of: the register rows that end, and the time by the
+/// clock of the store, which `told_at` is read from too.
 ///
 /// A patient deleted at the Registry has no `PERSON` there any more, so a record that is at
 /// none, or whose patient is not known, keeps what it follows.
@@ -230,9 +231,9 @@ pub async fn restrictions_to_follow(conn: &mut PgConnection) -> Result<Vec<Follo
 /// [`StorageError::Database`] on a driver failure.
 pub async fn restrictions_that_end(
     conn: &mut PgConnection,
-) -> Result<Vec<(EhrId, Vec<Uuid>)>, StorageError> {
+) -> Result<Vec<(EhrId, Vec<Uuid>, jiff_sqlx::Timestamp)>, StorageError> {
     Ok(sqlx::query_as(
-        "SELECT f.ehr_id, array_agg(f.id) FROM restriction f \
+        "SELECT f.ehr_id, array_agg(f.id), now() FROM restriction f \
          WHERE f.follows IS NOT NULL AND f.lifted_at IS NULL \
            AND NOT EXISTS (SELECT FROM restriction r \
                  JOIN ehr p ON p.id = r.ehr_id JOIN ehr x ON x.id = f.ehr_id \

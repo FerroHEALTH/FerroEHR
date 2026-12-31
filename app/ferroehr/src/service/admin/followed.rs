@@ -38,10 +38,10 @@ impl FerroEhrService {
             let record = self.mark_record(EventActionCode::Create, one.ehr_id, None, RESTRICTION);
             self.commit_act_recorded(tx, vec![record]).await?;
         }
-        for (ehr_id, ids) in ended {
+        for (ehr_id, ids, at) in ended {
             let held = marks::restrictions(&self.pool, ehr_id).await?;
             for mut row in held.into_iter().filter(|row| ids.contains(&row.id)) {
-                row.lifted_at = Some(jiff::Timestamp::now());
+                row.lifted_at = Some(at.to_jiff());
                 self.put_restriction(row).await?;
             }
         }
