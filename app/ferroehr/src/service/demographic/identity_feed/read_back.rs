@@ -23,7 +23,7 @@ use ihe_iti::pmir::feed::PatientIdentity;
 use sqlx::{Connection as _, PgConnection};
 use uuid::Uuid;
 
-use super::apply::parts::overtaking;
+use super::apply::parts::waits;
 use super::plan::{self, Identity};
 use super::receive::{Answer, Origin, identities, state};
 use super::subscribe::Subscription;
@@ -206,22 +206,7 @@ impl FerroEhrService {
         registry: &Subscription,
         events: &[FeedEvent],
     ) -> Result<(), ReadBackError> {
-        let refused: Option<i64> = sqlx::query_scalar(
-            "SELECT max(sequence) FROM pmir_message WHERE state = 'refused' AND events = $1",
-        )
-        .bind(sqlx::types::Json(events))
-        .fetch_one(&mut *tx)
-        .await?;
-        // NOTE: our own design (#8865), the retry of an overtaken message is refused, so it does
-        // not stand in the way of what the Registry states now.
-        if let Some(sequence) = refused
-            && (events
-                .iter()
-                .any(|event| event.kind == ChangeKind::Unanswered)
-                || overtaking(tx, sequence, &identities(events))
-                    .await?
-                    .is_none())
-        {
+        if waits(tx, events).await? {
             return Ok(());
         }
         let message_id = format!("read-back-{}", Uuid::now_v7());

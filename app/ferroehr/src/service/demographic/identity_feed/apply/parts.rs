@@ -19,7 +19,7 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::super::receive::identities;
-use super::super::{FeedEvent, Identifier, plan};
+use super::super::{ChangeKind, FeedEvent, Identifier, plan};
 use super::{APPLY_LOCK, Claimed};
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
@@ -134,6 +134,37 @@ pub(in super::super) async fn overtaking(
     .bind(sequence)
     .bind(patients)
     .fetch_optional(&mut *conn)
+    .await?)
+}
+
+/// Whether a refused message of just `events` waits for an operator who can retry it.
+///
+/// It does not once a later one overtook it, as by [`overtaking`]. A refused row of the
+/// reading back is no such later one: it is what the Registry states now, and one merge is
+/// read back from either patient, as two rows that would overtake each other at every round.
+/// The retry of patients without an answer is never refused.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(in super::super) async fn waits(
+    conn: &mut PgConnection,
+    events: &[FeedEvent],
+) -> Result<bool, StorageError> {
+    let unanswered = events
+        .iter()
+        .any(|event| event.kind == ChangeKind::Unanswered);
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM pmir_message held \
+         WHERE held.state = 'refused' AND held.events = $1 AND ($2 OR NOT EXISTS ( \
+             SELECT 1 FROM pmir_message later \
+             WHERE later.state <> 'received' AND later.sequence > held.sequence \
+               AND later.identities && held.identities \
+               AND later.message_id NOT LIKE 'shared-person-%' \
+               AND NOT (later.state = 'refused' AND later.origin = 'read-back'))))",
+    )
+    .bind(sqlx::types::Json(events))
+    .bind(unanswered)
+    .fetch_one(&mut *conn)
     .await?)
 }
 

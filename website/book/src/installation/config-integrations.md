@@ -627,7 +627,16 @@ since. The conflict names the later message, and its state says what to do:
 |---|---|
 | applied | Its patients stand as it says. When the older message names somebody else too, have the Registry announce them again. Then settle the older one |
 | refused | Retry the later one first. Applied: the row above. Refused again: the row below |
-| settled, or refused again | Have the patients worked in anew: `ferroehr pmir read-back --operator <name>` reads every patient who is tied here, and finds a merge too. It does not read one who is not tied: have the Registry announce them again. Settle the older message only after that, because it is the last copy of what was said |
+| settled, or refused again | Have the patients worked in anew: `ferroehr pmir read-back --operator <name>` reads every patient who is tied here, and finds a merge too. It does not read one who is not tied: have the Registry announce them again. Look for the sign that they were: a message `read-back-…`, or the new announcement, that names the patient and is `applied` (the statement below). Settle the older message only after that, because it is the last copy of what was said |
+
+`ferroehr pmir list` shows refused messages alone. This statement shows every message about
+the patients of the older one, in the order they came in:
+
+```sql
+SELECT message_id, state, received_at, identities FROM party.pmir_message
+ WHERE identities && (SELECT identities FROM party.pmir_message WHERE message_id = '<older id>')
+ ORDER BY sequence;
+```
 
 A discarded message can still have its splits lifted. No step applies a message by the operator's choice of
 `PERSON`, identifier or survivor; an identity conflict is corrected at the
