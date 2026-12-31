@@ -975,39 +975,69 @@ leaves every other act that differs to you (`no_notes_kept` in the plan).
 
 **An act is answered when it is in force, and copied to the journal within a second. When
 the database's disk is lost in that second, that act is lost from both.** A directory that
-stops answering, as one on a network volume can, is noticed after about ten seconds: a call that
-does not return within five is given up. What was answered in these ten seconds is in force and
-waits in the database, and is lost only when that disk is lost before the journal is back.
+stops answering, as one on a network volume can, is noticed within 16 seconds: a call that does
+not return within five is given up. What was answered in that time is in force and waits in the
+database, and is lost only when that disk is lost before the journal is back. A volume that is
+slow and answers refuses nothing: the acts wait longer, and `withdrawal_journal_waiting` counts
+them.
 
-**While the journal cannot be written or does not answer:**
+#### When the journal cannot be written or does not answer
 
-- A new erasure, restriction, hold, objection to research or other opt-out is answered `503`
-  with a `Retry-After`. Nothing is changed: what was asked for is not in force, and the answer
-  says so.
-- What ends one is done as always: the release of a hold on a result, the lift of a restriction,
-  and the end of a person's access. Its line follows. When the database is lost before that, the
-  restored one has the hold or the restriction until it ends or you end it again.
-- The health indicator `withdrawal_journal` reads `DEGRADED` with how many acts wait and since
-  when the oldest does. The log repeats `the journal of withdrawals cannot be written` with the
-  same and the path, after each attempt. The gauge `withdrawal_journal_unwritable` is 1 and
-  `withdrawal_journal_waiting` counts the acts, both by `store`. The alert
-  `WithdrawalJournalUnwritable` in `docker/observability/alerts.yml` reads them.
+**Somebody must be kept out of a record now.** Do not wait for the volume:
+
+1. End the other person's access at once: set the person inactive, or end the role, the
+   membership or the representation that gives the access. This is never refused.
+2. When it has to be the restriction itself, or a stricter rule, give every server a new
+   directory. It takes minutes. Stop every server of this database. Point `journal_dir` of each
+   to one new, empty directory on another volume. Run `recovery accept-gap --apply` as
+   [above](#with-a-journal-of-withdrawals), start the servers, and send the restriction again.
+   Keep the old directory as long as you keep a backup of before.
+
+**Refused with `503` and a `Retry-After`.** Nothing is changed: what was asked for is not in
+force, and the answer says so.
+
+- the erasure of an EHR;
+- a restriction of processing, and a hold a professional places on a result;
+- an objection to research, and also the end of an objection;
+- every change of the access settings of an EHR, such as an opt-out, and also one that takes an
+  opt-out back;
+- every change of an `EHR_STATUS` to `is_queryable`, `is_modifiable` or the subject, and also one
+  that corrects a wrong subject;
+- every new version of the access policy and of a policy register, and also a stricter one.
+
+**Done as always**, and the line in the journal follows. When the database is lost before that,
+the restored one has back what was ended, until you end it again.
+
+- the end of a person's access, and every other change of a party;
+- the erasure of a party, which is in force and waits for its line;
+- the lift of a restriction, and the release of a hold on a result;
+- a hold that comes with its document by category, and every other commit and read.
+
+**What tells you:** the health indicator `withdrawal_journal` reads `DEGRADED` with how many acts
+wait and since when the oldest does. The log repeats `the journal of withdrawals cannot be
+written` with the same and the path, after each attempt. The gauge
+`withdrawal_journal_unwritable` is 1, by `store`. The alert `WithdrawalJournalUnwritable` in
+`docker/observability/alerts.yml` reads it.
 
 Once the directory can be written again the server copies what waits by itself, and takes new
 acts again. No restart is needed. **A server that starts while the directory does not answer
 stops after a few seconds** with `the journal of withdrawals does not answer`: it cannot tell
-whether its database was restored, so it serves nobody.
+whether its database was restored, so it serves nobody. Started again once the directory answers,
+it serves. A server that was running goes on: do not restart it to repair this. When you cannot
+wait for the volume, a new directory brings a server up without it.
 
 **When the volume stays away,** the acts that wait are in the database and in every backup made
-since, and every new one is refused. Do not leave it so for days:
+since. Do not leave it so for days:
 
-1. Stop the server and give `journal_dir` a new volume.
+1. Stop every server and give `journal_dir` a new volume, the same one for each.
 2. When the old directory can still be read somewhere, copy it whole to the new volume and
-   start the server. It copies what waits.
+   start the servers. They copy what waits.
 3. When it cannot, leave the new directory empty and run `recovery accept-gap --apply` as
-   [above](#with-a-journal-of-withdrawals), then start the server. The new journal begins with
+   [above](#with-a-journal-of-withdrawals), then start the servers. The new journal begins with
    everything the database still names, and that includes every act that waited.
 4. Do again what was answered `503` in the meantime: the server did none of it.
+
+#### Damage, and a restore
 
 The server also reads every line once a day. When one is damaged the
 indicator says so, and nothing is refused: put a whole copy back while you have one.
@@ -1088,7 +1118,7 @@ when it holds, or `by-hand-next` when the line of the journal does. No clock dec
 | The plan has `silent_until`, and `--apply` asks for `--accept-gap` | The backup is older than the journal. Look in the audit repository for what was withdrawn between `silent_from` and `silent_until`, as below, and add `--accept-gap` to the command with `--apply` |
 | No journal is kept for this database, which holds records | After a restore, ask the audit repository first. Then run `ferroehr recovery accept-gap --apply --operator NAME`, in an empty directory |
 | This database keeps a journal and there is no `[recovery]` table | Put the table back, with the journal and the key it had. After a restore on a new machine this is the first thing to look for |
-| The journal of withdrawals does not answer | The volume of `journal_dir` hangs. Bring it back, or give the server a [new one](#with-a-journal-of-withdrawals) |
+| The journal of withdrawals does not answer | The volume of `journal_dir` hangs. Bring it back, or give the server a [new one](#when-the-journal-cannot-be-written-or-does-not-answer) |
 | A sealed part does not open under the key | Give the key the journal was written with. No other makes it readable |
 
 Somebody who removes the newest lines of the journal and restores the database at the same

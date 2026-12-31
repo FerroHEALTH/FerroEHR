@@ -8,6 +8,8 @@
 --
 -- Runs with search_path = party, ext, public.
 
--- The constant now() of the statement rewrites no row (PostgreSQL ALTER TABLE, ADD COLUMN).
+-- The constant now() of the statement rewrites no row of either table (PostgreSQL ALTER TABLE, ADD COLUMN).
 ALTER TABLE withdrawal ADD COLUMN noted_at timestamptz NOT NULL DEFAULT now();
-COMMENT ON COLUMN withdrawal.noted_at IS 'When the newest act on the object was taken up here, so that an operator learns since when one waits for its line. Our own design (#8660).';
+COMMENT ON COLUMN withdrawal.noted_at IS 'When the act that has its line here or waits for it was done, so that an operator learns since when one waits. Our own design (#8660).';
+ALTER TABLE withdrawal_note ADD COLUMN noted_at timestamptz NOT NULL DEFAULT now();
+COMMENT ON COLUMN withdrawal_note.noted_at IS 'When the act was done. Our own design (#8660).';

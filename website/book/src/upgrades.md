@@ -236,6 +236,19 @@ How to move a running deployment to a new release, and how long a release is sup
   transaction, and logs how many moved. An object without a branch is not touched.
   In a rolling upgrade, restart one replica once the last old one has stopped,
   since an old replica still writes the head of the trunk.
+- **With a journal of withdrawals, the way back to v6.0.0-rc21 ends with the first line.** The
+  release after it writes the files of [the
+  journal](database-operations.md#with-a-journal-of-withdrawals) under new names, and reads the
+  old ones as well. An installation without `[recovery]` is not affected.
+
+  Once the new release wrote one line, v6.0.0-rc21 does not start on that journal, and does not
+  replay it: it says that a sealed part is gone. A replay needs the new release or a later one.
+
+  **Run no replica of v6.0.0-rc21 beside the new release**, so stop the old ones before the
+  first new one starts. An old replica that replaces a line of the new release leaves the sealed
+  content of that line in the directory, also after an erasure, until `keep_days` has passed.
+  The lines v6.0.0-rc21 wrote keep their size, which can tell an erasure, until they are replaced
+  or go.
 - **An index over the times of the day is built, and commits go on meanwhile.** The release
   after v6.0.0-rc20 brings it, with the clinical migration `0043` and the party migration
   `0043`. Each reads the node table twice, the largest table of a store, and indexes the

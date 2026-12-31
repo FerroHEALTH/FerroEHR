@@ -32,23 +32,28 @@ use crate::telemetry::metrics::metrics;
 const TAKE_UP_PARTY: &str = "WITH n AS (DELETE FROM withdrawal_note o \
         WHERE NOT EXISTS (SELECT 1 FROM withdrawal w \
             WHERE w.object_id = o.object_id AND (w.waits OR w.owed)) \
-        RETURNING o.object_id) \
-     INSERT INTO withdrawal (object_id) SELECT DISTINCT object_id FROM n \
-     ON CONFLICT (object_id) DO UPDATE SET id = gen_random_uuid(), waits = true, noted_at = now()";
+        RETURNING o.object_id, o.noted_at) \
+     INSERT INTO withdrawal (object_id, noted_at) \
+     SELECT object_id, min(noted_at) FROM n GROUP BY object_id \
+     ON CONFLICT (object_id) DO UPDATE SET id = gen_random_uuid(), waits = true, \
+        noted_at = EXCLUDED.noted_at";
 
 /// [`TAKE_UP_PARTY`] and the erased EHRs: the row a deletion leaves in `ehr_deletion` is
 /// its note.
 const TAKE_UP_CLINICAL: &str = "WITH n AS (DELETE FROM withdrawal_note o \
         WHERE NOT EXISTS (SELECT 1 FROM withdrawal w \
             WHERE w.object_id = o.object_id AND (w.waits OR w.owed)) \
-        RETURNING o.object_id), \
+        RETURNING o.object_id, o.noted_at), \
      d AS (UPDATE ehr_deletion d SET journaled = true WHERE NOT d.journaled \
         AND NOT EXISTS (SELECT 1 FROM withdrawal w \
             WHERE w.object_id = d.ehr_id AND (w.waits OR w.owed)) \
-        RETURNING d.ehr_id) \
-     INSERT INTO withdrawal (object_id) \
-     SELECT object_id FROM n UNION SELECT ehr_id FROM d \
-     ON CONFLICT (object_id) DO UPDATE SET id = gen_random_uuid(), waits = true, noted_at = now()";
+        RETURNING d.ehr_id, d.deleted_at) \
+     INSERT INTO withdrawal (object_id, noted_at) \
+     SELECT object_id, min(noted_at) \
+       FROM (SELECT object_id, noted_at FROM n UNION ALL SELECT ehr_id, deleted_at FROM d) a \
+      GROUP BY object_id \
+     ON CONFLICT (object_id) DO UPDATE SET id = gen_random_uuid(), waits = true, \
+        noted_at = EXCLUDED.noted_at";
 
 /// The most acts one transaction copies.
 const BATCH: i64 = 200;
@@ -78,6 +83,17 @@ impl From<sqlx::Error> for CopyError {
         Self::Store(error.into())
     }
 }
+
+/// What waits in the party store: the acts that were taken up and the notes that were not.
+const WAITS_PARTY: &str = "SELECT count(DISTINCT object_id), min(noted_at) FROM ( \
+        SELECT object_id, noted_at FROM withdrawal WHERE waits \
+        UNION ALL SELECT object_id, noted_at FROM withdrawal_note) w";
+
+/// [`WAITS_PARTY`] of the clinical store, with the erased EHRs.
+const WAITS_CLINICAL: &str = "SELECT count(DISTINCT object_id), min(noted_at) FROM ( \
+        SELECT object_id, noted_at FROM withdrawal WHERE waits \
+        UNION ALL SELECT object_id, noted_at FROM withdrawal_note \
+        UNION ALL SELECT ehr_id, deleted_at FROM ehr_deletion WHERE NOT journaled) w";
 
 /// The acts that are in force and have no line yet.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -366,26 +382,29 @@ impl Store {
             .await?)
     }
 
-    /// What is in force and waits for its line, for an operator: no id.
+    /// What is in force and waits for its line, for an operator: no id. The gauge
+    /// `withdrawal_journal_waiting` has it from here.
     ///
     /// # Errors
     /// The statement fails.
     pub async fn behind(&self) -> Result<Waits, CopyError> {
-        let (acts, since): (i64, Option<jiff_sqlx::Timestamp>) =
-            sqlx::query_as("SELECT count(*), min(noted_at) FROM withdrawal WHERE waits")
-                .fetch_one(&mut *acquire(&self.pool).await.map_err(StorageError::from)?)
-                .await?;
+        let waits = if self.clinical() {
+            WAITS_CLINICAL
+        } else {
+            WAITS_PARTY
+        };
+        let (acts, since): (i64, Option<jiff_sqlx::Timestamp>) = sqlx::query_as(waits)
+            .fetch_one(&mut *acquire(&self.pool).await.map_err(StorageError::from)?)
+            .await?;
         let waits = Waits {
             acts: acts.unsigned_abs(),
             since: since.map(jiff_sqlx::Timestamp::to_jiff),
         };
-        self.record_waiting(waits.acts);
-        Ok(waits)
-    }
-
-    fn record_waiting(&self, acts: u64) {
         let store = [KeyValue::new("store", self.journal.store())];
-        metrics().withdrawal_journal_waiting.record(acts, &store);
+        metrics()
+            .withdrawal_journal_waiting
+            .record(waits.acts, &store);
+        Ok(waits)
     }
 
     /// Copies every act that waits to the journal, and returns how many lines that
@@ -514,9 +533,6 @@ impl Store {
         metrics()
             .withdrawal_journal_unwritable
             .record(u64::from(refusing), &store);
-        if !refusing {
-            self.record_waiting(0);
-        }
         sqlx::query("UPDATE withdrawal_head SET refusing = $1 WHERE refusing <> $1")
             .bind(refusing)
             .execute(&mut *acquire(&self.pool).await.map_err(StorageError::from)?)

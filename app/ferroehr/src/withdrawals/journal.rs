@@ -74,6 +74,13 @@ pub enum JournalError {
              this directory. Give each database a [recovery] journal_dir of its own"
     )]
     Taken(u64),
+    /// The volume says that a line is there and does not show it, as after a link of
+    /// this process whose answer came late. The next copy looks again.
+    #[error(
+        "line {0} of the journal of withdrawals is said to be there and is not seen: the volume \
+             is asked again"
+    )]
+    Unseen(u64),
     /// A line is not what its successor, its name or its seal says.
     #[error(
         "line {number} of the journal of withdrawals in {dir} is damaged: {what}. Put a whole \
@@ -231,8 +238,8 @@ impl Journal {
     /// `previous`, and returns its own digest. The sealed part it replaces goes.
     ///
     /// # Errors
-    /// [`JournalError::Taken`] when the line is there, and a failure to seal
-    /// or to write, after which the line is not there.
+    /// [`JournalError::Taken`] when another line is there, [`JournalError::Unseen`] when
+    /// this one may be, and a failure to seal or to write.
     pub fn append(&self, number: u64, previous: &str, act: &Act) -> Result<String, JournalError> {
         let open = Open {
             format: FORMAT.to_owned(),
@@ -266,24 +273,26 @@ impl Journal {
         let [content, _] = self.sealed_files(number, open.as_bytes());
         let digest = sha256_hex(&open);
         self.write(&content, &kept, number, false)?;
-        match self.write(&self.file(number, "json"), open.as_bytes(), number, true) {
-            // A volume may say that of a link it made itself and answered late.
-            Err(JournalError::Taken(_)) if self.holds(number, &digest)? => {}
-            Err(unwritten @ (JournalError::Taken(_) | JournalError::Unanswered)) => {
-                // NOTE: our own design, a content without its line is no line and goes with its number.
-                drop(fs::remove_file(&content));
-                return Err(unwritten);
-            }
-            written => written?,
+        let unwritten = match self.write(&self.file(number, "json"), open.as_bytes(), number, true)
+        {
+            // A volume may say that of a link it made itself and answered late, so the
+            // content goes only once another line is seen in its place.
+            Err(JournalError::Taken(_)) => match self.open_part(number)? {
+                Some((_, held)) if held == digest => None,
+                Some(_) => Some(JournalError::Taken(number)),
+                None => return Err(JournalError::Unseen(number)),
+            },
+            // It is given up before the link, never after it.
+            Err(JournalError::Unanswered) => Some(JournalError::Unanswered),
+            written => written.map(|()| None)?,
+        };
+        if let Some(unwritten) = unwritten {
+            // NOTE: our own design, a content without its line is no line and goes with its number.
+            drop(fs::remove_file(&content));
+            return Err(unwritten);
         }
         self.replace(number, act.replaces)?;
         Ok(digest)
-    }
-
-    /// Whether line `number` is the one whose digest is `digest`.
-    fn holds(&self, number: u64, digest: &str) -> Result<bool, JournalError> {
-        let there = self.open_part(number)?;
-        Ok(there.is_some_and(|(_, held)| held == digest))
     }
 
     /// Removes the sealed part of the line `old`, which line `number` replaces.

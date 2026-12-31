@@ -440,9 +440,10 @@ impl HealthIndicator for WithdrawalJournalHealth {
             let behind = *self.behind.borrow();
             if let Some(waits) = behind {
                 Outcome::degraded(format!(
-                    "the journal of withdrawals cannot be written or does not answer: a new \
-                     erasure, restriction, hold or opt-out is refused until [recovery] \
-                     journal_dir can be written. {waits}"
+                    "the journal of withdrawals cannot be written or does not answer: the erasure \
+                     of an EHR, a new restriction, hold or objection, and a change of access \
+                     settings, of the access policy or of an EHR's status are refused until \
+                     [recovery] journal_dir can be written. {waits}"
                 ))
             } else if self.damaged.load(std::sync::atomic::Ordering::Acquire) {
                 Outcome::degraded(

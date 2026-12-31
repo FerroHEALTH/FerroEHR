@@ -84,7 +84,7 @@ groups:
           severity: critical
         annotations:
           summary: "The journal of withdrawals cannot be written"
-          description: "New erasures, restrictions, holds and opt-outs are answered 503. withdrawal_journal_waiting counts the acts in force that the journal does not hold yet. See the withdrawal_journal health indicator."
+          description: "The erasure of an EHR, a new restriction, hold or objection, and every change of access settings, of the access policy and of an EHR's status flags and subject are answered 503. withdrawal_journal_waiting counts the acts in force that the journal does not hold yet. See the withdrawal_journal health indicator."
 
   - name: ferroehr-security
     rules:
