@@ -242,6 +242,25 @@ fn unbounded_names() -> Vec<(&'static str, String)> {
         .collect()
 }
 
+/// `role`, which relays what people did, as one that sends what its own device
+/// measured: the text before the list of professional issuers takes that too.
+fn of_a_device(role: &Value) -> Value {
+    let text = [
+        ("\"id20\"", "\"id14\""),
+        (
+            "\"professional_identifier_issuer\"",
+            "\"device_identifier_issuer\"",
+        ),
+        ("\"relay\"", "\"device\""),
+    ]
+    .iter()
+    .fold(role.to_string(), |text, (relay, device)| {
+        assert!(text.contains(relay), "the example role holds {relay}");
+        text.replace(relay, device)
+    });
+    serde_json::from_str(&text).expect("the role parses")
+}
+
 /// A second name is refused once the present text is stored. A role and an agent
 /// that hold two already stay readable, and the role keeps what it grants until
 /// its next version, which states one.
@@ -272,7 +291,7 @@ async fn an_access_role_and_the_agent_take_one_name() {
         policy_parties::as_admin(policy_parties::create(&svc, PartyKind::Agent, &agent))
             .await
             .expect("the former text takes two names");
-    let one_role = body("system-client-role", &[(AGENT, agent_vo)]);
+    let one_role = of_a_device(&body("system-client-role", &[(AGENT, agent_vo)]));
     let role = named_twice(one_role.clone());
     let (role_vo, role_uid) =
         policy_parties::as_admin(policy_parties::create(&svc, PartyKind::Role, &role))
