@@ -208,9 +208,7 @@ export function valueText(value: unknown, by: ValueWriting = PLAIN): string {
         case 'DV_IDENTIFIER':
             return at(data, 'id') ?? '';
         case 'DV_MULTIMEDIA':
-            return (
-                at(data, 'alternate_text') ?? linkOf(data) ?? at(data, 'media_type', 'code_string') ?? ''
-            );
+            return at(data, 'alternate_text') ?? linkOf(data) ?? at(data, 'media_type', 'code_string') ?? '';
         case 'DV_INTERVAL':
             return intervalText(data, by);
         case 'DV_STATE':
@@ -361,10 +359,8 @@ export function valueNotes(value: unknown, words: NoteWords, by: ValueWriting = 
                 const size =
                     typeof data.size === 'number' ? fill(words.bytes, { value: by.magnitude(data.size, 0) }) : '';
                 const kind = at(data, 'media_type', 'code_string') ?? '';
-                return [
-                    [kind === text ? '' : kind, size].filter((part) => part !== '').join(', '),
-                    linkOf(data) ?? '',
-                ];
+                const file = [kind === text ? '' : kind, size].filter((part) => part !== '').join(', ');
+                return [file, linkOf(data) ?? ''];
             }
             case 'DV_PARSABLE':
                 return [said(words.formalism, 'formalism')];
