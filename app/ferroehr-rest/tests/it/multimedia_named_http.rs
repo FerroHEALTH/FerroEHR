@@ -114,7 +114,7 @@ async fn an_expanded_document_sent_again_brings_its_image_back() {
     assert_eq!(status, StatusCode::CREATED, "{said}");
     assert!(engine.store().exists(&key()).await.expect("the store"));
     let stored = stored_media(&app, &ehr, &common::etag_uid(&headers), "").await;
-    assert!(!stored.is_empty());
+    assert_ne!(stored, [] as [Value; 0]);
     for value in stored {
         assert_eq!(value["uri"]["value"], json!(uri));
         assert_eq!(value.get("data"), None, "the bytes are in the object store");
