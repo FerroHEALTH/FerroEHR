@@ -949,7 +949,8 @@ relationship something was withdrawn on, and the line says what it gives access 
   An organisation and a system keep their `identities`, which can hold a client id.
 
 All of that is sealed under the key. Without the key the files say how many lines there were,
-when, which of them are about one object, and by their size how many are erasures. The journal holds no clinical content, and of a
+when, and which of them are about one object. Each content is filled up to a multiple of 2048
+bytes, so its size does not tell an erasure. The journal holds no clinical content, and of a
 choice that was changed only the newest.
 The id of an erased record stays until `keep_days`, as long as a backup can bring that record
 back (GDPR Art. 17(3)(b) and 5(2)).
@@ -973,12 +974,43 @@ replay still works. Nothing noted what was done in the meantime, so it does the 
 leaves every other act that differs to you (`no_notes_kept` in the plan).
 
 **An act is answered when it is in force, and copied to the journal within a second. When
-the database's disk is lost in that second, that act is lost from both.** While the journal
-cannot be written it is behind: the health indicator `withdrawal_journal` reads `DEGRADED`,
-and the log repeats `the journal of withdrawals cannot be written` with the path every five
-seconds. A new erasure, restriction, hold or opt-out is then answered `503` and nothing is changed;
-an access can always be ended. Once the directory can be written again the server copies what
-waits by itself. The server also reads every line once a day. When one is damaged the
+the database's disk is lost in that second, that act is lost from both.** A directory that
+stops answering, as one on a network volume can, is noticed after about ten seconds: a call that
+does not return within five is given up. What was answered in these ten seconds is in force and
+waits in the database, and is lost only when that disk is lost before the journal is back.
+
+**While the journal cannot be written or does not answer:**
+
+- A new erasure, restriction, hold, objection to research or other opt-out is answered `503`
+  with a `Retry-After`. Nothing is changed: what was asked for is not in force, and the answer
+  says so.
+- What ends one is done as always: the release of a hold on a result, the lift of a restriction,
+  and the end of a person's access. Its line follows. When the database is lost before that, the
+  restored one has the hold or the restriction until it ends or you end it again.
+- The health indicator `withdrawal_journal` reads `DEGRADED` with how many acts wait and since
+  when the oldest does. The log repeats `the journal of withdrawals cannot be written` with the
+  same and the path, after each attempt. The gauge `withdrawal_journal_unwritable` is 1 and
+  `withdrawal_journal_waiting` counts the acts, both by `store`. The alert
+  `WithdrawalJournalUnwritable` in `docker/observability/alerts.yml` reads them.
+
+Once the directory can be written again the server copies what waits by itself, and takes new
+acts again. No restart is needed. **A server that starts while the directory does not answer
+stops after a few seconds** with `the journal of withdrawals does not answer`: it cannot tell
+whether its database was restored, so it serves nobody.
+
+**When the volume stays away,** the acts that wait are safe in the database and in its backups,
+and every new one is refused. Do not leave it so for days:
+
+1. Stop the server and give `journal_dir` a new volume.
+2. When the old directory can still be read somewhere, copy it whole to the new volume and
+   start the server. It copies what waits.
+3. When it cannot, leave the new directory empty and run `recovery accept-gap --apply` as
+   [above](#with-a-journal-of-withdrawals), then start the server. The new journal begins with
+   everything the database still names, and that includes every act that waited.
+4. Do again what was answered `503` in the meantime. Nothing keeps a list of these but the
+   system that sent them.
+
+The server also reads every line once a day. When one is damaged the
 indicator says so, and nothing is refused: put a whole copy back while you have one.
 
 **After a restore**, with the databases of step 2 back, put the journal and the key it was
@@ -1057,6 +1089,7 @@ when it holds, or `by-hand-next` when the line of the journal does. No clock dec
 | The plan has `silent_until`, and `--apply` asks for `--accept-gap` | The backup is older than the journal. Look in the audit repository for what was withdrawn between `silent_from` and `silent_until`, as below, and add `--accept-gap` to the command with `--apply` |
 | No journal is kept for this database, which holds records | After a restore, ask the audit repository first. Then run `ferroehr recovery accept-gap --apply --operator NAME`, in an empty directory |
 | This database keeps a journal and there is no `[recovery]` table | Put the table back, with the journal and the key it had. After a restore on a new machine this is the first thing to look for |
+| The journal of withdrawals does not answer | The volume of `journal_dir` hangs. Bring it back, or give the server a [new one](#with-a-journal-of-withdrawals) |
 | A sealed part does not open under the key | Give the key the journal was written with. No other makes it readable |
 
 Somebody who removes the newest lines of the journal and restores the database at the same

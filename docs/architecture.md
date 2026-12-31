@@ -943,8 +943,13 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   was done on an object since the restore, or while no journal was kept, is left to a person in
   every run. A newer line removes the content of the older ones, so
   the journal holds no history of a person's choices, and lines go after
-  `keep_days`. While the journal cannot be written the clinical store refuses
-  the act (`FE361`, `503`); the party store never refuses to end an access. No
+  `keep_days`. The file work runs on a thread of its own
+  (`withdrawals::disk`): a call that does not return for five seconds is given up, which
+  frees the connection and the lock of the head, and no other is started while it hangs.
+  The link of the open file makes a line and names its sealed part by its digest, so a call
+  the volume carries out late spoils no line of another replica. While the journal cannot be
+  written or does not answer the clinical store refuses an act (`FE361`, `503`), but not
+  the release of a hold or the lift of a restriction; the party store never refuses to end an access. No
   openEHR spec governs a restore: our own design.
 - **One checkout per pool per request.** Every REST request runs inside
   `db::acquire::request_scope`: the connection a request takes from a pool is

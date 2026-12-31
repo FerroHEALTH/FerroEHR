@@ -1,0 +1,1 @@
+- **The files of the journal of withdrawals no longer tell an erasure by their size.** Each sealed content is filled up to a multiple of 2048 bytes. The sealed files have new names, and 6.0.0-rc21 does not read a line this version wrote; this version reads the lines of 6.0.0-rc21 (#8659).
