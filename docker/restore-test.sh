@@ -350,10 +350,11 @@ readonly LINES_BEFORE
 erase "$GONE_EHR"
 choose "$OPTED_OUT_EHR" "$OPT_OUT"
 choose "$BACK_IN_EHR" null
-# A record that is made and erased after the backup, whose extract somebody kept.
+# A record that is made and erased after the backup, whose dump somebody kept.
 MADE_EHR="$(admit restore-2004)"
 readonly MADE_EHR
-curl -fsS -o "$WORK/other-disk/made.json" -u ferroehr:ferroehr "$EXT/message/export/$MADE_EHR"
+mkdir -m 777 "$WORK/other-disk/dump"
+docker compose run --rm --no-deps -T -v "$WORK/other-disk/dump:/dump" ferroehr dump /dump --operator restore-test
 erase "$MADE_EHR"
 journal_has "$((LINES_BEFORE + 4))"
 cp -R docker-compose.yml docker-compose.override.yml .env journal-key backups "$WORK/other-disk/"
@@ -393,10 +394,10 @@ follow "$BACKUP" restore-journal-apply
 expect '[.stores[].acts] | add == {erased: {done: 1, not_in_store: 1}, ehr: {done: 2}}' "an act of the journal is not in force again"
 follow "$BACKUP" restore-start
 [[ "$(answers "$GONE_EHR")" == 404 ]] || fail "the erased record is back after the replay"
-[[ "$(curl -sS -o "$ANSWER" -w '%{http_code}' -u ferroehr:ferroehr -H 'Content-Type: application/json' \
-  --data-binary @"$WORK/other-disk/made.json" "$EXT/message/import")" == 409 ]] \
-  || fail "a record that was made and erased after the backup is imported again"
-[[ "$(answers "$MADE_EHR")" == 404 ]] || fail "the import that was refused stored a record"
+# The load exits with an error for the records that are here already.
+docker compose run --rm --no-deps -T -v "$WORK/other-disk/dump:/dump" ferroehr load /dump --operator restore-test > "$ANSWER" || true
+expect ".[] | select(.entity_id == \"$MADE_EHR\") | .error | contains(\"erased from this repository\")" "a record that was made and erased after the backup is loaded again"
+[[ "$(answers "$MADE_EHR")" == 404 ]] || fail "the load that left the record out stored it"
 [[ "$(settings_of "$OPTED_OUT_EHR" .settings)" == *opt_out* ]] || fail "the opt-out is not in force after the replay"
 [[ "$(settings_of "$BACK_IN_EHR" .settings)" == null ]] || fail "the opt-out that was taken back is in force after the replay"
 follow "$BACKUP" restore-journal-plan
