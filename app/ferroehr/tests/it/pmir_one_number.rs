@@ -9,12 +9,15 @@
 //! leaves the Consumer's handling to its capabilities: our own design.
 
 use ihe_iti::pmir::server::notification::Notice;
+use uuid::Uuid;
+use wiremock::MockServer;
 
 use crate::access_path_metrics::{recorder, sample};
 use crate::ehr_index_ihe::CLINICAL;
 use crate::fixtures::{create_ehr_subject, record_notices, status_naming};
+use crate::outbox_feed::statements_like;
 use crate::patient_index::NATIONAL;
-use crate::pmir_apart::unknown;
+use crate::pmir_apart::{merges, unknown};
 use crate::pmir_doubt::{ASKED, Two, in_question};
 use crate::pmir_no_holder::applied;
 use crate::pmir_person::{consumer, declared, states};
@@ -150,7 +153,10 @@ async fn a_number_of_two_patients_stays_with_the_one_who_has_it() {
     let two = Shared::stated(&svc).await;
     two.assert_opens(&svc, &[two.first.2]).await;
     assert!(told(&svc, two.first.2).await, "it can be the other one's");
-    assert!(!told(&svc, two.second.2).await, "it opens by their own");
+    assert!(
+        told(&svc, two.second.2).await,
+        "their documents can be there"
+    );
     let listed = listed(&svc).await;
     let [number] = listed.as_slice() else {
         panic!("one number: {listed:?}")
@@ -317,6 +323,34 @@ async fn a_number_on_a_person_of_nobody_keeps_no_pseudonym_from_its_patient() {
     assert_eq!(both(&svc).await, [], "it is a refused message");
 }
 
+/// The message `id` as an earlier release refused it, whole.
+async fn refused_before(db: &testkit::TestDb, id: &str) {
+    sqlx::query(
+        "UPDATE party.pmir_message SET state = 'refused', reason = 'contested', \
+         refused_at = now(), attempts = 1 WHERE message_id = $1",
+    )
+    .bind(id)
+    .execute(&db.pool())
+    .await
+    .expect("the store as it was");
+}
+
+/// Runs the statement of the upgrade that puts such messages back.
+async fn upgrade(db: &testkit::TestDb) {
+    let migration = include_str!("../../migrations/party/0048_number_of_two.sql");
+    let (_, rest) = migration
+        .split_once("UPDATE pmir_message")
+        .expect("the retry");
+    let (retry, _) = rest.split_once(";\n").expect("its end");
+    let retry = retry.replace("pmir_message", "party.pmir_message");
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "UPDATE party.pmir_message{retry}"
+    )))
+    .execute(&db.pool())
+    .await
+    .expect("the upgrade");
+}
+
 /// A message an earlier release refused whole is applied by itself after the upgrade.
 #[tokio::test]
 async fn a_message_refused_before_the_upgrade_is_applied_once() {
@@ -326,25 +360,187 @@ async fn a_message_refused_before_the_upgrade_is_applied_once() {
     receive(&svc, "first", &two.first(&["NAT-A", "NAT-N"])).await;
     applied(&svc).await;
     receive(&svc, "second", &two.second(&["NAT-B", "NAT-N"])).await;
-    let migration = include_str!("../../migrations/party/0048_number_of_two.sql");
-    let head = "UPDATE pmir_message\n";
-    let (_, rest) = migration.split_once(head).expect("the retry");
-    let (retry, _) = rest.split_once(";\n").expect("its end");
-    for statement in [
-        "UPDATE party.pmir_message SET state = 'refused', reason = 'contested', \
-         refused_at = now(), attempts = 1 WHERE message_id = 'second'"
-            .to_owned(),
-        format!("UPDATE party.pmir_message\n{retry}"),
-    ] {
-        sqlx::query(sqlx::AssertSqlSafe(statement))
-            .execute(&db.pool())
-            .await
-            .expect("the store as it was");
-    }
+    refused_before(&db, "second").await;
+    upgrade(&db).await;
     applied(&svc).await;
     two.assert_opens(&svc, &[two.first.2]).await;
     assert_eq!(
         both(&svc).await,
         [(Some(two.first.0.clone()), vec![two.second.0.clone()])]
     );
+}
+
+/// An earlier release refused it, and the Registry stated the first patient again since.
+/// The Registry does not answer after the upgrade: the number they got stays theirs.
+#[tokio::test]
+async fn the_upgrade_splits_no_number_the_patient_got_since() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = Shared::new(&svc).await;
+    receive(&svc, "first", &two.first(&["NAT-A", "NAT-N"])).await;
+    applied(&svc).await;
+    let [first] = two.first(&["NAT-A", "NAT-N"]);
+    let [second] = two.second(&["NAT-B", "NAT-N"]);
+    receive(&svc, "second", &[first, second]).await;
+    refused_before(&db, "second").await;
+    receive(&svc, "since", &two.first(&["NAT-A", "NAT-N", "NAT-C"])).await;
+    applied(&svc).await;
+    upgrade(&db).await;
+
+    let silent = MockServer::start().await;
+    let silent = crate::pmir_subscription::subscription(&silent);
+    let turn = Box::pin(svc.pmir_apply_next(Uuid::now_v7(), &silent)).await;
+    assert_eq!(trc(&svc, NATIONAL, "NAT-C").await, [two.first.2]);
+    assert_eq!(turn.expect("nothing to apply"), None, "it is overtaken");
+}
+
+/// A patient without a `PERSON` here, whom the Registry states `numbers` for.
+fn unrecorded(pix: &str, numbers: &[&str]) -> Notice {
+    states(pix, numbers, &[])
+}
+
+/// One message states a new number for a patient with a record and for one without any:
+/// the record it opens says so.
+async fn new_number_beside_nobody(unrecorded_first: bool) {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = Shared::new(&svc).await;
+    let other = unknown();
+    let [first] = two.first(&["NAT-A", "NAT-N"]);
+    let mut both_of_them = [first, unrecorded(&other, &["NAT-B", "NAT-N"])];
+    if unrecorded_first {
+        both_of_them.reverse();
+    }
+    receive(&svc, "both", &both_of_them).await;
+    applied(&svc).await;
+    assert_eq!(trc(&svc, NATIONAL, "NAT-N").await, [two.first.2]);
+    assert!(told(&svc, two.first.2).await, "it can be the other one's");
+    assert_eq!(both(&svc).await, [(Some(two.first.0), vec![other])]);
+}
+
+#[tokio::test]
+async fn a_new_number_shared_with_a_patient_without_a_person_is_told() {
+    new_number_beside_nobody(false).await;
+}
+
+#[tokio::test]
+async fn a_new_number_shared_with_a_patient_without_a_person_named_first_is_told() {
+    new_number_beside_nobody(true).await;
+}
+
+/// The number passes from its first patient to the second one with a record, while the
+/// Registry goes on stating it for a third one without any.
+#[tokio::test]
+async fn a_patient_without_a_person_waits_on_beside_the_one_who_gets_the_number() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = Shared::stated(&svc).await;
+    let third = unknown();
+    receive(&svc, "third", &[unrecorded(&third, &["NAT-N"])]).await;
+    applied(&svc).await;
+    receive(&svc, "decided", &two.first(&["NAT-A"])).await;
+    applied(&svc).await;
+    given(&svc).await;
+    two.assert_opens(&svc, &[two.second.2]).await;
+    assert!(told(&svc, two.second.2).await, "it can be the third one's");
+    assert_eq!(both(&svc).await, [(Some(two.second.0), vec![third])]);
+}
+
+/// Nobody with a record has the number any more, so nobody has to act; the next patient
+/// who gets it shares it with the one the Registry stated it for all along.
+#[tokio::test]
+async fn a_patient_without_a_person_is_listed_once_another_one_has_the_number() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = Shared::new(&svc).await;
+    let other = unknown();
+    receive(&svc, "first", &two.first(&["NAT-A", "NAT-N"])).await;
+    applied(&svc).await;
+    receive(&svc, "other", &[unrecorded(&other, &["NAT-N"])]).await;
+    applied(&svc).await;
+    receive(&svc, "decided", &two.first(&["NAT-A"])).await;
+    applied(&svc).await;
+    assert_eq!(left(&svc).await, 0, "they have no record it could open");
+    assert_eq!(both(&svc).await, [], "one patient has it");
+
+    receive(&svc, "second", &two.second(&["NAT-B", "NAT-N"])).await;
+    applied(&svc).await;
+    two.assert_opens(&svc, &[two.second.2]).await;
+    assert!(told(&svc, two.second.2).await, "it can be the other one's");
+    assert_eq!(both(&svc).await, [(Some(two.second.0), vec![other])]);
+}
+
+/// The patient who has the number is merged into one with a record of their own while
+/// another one waits for it: the survivor is the same patient and keeps it.
+async fn merged_while_another_waits(names_the_other: bool) {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = Shared::stated(&svc).await;
+    let of_survivor = unknown();
+    let own = create_ehr_subject(&svc, &SubjectRef::person(&of_survivor, CLINICAL)).await;
+    let survivor = unknown();
+    receive(
+        &svc,
+        "survivor",
+        &[states(&survivor, &["NAT-S"], &[&of_survivor])],
+    )
+    .await;
+    applied(&svc).await;
+
+    let mut merge = vec![
+        merges(&two.first.0, &survivor),
+        states(&survivor, &["NAT-A", "NAT-S", "NAT-N"], &[]),
+    ];
+    if names_the_other {
+        let [second] = two.second(&["NAT-B", "NAT-N"]);
+        merge.insert(0, second);
+    }
+    receive(&svc, "merge", &merge).await;
+    applied(&svc).await;
+    let mut records = vec![two.first.2, own];
+    records.sort();
+    assert_eq!(trc(&svc, NATIONAL, "NAT-N").await, records);
+    for ehr in records {
+        assert!(told(&svc, ehr).await, "it can be the other one's");
+    }
+    assert_eq!(both(&svc).await, [(Some(survivor), vec![two.second.0])]);
+}
+
+#[tokio::test]
+async fn a_number_of_two_patients_stays_with_the_survivor_of_a_merge() {
+    merged_while_another_waits(false).await;
+}
+
+/// The message states the number for the other patient before it names the merge.
+#[tokio::test]
+async fn a_number_stays_with_the_survivor_when_the_merge_names_the_other_patient() {
+    merged_while_another_waits(true).await;
+}
+
+/// What is told of the records is read once, however many numbers two patients share.
+#[tokio::test]
+async fn the_records_of_many_shared_numbers_are_read_once() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = Shared::new(&svc).await;
+    receive(&svc, "first", &two.first(&["NAT-N", "NAT-O", "NAT-P"])).await;
+    applied(&svc).await;
+    receive(&svc, "second", &two.second(&["NAT-N", "NAT-O", "NAT-P"])).await;
+    applied(&svc).await;
+    assert_eq!(both(&svc).await.len(), 3);
+
+    let pool = db.pool();
+    sqlx::query("CREATE EXTENSION IF NOT EXISTS pg_stat_statements")
+        .execute(&pool)
+        .await
+        .expect("pg_stat_statements: the server loads it");
+    let evicted = testkit::statements::statement_window(&pool)
+        .await
+        .expect("the statement counts reset");
+    svc.settle_records_in_doubt().await.expect("the look");
+    let read = statements_like(&pool, "%AS s(namespace, id)%").await;
+    testkit::statements::assert_statements_kept(&pool, evicted)
+        .await
+        .expect("no statement was evicted from the count");
+    assert_eq!(read, 1, "the records of every number in one read");
 }
