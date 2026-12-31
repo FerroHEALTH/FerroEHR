@@ -37,7 +37,7 @@ use super::{AUDIENCE, CLIENT, EXTENSION, PERSONS, app_of, call, config, created,
 use crate::common;
 
 /// No `PERSON`.
-const NONE: [uuid::Uuid; 0] = [];
+pub(super) const NONE: [uuid::Uuid; 0] = [];
 
 /// The identity provider the admission admits.
 const IDP: &str = "https://sts.example/hospital";
@@ -92,7 +92,7 @@ async fn jit_app(
     (db, pool, service, app)
 }
 
-fn text(value: &str) -> Value {
+pub(super) fn text(value: &str) -> Value {
     json!({ "_type": "DV_TEXT", "value": value })
 }
 
@@ -105,7 +105,7 @@ fn operation_code(code: &str) -> Value {
 }
 
 /// A credentials element named by the terminology's `code`, holding `value`.
-fn element(code: &str, value: &Value) -> Value {
+pub(super) fn element(code: &str, value: &Value) -> Value {
     json!({ "_type": "ELEMENT", "archetype_node_id": "at0030", "name": operation_code(code),
             "value": value })
 }
@@ -135,7 +135,7 @@ fn write<T: serde::de::DeserializeOwned>(body: &Value, preceding: Option<&str>) 
 }
 
 /// The condition that names the identity provider `IDP`.
-fn of_the_idp() -> Value {
+pub(super) fn of_the_idp() -> Value {
     element(ADMIT_IDP, &text(IDP))
 }
 
@@ -203,7 +203,7 @@ async fn admit(
 }
 
 /// A bearer of `PERSONS` whose key (`sub`) is `key`, with `extra` claims.
-fn login(key: &str, extra: &Value) -> String {
+pub(super) fn login(key: &str, extra: &Value) -> String {
     let exp = jiff::Timestamp::now().as_second() + 3600;
     let mut claims = json!({ "iss": PERSONS, "aud": AUDIENCE, "exp": exp, "sub": key });
     if let (Some(claims), Some(extra)) = (claims.as_object_mut(), extra.as_object()) {
@@ -219,12 +219,12 @@ fn named() -> Value {
 }
 
 /// The status and problem body of a request as `token`.
-async fn request(app: &Router, token: &str) -> (StatusCode, String) {
+pub(super) async fn request(app: &Router, token: &str) -> (StatusCode, String) {
     crate::party_binding_http::list(app, token).await
 }
 
 /// The live `PERSON`s the side table binds to `key`.
-async fn persons_of(pool: &sqlx::PgPool, key: &str) -> Vec<uuid::Uuid> {
+pub(super) async fn persons_of(pool: &sqlx::PgPool, key: &str) -> Vec<uuid::Uuid> {
     sqlx::query_scalar(
         "SELECT DISTINCT party_id FROM party.binding_identifier \
          WHERE selector = 'key' AND value = $1 AND retired_at IS NULL",
@@ -758,7 +758,7 @@ const SUBSTANTIAL: &str = "loa-substantial";
 
 /// The claims of [`named`] at the level substantial, whose `fhirUser` is
 /// `fhir_user` when given.
-fn assured(fhir_user: Option<&str>) -> Value {
+pub(super) fn assured(fhir_user: Option<&str>) -> Value {
     let mut claims = named();
     claims["acr"] = json!(SUBSTANTIAL);
     if let Some(fhir_user) = fhir_user {
@@ -769,7 +769,7 @@ fn assured(fhir_user: Option<&str>) -> Value {
 
 /// [`bare_app`] that reads the level [`SUBSTANTIAL`] and whose CDR admits the
 /// logins of `PERSONS` under `conditions`.
-async fn admitting(
+pub(super) async fn admitting(
     conditions: &[Value],
 ) -> (testkit::TestDb, sqlx::PgPool, Arc<FerroEhrService>, Router) {
     let mut config = jit_config();

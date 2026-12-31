@@ -708,8 +708,8 @@ without a condition is refused with `422`, as is an element whose value
 does not read. `[authz.grants] allowed` must list `create_at_login`, which
 the default does not.
 
-The group of a grant must hold professionals only: FerroEHR takes each member for
-one. The provider admits the logins of its Microsoft Entra tenant from members of
+The group, the role or the identity provider of a grant must be one that professionals
+alone have: FerroEHR takes each login that has it for one. The provider admits the logins of its Microsoft Entra tenant from members of
 one group at assurance substantial or above, from 1 December 2026,
 `POST /demographic/role`:
 

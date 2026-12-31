@@ -77,6 +77,8 @@ pub(super) enum NotAdmitted {
     Group,
     /// The caller holds no role an admission names.
     Role,
+    /// The token's `fhirUser` names a `Person`.
+    StatedPerson,
     /// Neither the token nor the admission names a professional.
     Unnamed,
     /// The token's assurance level is below an admission's.
@@ -93,6 +95,7 @@ impl NotAdmitted {
             Self::Idp => "idp",
             Self::Group => "group",
             Self::Role => "role",
+            Self::StatedPerson => "fhir_user_names_a_person",
             Self::Unnamed => "no_professional_named",
             Self::Assurance => "assurance",
             Self::NoName => "no_name_claim",
@@ -176,11 +179,11 @@ pub(super) fn tables(
     Ok(out)
 }
 
-/// Whether `caller` is one a first login may create: a user with a bearer
-/// token whose `fhirUser` names a professional, or who has none.
+/// Whether `caller` is one a first login is judged for: a user with a bearer
+/// token whom the binding looks up as a professional. [`Jit::person`] refuses
+/// one whose `fhirUser` names a `Person`.
 pub(super) fn candidate(caller: &Caller) -> bool {
-    caller.via() == Via::Bearer
-        && (states_a_professional(caller) || matches!(caller.kind(), CallerKind::User))
+    caller.via() == Via::Bearer && super::own::professional_login(caller.kind())
 }
 
 /// Whether the `fhirUser` of `caller` names a professional.
@@ -197,7 +200,8 @@ impl Jit {
     /// judged by `assurance`.
     ///
     /// # Errors
-    /// The condition the token does not meet, of the first admission when
+    /// [`NotAdmitted::StatedPerson`] for a `fhirUser` that names a `Person`,
+    /// the condition the token does not meet, of the first admission when
     /// none admits it, and [`NotAdmitted::NoName`] for a token with no
     /// mapped name claim.
     pub(super) fn person(
@@ -207,6 +211,9 @@ impl Jit {
         (roles, assurance): (&[String], &AssuranceSection),
         (namespace, provider): (&str, Option<(String, String)>),
     ) -> Result<ProvisionalPerson, NotAdmitted> {
+        if matches!(caller.kind(), CallerKind::Person) {
+            return Err(NotAdmitted::StatedPerson);
+        }
         let mut refused = None;
         let admitted = admissions.iter().any(|admission| {
             let judged = self.admits(admission, caller, roles, assurance);
@@ -480,17 +487,27 @@ mod tests {
     }
 
     #[test]
+    fn a_login_that_states_a_person_is_told_why_it_is_not_created() {
+        let judged = run(&[admitted()], CallerKind::Person, &named(), &[]).map(|_| ());
+        assert_eq!(judged, Err(NotAdmitted::StatedPerson));
+        assert_eq!(
+            NotAdmitted::StatedPerson.as_str(),
+            "fhir_user_names_a_person"
+        );
+    }
+
+    #[test]
     fn only_a_professional_login_with_a_bearer_token_is_a_candidate() {
         let person = |kind| caller(kind, &named());
         for kind in [
             CallerKind::User,
             CallerKind::Practitioner,
             CallerKind::PractitionerRole,
+            CallerKind::Person,
         ] {
             assert!(candidate(&person(kind.clone())), "{kind:?}");
         }
         for kind in [
-            CallerKind::Person,
             CallerKind::Patient,
             CallerKind::RelatedPerson,
             CallerKind::System,

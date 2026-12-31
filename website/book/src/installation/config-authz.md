@@ -422,7 +422,9 @@ the issuer must put the name claims in the access token.
 
 It runs only for a login whose `fhirUser` names a `Practitioner` or a
 `PractitionerRole`, or that has no `fhirUser` and that a grant admits by a group,
-a role or an identity provider. It never runs for a `Person`, a representative,
+a role or an identity provider that professionals alone have. A token that another
+system uses for a professional (`act`, RFC 8693 §4.1) is judged as that professional's
+own. It never runs for a `Person`, a representative,
 a patient, a system or a `federation` caller, nor for a
 login whose outcome is anything other than unbound: an ambiguous, inactive,
 abandoned or deprovisioned party, a token without the key claim and a party

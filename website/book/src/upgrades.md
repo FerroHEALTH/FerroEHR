@@ -86,16 +86,21 @@ How to move a running deployment to a new release, and how long a release is sup
 - **First in v6.0.0-rc22: look at the provisional professionals once**, if you allow
   `create_at_login`. A professional is created at the first login only by a grant that names
   who they are ([Just-in-time admission](policy-examples.md#just-in-time-admission)).
-  1. After the start, run `ferroehr party-binding check` and look at the `PERSON`s under
-     `unnamed`. The list goes by the issuer, so a professional can be in it, and it says nothing
-     about an issuer whose grant already names a group, a role or an identity provider. Each
-     stays bound as it is. End one who is no professional with SCIM `active = false`.
+  1. After the start, run `ferroehr party-binding check`. The entries of `provenance` with
+     `by` = `jit` are every `PERSON` that a first login created, of any age. Those under `unnamed`
+     come first: their issuer has no grant that names its professionals. Each stays bound as
+     it is. End one who is no professional with SCIM `active = false`. A site without SCIM
+     deletes the `PERSON` through the Demographic API. The login is then refused. When it is to open the person's own record, delete the `PERSON`, through SCIM or
+     the Demographic API, and register the person anew without a professional `ROLE`.
   2. Then add to each `ROLE` that the log of the start names a group, a role or an identity
      provider that professionals alone have. Until you do, a new professional whose token has
      no `fhirUser` is refused at the first login with `403` and `refused-unbound`. Once the
      grant names them, `unnamed` is empty.
+     A login whose `fhirUser` names a `Person` is refused under every grant, and the log says
+     `fhir_user_names_a_person`. Let the issuer name a `Practitioner` for your staff, or register
+     them through SCIM or the Demographic API. A `PERSON` registered so binds as before.
   3. Check that the group, the role or the identity provider of every `create_at_login` grant
-     holds professionals only. FerroEHR takes each login that has it for one.
+     is one that professionals alone have. FerroEHR takes each login that has it for one.
 - **Before you upgrade to v6.0.0-rc21, save your ADL 1.4 sources.** From that release on
   no address answers the source of a stored ADL 1.4 archetype. While the old release still
   runs, `GET {extensions}/definition/archetype/adl1.4` lists them and `GET
