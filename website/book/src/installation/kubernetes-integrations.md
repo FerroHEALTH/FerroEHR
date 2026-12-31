@@ -24,7 +24,7 @@ config:
 
 ```shell
 helm upgrade ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
-  --version 45.0.0-rc21 -n ferroehr --reuse-values \
+  --version 45.0.0-rc22 -n ferroehr --reuse-values \
   --set config.record.query.plan_cache_capacity=512
 ```
 
@@ -170,8 +170,8 @@ Secret you own through `extraEnv` instead. Another PIX Manager:
 `ferropix.enabled: false` and `config.pixm.endpoint.url`. A CDR run on its
 own: `ferropix.enabled: false` and `config.record.subject_index: local`.
 
-The chart pins FerroPIX 0.0.77 by digest (`ferropix.image`) with the
-FerroPIX chart built for it (0.6.16). Since FerroPIX 0.0.71 a pseudonymisation domain
+The chart pins FerroPIX 0.0.78 by digest (`ferropix.image`) with the
+FerroPIX chart built for it (0.6.17). Since FerroPIX 0.0.71 a pseudonymisation domain
 names its clients in the list `consumer_client_ids`, and FerroPIX refuses to start with
 the former `consumer_client_id`. Since FerroPIX 0.0.40 an
 `[auth.issuer.<name>]` entry names its `issuer` and its own `audience`, and
@@ -207,7 +207,7 @@ roles of its forms from it too. It is the Helm equivalent of the
 
 ```shell
 helm upgrade --install ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
-  --version 45.0.0-rc21 -n ferroehr --reuse-values \
+  --version 45.0.0-rc22 -n ferroehr --reuse-values \
   --set terminology.enabled=true
 ```
 
@@ -564,7 +564,7 @@ of `bridge.config` from above. Two more things make a message arrive:
   `relay` for the facility that sends
   ([A system client](../policy-examples.md#a-system-client)), and
   `bridge.cdr.oauth.scope` is
-  `system/template-*.cr system/composition-*.cru`.
+  `system/template-*.cr system/composition-*.crud`.
 
 **2. Give the listener a certificate.** The Secret holds the certificate chain,
 its key, and the CA that signs your senders' client certificates:

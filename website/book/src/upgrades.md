@@ -1153,7 +1153,7 @@ Preview an upgrade against what you have installed with
 `helm diff`, or render the new chart version and read it:
 
 ```shell
-helm template ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr --version 45.0.0-rc21 \
+helm template ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr --version 45.0.0-rc22 \
   -n ferroehr -f my-values.yaml | less
 ```
 
@@ -1168,41 +1168,47 @@ construction.
 
 One `helm upgrade` replaces every pod of the release at about the same time. If
 your release runs FerroBRIDGE or FerroPIX with real data, take the order of
-[FerroBRIDGE's release page](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.49):
+[FerroBRIDGE's release page](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.50):
 
 | Order | Product | Version |
 |---|---|---|
 | 1 | FerroEHR | 6.0.0-rc19 or later, with every FerroBRIDGE stopped |
 | 2 | FerroTERM | 0.8.6 |
-| 3 | FerroBRIDGE | 0.0.49, with every earlier one stopped |
-| 4 | FerroPIX | 0.0.77, with every earlier one stopped |
+| 3 | FerroBRIDGE | 0.0.50, with every earlier one stopped |
+| 4 | FerroPIX | 0.0.78, with every earlier one stopped |
 
 From 0.0.74 on, FerroPIX can answer two pseudonyms for a merged patient. FerroBRIDGE up to
 0.0.43 and FerroEHR up to 6.0.0-rc16 then do not find that patient. No FerroPIX
-of an earlier version may run once 0.0.77 has started. From 0.0.74 or earlier its first start
+of an earlier version may run once 0.0.78 has started. From 0.0.74 or earlier its first start
 rewrites the matching fields of every record, which an earlier one cannot read. A
 migration container does that before the server starts, and takes longer on a large store.
 
-**Before 31 December ends, look at the numbers whose last day it is,** such as insurance
-numbers. In FerroPIX 0.0.77 a last day that was sent once stands until a message states
-another period. From the day after it the number no longer finds the patient, and a message
-without a period that changes the name, the birth date or the sex begins a second patient.
-FerroPIX 0.0.76 and later keep that last day, and earlier ones do not:
+**Look at the numbers of an authoritative domain that end,** such as insurance numbers.
+From FerroPIX 0.0.76 on, a last day that was sent once stands until a message states another
+period. From the day after it the number no longer finds the patient, and a changed name, birth
+date or sex begins a second patient who waits for a steward, unless the message states the
+period sent before. This does not concern your own patient numbers in a `local` domain.
 
-- If you run 0.0.76, list those numbers before the update with the first query of
-  [FerroPIX's upgrade page](https://ferropix.eu/docs/operate/upgrades.html).
-- From an earlier FerroPIX that query does not run, since the store holds no last day. Ask the source
-  which numbers end, and whether it sends the expiry date of a card as a last day. Run the
-  query after the update.
+- Where a last day is no real end, such as the expiry date of a card, have the source send the
+  patient unchanged with the first day of the number and no last day, and then leave the
+  expiry date out.
+- When a number goes on after its last day, have the source send the patient unchanged with the
+  new period first, and a change after that.
+- From FerroPIX 0.0.76 or 0.0.77, the first query of
+  [FerroPIX's upgrade page](https://ferropix.eu/docs/operate/upgrades.html) lists the numbers that end.
+  An earlier store holds no last day, so ask the source, and run the query after the update.
 
-Where a last day is no real end, have the source send the patient unchanged with the first
-day of the number and no last day, once 0.0.76 or later runs, and then leave the expiry date out.
-This concerns the numbers of an authoritative domain, not your own patient numbers in a
-`local` one.
+**FerroPIX 0.0.78 refuses more messages than 0.0.77,** all under a number of an authoritative
+domain. A message with both another given name and another birth date is refused, and so is
+a change of a patient whose number another patient had before, or that was removed once, when it
+does not state the first day held. The source then sends two messages.
+[Its release page](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.78) has the cases, two
+queries to run before the update, and what stays open. **Under your own numbers in a `local`
+domain a message about another person is still written over the patient who has the number,**
+with a warning alone (FerroHEALTH/FerroPIX#1428): never give a used number to another person.
 
-FerroBRIDGE 0.0.49 does not run beside an earlier one either: the old replica
-cannot read what the new one keeps of an allergy or a laboratory result, and does
-not find a report the new one stored. Kubernetes starts the new pod before it stops
+FerroBRIDGE 0.0.50 does not run beside an earlier one either: the old replica
+cannot read what the new one keeps of a letter, an allergy or a laboratory result. Kubernetes starts the new pod before it stops
 the old one, so stop FerroBRIDGE yourself. Your HL7 v2 senders get no answer until
 the new one is ready: check first that each of them keeps its messages and sends
 them again.
@@ -1211,16 +1217,29 @@ FerroBRIDGE 0.0.46 and 0.0.47 answer `503` to every request about a FHIR `Patien
 FerroEHR 6.0.0-rc19 or later, where `annex-x` is in `[mappings] shipped` and
 `[cdr] demographic` is on. Later ones do not, so upgrade the two together.
 
-From 0.0.47 or earlier, the first start of 0.0.49 migrates the state store, which takes
+The first start of 0.0.50 migrates the state store, which from 0.0.47 or earlier takes
 longer on a large one. The chart's startup probe allows an hour. If you give Helm
-`--wait`, give it a `--timeout` as long. From 0.0.48 nothing is migrated. To go back you
-need the backup of step 2 in both cases: a release before 0.0.48 does not start on the migrated store, and
-0.0.48 starts but cannot read the laboratory results that 0.0.49 kept there.
+`--wait`, give it a `--timeout` as long. To go back you need the backup of step 2.
 
-**From 0.0.48 there is nothing to prepare,** with one exception. When you store laboratory
-reports under a template of your own, see that it
-[leaves `provider` and `other_participations` open](https://ferrobridge.eu/docs/operate/upgrades.html#templates-that-forbid-a-provider-0049)
-in a laboratory result. Go on with "Then, at a quiet moment" below.
+**From every earlier release, do these before the update:**
+
+- **Give FerroBRIDGE the right to search patients in FerroPIX.** The scope
+  `system/Patient.rs` stands in the `scope` under
+  `identity_source.endpoint.credentials.oauth` of `bridge.config`, and your
+  authorization server allows it. `system/Patient.cruds`, which the book's HL7 v2 example
+  has, holds it already. Without it 0.0.50 answers every message that names its patient
+  with `AR` and stores nothing. `ferrobridge check` says when it is missing.
+- **Tell the administrator of your interface engine about more `AE` answers.** 0.0.50 holds a
+  message whose given name and birth date both differ from those of the patient who has the number,
+  until a person decides. The engine puts an `AE` on its error list and sends the next
+  message. On an `AR` it keeps the message and repeats it.
+- **Give it `system/composition-*.crud` in `bridge.cdr.oauth.scope` when letters arrive over
+  HL7 v2.** 0.0.50 deletes a letter that its sender cancels.
+- **When you store laboratory reports under a template of your own,** see that it
+  [leaves `provider` and `other_participations` open](https://ferrobridge.eu/docs/operate/upgrades.html#templates-that-forbid-a-provider-0049)
+  in a laboratory result.
+
+From 0.0.48 or 0.0.49, go on with "Then, at a quiet moment" below.
 
 **From 0.0.47 or earlier, in the days before, while the old FerroBRIDGE still runs,** do what
 [its upgrade page](https://ferrobridge.eu/docs/operate/upgrades.html#stop-every-older-replica-0048)
@@ -1240,7 +1259,7 @@ These are about FerroEHR or about your values:
   can leave the clinician out. 0.0.46 refuses that key: from there, set it after
   the start.
 - **The laboratory template.** Load `ferrobridge_laboratory_report.v1.1.0` into
-  FerroEHR with the program of 0.0.49, or let FerroBRIDGE do it: set
+  FerroEHR with the program of 0.0.50, or let FerroBRIDGE do it: set
   `store_templates: true` in the `mappings` table of `bridge.config`, with
   `system/template-*.cr` in its scope. Leave `v1.0.0` in place. Until FerroEHR holds the new one, each laboratory
   message is answered `AR`, and each FHIR read of a laboratory report `503`. If an
@@ -1248,20 +1267,22 @@ These are about FerroEHR or about your values:
 
 **Then, at a quiet moment:**
 
-1. Let every HL7 v2 sender of FerroBRIDGE empty its queue. Scale the FerroBRIDGE
+1. Let every HL7 v2 sender of FerroBRIDGE empty its queue, and hold the senders there. Wait until
+   [the state store has no work left](https://ferrobridge.eu/docs/operate/upgrades.html#stop-every-older-replica-0050):
+   0.0.49 does not write down which number a merge goes into. Scale the FerroBRIDGE
    Deployment to 0 and wait until its pods are gone.
 2. Back up the databases of FerroEHR and FerroPIX and of FerroBRIDGE's state store,
    and the Secrets with the keys of all three.
 3. Upgrade the release with FerroPIX held at the version it runs and one replica of
    FerroBRIDGE, and wait until every pod is ready. The digest below is that of FerroPIX
-   0.0.74. From 0.0.73 it is
-   `sha256:40c8835cac888e6f70ae731d96a3bd8e1a69ea546377a09e4101a4f0a14a4322`:
+   0.0.77. From 0.0.74 it is
+   `sha256:7d66b5ae50e65f309ec7c676de4d786e844e414e388cd70e545d39daebe7a015`:
 
    ```shell
    helm upgrade ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
-     --version 45.0.0-rc21 -n ferroehr -f my-values.yaml --timeout 15m \
+     --version 45.0.0-rc22 -n ferroehr -f my-values.yaml --timeout 15m \
      --set bridge.replicaCount=1 \
-     --set ferropix.image.digest=sha256:7d66b5ae50e65f309ec7c676de4d786e844e414e388cd70e545d39daebe7a015
+     --set ferropix.image.digest=sha256:5e8a2d96057a1d7d2be0a60760a4c682bf8da724a18a890064f3a2947b12d934
    ```
 
 4. See that `shipped_templates` in FerroBRIDGE's `/health/readiness` is not degraded,
@@ -1274,16 +1295,18 @@ These are about FerroEHR or about your values:
    Helm did not. Then run `ferropix matching unconfirmed`, which lists the
    patients a steward has to look at.
 
-In the days after, read FerroBRIDGE's failures queue: `clinician-not-named` says that
-the grant or the key of a sender is missing. For FerroPIX, have your sources send three groups
+In the days after, read FerroBRIDGE's failures queue. `number-of-another-person` holds a
+message whose patient is not the one who has the number: ask the registration department before you say
+that both are one. `clinician-not-named` says that the grant or the key of a sender is missing. For FerroPIX, have your sources send three groups
 of patients again, since what an earlier release left out is not in its store: those whose
 number has an end, newborns of a multiple birth, and patients who are not of normal
 confidentiality. From 0.0.76 on, FerroPIX also answers a success with a warning where it left something
 out: an interface engine that takes any `ERR` segment for a refusal has to read MSA-1 or ERR-4.
 A number that was given to another patient before 0.0.77 is not protected from a late message
 about the first one: FerroPIX's upgrade page has the queries that find such patients. The release
-pages of [0.0.76](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.76) and
-[0.0.77](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.77) have the rest,
+pages of [0.0.76](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.76),
+[0.0.77](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.77) and
+[0.0.78](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.78) have the rest,
 with the faults they know of.
 
 What FerroBRIDGE asks of its own configuration stands on the release pages of
@@ -1292,8 +1315,9 @@ What FerroBRIDGE asks of its own configuration stands on the release pages of
 [0.0.46](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.46), of
 [0.0.47](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.47), such as the
 new keys of a laboratory's source, of
-[0.0.48](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.48) and of
-[0.0.49](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.49). With Docker
+[0.0.48](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.48), of
+[0.0.49](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.49) and of
+[0.0.50](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.50). With Docker
 Compose the order is the same: stop FerroPIX and FerroBRIDGE, start the others, then
 start FerroPIX.
 
