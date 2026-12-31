@@ -32,6 +32,7 @@ mod import_beside;
 mod import_commit_rules;
 mod import_containers;
 mod import_erased;
+mod import_folders;
 pub mod import_policy;
 mod import_scope;
 mod import_singletons;
@@ -44,8 +45,11 @@ use crate::system_log::categories::AccessedContent;
 use crate::system_log::event::{AuditEvent, EventActionCode, EventOutcome, ObjectClass};
 use crate::versioning::notice::ImportNotices;
 
+/// The name the access log gives the images an import named without their bytes.
+const IMAGES_NAMED: &str = "import-images-named";
+
 /// What an import of a whole EHR stored.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Imported {
     /// The EHR the clone landed under.
     pub ehr_id: EhrId,
@@ -105,7 +109,8 @@ impl FerroEhrService {
     }
 
     /// Emit the EHR-Extract audit event of the import of `ehr_id`, whose
-    /// record names the content of the versioned objects `landed`.
+    /// record names the content of the versioned objects `landed`, and beside it
+    /// that of the `images` it named without their bytes, when there are any.
     ///
     /// # Errors
     /// As [`Self::emit_extract_audit`].
@@ -114,12 +119,19 @@ impl FerroEhrService {
         tx: &mut sqlx::PgConnection,
         ehr_id: EhrId,
         landed: &[VoId],
+        images: usize,
     ) -> Vec<AuditEvent> {
         if !self.audit_enabled() {
             return Vec::new();
         }
         let content = self.landed_content(tx, landed).await;
-        vec![self.extract_record(ehr_id, EventActionCode::Create, Some(content))]
+        let mut records = vec![self.extract_record(ehr_id, EventActionCode::Create, Some(content))];
+        if images > 0 {
+            let mut named = self.mark_record(EventActionCode::Create, ehr_id, None, IMAGES_NAMED);
+            named.result_count = u64::try_from(images).ok();
+            records.push(named);
+        }
+        records
     }
 
     /// What an import landed, for its access record's EHDS priority category

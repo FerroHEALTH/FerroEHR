@@ -22,19 +22,54 @@
 )]
 
 use serde_json::Value;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 
 use crate::error::ServiceError;
 #[cfg(feature = "multimedia")]
+use crate::error::Violation;
+#[cfg(feature = "multimedia")]
 use crate::extensions::multimedia::sweep;
+use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::storage::blob_ref;
 #[cfg(feature = "multimedia")]
 use crate::storage::blob_ref::Outcome;
 use crate::versioning::Kind;
+#[cfg(not(feature = "multimedia"))]
+use crate::versioning::attestation::AttestationInput;
+use crate::versioning::attestation::PendingAttest;
+use crate::versioning::audit::AuditInput;
 use crate::versioning::body::Body;
 use crate::versioning::change::Change;
+use crate::versioning::notice::Notice;
+
+#[cfg(feature = "multimedia")]
+mod named;
+
+/// What the images are judged by that the bodies of one write name.
+#[derive(Debug)]
+#[cfg_attr(
+    not(feature = "multimedia"),
+    expect(dead_code, reason = "only the multimedia twin judges an image")
+)]
+pub(crate) struct Images {
+    /// The EHR the write goes into; `None` for a party and for an EHR it creates.
+    ehr_id: Option<EhrId>,
+    /// The URIs of the images its bodies brought so far.
+    brought: BTreeSet<String>,
+}
+
+impl Images {
+    /// Those of a write into `ehr_id` that brought none yet.
+    pub(crate) fn of(ehr_id: Option<EhrId>) -> Self {
+        Self {
+            ehr_id,
+            brought: BTreeSet::new(),
+        }
+    }
+}
 
 impl FerroEhrService {
     /// Removes, in both domains, the notes on deleted blobs that are older than a day
@@ -80,25 +115,31 @@ impl FerroEhrService {
     }
 
     /// Externalizes every large inline `DV_MULTIMEDIA` in `body`, uploading the
-    /// blobs, before the write that stores it takes a connection.
+    /// blobs, before the write that stores it takes a connection, and answers
+    /// what the write tells of the images it names without bringing them.
+    /// `held` is the object the write is a new version of, and `images` is one for
+    /// all bodies of the write.
     ///
     /// # Errors
-    /// [`ServiceError`] when an inline value is malformed or an upload fails;
-    /// the write is then refused and nothing is committed.
+    /// [`ServiceError`] when an inline value is malformed, an upload fails or the
+    /// body names a new image it may not ([`Self::judge_named`]); the write is then
+    /// refused and nothing is committed.
     #[cfg(feature = "multimedia")]
     pub(crate) async fn externalize(
         &self,
         kind: Kind,
+        held: Option<VoId>,
         body: &mut Value,
-    ) -> Result<(), ServiceError> {
+        images: &mut Images,
+    ) -> Result<Vec<Notice>, ServiceError> {
         let Some(engine) = &self.multimedia else {
-            return Ok(());
+            return Ok(Vec::new());
         };
-        if !engine
-            .would_offload(body)
-            .map_err(|e| ServiceError::internal("externalize multimedia", e))?
-        {
-            return Ok(());
+        let found = engine.survey(body).map_err(refused)?;
+        if !found.inline {
+            return self
+                .judge_named(engine, (kind, held), &found.named, images)
+                .await;
         }
         let owned = std::mem::take(body);
         let shared = Arc::clone(engine);
@@ -109,12 +150,32 @@ impl FerroEhrService {
         })
         .await?;
         *body = owned;
-        self.upload(
-            engine,
-            kind,
-            planned.map_err(|e| ServiceError::internal("externalize multimedia", e))?,
-        )
-        .await
+        self.upload(engine, kind, planned.map_err(refused)?, images)
+            .await?;
+        // NOTE: our own design (#8712), a body may name an image it brings elsewhere, so the
+        // object store is asked after the upload.
+        self.judge_named(engine, (kind, held), &found.named, images)
+            .await
+    }
+
+    /// The slim twin: without an object store of this server no view names an
+    /// image in one.
+    ///
+    /// # Errors
+    /// None: the signature is the multimedia twin's.
+    #[cfg(not(feature = "multimedia"))]
+    #[expect(
+        clippy::unused_async,
+        clippy::unused_async_trait_impl,
+        reason = "signature parity with the multimedia twin, which awaits"
+    )]
+    async fn judge_attested(
+        &self,
+        _attested: (Kind, Option<VoId>),
+        _attestations: &[AttestationInput],
+        _images: &Images,
+    ) -> Result<(), ServiceError> {
+        Ok(())
     }
 
     /// The slim twin: externalization is compiled out, so a body is stored as
@@ -131,24 +192,72 @@ impl FerroEhrService {
     pub(crate) async fn externalize(
         &self,
         _kind: Kind,
+        _held: Option<VoId>,
         _body: &mut Value,
-    ) -> Result<(), ServiceError> {
-        Ok(())
+        _images: &mut Images,
+    ) -> Result<Vec<Notice>, ServiceError> {
+        Ok(Vec::new())
     }
 
-    /// [`Self::externalize`] over the content a change carries; a delete
-    /// carries none.
+    /// [`Self::externalize`] over the content a change carries, with what it
+    /// tells among the change's notices, and judges the images its attestations name;
+    /// a delete carries no content.
     ///
     /// # Errors
     /// The [`Self::externalize`] failure.
-    pub(crate) async fn externalize_change(&self, change: &mut Change) -> Result<(), ServiceError> {
+    pub(crate) async fn externalize_change(
+        &self,
+        change: &mut Change,
+        images: &mut Images,
+    ) -> Result<(), ServiceError> {
         let kind = change.kind();
-        match change {
-            Change::Create { body, .. } | Change::Modify { body, .. } => {
-                self.externalize_body(kind, body).await
+        let held = change.target_vo_id();
+        let attestations = match change {
+            Change::Create {
+                body,
+                notices,
+                attestations,
+                ..
             }
-            Change::Delete { .. } => Ok(()),
+            | Change::Modify {
+                body,
+                notices,
+                attestations,
+                ..
+            } => {
+                notices.extend(self.externalize_body(kind, held, body, images).await?);
+                attestations
+            }
+            Change::Delete { attestations, .. } => attestations,
+        };
+        self.judge_attested((kind, held), attestations, images)
+            .await
+    }
+
+    /// Externalizes the bodies of the set `changes`, which goes into `ehr_id`, `None`
+    /// for one of parties, and judges the images the attestations `attests` of stored
+    /// versions name.
+    ///
+    /// # Errors
+    /// The [`Self::externalize_change`] failure.
+    pub(crate) async fn externalize_set(
+        &self,
+        ehr_id: Option<EhrId>,
+        changes: &mut [(AuditInput, Change)],
+        attests: &[PendingAttest],
+    ) -> Result<(), ServiceError> {
+        let mut images = Images::of(ehr_id);
+        for (_, change) in changes {
+            self.externalize_change(change, &mut images).await?;
         }
+        for attest in attests {
+            let (attested, views) = (
+                (attest.kind, Some(attest.vo_id)),
+                std::slice::from_ref(&attest.partial),
+            );
+            self.judge_attested(attested, views, &images).await?;
+        }
+        Ok(())
     }
 
     /// [`Self::externalize`] over a commit body: a typed COMPOSITION is
@@ -159,33 +268,39 @@ impl FerroEhrService {
     pub(crate) async fn externalize_body(
         &self,
         kind: Kind,
+        held: Option<VoId>,
         body: &mut Body,
-    ) -> Result<(), ServiceError> {
+        images: &mut Images,
+    ) -> Result<Vec<Notice>, ServiceError> {
         match body {
-            Body::Canonical(canonical) => self.externalize(kind, canonical).await,
-            typed => self.externalize_typed(kind, typed).await,
+            Body::Canonical(canonical) => self.externalize(kind, held, canonical, images).await,
+            typed => self.externalize_typed(kind, held, typed, images).await,
         }
     }
 
-    /// Externalizes every large inline `DV_MULTIMEDIA` of the typed body in
-    /// place, uploading the blobs, before the write that stores it takes a
-    /// connection.
+    /// [`Self::externalize`] over a typed body, which is rewritten in place.
     ///
     /// # Errors
-    /// [`ServiceError`] when an inline value is malformed or an upload fails.
+    /// As [`Self::externalize`].
     #[cfg(feature = "multimedia")]
-    async fn externalize_typed(&self, kind: Kind, body: &mut Body) -> Result<(), ServiceError> {
+    async fn externalize_typed(
+        &self,
+        kind: Kind,
+        held: Option<VoId>,
+        body: &mut Body,
+        images: &mut Images,
+    ) -> Result<Vec<Notice>, ServiceError> {
         let Some(engine) = &self.multimedia else {
-            return Ok(());
+            return Ok(Vec::new());
         };
-        let wanted = match body.as_rm_mut() {
-            Some(rm) => engine
-                .would_offload_typed(rm)
-                .map_err(|e| ServiceError::internal("externalize multimedia", e))?,
-            None => false,
+        let Some(rm) = body.as_rm_mut() else {
+            return Ok(Vec::new());
         };
-        if !wanted {
-            return Ok(());
+        let found = engine.survey_typed(rm).map_err(refused)?;
+        if !found.inline {
+            return self
+                .judge_named(engine, (kind, held), &found.named, images)
+                .await;
         }
         let owned = std::mem::replace(body, Body::Canonical(Value::Null));
         let shared = Arc::clone(engine);
@@ -196,50 +311,57 @@ impl FerroEhrService {
         })
         .await?;
         *body = owned;
-        match planned {
-            Some(planned) => {
-                self.upload(
-                    engine,
-                    kind,
-                    planned.map_err(|e| ServiceError::internal("externalize multimedia", e))?,
-                )
-                .await
-            }
-            None => Ok(()),
+        if let Some(planned) = planned {
+            self.upload(engine, kind, planned.map_err(refused)?, images)
+                .await?;
+        }
+        self.judge_named(engine, (kind, held), &found.named, images)
+            .await
+    }
+
+    /// The pool of the domain that notes the blobs of `kind`.
+    #[cfg(feature = "multimedia")]
+    fn blob_pool(&self, kind: Kind) -> &sqlx::PgPool {
+        if kind.is_demographic() {
+            &self.demographic_pool
+        } else {
+            &self.pool
         }
     }
 
-    /// Uploads the blobs `planned` names, which versions of `kind` will, and lifts
-    /// the note on each that an erasure had deleted (#8703).
+    /// Uploads the blobs `planned` names, which versions of `kind` will, puts them
+    /// among those `images` brought, and lifts the note on each that an erasure had
+    /// deleted (#8703).
     ///
     /// # Errors
-    /// [`ServiceError`] when an upload fails or the notes cannot be read.
+    /// `503` while the deletion of one runs; [`ServiceError`] when an upload fails
+    /// or the notes cannot be read.
     #[cfg(feature = "multimedia")]
     async fn upload(
         &self,
         engine: &ferroehr_ext::multimedia::MultimediaEngine,
         kind: Kind,
         planned: ferroehr_ext::multimedia::Planned,
+        images: &mut Images,
     ) -> Result<(), ServiceError> {
         if planned.is_empty() {
             return Ok(());
         }
-        let pool = if kind.is_demographic() {
-            &self.demographic_pool
-        } else {
-            &self.pool
-        };
+        let pool = self.blob_pool(kind);
         let uris: Vec<String> = planned
             .keys()
             .map(|key| engine.store().uri_for(&key))
             .collect();
-        let collected = blob_ref::collected(pool, &uris).await?;
+        let noted = blob_ref::noted(pool, &uris).await?;
+        named::refuse_deleting(&noted)?;
         // NOTE: our own design (#5774), an upload waits on the blob store, so the request gives
         // back the connections it keeps.
         crate::db::acquire::awaiting(engine.write(planned))
             .await
             .map_err(|e| ServiceError::internal("externalize multimedia", e))?;
-        Ok(blob_ref::settle(pool, Outcome::Kept, &collected).await?)
+        images.brought.extend(uris);
+        let ended: Vec<uuid::Uuid> = noted.into_iter().map(|note| note.id).collect();
+        Ok(blob_ref::settle(pool, Outcome::Kept, &ended).await?)
     }
 
     /// The slim twin: externalization is compiled out.
@@ -252,8 +374,32 @@ impl FerroEhrService {
         clippy::unused_async_trait_impl,
         reason = "signature parity with the multimedia twin, which awaits"
     )]
-    async fn externalize_typed(&self, _kind: Kind, _body: &mut Body) -> Result<(), ServiceError> {
-        Ok(())
+    async fn externalize_typed(
+        &self,
+        _kind: Kind,
+        _held: Option<VoId>,
+        _body: &mut Body,
+        _images: &mut Images,
+    ) -> Result<Vec<Notice>, ServiceError> {
+        Ok(Vec::new())
+    }
+}
+
+/// The refusal of a body whose media do not externalize: `422` for `data` beside
+/// the URI of another image, else a fault.
+#[cfg(feature = "multimedia")]
+fn refused(error: ferroehr_ext::multimedia::MultimediaError) -> ServiceError {
+    match error {
+        ferroehr_ext::multimedia::MultimediaError::OtherImage { .. } => {
+            ServiceError::content_invalid(
+                Violation::new(
+                    "holds `data` beside a `uri` that names another image; send the image as \
+                     `data` without `uri`",
+                )
+                .with_path("DV_MULTIMEDIA.uri"),
+            )
+        }
+        other => ServiceError::internal("externalize multimedia", other),
     }
 }
 
@@ -308,6 +454,24 @@ impl FerroEhrService {
             .await
             .map_err(|e| ServiceError::internal("expand a multimedia reference", e))?;
         Ok(body)
+    }
+
+    /// [`Self::expand_multimedia`] of the content of `version`, a `VERSION`: its
+    /// `data`, or that of the version it wraps when it is imported. What the commit
+    /// says of itself, its audit and its attestations, is served as it is stored.
+    ///
+    /// # Errors
+    /// As [`Self::expand_multimedia`].
+    pub async fn expand_version(&self, mut version: Value) -> Result<Value, ServiceError> {
+        let place = if version.get("data").is_some() {
+            "/data"
+        } else {
+            "/item/data"
+        };
+        if let Some(content) = version.pointer_mut(place) {
+            *content = self.expand_multimedia(std::mem::take(content)).await?;
+        }
+        Ok(version)
     }
 
     /// Serves the stored canonical form unchanged: externalization is compiled

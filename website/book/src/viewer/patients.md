@@ -306,12 +306,17 @@ The **Compositions** tab at `/patients/{ehr_id}/compositions` lists every
 composition of the record, newest first, with its name, template, composer,
 start time and version, 25, 50 or 100 to a page. Narrow it by a part of the
 name and by the **Template** and **Composer** filters, which offer the values
-the record's compositions hold. A narrowing travels in a `POST` body, so no
+the record's compositions hold, and **The patient**. A narrowing travels in a `POST` body, so no
 name reaches an address. Each page is three AQL queries with the EHR id and
 every filter value as parameters (ITS-REST 1.1.0, `POST /query/aql`): the
 page, the count of the narrowed list, and the values of each filter. **Copy
 version id** in a row's menu puts the composition's version id on the
 clipboard.
+
+The composer is **The patient** for a document the patient wrote (`PARTY_SELF`),
+and the relationship with the name for one a representative wrote, such as
+"mother (Robin Sample)" (`PARTY_RELATED`). The summary, the problems and the
+medication orders say it the same way.
 
 ![A record's compositions, newest first, with their template, composer and time](img/record-compositions.png)
 

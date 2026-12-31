@@ -35,6 +35,7 @@ use ferroehr::service::response::{RawServiceResponse, ResourceMeta};
 use crate::api::RequestParts;
 use crate::negotiate;
 use crate::overview::error::RestError;
+use crate::overview::negotiate::notices::set_notices;
 use crate::overview::negotiate::resource::{Stored, Tree};
 use crate::overview::version_id::{parse_ehr_id, parse_version_uid, require_if_match};
 use crate::state::AppState;
@@ -120,7 +121,9 @@ pub(crate) async fn update(state: AppState, parts: RequestParts) -> Result<Respo
     match state.backend().update_directory_content(ehr_id, uv).await {
         Ok(meta) => {
             let statuses = (no_content, ok);
-            Ok(directory_answer(&state, h, (&base, ehr_id), statuses, &meta).await)
+            let mut resp = directory_answer(&state, h, (&base, ehr_id), statuses, &meta).await;
+            set_notices(&mut resp, &state.config().api.extensions_path(), &meta);
+            Ok(resp)
         }
         Err(e @ ServiceError::VersionConflict(_)) => {
             let meta = state

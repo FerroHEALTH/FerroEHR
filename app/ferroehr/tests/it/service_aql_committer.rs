@@ -18,6 +18,16 @@ use crate::fixtures::{change_type, composition, create_ehr, first_version_uid};
 
 /// Commits one composition as `committer`; returns its version uid.
 pub(crate) async fn commit_as(svc: &FerroEhrService, ehr: EhrId, committer: Value) -> String {
+    commit(svc, ehr, committer, composition("committer paths")).await
+}
+
+/// Commits the composition `data` as `committer`; returns its version uid.
+pub(crate) async fn commit(
+    svc: &FerroEhrService,
+    ehr: EhrId,
+    committer: Value,
+    data: Value,
+) -> String {
     let audit = json!({ "change_type": change_type("249", "creation"), "committer": committer });
     let contribution = json!({
         "_type": "CONTRIBUTION",
@@ -25,7 +35,7 @@ pub(crate) async fn commit_as(svc: &FerroEhrService, ehr: EhrId, committer: Valu
             "_type": "ORIGINAL_VERSION",
             "commit_audit": audit,
             "lifecycle_state": change_type("532", "complete"),
-            "data": composition("committer paths")
+            "data": data
         }],
         "audit": audit
     });
@@ -49,7 +59,7 @@ pub(crate) fn person(name: &str, id: &str) -> Value {
 }
 
 /// The rows `aql` answers over every EHR under `params`.
-async fn rows(svc: &FerroEhrService, aql: &str, params: Value) -> Vec<Value> {
+pub(crate) async fn rows(svc: &FerroEhrService, aql: &str, params: Value) -> Vec<Value> {
     let request = AqlQueryRequest {
         parameters: serde_json::from_value(params).expect("query parameters"),
         ..AqlQueryRequest::default()

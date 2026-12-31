@@ -310,6 +310,25 @@ fn collect(folder: &Value, found: &mut BTreeSet<VoId>) {
     }
 }
 
+/// The objects the `FOLDER` tree `former` names and the tree `now` does not, both
+/// canonical JSON text.
+///
+/// # Errors
+/// The fault of a stored tree that does not read.
+pub(in crate::service) fn references_gone(
+    former: &str,
+    now: &str,
+) -> Result<Vec<VoId>, ServiceError> {
+    let of = |text: &str| -> Result<BTreeSet<VoId>, ServiceError> {
+        let tree: Value = serde_json::from_str(text)
+            .map_err(|e| ServiceError::internal("read a stored FOLDER body", e))?;
+        let mut found = BTreeSet::new();
+        collect(&tree, &mut found);
+        Ok(found)
+    };
+    Ok(of(former)?.difference(&of(now)?).copied().collect())
+}
+
 /// Removes every reference `unread` covers from the tree `folder`, and answers
 /// whether it held one. A folder left with no reference carries
 /// no `items`, as one that never had any.

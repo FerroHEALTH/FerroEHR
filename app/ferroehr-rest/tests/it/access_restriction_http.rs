@@ -24,6 +24,7 @@ use axum::Router;
 use axum::body::Body;
 use ferroehr::config::authz::AuthzConfig;
 use ferroehr::party_binding::BindingMapping;
+use ferroehr::service::FerroEhrService;
 use ferroehr::system_log::config::AuditConfig;
 use ferroehr::system_log::sender::{AuditHandle, start};
 use ferroehr::system_log::store::AuditStore;
@@ -81,6 +82,13 @@ pub(crate) async fn app() -> (testkit::TestDb, PgPool, Router) {
 
 /// [`app`] whose service binds logins by `mapping`.
 pub(crate) async fn app_mapped(mapping: BindingMapping) -> (testkit::TestDb, PgPool, Router) {
+    app_changed(|svc| svc.with_binding_mapping(mapping)).await
+}
+
+/// [`app`] whose service is changed by `change` before it serves.
+pub(crate) async fn app_changed(
+    change: impl FnOnce(FerroEhrService) -> FerroEhrService,
+) -> (testkit::TestDb, PgPool, Router) {
     let (db, pool) = common::migrated_pool().await;
     let audit = AuditConfig {
         purpose_codes: vec!["TREAT".to_owned(), "ETREAT".to_owned()],
@@ -90,8 +98,7 @@ pub(crate) async fn app_mapped(mapping: BindingMapping) -> (testkit::TestDb, PgP
         .await
         .expect("the audit sender");
     let svc = Arc::new(
-        common::binding_service(&pool)
-            .with_binding_mapping(mapping)
+        change(common::binding_service(&pool))
             .with_audit(sender)
             .with_audit_store(AuditStore::new(pool.clone())),
     );
@@ -247,7 +254,7 @@ pub(crate) async fn commit(app: &Router, ehr: &str) -> String {
 
 /// The current `EHR_ACCESS` version uid and settings of `ehr`, as the admin
 /// reads them.
-async fn current_settings(app: &Router, ehr: &str) -> (String, Value) {
+pub(crate) async fn current_settings(app: &Router, ehr: &str) -> (String, Value) {
     let (status, body) = send(
         app,
         "GET",
@@ -270,7 +277,7 @@ async fn current_settings(app: &Router, ehr: &str) -> (String, Value) {
 }
 
 /// The admin commits `settings` for `ehr` over the version `preceding`.
-async fn commit_settings(
+pub(crate) async fn commit_settings(
     app: &Router,
     ehr: &str,
     preceding: &str,

@@ -42,9 +42,9 @@ use openehr_rm::v1_2::access::RmObject;
 use serde_json::{Map, Value};
 use sha2::{Digest as _, Sha256};
 
-use super::MultimediaError;
 use super::blob::{BlobKey, BlobStore};
 use super::spool::Spools;
+use super::{MultimediaError, Survey};
 
 /// The `_type` of the node we externalize.
 pub(super) const DV_MULTIMEDIA: &str = "DV_MULTIMEDIA";
@@ -208,15 +208,26 @@ pub(super) fn referenced_keys(root: &Value, store: &BlobStore) -> Vec<BlobKey> {
     out
 }
 
-/// Whether a `DV_MULTIMEDIA` map holds inline `data` larger than `threshold`
-/// and no `uri`: the values a commit externalizes.
-fn qualifies(map: &Map<String, Value>, threshold: usize) -> Result<bool, MultimediaError> {
-    if map.get("uri").is_some_and(|u| !u.is_null()) {
-        return Ok(false);
-    }
+/// The blob a `DV_MULTIMEDIA` map names by one of *our* URIs, if any.
+fn named(map: &Map<String, Value>, store: &BlobStore) -> Option<BlobKey> {
+    uri_of(map).and_then(|uri| store.key_from_uri(uri))
+}
+
+/// Whether a `DV_MULTIMEDIA` map holds inline `data` a commit externalizes:
+/// `data` larger than `threshold` with no `uri`, or `data` of any size beside
+/// one of *our* URIs, as an expanded read returns it. A value of a foreign URI
+/// is client-managed.
+fn qualifies(
+    map: &Map<String, Value>,
+    threshold: usize,
+    store: &BlobStore,
+) -> Result<bool, MultimediaError> {
     let Some(data) = map.get("data").and_then(Value::as_str) else {
         return Ok(false);
     };
+    if map.get("uri").is_some_and(|u| !u.is_null()) {
+        return Ok(named(map, store).is_some());
+    }
     let length = decoded_len(data).ok_or_else(|| {
         MultimediaError::Malformed(
             "DV_MULTIMEDIA.data is not base64: its length is not a multiple of 4".to_owned(),
@@ -225,20 +236,45 @@ fn qualifies(map: &Map<String, Value>, threshold: usize) -> Result<bool, Multime
     Ok(length > threshold)
 }
 
-/// Whether any `DV_MULTIMEDIA` in the tree still qualifies for
-/// externalization: the guard that refuses a commit whose externalization was
-/// skipped.
+/// `found` with each named blob once, in order.
+pub(super) fn settled(mut found: Survey) -> Survey {
+    found.named.sort_unstable();
+    found.named.dedup();
+    found
+}
+
+/// Surveys the `DV_MULTIMEDIA` values in the tree.
 ///
 /// # Errors
 /// [`MultimediaError::Malformed`] when an inline `data` is not padded base64.
-pub(super) fn needs_offload(root: &Value, threshold: usize) -> Result<bool, MultimediaError> {
-    let mut found = Ok(false);
-    visit_multimedia(root, &mut |map| {
-        if matches!(found, Ok(false)) {
-            found = qualifies(map, threshold);
+pub(super) fn survey(
+    root: &Value,
+    threshold: usize,
+    store: &BlobStore,
+) -> Result<Survey, MultimediaError> {
+    let mut found = Survey::default();
+    let mut error = None;
+    visit_multimedia(root, &mut |map| match qualifies(map, threshold, store) {
+        Ok(inline) => {
+            found.inline = found.inline || inline;
+            if !inline {
+                found.named.extend(expandable(map, store));
+            }
         }
+        Err(e) => error = error.take().or(Some(e)),
     });
-    found
+    error.map_or_else(|| Ok(settled(found)), Err)
+}
+
+/// Refuses `data` of the digest `actual` beside the URI of the blob `named`.
+///
+/// # Errors
+/// [`MultimediaError::OtherImage`] when the two differ.
+fn of_its_uri(named: Option<BlobKey>, actual: BlobKey) -> Result<(), MultimediaError> {
+    match named {
+        Some(named) if named != actual => Err(MultimediaError::OtherImage { named, actual }),
+        _ => Ok(()),
+    }
 }
 
 /// The SHA-256 digest and the decoded byte length of the base64 `data`.
@@ -259,15 +295,14 @@ fn digest_of(data: &str) -> Result<([u8; 32], u64), MultimediaError> {
 /// Rewrites one `DV_MULTIMEDIA` map for externalization and returns the blob to
 /// upload, or `None` when it does not qualify.
 ///
-/// It qualifies only when purely inline (`data` present, `uri` absent) with a
-/// decoded length above `threshold`. A value carrying a `uri` is client-managed
-/// and stored verbatim.
+/// [`qualifies`] says which do; a value of a foreign `uri` is client-managed and
+/// stored verbatim.
 fn offload_one(
     map: &mut Map<String, Value>,
     threshold: usize,
     store: &BlobStore,
 ) -> Result<Option<Pending>, MultimediaError> {
-    if !qualifies(map, threshold)? {
+    if !qualifies(map, threshold, store)? {
         return Ok(None);
     }
     let Some(Value::String(data)) = map.get("data") else {
@@ -275,6 +310,7 @@ fn offload_one(
     };
     let (digest, size) = digest_of(data)?;
     let key = BlobKey::from_digest(digest);
+    of_its_uri(named(map, store), key)?;
     let declared = i64::try_from(size).map_err(|e| {
         MultimediaError::Malformed(format!(
             "DV_MULTIMEDIA.data exceeds the i64 byte range: {e}"
@@ -363,18 +399,45 @@ fn visit_multimedia_typed(
     Ok(())
 }
 
+/// Puts into `found` the blob of each `DV_MULTIMEDIA` under `node` that names one of
+/// *ours* and holds no `data`.
+pub(super) fn collect_named_typed(
+    node: &dyn RmObject,
+    store: &BlobStore,
+    found: &mut Vec<BlobKey>,
+) {
+    if let Some(value) = node.as_any().downcast_ref::<DvMultimedia>()
+        && value.data.is_none()
+    {
+        found.extend(named_typed(value, store));
+    }
+    for (_, _, child) in node.children() {
+        collect_named_typed(child, store, found);
+    }
+}
+
+/// The blob a typed `DV_MULTIMEDIA` names by one of *our* URIs, if any.
+fn named_typed(value: &DvMultimedia, store: &BlobStore) -> Option<BlobKey> {
+    let uri = match value.uri.as_ref()? {
+        DvUri::DvUri(uri) => &uri.value,
+        DvUri::DvEhrUri(uri) => &uri.value,
+    };
+    store.key_from_uri(uri)
+}
+
 /// [`qualifies`] over a typed `DV_MULTIMEDIA`.
 fn qualifies_typed(
     value: &DvMultimedia,
     threshold: usize,
+    store: &BlobStore,
     spools: &Spools,
 ) -> Result<bool, MultimediaError> {
-    if value.uri.is_some() {
-        return Ok(false);
-    }
     let Some(data) = value.data.as_deref() else {
         return Ok(false);
     };
+    if value.uri.is_some() {
+        return Ok(named_typed(value, store).is_some());
+    }
     if spools.size_of(data).is_some() {
         return Ok(true);
     }
@@ -386,24 +449,29 @@ fn qualifies_typed(
     Ok(length > threshold)
 }
 
-/// [`needs_offload`] over a typed RM value.
+/// [`survey`] over a typed RM value.
 ///
 /// # Errors
 /// [`MultimediaError::Malformed`] when an inline `data` is not padded base64.
-pub(super) fn needs_offload_typed(
+pub(super) fn survey_typed(
     root: &dyn RmObject,
     threshold: usize,
+    store: &BlobStore,
     spools: &Spools,
-) -> Result<bool, MultimediaError> {
-    let mut found = false;
+) -> Result<Survey, MultimediaError> {
+    let mut found = Survey::default();
     visit_multimedia_typed(root, &mut |value| {
-        // A spooled `data` beside a `uri` still waits for the plan, which gives
-        // it back as its text.
+        // A spooled `data` beside a foreign `uri` still waits for the plan, which
+        // gives it back as its text.
         let spooled = value.data.as_deref().and_then(|d| spools.size_of(d));
-        found = found || spooled.is_some() || qualifies_typed(value, threshold, spools)?;
+        found.inline =
+            found.inline || spooled.is_some() || qualifies_typed(value, threshold, store, spools)?;
+        if value.data.is_none() {
+            found.named.extend(named_typed(value, store));
+        }
         Ok(())
     })?;
-    Ok(found)
+    Ok(settled(found))
 }
 
 /// [`plan_offload`] over a typed RM value: every qualifying inline
@@ -422,14 +490,16 @@ pub(super) fn plan_offload_typed(
 ) -> Result<Vec<Pending>, MultimediaError> {
     let mut pending: Vec<Pending> = Vec::new();
     walk_multimedia_typed(root, &mut |value| {
-        // A value with a `uri` is stored as it came, so a spooled `data` of one
-        // becomes its text again.
+        // A value with a foreign `uri` is stored as it came, so a spooled `data`
+        // of one becomes its text again.
+        let named = named_typed(value, store);
         if value.uri.is_some()
+            && named.is_none()
             && let Some(text) = value.data.as_deref().and_then(|d| spools.text_of(d))
         {
             value.data = Some(text);
         }
-        if !qualifies_typed(value, threshold, spools)? {
+        if !qualifies_typed(value, threshold, store, spools)? {
             return Ok(());
         }
         let Some(data) = value.data.take() else {
@@ -446,6 +516,7 @@ pub(super) fn plan_offload_typed(
             (digest, size, Source::Text(data))
         };
         let key = BlobKey::from_digest(digest);
+        of_its_uri(named, key)?;
         value.size = i32::try_from(size).map_err(|e| {
             MultimediaError::Malformed(format!(
                 "DV_MULTIMEDIA.data exceeds the Integer range of DV_MULTIMEDIA.size: {e}"
@@ -495,13 +566,13 @@ fn expandable(map: &Map<String, Value>, store: &BlobStore) -> Option<BlobKey> {
     if map.get("data").and_then(Value::as_str).is_some() {
         return None;
     }
-    uri_of(map).and_then(|uri| store.key_from_uri(uri))
+    named(map, store)
 }
 
 /// Re-inlines externalized `DV_MULTIMEDIA` values in place from the verified
 /// blobs the caller fetched. The `uri` and integrity fields are kept (both
 /// `is_inline` and `is_external`, which the RM allows), so a later commit of
-/// the same body stores it verbatim.
+/// the same body externalizes it again.
 ///
 /// Each blob's text moves into the last value that references it, and only
 /// a blob referenced more than once is copied, so a 32 MiB blob is not held

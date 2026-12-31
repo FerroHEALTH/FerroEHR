@@ -25,8 +25,9 @@
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
+use crate::aql::sql::composition_reads::CompositionReads;
 use crate::db::acquire::acquire;
-use crate::ids::VoId;
+use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
 
 /// The URI scheme an externalized blob is addressed by
@@ -95,6 +96,139 @@ pub async fn collected(pool: &PgPool, uris: &[String]) -> Result<Vec<Uuid>, Stor
     .bind(uris)
     .fetch_all(&mut *acquire(pool).await?)
     .await?)
+}
+
+/// A note on a blob a write names: a deletion that ended, or one that may run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Noted {
+    /// The note.
+    pub id: Uuid,
+    /// The blob's URI.
+    pub uri: String,
+    /// The seconds its deletion has run, while it may still; `None` once it has
+    /// ended ([`collected`]).
+    pub running: Option<u64>,
+}
+
+/// The notes on those of `uris` that are deleted or being deleted.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn noted(pool: &PgPool, uris: &[String]) -> Result<Vec<Noted>, StorageError> {
+    let rows: Vec<(Uuid, String, Option<i64>)> = sqlx::query_as(
+        "SELECT id, uri, CASE WHEN state = 'noted' \
+                 AND at > clock_timestamp() - interval '10 minutes' \
+             THEN extract(epoch FROM clock_timestamp() - at)::bigint END \
+         FROM blob_collected WHERE uri = ANY($1) AND state <> 'wanted'",
+    )
+    .bind(uris)
+    .fetch_all(&mut *acquire(pool).await?)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, uri, running)| Noted {
+            id,
+            uri,
+            running: running.map(i64::unsigned_abs),
+        })
+        .collect())
+}
+
+/// The condition that the version of the row `b` is a COMPOSITION of a template
+/// read: `$3` whether every version is, `$4` the template ids and `$5` the
+/// patterns (`CompositionReads::bounds`).
+///
+/// A scalar subquery stays one lookup by the key of the version for each row, where
+/// PostgreSQL may turn an `EXISTS` into a scan of every version.
+macro_rules! version_read {
+    () => {
+        "($3 OR (SELECT v.kind = 'COMPOSITION' \
+          AND (v.template_id = ANY($4) OR v.template_id ~ ANY($5)) \
+          FROM version v WHERE v.tier = b.tier AND v.vo_id = b.vo_id \
+          AND v.sys_version = b.sys_version))"
+    };
+}
+
+/// The external blob URIs the versions of `vo_id` reference, by version ordinal.
+///
+/// With an EHR and the templates the caller reads, only those of
+/// versions of such a template, of an object of that EHR.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn named_by(
+    pool: &PgPool,
+    vo_id: VoId,
+    within: Option<(EhrId, &CompositionReads)>,
+) -> Result<Vec<(String, i32)>, StorageError> {
+    let statement = match within {
+        Some((ehr_id, reads)) => {
+            let (exact, patterns) = reads.bounds().unwrap_or_default();
+            sqlx::query_as(concat!(
+                "SELECT b.uri, b.sys_version FROM blob_ref b JOIN vo_head h ON h.vo_id = b.vo_id \
+                 WHERE b.vo_id = $1 AND h.ehr_id = $2 AND ",
+                version_read!()
+            ))
+            .bind(vo_id.0)
+            .bind(ehr_id.0)
+            .bind(reads.every())
+            .bind(exact)
+            .bind(patterns)
+        }
+        None => {
+            sqlx::query_as("SELECT uri, sys_version FROM blob_ref WHERE vo_id = $1").bind(vo_id.0)
+        }
+    };
+    Ok(statement.fetch_all(&mut *acquire(pool).await?).await?)
+}
+
+/// How many objects of an EHR [`naming`] answers for one blob at most.
+const NAMING: i64 = 200;
+
+/// [`naming`]: `$1` the EHR, `$2` the URIs, `$3` to `$5` the templates read
+/// (`CompositionReads::bounds`), `$6` the most objects per URI.
+///
+/// `OFFSET 0` keeps the search for the image apart from the question for its
+/// templates; without it PostgreSQL asks each document of the EHR for the image.
+pub const NAMING_OBJECTS: &str = concat!(
+    "SELECT n.uri, o.vo_id, o.versions FROM unnest($2::text[]) AS n(uri) \
+     CROSS JOIN LATERAL ( \
+         SELECT b.vo_id, array_agg(b.sys_version) AS versions FROM ( \
+             SELECT r.tier, r.vo_id, r.sys_version \
+             FROM blob_ref r JOIN vo_head h ON h.vo_id = r.vo_id \
+             WHERE r.uri = n.uri AND h.ehr_id = $1 AND h.restricted_at IS NULL OFFSET 0) AS b \
+         WHERE ",
+    version_read!(),
+    " GROUP BY b.vo_id ORDER BY b.vo_id DESC LIMIT $6) AS o"
+);
+
+/// The objects of `ehr_id` that name one of `uris` in a version `reads` covers.
+///
+/// Each comes as `(uri, object, ordinals of those versions)`, at most the newest 200 for each
+/// URI, and none whose processing is restricted (GDPR Art. 18(2)).
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn naming(
+    conn: &mut PgConnection,
+    ehr_id: EhrId,
+    uris: &[String],
+    reads: &CompositionReads,
+) -> Result<Vec<(String, VoId, Vec<i32>)>, StorageError> {
+    let (exact, patterns) = reads.bounds().unwrap_or_default();
+    let rows: Vec<(String, Uuid, Vec<i32>)> = sqlx::query_as(NAMING_OBJECTS)
+        .bind(ehr_id.0)
+        .bind(uris)
+        .bind(reads.every())
+        .bind(exact)
+        .bind(patterns)
+        .bind(NAMING)
+        .fetch_all(conn)
+        .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(uri, vo_id, versions)| (uri, VoId(vo_id), versions))
+        .collect())
 }
 
 /// How a collection ended for a blob.

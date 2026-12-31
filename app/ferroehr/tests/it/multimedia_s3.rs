@@ -1150,7 +1150,7 @@ async fn unreachable_store_refuses_expansion_instead_of_answering_silently() {
 
 /// A COMPOSITION without a template, carrying `media` as an ELEMENT value of
 /// its context.
-fn composition_with_media(media: &Value) -> Value {
+pub(crate) fn composition_with_media(media: &Value) -> Value {
     json!({
         "_type": "COMPOSITION",
         "archetype_node_id": "openEHR-EHR-COMPOSITION.encounter.v1",

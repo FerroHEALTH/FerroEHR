@@ -49,6 +49,15 @@ pub enum MultimediaError {
         /// The SHA-256 of the bytes actually seen.
         actual: BlobKey,
     },
+    /// A `DV_MULTIMEDIA` holds `data` beside the URI of another blob of this
+    /// store, so the two name different images; nothing was stored.
+    #[error("a DV_MULTIMEDIA names blob {named} by its uri, and its data hashes to {actual}")]
+    OtherImage {
+        /// The blob the `uri` names.
+        named: BlobKey,
+        /// The SHA-256 of the `data`.
+        actual: BlobKey,
+    },
     /// A blob is not the length its record declares (`DV_MULTIMEDIA.size`,
     /// RM `Size_valid`), and nothing was stored or inlined.
     #[error("multimedia blob {key} is {actual} bytes, but its record declares {declared}")]
@@ -83,6 +92,16 @@ pub enum MultimediaError {
          inline; externalization must run before the transaction opens"
     )]
     NotExternalized,
+}
+
+/// What a walk over a body finds of the media a commit deals with.
+#[derive(Debug, Default)]
+pub struct Survey {
+    /// Whether an inline value is still to be externalized.
+    pub inline: bool,
+    /// The *own* blobs the body names without their `data`, sorted and each
+    /// once.
+    pub named: Vec<BlobKey>,
 }
 
 /// The blobs [`MultimediaEngine::plan`] left to upload: their values already
@@ -236,10 +255,11 @@ impl MultimediaEngine {
     /// value of `canonical` into its reference and returns the blobs still to
     /// upload, with no I/O. Its digests run over every byte of every blob, so a
     /// caller on an async worker runs it off the worker when
-    /// [`Self::would_offload`] says it has a blob to plan.
+    /// [`Self::survey`] says it has a blob to plan.
     ///
     /// # Errors
-    /// [`MultimediaError::Malformed`] as [`Self::offload`].
+    /// [`MultimediaError::Malformed`] as [`Self::offload`], and
+    /// [`MultimediaError::OtherImage`].
     pub fn plan(&self, canonical: &mut Value) -> Result<Planned, MultimediaError> {
         if !self.offload_enabled {
             return Ok(Planned(Vec::new()));
@@ -258,22 +278,38 @@ impl MultimediaEngine {
         offload::plan_offload_typed(value, self.threshold, &self.store, &self.spools).map(Planned)
     }
 
-    /// Whether [`Self::plan`] has a blob to plan in `canonical`: a check of
-    /// lengths alone, with no byte decoded.
+    /// What [`Self::plan`] has to externalize in `canonical`, and the blobs it
+    /// names without bringing them: a check of lengths and URIs alone, with no
+    /// byte decoded.
     ///
     /// # Errors
     /// [`MultimediaError::Malformed`] when an inline `data` is not padded base64.
-    pub fn would_offload(&self, canonical: &Value) -> Result<bool, MultimediaError> {
-        Ok(self.offload_enabled && offload::needs_offload(canonical, self.threshold)?)
+    pub fn survey(&self, canonical: &Value) -> Result<Survey, MultimediaError> {
+        offload::survey(canonical, self.threshold, &self.store).map(|found| self.allowed(found))
     }
 
-    /// [`Self::would_offload`] over a typed RM value.
+    /// [`Self::survey`] over a typed RM value.
     ///
     /// # Errors
-    /// As [`Self::would_offload`].
-    pub fn would_offload_typed(&self, value: &dyn RmObject) -> Result<bool, MultimediaError> {
-        Ok(self.offload_enabled
-            && offload::needs_offload_typed(value, self.threshold, &self.spools)?)
+    /// As [`Self::survey`].
+    pub fn survey_typed(&self, value: &dyn RmObject) -> Result<Survey, MultimediaError> {
+        offload::survey_typed(value, self.threshold, &self.store, &self.spools)
+            .map(|found| self.allowed(found))
+    }
+
+    /// The *own* blobs the typed RM value `value` names without their `data`,
+    /// sorted and each once.
+    #[must_use]
+    pub fn named_typed(&self, value: &dyn RmObject) -> Vec<BlobKey> {
+        let mut found = Survey::default();
+        offload::collect_named_typed(value, &self.store, &mut found.named);
+        offload::settled(found).named
+    }
+
+    /// `found` with nothing to externalize where the offload is disabled.
+    fn allowed(&self, mut found: Survey) -> Survey {
+        found.inline = found.inline && self.offload_enabled;
+        found
     }
 
     /// The second half of [`Self::offload`]: writes each blob `planned` names
@@ -295,9 +331,7 @@ impl MultimediaEngine {
     /// # Errors
     /// As [`Self::ensure_externalized`].
     pub fn ensure_externalized_typed(&self, value: &dyn RmObject) -> Result<(), MultimediaError> {
-        if self.offload_enabled
-            && offload::needs_offload_typed(value, self.threshold, &self.spools)?
-        {
+        if self.survey_typed(value)?.inline {
             return Err(MultimediaError::NotExternalized);
         }
         Ok(())
@@ -311,7 +345,7 @@ impl MultimediaEngine {
     /// [`MultimediaError::NotExternalized`] for such a body, and
     /// [`MultimediaError::Malformed`] when an inline `data` is not base64.
     pub fn ensure_externalized(&self, canonical: &Value) -> Result<(), MultimediaError> {
-        if self.offload_enabled && offload::needs_offload(canonical, self.threshold)? {
+        if self.survey(canonical)?.inline {
             return Err(MultimediaError::NotExternalized);
         }
         Ok(())

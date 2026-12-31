@@ -22,6 +22,7 @@ use serde_json::Value;
 
 use crate::storage::ehr_repo::RecordNotices;
 use crate::storage::error::StorageError;
+use crate::versioning::Kind;
 use crate::versioning::notice::CommitNotices;
 
 /// Typed metadata about a versioned resource a write/read produced, from
@@ -73,9 +74,9 @@ pub struct ResourceMeta {
     /// a response header.
     pub redacted: bool,
     /// The versions a commit wrote that have notices its answer counts; empty
-    /// for a read. The protocol adapter counts them in a header and links their
-    /// lists.
-    pub noticed: Vec<(String, CommitNotices)>,
+    /// for a read. The protocol adapter counts them in a header and links the
+    /// lists of those it serves one of, by the uid here: a COMPOSITION's.
+    pub noticed: Vec<(Option<String>, CommitNotices)>,
     /// The directives of the access settings a commit wrote that name a category
     /// of data and cover nothing now, by their place in the settings (#8158).
     pub uncovering: Vec<usize>,
@@ -127,7 +128,10 @@ impl ResourceMeta {
         self.noticed = versions
             .into_iter()
             .filter(|committed| committed.notices != CommitNotices::default())
-            .map(|committed| (committed.version_uid(), committed.notices))
+            .map(|committed| {
+                let listed = committed.kind == Kind::Composition;
+                (listed.then(|| committed.version_uid()), committed.notices)
+            })
             .collect();
         self
     }
