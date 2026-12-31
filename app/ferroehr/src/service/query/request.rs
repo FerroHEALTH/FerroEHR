@@ -112,6 +112,9 @@ pub struct QueryOutcome {
     ///
     /// [`AccessCondition::may_leave_out`]: crate::access_eval::condition::AccessCondition::may_leave_out
     pub may_leave_out: bool,
+    /// Whether the rows name no record they were read from: an aggregate that read none, or
+    /// constants alone. Such rows say as little of what the store holds as no rows do.
+    pub rows_name_no_record: bool,
     /// The distinct origins of the data the served rows came from (EHDS
     /// Annex II 3.2(e), #3212), capped; empty when no version row could be
     /// attributed (see `crate::aql::sql::ACCESS_EHR_PREFIX` for the shapes).
@@ -170,6 +173,7 @@ impl QueryOutcome {
             served_ehrs: Vec::new(),
             served_rows: 0,
             may_leave_out: true,
+            rows_name_no_record: false,
             served_origins: Vec::new(),
             origin_count: 0,
             accessed: None,
@@ -180,6 +184,13 @@ impl QueryOutcome {
             statement: None,
             log_read: None,
         }
+    }
+
+    /// Whether the answer reads as a record that holds nothing, while the caller's access may
+    /// have left out what it holds.
+    #[must_use]
+    pub fn may_hide_a_record(&self) -> bool {
+        self.may_leave_out && (self.served_rows == 0 || self.rows_name_no_record)
     }
 
     /// The outcome with the statement that ran named: the AQL text `aql` by
