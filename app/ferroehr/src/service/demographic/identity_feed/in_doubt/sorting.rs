@@ -29,6 +29,7 @@ use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
 use crate::ids::{EhrId, VoId};
+use crate::origins::DirectOrigin;
 use crate::service::FerroEhrService;
 use crate::storage::access_projection::EhrSubject;
 use crate::storage::error::StorageError;
@@ -44,6 +45,7 @@ use crate::versioning::body::Body;
 use crate::versioning::change::precondition::ensure_content_writable_tx;
 use crate::versioning::change::{Change, Write, WriteEnvelope, commit};
 use crate::versioning::object_version_id::object_version_id;
+use crate::versioning::origins::of_stored;
 use crate::versioning::restriction::moving;
 
 /// What an access record of an act on a record in doubt names beside the object.
@@ -520,7 +522,7 @@ impl FerroEhrService {
     }
 
     /// Commits the latest version of a document in the EHR it goes to and deletes it where
-    /// it stands, both or neither. A retention hold goes along.
+    /// it stands, both or neither. A retention hold and the origin of the data go along.
     async fn relocate(&self, one: &Moving<'_>, by: (&str, &str)) -> Result<(), ServiceError> {
         let (from, to, document) = (one.from, one.to, one.object);
         let object = VoId(document);
@@ -543,6 +545,9 @@ impl FerroEhrService {
         held.as_object_mut()
             .ok_or_else(|| gone(document))?
             .remove("uid");
+        self.externalize_stored(Kind::Composition, &mut held)
+            .await?;
+        let origins = of_stored(read.origins.as_ref(), &held, &read.creating_system_id);
         let body = Body::Canonical(held);
         let template = body.template_id().map(str::to_owned);
         let envelope = WriteEnvelope {
@@ -554,7 +559,10 @@ impl FerroEhrService {
         let copying =
             self.moving_audit(change_type::CREATION, &format!("{FROM}{version}. {reason}"));
         let copying = self.commit_audit(Some(&copying), change_type::CREATION, "a move")?;
-        let signing = self.signing_ctx();
+        let mut signing = self.signing_ctx();
+        if let [origin] = origins.as_slice() {
+            signing.direct_origin = DirectOrigin::One(origin.clone());
+        }
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await.map_err(StorageError::from)?;
         for ehr_id in BTreeSet::from([from, to]) {

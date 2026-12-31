@@ -4,6 +4,8 @@
 //! What goes along when a document leaves a record two patients can be of, what stays, and
 //! the way back (#8847). No openEHR spec governs it: our own design.
 
+use std::sync::Arc;
+
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -12,7 +14,7 @@ use crate::fixtures::{
     vo_of,
 };
 use crate::item_tag_fixture::ehr_tag;
-use crate::multimedia_s3::composition_with_media;
+use crate::multimedia_s3::{composition_with_media, multimedia};
 use crate::pmir_doubt::Two;
 use crate::pmir_doubt_record::{restricted, restricts, writes};
 use crate::pmir_doubt_sorted::{
@@ -21,11 +23,14 @@ use crate::pmir_doubt_sorted::{
 };
 use crate::pmir_operator::operator;
 use crate::pmir_person::consumer;
+use crate::policy_fixtures::{as_client, capability, granted, identified};
 use ferroehr::error::ServiceError;
 use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::identity_feed::in_doubt::sorting::SortedRecord;
 use ferroehr::versioning::committer::with_committer;
+use ferroehr_ext::multimedia::MultimediaEngine;
+use ferroehr_ext::multimedia::blob::BlobStore;
 
 /// Takes `objects`, which were moved out of `ehr`, back into it.
 async fn takes_back(
@@ -83,7 +88,8 @@ async fn a_decision_without_who_decided_is_refused() {
     let db = testkit::db().await.expect("testkit database");
     let svc = consumer(&db).await;
     let (two, document, _) = nobodys(&svc).await;
-    let work = svc.take_back_into_record_in_doubt(two.ehr, &[document], (" ", "why"));
+    let documents = [document];
+    let work = svc.take_back_into_record_in_doubt(two.ehr, &documents, (" ", "why"));
     let refused = Box::pin(with_committer(Some(operator()), work)).await;
     assert!(
         matches!(refused, Err(ServiceError::BadRequest(_))),
@@ -430,12 +436,7 @@ async fn an_image_goes_along_and_outlives_the_record_it_left() {
     let record = moves(&svc, two.ehr, &[scan], Some(own))
         .await
         .expect("moved");
-    let [listed] = record.documents.as_slice() else {
-        panic!("one document: {record:?}")
-    };
-    let decided = listed.decided.as_ref().expect("a move");
-    let became = decided.moved_to.as_deref().expect("the copy");
-    let became = object(&became.parse().expect("a version id"));
+    let became = copy_in(&record);
     assert_eq!(holds_image(&pool, became, SCAN).await, 1, "the copy has it");
 
     svc.admin_ehr_delete(two.ehr).await.expect("erased");
@@ -468,4 +469,66 @@ async fn a_document_says_how_many_versions_stay() {
         .filter_map(|one| Some(one.left_behind.as_ref()?.earlier_versions))
         .collect();
     assert_eq!(left, [1]);
+}
+
+/// The copy of the one document `record` lists as moved.
+fn copy_in(record: &SortedRecord) -> Uuid {
+    let [listed] = record.documents.as_slice() else {
+        panic!("one document: {record:?}")
+    };
+    let decided = listed.decided.as_ref().expect("a move");
+    let became = decided.moved_to.as_deref().expect("the copy");
+    object(&became.parse().expect("a version id"))
+}
+
+/// The operator moves the document, and the data still comes from the system whose
+/// client wrote it (EHDS Annex II 3.2(e)).
+#[tokio::test]
+async fn a_moved_document_keeps_the_origin_it_was_written_with() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = Two::as_one(&svc).await;
+    let from_the_lab = capability("data_origin", &[identified("origin", "lab.example")]);
+    granted(&svc, "lab-gateway", &[from_the_lab]).await;
+    let written = as_client(&svc, "lab-gateway", Box::pin(document(&svc, two.ehr))).await;
+    let own = nobody_can_tell(&svc, &two).await;
+
+    let record = moves(&svc, two.ehr, &[object(&written)], Some(own))
+        .await
+        .expect("moved");
+    let origins: Value =
+        sqlx::query_scalar("SELECT origins FROM clinical.version WHERE vo_id = $1")
+            .bind(copy_in(&record))
+            .fetch_one(&db.pool())
+            .await
+            .expect("the copy");
+    assert_eq!(origins, json!(["lab.example"]));
+}
+
+/// A document written before the object store was switched on holds its image inline, and
+/// the move puts the image into the store as a write of today does.
+#[tokio::test]
+async fn a_document_with_an_image_kept_inline_moves_once_there_is_an_object_store() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = Two::as_one(&svc).await;
+    let body = composition_with_media(&multimedia(1000));
+    let written = svc
+        .create_composition(two.ehr, uv(&body, "249", None))
+        .await
+        .expect("written");
+    let scan = object(&written.version_uid().parse().expect("a version id"));
+    let own = nobody_can_tell(&svc, &two).await;
+    let store = BlobStore::in_memory("media");
+    let svc = svc.with_multimedia(Arc::new(MultimediaEngine::from_parts(store, 256)));
+
+    let record = moves(&svc, two.ehr, &[scan], Some(own))
+        .await
+        .expect("moved");
+    let named: i64 = sqlx::query_scalar("SELECT count(*) FROM clinical.blob_ref WHERE vo_id = $1")
+        .bind(copy_in(&record))
+        .fetch_one(&db.pool())
+        .await
+        .expect("the references");
+    assert_eq!(named, 1, "the copy names the image in the object store");
 }

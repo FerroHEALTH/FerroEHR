@@ -8,7 +8,7 @@
 //! answer stands until the Registry announces the pseudonym for somebody else or says a word
 //! of the question itself. No openEHR spec governs it: our own design.
 
-use sqlx::{Connection as _, PgConnection};
+use sqlx::PgConnection;
 
 use super::super::operator::operator;
 use super::sorting::{REGISTER, SortedRecord, decided};
