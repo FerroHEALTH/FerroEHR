@@ -37,7 +37,8 @@ How to move a running deployment to a new release, and how long a release is sup
   it belongs in the `device_identifier_issuer` of a grant with the origin `device`. After
   the start of rc22, read the `ROLE`, add one element
   `professional_identifier_issuer` per issuer to its `relay` capability as in
-  [A system client](policy-examples.md#a-system-client), and `PUT` it back. From then on
+  [A system client](policy-examples.md#a-system-client), and `PUT` it back. A `ROLE` of an
+  archetype of your own needs a place for that element first. From then on
   FerroEHR refuses to store a `relay` grant without one (`422`).
 - **Before you upgrade to v6.0.0-rc21, save your ADL 1.4 sources.** From that release on
   no address answers the source of a stored ADL 1.4 archetype. While the old release still

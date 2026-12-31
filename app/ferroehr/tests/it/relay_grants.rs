@@ -69,7 +69,7 @@ async fn a_grant_from_before_the_list_goes_on_and_says_so() {
     let (db, svc, ehr) = service().await;
     let (example, template) = example(&svc).await;
     granted(&svc, "lab", &template, &["relay"]).await;
-    let health = RelayGrantsHealth::new(svc.grants().clone());
+    let health = RelayGrantsHealth::new(std::sync::Arc::clone(svc.grants()));
     assert_eq!(svc.grants().unlisted_relays(jiff::Timestamp::now()), []);
     assert!(!format!("{:?}", health.check().await).contains("relay grants that list"));
 
@@ -106,7 +106,7 @@ async fn a_grant_from_before_the_list_goes_on_and_says_so() {
             client_id: "lab".to_owned()
         }]
     );
-    let health = RelayGrantsHealth::new(svc.grants().clone());
+    let health = RelayGrantsHealth::new(std::sync::Arc::clone(svc.grants()));
     let told = format!("{:?}", health.check().await);
     assert!(
         told.contains("no professional_identifier_issuer: 1;"),
