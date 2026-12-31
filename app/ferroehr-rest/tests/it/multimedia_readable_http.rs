@@ -20,7 +20,7 @@ use serde_json::Value;
 use crate::access_opt_out_http::trail;
 use crate::access_restriction_http::{app_changed, ehr, mark, send};
 use crate::common::{BASE, EXT};
-use crate::multimedia_named_http::named;
+use crate::multimedia_named_http::{named, refusal};
 use crate::multimedia_spool_http::{TEMPLATE_ID, THRESHOLD, media, opt_xml, raw, replace_media};
 
 /// The assembled router over a store in memory, with the template of the
@@ -76,7 +76,7 @@ async fn an_image_is_named_where_its_writer_may_read_a_document_that_holds_it() 
     for uri in [&uri, &nobody] {
         let (status, said) = commit(&app, &ehr, &named(uri)).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{said}");
-        answers.push(said.replace(uri, "it"));
+        answers.push(refusal(&said, uri));
     }
     assert_eq!(answers[0], answers[1], "one answer for both");
 
@@ -96,10 +96,16 @@ async fn the_access_log_counts_the_images_an_import_names_without_their_bytes() 
     assert_eq!(status, StatusCode::OK, "{exported}");
     let uri = engine.store().uri_for(&BlobKey::of(&raw(THRESHOLD * 2)));
     assert!(exported.contains(&uri), "the export names the image");
+    // The clinician is a party of the target too, and this is about the images.
+    let mut exported: Value = serde_json::from_str(&exported).expect("an EXTRACT");
+    let chapters = exported["chapters"].as_array_mut().expect("chapters");
+    let all = chapters.len();
+    chapters.retain(|chapter| chapter["name"]["value"] != "demographics");
+    assert_eq!(chapters.len() + 1, all, "the parties are one chapter");
 
     let (_db, pool, target, _engine) = app().await;
     let path = format!("{EXT}/message/import");
-    let sent = Some(("application/json", exported));
+    let sent = Some(("application/json", exported.to_string()));
     let (status, said) = send(&target, "POST", &path, "root", None, sent).await;
     assert_eq!(status, StatusCode::CREATED, "{said}");
     let record = "import-images-named:ehr-wide";

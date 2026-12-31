@@ -28,8 +28,9 @@ const EHRS: usize = 40;
 /// The compositions of each EHR.
 const COMPOSITIONS: usize = 25;
 
-/// The most shared buffers the question may read for one image.
-const CEILING: u64 = 120;
+/// The most shared buffers the question may read for one image: it reads 14 for the
+/// letterhead, 5 for the scan and 1 for an image nobody holds.
+const CEILING: u64 = 20;
 
 #[tokio::test]
 async fn the_look_for_a_named_image_reads_one_ehr() {

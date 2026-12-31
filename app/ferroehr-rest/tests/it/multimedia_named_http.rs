@@ -36,6 +36,17 @@ fn at(mut value: Value, uri: &str) -> Value {
     value
 }
 
+/// The problem `said` without what differs for each request: the id of the
+/// request, and `uri`, which it names.
+pub(crate) fn refusal(said: &str, uri: &str) -> Value {
+    let mut problem: Value = serde_json::from_str(&said.replace(uri, "it")).expect("a problem");
+    let request = problem
+        .as_object_mut()
+        .and_then(|members| members.remove("instance"));
+    assert!(request.is_some(), "a problem names its request: {said}");
+    problem
+}
+
 /// The image named by `uri` alone.
 pub(crate) fn named(uri: &str) -> Value {
     let mut value = at(image(), uri);
@@ -174,7 +185,7 @@ async fn an_image_is_named_where_a_document_of_the_ehr_holds_it() {
     for (body, uri) in [(again, uri), (absent, nobody)] {
         let (status, _, said) = commit(&app, &other, &body).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{said}");
-        answers.push(said.replace(&uri, "it"));
+        answers.push(refusal(&said, &uri));
     }
     assert_eq!(answers[0], answers[1]);
 }
