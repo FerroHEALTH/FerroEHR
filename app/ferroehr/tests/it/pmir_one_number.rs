@@ -10,6 +10,7 @@
 
 use ihe_iti::pmir::server::notification::Notice;
 
+use crate::access_path_metrics::{recorder, sample};
 use crate::ehr_index_ihe::CLINICAL;
 use crate::fixtures::{create_ehr_subject, record_notices, status_naming};
 use crate::patient_index::NATIONAL;
@@ -26,6 +27,7 @@ use ferroehr::service::demographic::identity_feed::Refusal;
 use ferroehr::service::demographic::identity_feed::number::NumberOfTwo;
 use ferroehr::service::ehr_index::types::SubjectRef;
 use ferroehr::service::version_update::WriteRequest;
+use ferroehr::telemetry::metrics::PMIR_NUMBERS_OF_TWO;
 
 /// The numbers of two patients an operator sees.
 async fn listed(svc: &FerroEhrService) -> Vec<NumberOfTwo> {
@@ -208,6 +210,27 @@ async fn a_number_stays_once_the_other_patient_loses_it() {
     assert_eq!(both(&svc).await, []);
     assert!(!told(&svc, two.first.2).await, "one patient has it now");
     assert_eq!(left(&svc).await, 0);
+}
+
+/// The gauge the shipped alert reads counts the number until one patient has it.
+#[tokio::test]
+async fn the_gauge_counts_a_number_while_two_patients_have_it() {
+    let telemetry = recorder();
+    let counted = || {
+        let rendered = telemetry.render_prometheus().expect("the metrics render");
+        sample(&rendered, PMIR_NUMBERS_OF_TWO)
+    };
+    let alerts = include_str!("../../../../docker/observability/alerts.yml");
+    let rule = format!("expr: max({PMIR_NUMBERS_OF_TWO}) > 0");
+    assert!(alerts.contains(&rule), "the alert reads the gauge");
+
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = Shared::stated(&svc).await;
+    assert_eq!(counted(), 1, "two patients have it");
+    receive(&svc, "decided", &two.second(&["NAT-B"])).await;
+    applied(&svc).await;
+    assert_eq!(counted(), 0, "one patient has it");
 }
 
 /// The first message states it for both, and neither had it: nothing says whose it is.
