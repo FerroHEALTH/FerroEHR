@@ -11,6 +11,7 @@ use sqlx::Connection as _;
 use uuid::Uuid;
 
 use crate::ehr_index_ihe::CLINICAL;
+use crate::fixtures::create_ehr_subject;
 use crate::patient_index::{NATIONAL, identifier, patient};
 use crate::pmir_apart::{merges, unknown};
 use crate::pmir_doubt::{ASKED, in_question};
@@ -25,6 +26,7 @@ use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::identity_feed::Refusal;
 use ferroehr::service::demographic::identity_feed::apply::Applied;
 use ferroehr::service::demographic::types::PartyKind;
+use ferroehr::service::ehr_index::types::SubjectRef;
 
 /// How many patients `FerroPIX` names in one message of a load at most.
 const LOAD: usize = 50;
@@ -54,7 +56,7 @@ async fn holder(svc: &FerroEhrService) -> Patient {
 }
 
 /// Every turn of the applier until nothing waits.
-async fn turns(svc: &FerroEhrService) -> Vec<Applied> {
+pub(crate) async fn turns(svc: &FerroEhrService) -> Vec<Applied> {
     let mut turns = Vec::new();
     while let Some(turn) = apply(svc).await {
         turns.push(turn);
@@ -63,7 +65,7 @@ async fn turns(svc: &FerroEhrService) -> Vec<Applied> {
 }
 
 /// Asserts that the messages still refused name `parts`, each with its patients.
-async fn assert_refused(svc: &FerroEhrService, parts: &[&[&str]]) {
+pub(crate) async fn assert_refused(svc: &FerroEhrService, parts: &[&[&str]]) {
     let listed: Vec<Vec<String>> = list(svc).await.into_iter().map(|m| m.identities).collect();
     let parts: Vec<Vec<String>> = parts
         .iter()
@@ -267,7 +269,7 @@ async fn a_patient_with_a_sign_in_stops_nobody_else_of_the_load() {
 }
 
 /// Runs what the migration does with the messages an earlier release refused.
-async fn upgraded(db: &testkit::TestDb) {
+pub(crate) async fn upgraded(db: &testkit::TestDb) {
     let migration = include_str!("../../migrations/party/0049_refused_pair_alone.sql");
     let head = "UPDATE pmir_message\n";
     let (_, rest) = migration.split_once(head).expect("the retry");
@@ -287,6 +289,19 @@ async fn upgraded(db: &testkit::TestDb) {
     tx.commit().await.expect("committed");
 }
 
+/// The message `id` as an earlier release left it: refused for `reason`.
+pub(crate) async fn was_refused(db: &testkit::TestDb, id: &str, reason: &str) {
+    sqlx::query(
+        "UPDATE party.pmir_message SET state = 'refused', reason = $2, refused_at = now(), \
+         attempts = 1 WHERE message_id = $1",
+    )
+    .bind(id)
+    .bind(reason)
+    .execute(&db.pool())
+    .await
+    .expect("refused as before");
+}
+
 /// A later message moved one of its patients on, so that one stays refused.
 #[tokio::test]
 async fn a_load_an_earlier_release_refused_whole_is_worked_in_after_the_upgrade() {
@@ -294,13 +309,7 @@ async fn a_load_an_earlier_release_refused_whole_is_worked_in_after_the_upgrade(
     let svc = consumer(&db).await;
     let others = alone(4);
     receive(&svc, "load", &told(&others)).await;
-    sqlx::query(
-        "UPDATE party.pmir_message SET state = 'refused', reason = 'pseudonym-held', \
-         refused_at = now(), attempts = 1 WHERE message_id = 'load'",
-    )
-    .execute(&db.pool())
-    .await
-    .expect("refused as before");
+    was_refused(&db, "load", "pseudonym-held").await;
     let [pix, _, pseudonym] = &others[1];
     let later = [states(pix, &["NAT-LATER"], &[pseudonym])];
     receive(&svc, "later", &later).await;
@@ -322,7 +331,7 @@ async fn a_load_an_earlier_release_refused_whole_is_worked_in_after_the_upgrade(
 }
 
 /// Applies one turn while another transaction writes `pseudonym` for the `PERSON` of
-/// somebody else, which commits once the apply waits for it.
+/// somebody else, which commits once the apply waits for it or is over.
 async fn stopped_turn(svc: &FerroEhrService, db: &testkit::TestDb, pseudonym: &str) {
     let pool = db.pool();
     let mut conn = acquire(&pool).await.expect("a connection");
@@ -341,8 +350,9 @@ async fn stopped_turn(svc: &FerroEhrService, db: &testkit::TestDb, pseudonym: &s
     .execute(&mut *other)
     .await
     .expect("the other commit writes it");
+    let over = std::cell::Cell::new(false);
     let commit = async {
-        loop {
+        while !over.get() {
             let waits: bool = sqlx::query_scalar(
                 "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY (pg_blocking_pids(pid)))",
             )
@@ -357,7 +367,12 @@ async fn stopped_turn(svc: &FerroEhrService, db: &testkit::TestDb, pseudonym: &s
         }
         other.commit().await.expect("the other commits");
     };
-    let (turn, ()) = tokio::join!(apply_next(svc), commit);
+    let turn = async {
+        let turn = apply_next(svc).await;
+        over.set(true);
+        turn
+    };
+    let (turn, ()) = tokio::join!(turn, commit);
     println!("the stopped turn: {turn:?}");
     sqlx::query("DELETE FROM party.binding_record_subject WHERE ordinal = 99")
         .execute(&pool)
@@ -403,8 +418,16 @@ async fn a_commit_that_is_stopped_each_time_is_refused_with_its_class() {
     let id = Uuid::now_v7().to_string();
     receive(&svc, &id, &told(&one)).await;
 
-    for _ in 0..5 {
+    for turn in 1..=5 {
         stopped_turn(&svc, &db, &one[0][2]).await;
+        let state: String =
+            sqlx::query_scalar("SELECT state FROM party.pmir_message WHERE message_id = $1")
+                .bind(&id)
+                .fetch_one(&db.pool())
+                .await
+                .expect("the state reads");
+        let expected = if turn < 5 { "received" } else { "refused" };
+        assert_eq!(state, expected, "after turn {turn}");
     }
 
     let (class, reason) = (Some("23505".to_owned()), Some("commit".to_owned()));
@@ -413,4 +436,86 @@ async fn a_commit_that_is_stopped_each_time_is_refused_with_its_class() {
         ("refused".to_owned(), reason, 5, class)
     );
     assert_refused(&svc, &[&[&one[0][0]]]).await;
+}
+
+/// A value the database does not take, for one patient each of class 22 and class 23.
+#[tokio::test]
+async fn a_change_the_database_never_takes_stops_nobody_else_of_the_load() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    for statement in [
+        "CREATE FUNCTION party.out_of_range() RETURNS trigger LANGUAGE plpgsql \
+         AS $$ BEGIN RAISE EXCEPTION 'no' USING ERRCODE = '22003'; END $$",
+        "CREATE TRIGGER out_of_range BEFORE INSERT ON party.binding_patient_identifier \
+         FOR EACH ROW WHEN (NEW.value = 'NAT-RANGE') EXECUTE FUNCTION party.out_of_range()",
+        "ALTER TABLE party.binding_patient_identifier \
+         ADD CONSTRAINT never CHECK (value <> 'NAT-CHECK')",
+    ] {
+        sqlx::query(statement)
+            .execute(&db.pool())
+            .await
+            .expect("the store refuses");
+    }
+    let others = alone(3);
+    let [range, check] = [unknown(), unknown()];
+    let mut load = told(&others);
+    load.insert(1, states(&range, &["NAT-RANGE"], &[&unknown()]));
+    load.push(states(&check, &["NAT-CHECK"], &[&unknown()]));
+    receive(&svc, "load", &load).await;
+
+    // Five tries of the message and of each of the two, a turn per other patient and spare.
+    for _ in 0..30 {
+        if matches!(apply_next(&svc).await, Ok(None)) {
+            break;
+        }
+    }
+
+    assert_refused(&svc, &[&[&range], &[&check]]).await;
+    assert_worked_in(&db, &others).await;
+    let classes: Vec<Option<String>> = sqlx::query_scalar(
+        "SELECT sqlstate FROM party.pmir_message WHERE state = 'refused' ORDER BY part",
+    )
+    .fetch_all(&db.pool())
+    .await
+    .expect("the classes read");
+    assert_eq!(
+        classes,
+        ["22003", "23514"].map(|class| Some(class.to_owned()))
+    );
+}
+
+/// A pseudonym left out without a word is in question for who lost it. The others of its
+/// message are applied by themselves, and a refused one keeps no record of it closed.
+#[tokio::test]
+async fn a_pseudonym_left_out_without_a_word_ties_nobody_else_of_the_load() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let of = holder(&svc).await;
+    let (lost, old, new) = (unknown(), unknown(), unknown());
+    let subject = SubjectRef::person(&old, CLINICAL);
+    let record = create_ehr_subject(&svc, &subject).await;
+    receive(&svc, "known", &[states(&lost, &["NAT-LOST"], &[&old])]).await;
+    applied(&svc).await;
+    assert_eq!(trc(&svc, NATIONAL, "NAT-LOST").await, [record], "it opens");
+
+    let others = alone(LOAD - 2);
+    let stopped = unknown();
+    let mut load = told(&others);
+    load.insert(5, states(&lost, &["NAT-LOST"], &[&new]));
+    load.push(states(&stopped, &["NAT-STOPPED"], &[&of.pseudonym]));
+    receive(&svc, "load", &load).await;
+    turns(&svc).await;
+
+    assert_refused(&svc, &[&[&stopped]]).await;
+    assert_worked_in(&db, &others).await;
+    assert_eq!(trc(&svc, NATIONAL, "NAT-LOST").await, [], "in question");
+
+    let back = [states(&lost, &["NAT-LOST"], &[&new, &old])];
+    receive(&svc, "back", &back).await;
+    applied(&svc).await;
+    assert_eq!(
+        trc(&svc, NATIONAL, "NAT-LOST").await,
+        [record],
+        "the refused patient does not keep it closed"
+    );
 }

@@ -135,7 +135,8 @@ How to move a running deployment to a new release, and how long a release is sup
   that wait for a steward:
   [a record in doubt](installation/config-integrations.md#a-record-in-doubt).
 - **With an identity feed, a message refused as `contested` is applied by itself after the
-  upgrade**, but for a patient a later message was applied about since. The server
+  upgrade**, but for a patient a later message names that was applied, refused as
+  `unanswered` or settled since. The server
   asks the Registry for each of its patients first. Read
   `ferroehr pmir list --operator <name>` afterwards: `numbers_of_two` names who still has
   [a number of two patients](installation/config-integrations.md#a-number-of-two-patients).

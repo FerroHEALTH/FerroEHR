@@ -353,7 +353,8 @@ async fn announced(
 }
 
 /// Holds what `events` say of the pseudonyms whose patient the Registry changed, and
-/// returns each one they concern as it is held now.
+/// returns each one they concern as it is held now. One FerroEHR concluded from a silence
+/// concerns who has it and who lost it, and nobody else of the message it was left out of.
 ///
 /// A word is taken when it is newer than the one held, and over what FerroEHR concluded
 /// from a silence whenever it was. What a silence says is taken over another such
@@ -406,7 +407,7 @@ pub(super) async fn hold(
     let named: Vec<&str> = events.iter().map(|event| event.id.as_str()).collect();
     let rows: Vec<Held> = sqlx::query_as(
         "SELECT namespace, value, holder_pix, without, state, stated FROM pmir_question \
-         WHERE patients && $1 \
+         WHERE patients && $1 AND (stated OR without && $1 OR holder_pix = ANY ($1)) \
          ORDER BY id",
     )
     .bind(&named)
