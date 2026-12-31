@@ -8,6 +8,7 @@
 
 use std::collections::BTreeSet;
 
+use ferrohealth_secret::secret_url::SecretUrl;
 use openehr_base::prelude::ObjectId;
 use openehr_rm::prelude::{PartyIdentified, PartyProxy};
 use sqlx::{PgConnection, Row};
@@ -22,27 +23,32 @@ use crate::versioning::audit::change_type;
 use crate::versioning::committer::bound::CLIENT_TYPE;
 
 /// The committer that introduced `key` and who it is under the provenance
-/// rule, with `administrators` the `PERSON`s of the named administrators;
-/// `None` when no version carries the key.
-pub(super) async fn provenance_of(
+/// rule, with `administrators` the `PERSON`s of the named administrators, and
+/// the token issuer whose first login created it, if one did; `None` when no
+/// version carries the key.
+pub(super) async fn provenance_of<'i>(
     tx: &mut PgConnection,
     mapping: &BindingMapping,
     key: &HeldSelector,
-    input: &CheckInput,
+    input: &'i CheckInput,
     administrators: &BTreeSet<Uuid>,
-) -> Result<Option<Provenance>, CheckError> {
+) -> Result<Option<(Provenance, Option<&'i SecretUrl>)>, CheckError> {
     let Some(found) = introduced(tx, mapping, key).await? else {
         return Ok(None);
     };
-    Ok(Some(Provenance {
+    let login = first_login(&found, key.party_id, input);
+    let provenance = Provenance {
         party: key.party_id,
         issuer: key.issuer.clone(),
         key: key.value.clone(),
-        by: origin(&found, key.party_id, input, administrators),
+        by: login
+            .map(|_| Origin::Jit)
+            .or_else(|| origin(&found, input, administrators)),
         committer: named_committer(&found.committer),
         committed_at: found.committed_at,
         contribution: found.contribution,
-    }))
+    };
+    Ok(Some((provenance, login)))
 }
 
 /// The first version of a `PERSON` that carries a key.
@@ -176,12 +182,9 @@ fn named_committer(committer: &PartyProxy) -> Committer {
 /// its client identifier under its token issuer with no `external_ref`
 /// (`committer::bound::server_committer`), an administrator's committer
 /// references its `PERSON`, a declared migration is named by its committer
-/// name with no `external_ref`, and just-in-time creation is a
-/// `249|creation|` version with its description (`jit::description`) whose
-/// committer references the new `PERSON` itself.
+/// name with no `external_ref`.
 fn origin(
     introduced: &Introduced,
-    party: Uuid,
     input: &CheckInput,
     administrators: &BTreeSet<Uuid>,
 ) -> Option<Origin> {
@@ -211,18 +214,33 @@ fn origin(
         }
     }
     let referenced = external_ref.and_then(|id| id.parse::<Uuid>().ok());
-    let jit = introduced.change_type == change_type::CREATION
-        && introduced.description.as_deref().is_some_and(|text| {
-            input
-                .jit_issuers
-                .iter()
-                .any(|issuer| text == jit::description(issuer.expose()))
-        });
-    if person && jit && referenced == Some(party) {
-        return Some(Origin::Jit);
-    }
     if person && referenced.is_some_and(|party| administrators.contains(&party)) {
         return Some(Origin::Administrator);
     }
     None
+}
+
+/// The issuer of `input` whose first login created `party` in `introduced`:
+/// just-in-time creation is a `249|creation|` version with its description
+/// (`jit::description`) whose committer references the new `PERSON` itself.
+fn first_login<'i>(
+    introduced: &Introduced,
+    party: Uuid,
+    input: &'i CheckInput,
+) -> Option<&'i SecretUrl> {
+    let committer = &introduced.committer;
+    let itself = matches!(
+        committer,
+        PartyProxy::PartyIdentified(PartyIdentified::PartyIdentified(_))
+    ) && parts(committer)
+        .external_ref
+        .is_some_and(|id| id.parse::<Uuid>().ok() == Some(party));
+    if !itself || introduced.change_type != change_type::CREATION {
+        return None;
+    }
+    let description = introduced.description.as_deref()?;
+    input
+        .jit_issuers
+        .iter()
+        .find(|issuer| description == jit::description(issuer.expose()))
 }

@@ -13,7 +13,10 @@
 //! [`ADMIT_ASSURANCE`] or above.
 //! A grant names at least one issuer and one condition, or its commit is
 //! refused and a stored one is never honoured, so no grant admits every
-//! login of an issuer. Several grants in force admit a login when any one
+//! login of an issuer. An assurance level says how surely a person was
+//! identified and not what they are, so a grant that declares it alone admits
+//! only a login whose `fhirUser` names a professional
+//! ([`Admission::names_who`]). Several grants in force admit a login when any one
 //! does. No openEHR spec governs when a login creates a party, or gives a
 //! capability an authorization meaning: our own design.
 
@@ -107,20 +110,29 @@ impl Admission {
             roles: texts(credentials, ADMIT_ROLE)?,
             assurance,
         };
-        if admission.idp.is_empty()
-            && admission.groups.is_empty()
-            && admission.roles.is_empty()
-            && admission.assurance.is_none()
-        {
+        if !admission.names_who() && admission.assurance.is_none() {
             return Err(AdmissionRefused::NoCondition);
         }
         Ok(admission)
+    }
+
+    /// The token issuers whose logins it admits.
+    #[must_use]
+    pub fn issuers(&self) -> &[String] {
+        &self.issuers
     }
 
     /// Whether the grant admits logins of the token issuer `issuer`.
     #[must_use]
     pub fn names(&self, issuer: &str) -> bool {
         self.issuers.iter().any(|named| named == issuer.trim())
+    }
+
+    /// Whether the grant names who it admits: an identity provider, a group or
+    /// a role, and not an assurance level alone.
+    #[must_use]
+    pub fn names_who(&self) -> bool {
+        !(self.idp.is_empty() && self.groups.is_empty() && self.roles.is_empty())
     }
 
     /// The identity providers whose logins it admits; empty for any.
