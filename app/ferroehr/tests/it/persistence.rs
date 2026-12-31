@@ -205,6 +205,7 @@ async fn migrations_apply_cleanly_and_idempotently() {
             "pmir_question",
             "pmir_subscription",
             "pmir_suppression",
+            "pmir_waiting",
             "scim_contact_erasure",
             "scim_deactivation",
             "scim_group",

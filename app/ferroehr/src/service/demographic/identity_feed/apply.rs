@@ -151,6 +151,7 @@ type ClaimRow = (
     sqlx::types::Json<Vec<FeedEvent>>,
     jiff_sqlx::Timestamp,
     Option<String>,
+    Option<Uuid>,
 );
 
 /// A message claimed for apply.
@@ -165,6 +166,8 @@ pub(super) struct Claimed {
     before: Option<String>,
     /// Whether it was found by reading back.
     read_back: bool,
+    /// The [`super::waiting::Wait`] an administrator approved with it.
+    pub(super) approves: Option<Uuid>,
     sender: FeedSender,
     /// Its changes, in history order.
     pub(super) events: Vec<FeedEvent>,
@@ -177,7 +180,12 @@ pub(super) struct Claimed {
 impl Claimed {
     /// What the contribution it makes is described as.
     fn description(&self) -> String {
-        if self.read_back {
+        if self.approves.is_some() {
+            format!(
+                "An administrator's approval of what the Patient Identity Registry said: {}",
+                self.message_id
+            )
+        } else if self.read_back {
             format!(
                 "Found by reading back from the Patient Identity Registry (ITI-78): {}",
                 self.message_id
@@ -335,7 +343,7 @@ impl FerroEhrService {
                      WHERE state = 'received' ORDER BY sequence, part LIMIT 1) \
                    AND (m.leased_until IS NULL OR m.leased_until < now() OR m.leased_by = $1) \
                  RETURNING m.message_id, m.sequence, m.attempts, m.origin, m.issuer, m.client_id, m.events, \
-                   now(), m.reason",
+                   now(), m.reason, m.approves",
         )
         .bind(replica)
         .bind(LEASE_SECONDS)
@@ -343,8 +351,20 @@ impl FerroEhrService {
         .await
         .map_err(StorageError::from)?;
         Ok(row.map(
-            |(message_id, sequence, attempts, origin, issuer, client_id, events, at, before)| {
+            |(
+                message_id,
+                sequence,
+                attempts,
+                origin,
+                issuer,
+                client_id,
+                events,
+                at,
+                before,
+                approves,
+            )| {
                 Claimed {
+                    approves,
                     message_id,
                     sequence,
                     attempts,
@@ -443,7 +463,11 @@ impl FerroEhrService {
         message: &Claimed,
         registry: &Subscription,
     ) -> Result<(), ApplyError> {
-        let Some((events, holders)) = self.pmir_confirmed(registry, &message.events).await? else {
+        let confirmed = match message.approves {
+            Some(_) => self.pmir_approval_states(registry, &message.events).await?,
+            None => self.pmir_confirmed(registry, &message.events).await?,
+        };
+        let Some((events, holders)) = confirmed else {
             return Err(ApplyError::Refused(Refusal::Unanswered));
         };
         let mut concerned = identities(&message.events);
@@ -597,7 +621,7 @@ impl FerroEhrService {
         &self,
         tx: &mut sqlx::PgConnection,
         message: &Claimed,
-        (changes, fed): (Vec<change::Change>, Fed),
+        (changes, fed): (Vec<Change>, Fed),
     ) -> Result<(), ApplyError> {
         let description = message.description();
         let audit = self.audit_composed(change_type::MODIFICATION, &description);
@@ -722,6 +746,12 @@ async fn applier(service: Arc<FerroEhrService>, replica: Uuid, registry: Subscri
             tracing::warn!(
                 error = %crate::error::ErrorChain::new(&error),
                 "the refused ITI-93 messages could not be counted"
+            );
+        }
+        if let Err(error) = service.pmir_waiting_count().await {
+            tracing::warn!(
+                error = %crate::error::ErrorChain::new(&error),
+                "what waits for an administrator could not be counted"
             );
         }
         let _woken = listened.notified_after(seen, IDLE).await;

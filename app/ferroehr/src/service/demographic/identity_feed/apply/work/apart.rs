@@ -13,7 +13,7 @@ use sqlx::PgConnection;
 
 use super::super::super::body::{SubjectRef, declares, named};
 use super::super::super::{ChangeKind, FeedEvent, Refusal, owner};
-use super::super::super::{plan, question};
+use super::super::super::{plan, question, waiting};
 use super::super::ApplyError;
 use super::Work;
 
@@ -31,6 +31,9 @@ impl Work<'_> {
         tx: &mut PgConnection,
         told: &[FeedEvent],
     ) -> Result<(), ApplyError> {
+        if let Some(id) = self.message.approves {
+            self.approved = waiting::by_id(tx, id).await?;
+        }
         self.held = question::hold(tx, told).await?;
         self.give_up(tx).await?;
         self.undoings(tx).await?;
@@ -67,6 +70,14 @@ impl Work<'_> {
                     .is_some_and(|known| known.merged_into.is_some())
             {
                 self.unmerge(tx, &event.id).await?;
+            }
+            // NOTE: our own design (#8867), a merge that waits moved nothing, so its undoing takes it
+            // off the list and no more.
+            let survivor = waiting::survivor_of(tx, &event.id).await?;
+            let elsewhere =
+                event.kind == ChangeKind::Merge && event.replaced_by.as_ref() != survivor.as_ref();
+            if survivor.is_some() && (undoes || elsewhere || event.kind == ChangeKind::Delete) {
+                waiting::end_merge(tx, &event.id).await?;
             }
         }
         Ok(())

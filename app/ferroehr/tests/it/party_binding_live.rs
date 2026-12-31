@@ -607,6 +607,7 @@ async fn before_erased_person(pool: &sqlx::PgPool) {
         concat!(
             "DROP TRIGGER pmir_identity_forgotten ON pmir_identity; \
              DROP TRIGGER pmir_number_claim_forgotten ON pmir_identity; \
+             DROP TRIGGER pmir_waiting_forgotten ON pmir_identity; \
              DROP TRIGGER pmir_identity_erased ON pmir_identity; \
              DROP TRIGGER head_follows_a_version ON vo_head; \
              DROP FUNCTION head_follows_a_version(), pmir_forget(uuid[]), \

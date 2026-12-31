@@ -250,19 +250,20 @@ async fn a_patient_with_a_sign_in_stops_nobody_else_of_the_load() {
     turns(&svc).await;
 
     assert_refused(&svc, &[]).await;
-    assert_eq!(
-        trc(&svc, NATIONAL, "NAT-EVA").await.len(),
-        0,
-        "no record names them yet"
-    );
     assert_worked_in(&db, &others).await;
     let keys: Vec<String> = sqlx::query_scalar(
-        "SELECT value FROM party.binding_patient_identifier WHERE issuer = 'https://login.example'",
+        "SELECT b.identifier_type || ' ' || b.value FROM party.binding_patient_identifier b \
+         WHERE b.holder_id = (SELECT o.holder_id FROM party.binding_patient_identifier o \
+           WHERE o.issuer = 'https://login.example') ORDER BY b.identifier_type COLLATE \"C\" DESC",
     )
     .fetch_all(&db.pool())
     .await
-    .expect("the sign-ins read");
-    assert_eq!(keys, ["sub-1"], "the sign-in stays");
+    .expect("the identifiers read");
+    assert_eq!(
+        keys,
+        ["login sub-1", "NI NAT-EVA"],
+        "the sign-in as it was, and the number beside it"
+    );
 }
 
 /// Runs what the migration does with the messages an earlier release refused.

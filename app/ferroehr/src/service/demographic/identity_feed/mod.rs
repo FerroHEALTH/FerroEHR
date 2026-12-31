@@ -66,6 +66,7 @@
 //! here is our own design.
 
 pub mod apply;
+pub mod approval;
 pub mod config;
 pub mod health;
 pub mod in_doubt;
@@ -85,6 +86,7 @@ mod holders;
 mod owner;
 mod plan;
 mod question;
+mod waiting;
 
 use std::fmt;
 
@@ -108,6 +110,18 @@ impl crate::service::FerroEhrService {
                 .collect(),
         );
         self
+    }
+
+    /// The domains whose configured `DV_IDENTIFIER` type is that of a sign-in at the
+    /// patient identifier path, sorted: the feed writes no number of theirs.
+    #[must_use]
+    pub fn pmir_sign_in_domains(&self) -> std::collections::BTreeSet<&str> {
+        let types = self.binding.sign_in_types();
+        self.pmir_domains
+            .iter()
+            .filter(|(_, kind)| types.contains(kind))
+            .map(|(domain, _)| domain.as_str())
+            .collect()
     }
 }
 
@@ -135,6 +149,9 @@ pub(crate) enum ChangeKind {
     Merge,
     /// No change: the Registry had no answer when it was read back (ITI-78).
     Unanswered,
+    /// No change: an administrator approved what waits for the patient, and the Registry
+    /// is asked what it states of them.
+    Approved,
 }
 
 /// One business identifier: its assigning authority and its value.

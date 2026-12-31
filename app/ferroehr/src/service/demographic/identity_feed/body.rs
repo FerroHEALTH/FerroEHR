@@ -408,7 +408,7 @@ mod tests {
             !differs(&of(&[own.clone(), number], None), &[], true),
             "no sign-in"
         );
-        let bare = of(&[login.clone()], None);
+        let bare = of(std::slice::from_ref(&login), None);
         assert!(!differs(&bare, &[], true), "no record subject");
         assert!(differs(
             &bare,

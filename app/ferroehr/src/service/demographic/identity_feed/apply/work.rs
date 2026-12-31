@@ -29,6 +29,7 @@ use super::super::owner::{self, Announced};
 use super::super::plan::{self, Row};
 use super::super::question::{self, Placed};
 use super::super::receive::Origin;
+use super::super::waiting::{self, Wait};
 use super::super::{ChangeKind, FeedEvent, Identifier, LeftOut, Refusal};
 use super::{ApplyError, Claimed};
 use crate::db::acquire::acquire;
@@ -88,6 +89,12 @@ pub(super) struct Work<'a> {
     nobodys: BTreeSet<Uuid>,
     /// What the message says that the feed may not write.
     left_out: BTreeSet<LeftOut>,
+    /// The protected `PERSON`s that keep a pseudonym the Registry says is another's.
+    astray: BTreeSet<Uuid>,
+    /// What an administrator approved, in a message that is an approval.
+    approved: Option<Wait>,
+    /// The pseudonyms the patient announced here waits for.
+    waits: Vec<SubjectRef>,
     /// What the commit may write on a protected `PERSON` beside numbers.
     fed: Fed,
     /// The numbers this apply took off a `PERSON`, each with the patient who had it once the
@@ -114,6 +121,9 @@ impl<'a> Work<'a> {
             claims: BTreeSet::new(),
             nobodys: BTreeSet::new(),
             left_out: BTreeSet::new(),
+            astray: BTreeSet::new(),
+            approved: None,
+            waits: Vec::new(),
             fed: Fed::default(),
             given_up: BTreeSet::new(),
         }
@@ -179,7 +189,9 @@ impl Work<'_> {
         }
         match event.kind {
             ChangeKind::Merge => self.merge(tx, event).await,
-            ChangeKind::Unanswered => Err(ApplyError::Refused(Refusal::Unanswered)),
+            ChangeKind::Unanswered | ChangeKind::Approved => {
+                Err(ApplyError::Refused(Refusal::Unanswered))
+            }
             ChangeKind::Create | ChangeKind::Update | ChangeKind::Delete => {
                 let known = plan::identity(tx, &event.id).await?;
                 if let Some(survivor) = known.as_ref().and_then(|k| k.merged_into.clone()) {
@@ -188,6 +200,12 @@ impl Work<'_> {
                         (Some(true), None) => self.unmerge(tx, &event.id).await?,
                         _ => return Err(ApplyError::Refused(Refusal::MergedStateMissing)),
                     }
+                }
+                if waiting::is_restated(tx, event).await? {
+                    return Ok(());
+                }
+                if waiting::survivor_of(tx, &event.id).await?.is_some() {
+                    return Err(ApplyError::Refused(Refusal::MergedStateMissing));
                 }
                 self.announce(tx, event).await
             }
@@ -297,7 +315,9 @@ impl Work<'_> {
 
     /// What this apply left out for the feed may not write it.
     pub(super) fn left_out(&self) -> Vec<&'static str> {
-        self.left_out.iter().map(|kind| kind.code()).collect()
+        let astray = (!self.astray.is_empty()).then_some(LeftOut::Pseudonym);
+        let kinds = self.left_out.iter().copied().chain(astray);
+        kinds.map(LeftOut::code).collect()
     }
 
     /// Whether `person` is a policy party, which only an administrator writes: what the
@@ -402,11 +422,16 @@ impl Work<'_> {
         if let (Some(from), Some(to)) = (merged, survivor_person)
             && from != to
         {
+            let pair = [(event.id.as_str(), from), (survivor.as_str(), to)];
+            if self.merge_waits(tx, pair).await? {
+                return Ok(());
+            }
             let Some(moved) = self.bring(tx, from, to).await? else {
                 return Ok(());
             };
             subjects = moved;
         }
+        waiting::end_merge(tx, &event.id).await?;
         let own = self.own_subjects(survivor_person, &subjects).await?;
         Self::bind(tx, &survivor, survivor_person, None).await?;
         Self::bind(tx, &event.id, merged, Some(&survivor)).await?;
@@ -434,6 +459,37 @@ impl Work<'_> {
         Ok(())
     }
 
+    /// Whether the merge of the first of `pair` into the second, each with their `PERSON`,
+    /// waits for an administrator: one of the two has a sign-in or a representation, and
+    /// nobody approved it. Both are bound to their own `PERSON` then, and nothing moves.
+    async fn merge_waits(
+        &mut self,
+        tx: &mut PgConnection,
+        pair: [(&str, Uuid); 2],
+    ) -> Result<bool, ApplyError> {
+        let [merged, survivor] = pair;
+        let persons = [merged.1, survivor.1];
+        if self
+            .approved
+            .as_ref()
+            .is_some_and(|wait| wait.is_merge(merged, survivor))
+            || !waiting::is_protected(tx, &persons).await?
+            || self.is_policy_party(tx, merged.1).await?
+            || self.is_policy_party(tx, survivor.1).await?
+        {
+            return Ok(false);
+        }
+        for (pix, person) in pair {
+            Self::bind(tx, pix, Some(person), None).await?;
+        }
+        waiting::keep_merge(tx, &self.message.message_id, merged, survivor).await?;
+        tracing::warn!(
+            "a merge of the patient identity feed waits for an administrator, since a PERSON of it \
+             has a sign-in or a representation: see `ferroehr pmir list`"
+        );
+        Ok(true)
+    }
+
     /// Moves the record subjects the `PERSON` `from` of a merged patient declares onto `to`,
     /// the survivor's, but for one both declare; `None` when either is a policy party, which
     /// takes no part in a merge of the feed.
@@ -455,6 +511,13 @@ impl Work<'_> {
             .await?
             .map_or_default(|person| body::record_subjects(&person.body));
         subjects.retain(|subject| !named(&own, subject));
+        if self
+            .approved
+            .as_ref()
+            .is_some_and(|wait| wait.person_id == from && wait.survivor_person == Some(to))
+        {
+            self.may_move([from, to], &subjects);
+        }
         self.rehome(from, to, &subjects, &subjects).await?;
         self.withhold(tx, (from, to), &subjects).await?;
         Ok(Some(subjects))
@@ -509,6 +572,13 @@ impl Work<'_> {
         }
         for pseudonym in pseudonyms {
             self.declare(tx, holder, event, pseudonym).await?;
+        }
+        let waits = std::mem::take(&mut self.waits);
+        // NOTE: our own design (#8867), a Registry may send the pseudonyms in the feed alone, so an
+        // answer without one leaves what waits as it is.
+        if event.kind == ChangeKind::Delete || !pseudonyms.is_empty() {
+            let patient = (event.id.as_str(), holder);
+            waiting::keep_pseudonyms(tx, &self.message.message_id, patient, &waits).await?;
         }
         let announced: &[Identifier] = match event.kind {
             ChangeKind::Delete => &[],

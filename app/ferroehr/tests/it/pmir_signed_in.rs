@@ -20,10 +20,14 @@ use ferroehr::service::demographic::identity_feed::apply::Applied;
 use ferroehr::service::demographic::types::PartyKind;
 
 /// The issuer of the sign-ins.
-const LOGIN: &str = "https://login.example";
+pub(crate) const LOGIN: &str = "https://login.example";
 
 /// The `PERSON` of `one` with `identifiers`, as an administrator writes it.
-async fn person(svc: &FerroEhrService, one: &Patient, identifiers: &[(&str, &str, &str)]) -> Uuid {
+pub(crate) async fn person(
+    svc: &FerroEhrService,
+    one: &Patient,
+    identifiers: &[(&str, &str, &str)],
+) -> Uuid {
     let identifiers: Vec<_> = identifiers
         .iter()
         .map(|(issuer, id, kind)| identifier(issuer, id, kind))
@@ -37,10 +41,10 @@ async fn person(svc: &FerroEhrService, one: &Patient, identifiers: &[(&str, &str
 }
 
 /// The identifiers `person` carries, as `type value`, sorted.
-async fn carries(db: &testkit::TestDb, person: Uuid) -> Vec<String> {
+pub(crate) async fn carries(db: &testkit::TestDb, person: Uuid) -> Vec<String> {
     sqlx::query_scalar(
         "SELECT identifier_type || ' ' || value FROM party.binding_patient_identifier \
-         WHERE holder_id = $1 ORDER BY 1 COLLATE \"C\"",
+         WHERE holder_id = $1 ORDER BY (identifier_type || ' ' || value) COLLATE \"C\"",
     )
     .bind(person)
     .fetch_all(&db.pool())
@@ -49,7 +53,7 @@ async fn carries(db: &testkit::TestDb, person: Uuid) -> Vec<String> {
 }
 
 /// What the applier makes of `notices`, received as `id`, and the reasons listed after it.
-async fn worked_in(svc: &FerroEhrService, id: &str, notices: &[Notice]) -> Vec<String> {
+pub(crate) async fn worked_in(svc: &FerroEhrService, id: &str, notices: &[Notice]) -> Vec<String> {
     receive(svc, id, notices).await;
     while apply(svc).await.is_some() {}
     list(svc).await.into_iter().map(|one| one.reason).collect()

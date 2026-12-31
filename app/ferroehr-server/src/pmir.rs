@@ -55,7 +55,8 @@ pub enum FeedCmd {
     /// Print the refused messages still to retry or settle, oldest first, as
     /// JSON: each with its refusal code, receipt and refusal time, attempts,
     /// the Registry's identities it names and the `PERSON`s it keeps split,
-    /// as counts. No identifier value is printed.
+    /// as counts, and what of it was left out. `waiting` lists the merges and
+    /// pseudonyms that wait for `approve`. No identifier value is printed.
     List {
         /// The operator the access records name.
         #[arg(long, value_name = "NAME")]
@@ -69,6 +70,21 @@ pub enum FeedCmd {
         /// The message's `MessageHeader.id`.
         message_id: String,
         /// The operator the access record names.
+        #[arg(long, value_name = "NAME")]
+        operator: String,
+    },
+    /// Approve a merge or a pseudonym that waits because a `PERSON` of it has a sign-in
+    /// or a representation. Without `--yes` it prints both `PERSON`s, the records
+    /// concerned, whom the approval opens them for and closes them to, and what holds
+    /// until then, and approves nothing. With `--yes` a running replica asks the Registry
+    /// once more and works it in.
+    Approve {
+        /// The `id` under `waiting` in `list`.
+        id: uuid::Uuid,
+        /// Approve it.
+        #[arg(long)]
+        yes: bool,
+        /// The operator the approval and the access record name.
         #[arg(long, value_name = "NAME")]
         operator: String,
     },
@@ -132,6 +148,14 @@ pub(crate) fn start(
         .context("[pix] needs [server] public_base_url")?;
     let subscription = Subscription::new(pix, &root.at(FEED_PATH))
         .context("building the ITI-94 subscriber of [pix.endpoint]")?;
+    // NOTE: our own design (#8867), the server starts all the same: the other domains are worked in.
+    for domain in service.pmir_sign_in_domains() {
+        tracing::warn!(
+            domain,
+            "[[pix.identifier_domain]] gives this domain the DV_IDENTIFIER type of a sign-in \
+             ([authz.party_binding]), so no number of it is written: give one of them another type"
+        );
+    }
     service.spawn_pmir_applier(uuid::Uuid::now_v7(), subscription.clone());
     tokio::spawn(read_back(Arc::clone(service), subscription.clone()));
     tokio::spawn(keep_subscribed(Arc::clone(service), subscription));
@@ -194,6 +218,7 @@ pub async fn run(
 async fn act(service: &FerroEhrService, cmd: &FeedCmd) -> anyhow::Result<String> {
     let (FeedCmd::List { operator }
     | FeedCmd::ReadBack { operator }
+    | FeedCmd::Approve { operator, .. }
     | FeedCmd::Retry { operator, .. }
     | FeedCmd::Settle { operator, .. }) = cmd;
     anyhow::ensure!(!operator.trim().is_empty(), "--operator names the operator");
@@ -209,6 +234,14 @@ async fn act(service: &FerroEhrService, cmd: &FeedCmd) -> anyhow::Result<String>
                 FeedCmd::Retry { message_id, .. } => {
                     let retried = service.pmir_retry(message_id).await.context("retrying")?;
                     Ok(serde_json::to_string_pretty(&retried)?)
+                }
+                FeedCmd::Approve { id, yes: false, .. } => {
+                    let waiting = service.pmir_waiting_one(*id).await.context("reading")?;
+                    Ok(serde_json::to_string_pretty(&waiting)?)
+                }
+                FeedCmd::Approve { id, yes: true, .. } => {
+                    let approved = service.pmir_approve(*id).await.context("approving")?;
+                    Ok(serde_json::to_string_pretty(&approved)?)
                 }
                 FeedCmd::ReadBack { .. } => {
                     let standing = service.pmir_read_back().await.context("reading back")?;

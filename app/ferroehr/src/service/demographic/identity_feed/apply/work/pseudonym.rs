@@ -27,8 +27,8 @@ use uuid::Uuid;
 use super::super::super::body::{self, SubjectRef, named};
 use super::super::super::owner::{self, Announced};
 use super::super::super::plan;
-use super::super::super::question;
 use super::super::super::{ChangeKind, FeedEvent, Identifier, Refusal};
+use super::super::super::{question, waiting};
 use super::super::ApplyError;
 use super::{Base, Person, Work};
 use crate::templates::identity::canonical_key;
@@ -46,6 +46,8 @@ enum Whose {
     Own,
     /// Of an identity the same message merges into it.
     Merging,
+    /// Of an identity that waits to be merged into it.
+    Waiting,
     /// Of an identity that stands merged into it.
     Merged,
     /// Of an identity it was merged into until this message, when it had no
@@ -159,6 +161,8 @@ impl Work<'_> {
             Whose::Merged
         } else if merging == Some(owner.as_str()) || self.message.events.iter().any(merges_here) {
             Whose::Merging
+        } else if waiting::survivor_of(tx, &owner).await?.as_deref() == Some(pix) {
+            Whose::Waiting
         } else {
             Whose::Anothers
         })
@@ -288,11 +292,13 @@ impl Work<'_> {
 
     /// Takes each pseudonym whose patient the Registry changed, as it is held, off every
     /// `PERSON` that declares it by now and is not its patient's, and out of the merges
-    /// that stand, whose undoing would give it back.
+    /// that stand, whose undoing would give it back. A `PERSON` with a sign-in or a
+    /// representation keeps it, split, for an administrator.
     ///
     /// # Errors
     /// A failure of the reads.
     pub(super) async fn give_up(&mut self, tx: &mut PgConnection) -> Result<(), ApplyError> {
+        self.astray.clear();
         for one in self.held.clone() {
             let subject = std::slice::from_ref(&one.subject);
             let declarers: Vec<Uuid> = self
@@ -301,6 +307,10 @@ impl Work<'_> {
                 .into_iter()
                 .collect();
             for declarer in plan::declared_astray(tx, &one, &declarers).await? {
+                if waiting::is_protected(tx, &[declarer]).await? {
+                    self.astray.insert(declarer);
+                    continue;
+                }
                 self.take_off(declarer, subject).await?;
                 if let Some(person) = self.person(declarer).await? {
                     person.removes = true;
@@ -425,6 +435,12 @@ impl Work<'_> {
             (None, _) => {
                 let brought = plan::moved_into(tx, pix).await?.standing;
                 self.unclaimed(holder, event, &brought).await?;
+                if self
+                    .pseudonym_waits(tx, (pix, holder), None, pseudonym)
+                    .await?
+                {
+                    return Ok(());
+                }
                 return self.put(holder, pseudonym).await;
             }
             (Some(declarer), None) => declarer,
@@ -432,19 +448,52 @@ impl Work<'_> {
         };
         let subject = [reference(pseudonym)];
         match self.whose(tx, declarer, pix, None).await? {
-            Whose::Merging => Ok(()),
+            Whose::Merging | Whose::Waiting => Ok(()),
             Whose::Survivors => {
                 self.may_move([declarer, holder], &subject);
                 self.rehome(declarer, holder, &subject, &subject).await?;
                 self.forget(tx, pix, &subject).await
             }
             Whose::Merged => {
+                if self
+                    .pseudonym_waits(tx, (pix, holder), Some(declarer), pseudonym)
+                    .await?
+                {
+                    return Ok(());
+                }
                 self.rehome(declarer, holder, &subject, &subject).await?;
                 self.withhold(tx, (declarer, holder), &subject).await?;
                 Self::remember(tx, declarer, holder, &subject).await
             }
             Whose::Nobodys | Whose::Own | Whose::Anothers => Err(held_at("declared-elsewhere")),
         }
+    }
+
+    /// Whether `pseudonym`, which `declarer` declares by now, waits for an administrator
+    /// before the `PERSON` of `patient` does: one of the two has a sign-in or a
+    /// representation, and nobody approved it.
+    async fn pseudonym_waits(
+        &mut self,
+        tx: &mut PgConnection,
+        patient: (&str, Uuid),
+        declarer: Option<Uuid>,
+        pseudonym: &Identifier,
+    ) -> Result<bool, ApplyError> {
+        let subject = reference(pseudonym);
+        let from = declarer.unwrap_or(patient.1);
+        if self
+            .approved
+            .as_ref()
+            .is_some_and(|wait| wait.is_pseudonym(patient, &subject))
+        {
+            self.may_move([from, patient.1], &[subject]);
+            return Ok(false);
+        }
+        let waits = waiting::is_protected(tx, &[from, patient.1]).await?;
+        if waits {
+            self.waits.push(subject);
+        }
+        Ok(waits)
     }
 
     /// Takes `subjects`, which go back to the identity `pix`, off the standing

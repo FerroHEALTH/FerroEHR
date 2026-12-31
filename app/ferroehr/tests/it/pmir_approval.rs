@@ -1,0 +1,196 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! An administrator's decision on what waits of the identity feed (#8867): what they are
+//! told before it, what the approval moves, and that nothing else approves. PMIR 1.6.0
+//! §2:3.93.4.1.3 leaves the Consumer's handling to its capabilities: our own design.
+
+use uuid::Uuid;
+
+use crate::patient_index::{NATIONAL, sorted};
+use crate::pmir_apart::opens;
+use crate::pmir_operator::{list, operator, retry};
+use crate::pmir_person::{Patient, consumer, states};
+use crate::pmir_refusals::apply;
+use crate::pmir_registry::decided;
+use crate::pmir_signed_in::{carries, person, worked_in};
+use crate::pmir_waiting::{Held, Pair, waiting};
+use ferroehr::error::ServiceError;
+use ferroehr::service::FerroEhrService;
+use ferroehr::service::demographic::identity_feed::apply::Applied;
+use ferroehr::service::demographic::identity_feed::approval::Waiting;
+use ferroehr::service::demographic::identity_feed::config::IdentifierDomain;
+use ferroehr::versioning::committer::with_committer;
+
+/// What waits, as the administrator reads it.
+async fn told(svc: &FerroEhrService) -> Vec<Waiting> {
+    with_committer(Some(operator()), svc.pmir_refused())
+        .await
+        .expect("the list reads")
+        .waiting
+}
+
+/// The administrator approves the one thing that waits; the message it is worked in as.
+async fn approved(svc: &FerroEhrService) -> String {
+    let [one] = &told(svc).await[..] else {
+        panic!("one thing waits");
+    };
+    with_committer(Some(operator()), svc.pmir_approve(one.id))
+        .await
+        .expect("the approval is stored")
+        .message_id
+}
+
+#[tokio::test]
+async fn an_approved_merge_moves_and_its_undoing_needs_nobody() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let pair = Pair::known(&db, &svc, (Held::SignIn, Held::SignIn)).await;
+    worked_in(&svc, "merge", &pair.merge(&["NAT-EVA", "NAT-BEN"])).await;
+
+    let message = approved(&svc).await;
+    assert_eq!(apply(&svc).await, Some(Applied::Applied(message.clone())));
+
+    pair.assert_merged(&db, &svc).await;
+    assert_eq!(waiting(&db).await, 0);
+    let by: Option<String> =
+        sqlx::query_scalar("SELECT decided_by FROM party.pmir_message WHERE message_id = $1")
+            .bind(&message)
+            .fetch_one(&db.pool())
+            .await
+            .expect("the approval reads");
+    assert_eq!(by, Some(operator().subject), "who approved it is kept");
+
+    let listed = worked_in(&svc, "undone", &pair.apart()).await;
+    pair.assert_apart(&db, &svc).await;
+    assert_eq!(listed, Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn the_administrator_is_told_whom_it_opens_a_record_for_and_whom_it_closes_one_to() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let pair = Pair::known(&db, &svc, (Held::Represented, Held::SignIn)).await;
+    worked_in(&svc, "merge", &pair.merge(&["NAT-EVA", "NAT-BEN"])).await;
+
+    let [one] = &told(&svc).await[..] else {
+        panic!("one merge waits");
+    };
+
+    assert_eq!(one.reason, "merge-waits");
+    assert_eq!(one.message_id, "merge");
+    assert_eq!(one.patient.person, pair.ben_person);
+    assert!(one.patient.signs_in);
+    let survivor = one.survivor.as_ref().expect("the survivor");
+    assert_eq!(survivor.person, pair.eva_person);
+    assert_eq!(survivor.represented_by.len(), 1);
+    assert_eq!(one.ehr_ids, [pair.ben.ehr], "the record that moves");
+    let representative = survivor.represented_by[0].to_string();
+    assert!(one.after_approval[0].contains(&representative), "opens");
+    let ben = pair.ben_person.to_string();
+    assert!(one.after_approval[1].contains(&ben), "closes");
+    let text = serde_json::to_string(one).expect("the entry writes");
+    for secret in ["NAT-EVA", "NAT-BEN", &pair.ben.pseudonym] {
+        assert!(!text.contains(secret), "an identifier in {text}");
+    }
+    pair.assert_apart(&db, &svc).await;
+    assert_eq!(waiting(&db).await, 1, "reading it approves nothing");
+}
+
+#[tokio::test]
+async fn a_retry_approves_nothing() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let pair = Pair::known(&db, &svc, (Held::Nothing, Held::SignIn)).await;
+    worked_in(&svc, "merge", &pair.merge(&["NAT-EVA", "NAT-BEN"])).await;
+
+    let refused = retry(&svc, "merge").await;
+
+    assert!(
+        matches!(refused, Err(ServiceError::Conflict(_))),
+        "{refused:?}"
+    );
+    pair.assert_apart(&db, &svc).await;
+    assert_eq!(waiting(&db).await, 1);
+}
+
+#[tokio::test]
+async fn an_approval_moves_nothing_once_the_registry_states_the_two_apart() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let pair = Pair::known(&db, &svc, (Held::SignIn, Held::Nothing)).await;
+    worked_in(&svc, "merge", &pair.merge(&["NAT-EVA", "NAT-BEN"])).await;
+    let message = approved(&svc).await;
+    decided(&pair.apart());
+
+    assert_eq!(apply(&svc).await, Some(Applied::Applied(message)));
+
+    pair.assert_apart(&db, &svc).await;
+    assert_eq!(waiting(&db).await, 0);
+}
+
+#[tokio::test]
+async fn an_approval_is_given_once() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let pair = Pair::known(&db, &svc, (Held::SignIn, Held::Nothing)).await;
+    worked_in(&svc, "merge", &pair.merge(&["NAT-EVA", "NAT-BEN"])).await;
+    let id: Uuid = told(&svc).await[0].id;
+    approved(&svc).await;
+
+    let again = with_committer(Some(operator()), svc.pmir_approve(id)).await;
+
+    assert!(matches!(again, Err(ServiceError::Conflict(_))), "{again:?}");
+}
+
+#[tokio::test]
+async fn an_approved_pseudonym_opens_the_record_it_names() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let pair = Pair::known(&db, &svc, (Held::SignIn, Held::Nothing)).await;
+    let other = Patient::registered(&svc).await;
+    let own = [pair.eva.pseudonym.as_str(), other.pseudonym.as_str()];
+    let notice = states(&pair.eva.pix, &["NAT-EVA"], &own);
+    worked_in(&svc, "second", &[notice]).await;
+    let [one] = &told(&svc).await[..] else {
+        panic!("one pseudonym waits");
+    };
+    assert_eq!(one.reason, "pseudonym-waits");
+    assert_eq!(one.ehr_ids, [other.ehr]);
+    assert_eq!(opens(&svc, "NAT-EVA").await, [pair.eva.ehr], "before");
+
+    let message = approved(&svc).await;
+    assert_eq!(apply(&svc).await, Some(Applied::Applied(message)));
+
+    assert_eq!(
+        opens(&svc, "NAT-EVA").await,
+        sorted(vec![pair.eva.ehr, other.ehr])
+    );
+    assert_eq!(waiting(&db).await, 0);
+}
+
+#[tokio::test]
+async fn a_domain_with_the_type_of_a_sign_in_is_named_and_none_of_its_numbers_written() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db)
+        .await
+        .with_pmir_identifier_domains(&[IdentifierDomain {
+            system: NATIONAL.to_owned(),
+            identifier_type: "login".to_owned(),
+        }]);
+    let eva = Patient::registered(&svc).await;
+    let own = person(&svc, &eva, &[]).await;
+
+    let listed = worked_in(
+        &svc,
+        "first",
+        &[states(&eva.pix, &["NAT-1"], &[&eva.pseudonym])],
+    )
+    .await;
+
+    assert_eq!(listed, ["protected-person"]);
+    assert_eq!(list(&svc).await[0].left_out, ["sign-in"]);
+    assert_eq!(carries(&db, own).await, Vec::<String>::new());
+    let named: Vec<&str> = svc.pmir_sign_in_domains().into_iter().collect();
+    assert_eq!(named, [NATIONAL], "what the start warns of");
+}

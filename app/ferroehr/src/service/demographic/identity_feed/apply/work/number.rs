@@ -15,7 +15,9 @@ use uuid::Uuid;
 use super::super::super::number::{self, Claim};
 use super::super::super::owner::stands_for;
 use super::super::super::plan::Row;
-use super::super::super::{ChangeKind, FeedEvent, Identifier, LeftOut, Refusal, body, owner, plan};
+use super::super::super::{
+    ChangeKind, FeedEvent, Identifier, LeftOut, Refusal, body, owner, plan, waiting,
+};
 use super::super::ApplyError;
 use super::Work;
 use crate::party_binding::grants::caller::patient::CarriedRow;
@@ -27,6 +29,8 @@ enum Hold {
     GivesUp(String),
     /// Its patient keeps it.
     Keeps,
+    /// Its patient waits to be merged into this one, and keeps it until then.
+    Waits,
     /// The `PERSON` is of nobody the Registry named.
     Nobodys,
 }
@@ -38,6 +42,8 @@ enum Whose {
     Theirs,
     /// Another patient has it, or the Registry states it for one as well.
     Anothers,
+    /// The `PERSON` of a patient who waits to be merged into this one carries it.
+    Waits,
     /// A `PERSON` of nobody the Registry named carries it.
     Nobodys,
 }
@@ -77,7 +83,7 @@ impl Work<'_> {
             return Err(ApplyError::Refused(Refusal::NoHolder));
         }
         let whose = self.whose_number(tx, &rows, pix, identifier).await?;
-        if whose == Whose::Nobodys {
+        if matches!(whose, Whose::Nobodys | Whose::Waits) {
             return Ok(());
         }
         let Some(identifier_type) = self.type_of(tx, &rows, identifier).await? else {
@@ -136,7 +142,7 @@ impl Work<'_> {
             let rows = self.rows(tx, identifier).await?;
             let waits = match self.whose_number(tx, &rows, &event.id, identifier).await? {
                 Whose::Anothers => true,
-                Whose::Nobodys => false,
+                Whose::Nobodys | Whose::Waits => false,
                 Whose::Theirs => {
                     !self.others_stated(&event.id, identifier).is_empty()
                         || number::claimed_type(tx, identifier).await?.is_some()
@@ -175,7 +181,7 @@ impl Work<'_> {
                 whose = Whose::Nobodys;
                 continue;
             }
-            match self.hold(tx, row.holder, identifier).await? {
+            match self.hold(tx, row.holder, pix, identifier).await? {
                 Hold::GivesUp(patient) => {
                     self.remove(row.holder, named(row)).await?;
                     self.given_up.insert((
@@ -185,7 +191,8 @@ impl Work<'_> {
                     ));
                 }
                 Hold::Keeps if whose == Whose::Theirs => whose = Whose::Anothers,
-                Hold::Keeps => {}
+                Hold::Waits if whose == Whose::Theirs => whose = Whose::Waits,
+                Hold::Keeps | Hold::Waits => {}
                 Hold::Nobodys => {
                     self.nobodys.insert(row.holder);
                     whose = Whose::Nobodys;
@@ -294,32 +301,56 @@ impl Work<'_> {
         Ok(())
     }
 
-    /// The `PERSON`s of nobody the Registry named that carry a number the message
-    /// announces, which it leaves as they are.
+    /// The `PERSON`s this message leaves as they are, whose splits stay: of nobody the
+    /// Registry named with a number it announces, or with a sign-in and a pseudonym it says
+    /// is another's.
     pub(in super::super) fn untouched(&self) -> Vec<Uuid> {
-        self.nobodys.iter().copied().collect()
+        self.nobodys.union(&self.astray).copied().collect()
     }
 
     /// What becomes of `identifier` on the `PERSON` `from`: its identity gives it up when
-    /// it is merged, merged here, deleted, or announced without it.
+    /// it is merged, merged here, deleted, or announced without it. One that waits to be
+    /// merged into `pix` keeps it, and one that waits for another gives it up when that
+    /// one is announced without it.
     async fn hold(
         &self,
         tx: &mut PgConnection,
         from: Uuid,
+        pix: &str,
         identifier: &Identifier,
     ) -> Result<Hold, ApplyError> {
         let Some(patient) = owner::patient(tx, from).await? else {
             return Ok(Hold::Nobodys);
         };
-        let Some(pix) = plan::identity_of(tx, from).await? else {
+        let Some(own) = plan::identity_of(tx, from).await? else {
             return Ok(Hold::Nobodys);
         };
-        let merged = plan::identity(tx, &pix)
+        let survivor = waiting::survivor_of(tx, &own).await?;
+        if survivor.as_deref() == Some(pix) {
+            return Ok(Hold::Waits);
+        }
+        let merged = plan::identity(tx, &own)
             .await?
             .is_some_and(|identity| identity.merged_into.is_some());
+        // NOTE: our own design (#8867), the merge may be worked in after its survivor is announced.
+        let merges_here = |event: &FeedEvent| {
+            event.kind == ChangeKind::Merge
+                && event.id == own
+                && event.replaced_by.as_deref() == Some(pix)
+        };
+        if !merged && self.message.events.iter().any(merges_here) {
+            let to = plan::identity(tx, pix)
+                .await?
+                .and_then(|known| known.person);
+            let pair: Vec<Uuid> = std::iter::once(from).chain(to).collect();
+            if waiting::is_protected(tx, &pair).await? {
+                return Ok(Hold::Waits);
+            }
+        }
+        let speaks = survivor.as_ref().unwrap_or(&own);
         let gives_up = merged
             || self.message.events.iter().any(|event| {
-                event.id == pix
+                event.id == *speaks
                     && (matches!(event.kind, ChangeKind::Merge | ChangeKind::Delete)
                         || !event.identifiers.contains(identifier))
             });
