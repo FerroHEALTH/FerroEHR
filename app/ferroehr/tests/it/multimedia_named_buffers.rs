@@ -17,6 +17,7 @@ use serde_json::Value;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::version_update::WriteRequest;
 use ferroehr::storage::blob_ref::NAMING_OBJECTS;
+use openehr_rm::prelude::Composition;
 
 use crate::fixtures::{composition, create_ehr};
 use crate::typed_body::typed;
@@ -35,7 +36,7 @@ async fn the_look_for_a_named_image_reads_one_ehr() {
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
     let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
-    let body = typed(&composition("an invented note"));
+    let body: Composition = typed(&composition("an invented note"));
     let mut chosen = None;
     for _ in 0..EHRS {
         let ehr = create_ehr(&svc).await;
