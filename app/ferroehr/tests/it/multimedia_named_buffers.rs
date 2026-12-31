@@ -32,9 +32,10 @@ const COMPOSITIONS: usize = 25;
 /// letterhead, 5 for the scan and 1 for an image nobody holds.
 const CEILING: u64 = 20;
 
-/// The same for a caller whose credential reads some templates, where the version
-/// of each document is asked for its template.
-const BOUNDED: u64 = 150;
+/// The same for the letterhead and a caller whose credential reads some templates: the
+/// version of each document is asked for its template, in 67 to 89 buffers. The other
+/// images stay under [`CEILING`].
+const BOUNDED: u64 = 95;
 
 #[tokio::test]
 async fn the_look_for_a_named_image_reads_one_ehr() {
@@ -107,7 +108,12 @@ async fn the_look_for_a_named_image_reads_one_ehr() {
             "{image}, every template {every}: {buffers} buffers, {rows} rows"
         )
         .expect("a line");
-        over |= buffers > if every { CEILING } else { BOUNDED } || rows != expected.to_string();
+        let most = if every || held < COMPOSITIONS {
+            CEILING
+        } else {
+            BOUNDED
+        };
+        over |= buffers > most || rows != expected.to_string();
     }
     eprintln!("{report}");
     assert!(

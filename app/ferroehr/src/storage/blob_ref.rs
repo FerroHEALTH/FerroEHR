@@ -189,6 +189,9 @@ const NAMING: i64 = 200;
 
 /// [`naming`]: `$1` the EHR, `$2` the URIs, `$3` to `$5` the templates read
 /// (`CompositionReads::bounds`), `$6` the most objects per URI.
+///
+/// `OFFSET 0` keeps the search for the image apart from the question for its
+/// templates; without it PostgreSQL asks each document of the EHR for the image.
 pub const NAMING_OBJECTS: &str = concat!(
     "SELECT n.uri, o.vo_id FROM unnest($2::text[]) AS n(uri) \
      CROSS JOIN LATERAL ( \
