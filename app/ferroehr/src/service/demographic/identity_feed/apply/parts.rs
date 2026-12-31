@@ -65,9 +65,13 @@ async fn ties(conn: &mut PgConnection, event: &FeedEvent) -> Result<BTreeSet<Tie
             line.extend(known.merged_into);
         }
     }
+    // NOTE: our own design (#8865), a question concluded from a silence keeps every patient of its
+    // message as one it can be of, and only who has the pseudonym or lost it is tied by it.
     let asked: Vec<String> = sqlx::query_scalar(
-        "SELECT DISTINCT p.pix FROM pmir_question q, unnest(q.patients) p (pix) \
-         WHERE q.patients && ARRAY[$1::text] ORDER BY p.pix",
+        "SELECT DISTINCT p.pix FROM pmir_question q, \
+           LATERAL (SELECT array_remove(q.without || q.holder_pix, NULL) AS named) c, \
+           unnest(c.named) p (pix) \
+         WHERE c.named && ARRAY[$1::text] ORDER BY p.pix",
     )
     .bind(&event.id)
     .fetch_all(&mut *conn)
@@ -109,14 +113,40 @@ fn parted(tied: Vec<BTreeSet<Tie>>) -> Vec<Vec<usize>> {
     places
 }
 
+/// The oldest message after the place `sequence` that names one of `patients`, with its
+/// state: it was applied, refused or settled, so what an older one says may hold no more.
+/// One still to apply follows in order. The row FerroEHR makes itself of two patients with
+/// one `PERSON` says nothing new of either.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(in super::super) async fn overtaking(
+    conn: &mut PgConnection,
+    sequence: i64,
+    patients: &[String],
+) -> Result<Option<(String, String)>, StorageError> {
+    Ok(sqlx::query_as(
+        "SELECT message_id, state FROM pmir_message \
+         WHERE state <> 'received' AND sequence > $1 AND identities && $2 \
+           AND message_id NOT LIKE 'shared-person-%' \
+         ORDER BY sequence, part LIMIT 1",
+    )
+    .bind(sequence)
+    .bind(patients)
+    .fetch_optional(&mut *conn)
+    .await?)
+}
+
 impl FerroEhrService {
     /// Takes the refused `message` apart; `false` when what it says is of patients that
-    /// are tied, so it is refused as it is.
+    /// are tied, so it is refused as it is. So is one of patients without an answer: one
+    /// message names them all, and its retry reads every tied patient back.
     ///
     /// # Errors
     /// [`ServiceError`] when the store does not answer.
     pub(super) async fn take_apart(&self, message: &Claimed) -> Result<bool, ServiceError> {
-        if message.events.len() < 2 {
+        let unanswered = message.names_unanswered();
+        if message.events.len() < 2 || unanswered {
             return Ok(false);
         }
         let mut conn = self.recorded_conn(&self.demographic_pool).await?;
@@ -163,7 +193,15 @@ impl FerroEhrService {
         let mut ids = Vec::with_capacity(parts.len());
         for part in &parts {
             let id = Self::store_part(&mut tx, &message.message_id, ids.is_empty(), part).await?;
-            Self::withhold_splits(&mut tx, &id, part).await?;
+            // NOTE: our own design (#8865), what an overtaken part says is no news: it keeps the
+            // splits its message had, and closes nothing a later message stated.
+            let overtaken = message.is_retried()
+                && overtaking(&mut tx, message.sequence, &identities(part))
+                    .await?
+                    .is_some();
+            if !overtaken {
+                Self::withhold_splits(&mut tx, &id, part).await?;
+            }
             ids.push(id);
         }
         Self::keep_unexplained(&mut tx, &ids, &kept).await?;
@@ -241,22 +279,15 @@ impl FerroEhrService {
         crate::party_binding::grants::caller::store::finish(tx, holders).await
     }
 
-    /// Whether a later message about a patient of `message`, which the upgrade put back,
-    /// was applied, so it would roll them back.
+    /// Whether a later message names a patient of `message`, which was refused before,
+    /// so it could roll them back ([`overtaking`]).
     ///
     /// # Errors
     /// [`ServiceError`] when the store does not answer.
     pub(super) async fn is_overtaken(&self, message: &Claimed) -> Result<bool, ServiceError> {
         let mut conn = crate::db::acquire::acquire(&self.demographic_pool).await?;
-        Ok(sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM pmir_message WHERE state = 'applied' AND sequence > $1 \
-               AND identities && $2)",
-        )
-        .bind(message.sequence)
-        .bind(identities(&message.events))
-        .fetch_one(&mut *conn)
-        .await
-        .map_err(StorageError::from)?)
+        let later = overtaking(&mut conn, message.sequence, &identities(&message.events)).await?;
+        Ok(later.is_some())
     }
 }
 

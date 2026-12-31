@@ -1,24 +1,27 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! A commit of the identity feed that a concurrent one stopped (#8866).
+//! A commit of the identity feed that the database refused (#8866).
 //!
 //! A client and the feed can write the `PERSON` of one pseudonym at the same moment, and
 //! the database lets one through. The message is worked in again and finds that
-//! `PERSON`, at most [`LIMIT`] times, so one that never commits is
-//! refused and the feed goes on. The class of the error stays in the row. No
-//! specification governs this: our own design.
+//! `PERSON`. A value the database does not take is refused each time. Either is tried at
+//! most [`LIMIT`] times, so one patient whose change never commits is refused and the feed
+//! goes on. The class of the error stays in the row. No specification governs this: our
+//! own design.
 
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
 use crate::storage::error::StorageError;
 
-/// How many stopped commits refuse a message.
+/// How many commits the database refuses before the message is refused.
 pub(super) const LIMIT: i32 = 5;
 
-/// The SQLSTATE of `error` when a concurrent commit stopped this one: a unique violation, a
-/// serialization failure or a deadlock (`PostgreSQL` 18 docs, Appendix A).
-pub(super) fn sqlstate(error: &ServiceError) -> Option<&'static str> {
+/// The SQLSTATE of `error` when the database refused the commit for what it writes or for a
+/// concurrent one: a data exception (class 22), an integrity violation (class 23), a
+/// serialization failure or a deadlock (`PostgreSQL` 18 docs, Appendix A). Any other error
+/// says nothing of the message.
+pub(super) fn sqlstate(error: &ServiceError) -> Option<String> {
     let driver = match error {
         ServiceError::Storage(StorageError::Database(driver)) | ServiceError::Database(driver) => {
             driver
@@ -28,16 +31,13 @@ pub(super) fn sqlstate(error: &ServiceError) -> Option<&'static str> {
         }
         _ => return None,
     };
-    match &*driver.as_database_error()?.code()? {
-        "23505" => Some("23505"),
-        "40001" => Some("40001"),
-        "40P01" => Some("40P01"),
-        _ => None,
-    }
+    let code = driver.as_database_error()?.code()?;
+    let of_the_message = code.starts_with("22") || code.starts_with("23");
+    (of_the_message || matches!(&*code, "40001" | "40P01")).then(|| code.into_owned())
 }
 
 impl FerroEhrService {
-    /// Counts that a concurrent commit stopped the message `message_id` with `sqlstate`,
+    /// Counts that the database refused the commit of `message_id` with `sqlstate`,
     /// gives up its lease, and returns whether it was the last try.
     ///
     /// # Errors
@@ -61,7 +61,7 @@ impl FerroEhrService {
             message_id,
             sqlstate,
             stopped,
-            "a concurrent commit stopped that of an ITI-93 message"
+            "the database refused the commit of an ITI-93 message"
         );
         Ok(stopped.is_some_and(|stopped| stopped >= LIMIT))
     }

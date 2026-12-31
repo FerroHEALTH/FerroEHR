@@ -15,7 +15,7 @@
 //! specification governs the apply: our own design (PMIR 1.6.0
 //! §2:3.93.4.1.3).
 
-mod parts;
+pub(super) mod parts;
 mod stopped;
 mod work;
 
@@ -77,9 +77,9 @@ pub(super) enum ApplyError {
     /// It cannot be applied as it states.
     #[error(transparent)]
     Refused(Refusal),
-    /// A concurrent commit stopped it, with the SQLSTATE of the database.
-    #[error("a concurrent commit stopped it")]
-    Stopped(#[source] Box<ServiceError>, &'static str),
+    /// The database refused its commit, with this SQLSTATE; it is tried again a few times.
+    #[error("the database refused its commit")]
+    Stopped(#[source] Box<ServiceError>, String),
     /// The store stopped it; it applies on a later turn.
     #[error(transparent)]
     Transient(ServiceError),
@@ -189,13 +189,20 @@ impl Claimed {
         }
     }
 
+    /// Whether it names the patients the Registry had no answer for.
+    fn names_unanswered(&self) -> bool {
+        let mut events = self.events.iter();
+        events.any(|event| event.kind == ChangeKind::Unanswered)
+    }
+
+    /// Whether it was refused before and applies what it said then, once more.
+    fn is_retried(&self) -> bool {
+        self.attempts > 0 && !self.names_unanswered()
+    }
+
     /// Whether an operator retries the patients the Registry had no answer for.
     fn reads_again(&self) -> bool {
-        self.attempts > 0
-            && self
-                .events
-                .iter()
-                .any(|event| event.kind == ChangeKind::Unanswered)
+        self.attempts > 0 && self.names_unanswered()
     }
 }
 
@@ -241,6 +248,17 @@ impl FerroEhrService {
             let Some(message) = self.claim(replica).await? else {
                 return Ok(Step::Done(None));
             };
+            if message.is_retried() && self.is_overtaken(&message).await? {
+                if self.take_apart(&message).await? {
+                    return Ok(Step::Next);
+                }
+                // NOTE: our own design (#8857), the upgrade puts a contested message back without
+                // its reason.
+                let before = message.before.as_deref();
+                let before = before.unwrap_or(Refusal::Contested.code());
+                self.refuse(&message.message_id, before).await?;
+                return Ok(Step::Next);
+            }
             // NOTE: our own design (#8840), a message the upgrade put back was read by a release that
             // knew no pseudonym in question: what it says of one is held before it is applied.
             if message.attempts > 0
@@ -248,15 +266,6 @@ impl FerroEhrService {
             {
                 self.release(&message.message_id).await?;
                 return Err(error);
-            }
-            if let Some(before) = &message.before
-                && self.is_overtaken(&message).await?
-            {
-                if self.take_apart(&message).await? {
-                    return Ok(Step::Next);
-                }
-                self.refuse(&message.message_id, before).await?;
-                return Ok(Step::Next);
             }
             if let Err(error) = self.grants.confirm().await {
                 self.release(&message.message_id).await?;
@@ -298,7 +307,7 @@ impl FerroEhrService {
                 Ok(()) => Ok(Step::Done(Some(Applied::Applied(message.message_id)))),
                 Err(ApplyError::Refused(refusal)) => self.give_way(message, refusal).await,
                 Err(ApplyError::Stopped(error, sqlstate)) => {
-                    if self.count_stopped(&message.message_id, sqlstate).await? {
+                    if self.count_stopped(&message.message_id, &sqlstate).await? {
                         self.give_way(message, Refusal::Commit).await
                     } else {
                         Err(*error)
