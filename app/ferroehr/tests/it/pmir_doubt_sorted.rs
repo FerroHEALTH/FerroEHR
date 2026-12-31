@@ -12,6 +12,7 @@ use uuid::Uuid;
 use crate::ehr_index_ihe::CLINICAL;
 use crate::fixtures::{composition, create_ehr_subject, record_notices, uv};
 use crate::operator_acts::{drained, recording};
+use crate::pmir_apart::unknown;
 use crate::pmir_doubt::{ANSWERED, ASKED, Two};
 use crate::pmir_doubt_record::{
     asked_in_place, erases, refuses, restricted, restricts, takes_again, writes,
@@ -290,7 +291,7 @@ async fn a_move_names_a_record_of_one_of_the_patients() {
     let db = testkit::db().await.expect("testkit database");
     let svc = consumer(&db).await;
     let (two, document, _) = nobodys(&svc).await;
-    let stranger = own_record(&svc, "somebody-else").await;
+    let stranger = own_record(&svc, &unknown()).await;
     for to in [None, Some(stranger), Some(two.ehr)] {
         let refused = moves(&svc, two.ehr, &[document], to)
             .await
@@ -335,7 +336,7 @@ async fn a_move_is_in_the_access_log_of_both_records() {
             "SELECT count(*) FROM audit.access_trail \
               WHERE ehr_id = $1 AND action = $2 AND resource_id LIKE 'record-in-doubt:%'",
         )
-        .bind(ehr)
+        .bind(ehr.0.to_string())
         .bind(action)
         .fetch_one(&pool)
         .await
@@ -349,7 +350,7 @@ async fn an_erasure_says_that_a_record_in_doubt_can_hold_more() {
     let db = testkit::db().await.expect("testkit database");
     let svc = consumer(&db).await;
     let (two, _, own) = nobodys(&svc).await;
-    let stranger = own_record(&svc, "somebody-else").await;
+    let stranger = own_record(&svc, &unknown()).await;
     let said = svc.admin_ehr_delete(stranger).await.expect("erased");
     assert_eq!(said, None);
     let said = svc.admin_ehr_delete(own).await.expect("erased");

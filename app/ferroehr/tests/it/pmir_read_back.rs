@@ -33,7 +33,7 @@ use crate::patient_index::{NATIONAL, sorted};
 use crate::pmir_doubt_sorted::DECIDER;
 use crate::pmir_no_holder::{Known, applied, known};
 use crate::pmir_operator::operator;
-use crate::pmir_person::states;
+use crate::pmir_person::{reopened, states};
 use crate::pmir_refusals::{FEED, consumer, national, receive, trc};
 use crate::pmir_subscription::{created, subscription};
 
@@ -517,14 +517,14 @@ async fn a_merge_read_back_and_undone_since_is_never_made() {
 #[tokio::test]
 async fn an_answer_a_person_gave_is_worked_in_by_a_read_back() {
     let fed = fed().await;
-    let (svc, pix) = (&fed.svc, fed.a.pix.as_str());
+    let (svc, pix) = (&reopened(&fed.db).await, fed.a.pix.as_str());
     let pseudonym: String = sqlx::query_scalar("SELECT subject_id FROM clinical.ehr WHERE id = $1")
         .bind(fed.a.ehr)
         .fetch_one(&fed.db.pool())
         .await
         .expect("the EHR");
     let other = Uuid::now_v7().to_string();
-    for (id, stated) in [("announced", &pseudonym), ("left out", &other)] {
+    for (id, stated) in [("announced", &pseudonym), ("left-out", &other)] {
         receive(svc, id, &[states(pix, &["NAT-A"], &[stated])]).await;
         applied(svc).await;
     }
@@ -551,6 +551,7 @@ async fn an_answer_a_person_gave_is_worked_in_by_a_read_back() {
     let _active = held(&fed.registry, "active", true).await;
     check(svc, &fed.subscription).await;
     read_all(svc, &fed.subscription).await;
-    assert!(fed.apply().await.is_some(), "a message is made");
+    let turn = Box::pin(svc.pmir_apply_next(Uuid::now_v7(), &fed.subscription)).await;
+    assert!(matches!(turn, Ok(Some(Applied::Applied(_)))), "{turn:?}");
     assert_eq!(trc(svc, NATIONAL, "NAT-A").await, [fed.a.ehr], "it opens");
 }

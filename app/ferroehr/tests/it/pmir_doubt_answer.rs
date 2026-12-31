@@ -38,7 +38,7 @@ async fn leaves_out(svc: &FerroEhrService, two: &Two, id: &str) {
 /// Two patients apart, and the record at neither since a message without a word.
 async fn in_silence(svc: &FerroEhrService) -> Two {
     let two = without_a_word(svc).await;
-    leaves_out(svc, &two, "left out").await;
+    leaves_out(svc, &two, "left-out").await;
     let refused = writes(svc, two.ehr).await;
     assert!(
         matches!(refused, Err(ServiceError::Conflict(_))),
@@ -57,7 +57,7 @@ async fn an_operator_answers_whose_the_record_is_and_later_messages_keep_it() {
         .expect("answered");
     assert_eq!(record.to_do, Some(ToDo::AnswerNotApplied));
 
-    for id in ["the next", "one more"] {
+    for id in ["the-next", "one-more"] {
         leaves_out(&svc, &two, id).await;
         assert_eq!(two.reached(&svc).await[0], [two.ehr], "{id}");
         writes(&svc, two.ehr).await.expect("it takes new documents");
@@ -70,13 +70,13 @@ async fn an_operator_says_that_nobody_can_tell() {
     let svc = consumer(&db).await;
     let two = without_a_word(&svc).await;
     let document = object(&document(&svc, two.ehr).await);
-    leaves_out(&svc, &two, "left out").await;
+    leaves_out(&svc, &two, "left-out").await;
     let record = answers(&svc, &two, None).await.expect("answered");
     assert_eq!(record.to_do, Some(ToDo::NobodyCanTell));
 
     let own = own_record(&svc, &two.of_second).await;
     assert!(told(&svc, own).await, "one of theirs can stand there");
-    leaves_out(&svc, &two, "the next").await;
+    leaves_out(&svc, &two, "the-next").await;
     moves(&svc, two.ehr, &[document], Some(own))
         .await
         .expect("its documents can be moved");
