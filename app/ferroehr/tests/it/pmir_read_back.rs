@@ -723,8 +723,8 @@ async fn a_merge_that_stays_refused_is_read_back_once() {
         .await
         .expect("refused");
         let stored = "SELECT count(*) FROM party.pmir_message WHERE origin = 'read-back'";
-        let stored = sqlx::query_scalar(stored).fetch_one(&fed.db.pool());
-        rows.push(stored.await.expect("the messages count"));
+        let stored = sqlx::query_scalar(stored).fetch_one(&fed.db.pool()).await;
+        rows.push(stored.expect("the messages count"));
     }
     assert_eq!(rows, [2, 2, 2], "one from either patient, and no more");
 }
