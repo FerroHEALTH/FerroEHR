@@ -1021,7 +1021,7 @@ in the register of erased records, with the time of its line. An extract and an 
 not bring it back, and the identity feed makes no person for that patient until somebody registers
 them. A single document has no place in that register yet: one that was made after the backup and
 erased with the record it was moved to can come back with an extract or a dump of the record it was
-written in ([#](https://github.com/FerroHEALTH/FerroEHR/issues/)).
+written in ([#8829](https://github.com/FerroHEALTH/FerroEHR/issues/8829)).
 
 **A document that belongs to another patient is not erased with the record.** After an undone merge
 a document can move on to the patient it belongs to. When the backup is from before that move, it

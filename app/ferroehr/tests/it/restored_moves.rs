@@ -236,7 +236,11 @@ async fn a_document_whose_record_the_backup_lacks_is_held_and_named() {
     let line = &plan.stores[0].acts[0];
     assert_eq!(line.documents_of_others, Some(vec![middle]), "it is named");
     assert!(line.to_do.is_some(), "a person is told what to do");
-    assert_eq!(stands, store::Standing::Held { ehrs: 1 }, "the server says so");
+    assert_eq!(
+        stands,
+        store::Standing::Held { ehrs: 1 },
+        "the server says so"
+    );
     held(&copy, a.ehr, middle).await;
 
     // What a person does then, in this order and in no other.
@@ -261,7 +265,10 @@ async fn a_document_whose_record_the_backup_lacks_is_held_and_named() {
     .await
     .expect("closed");
     store.copy().await.expect("copied");
-    assert_eq!(store.standing().await.expect("compares"), store::Standing::Even);
+    assert_eq!(
+        store.standing().await.expect("compares"),
+        store::Standing::Even
+    );
     svc.lift_restriction(a.ehr, None).await.expect("lifted");
     svc.admin_ehr_delete(a.ehr).await.expect("erased");
     store.copy().await.expect("copied");
