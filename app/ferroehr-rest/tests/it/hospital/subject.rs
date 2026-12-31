@@ -16,8 +16,9 @@ use serde_json::{Value, json};
 use crate::common::BASE;
 use crate::hospital::build::{composition, world};
 use crate::hospital::care_by_contribution::openehr;
+use crate::hospital::care_relationship::put_treating;
 use crate::hospital::own_record::lookup;
-use crate::hospital::world::{Answer, ENCOUNTER, PERSONS, World, call, call_matching};
+use crate::hospital::world::{Answer, ENCOUNTER, PERSONS, World, call};
 
 /// The answer `caller` gets at `route`, asking to treat.
 async fn read(world: &World, caller: &str, route: &str) -> Answer {
@@ -296,7 +297,7 @@ async fn who_writes_into_a_record_in_doubt_is_told() {
     let object = version.split("::").next().expect("the object's id");
     let one = format!("{route}/{object}");
     let changed = composition(ENCOUNTER, "Follow-up encounter, amended", "Dr. Anna Jansen");
-    let updated = call_matching(&world.app, "jansen", ("PUT", &one), &version, &changed).await;
+    let updated = put_treating(&world, "jansen", &one, &version, &changed).await;
     assert!(updated.status.is_success(), "{}", updated.body);
     assert_eq!(notices(&updated).as_deref(), Some(IN_DOUBT));
 

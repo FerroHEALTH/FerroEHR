@@ -561,7 +561,7 @@ fn hidden(answer: &Answer, what: &str) {
 
 /// `PUT uri` of `body` as `caller` declaring treatment, with `If-Match`
 /// naming `version`: a care relationship is read for a care purpose.
-async fn put_treating(
+pub(super) async fn put_treating(
     world: &World,
     caller: &str,
     uri: &str,
