@@ -4,7 +4,7 @@
 //! Whose a pseudonym is that the Registry took away from a patient (#8840).
 //!
 //! A Registry that takes two patients apart may not know whose a pseudonym is that was
-//! made while they were one. FerroPIX says so in an extension of each `Patient` it can
+//! made while they were one. `FerroPIX` says so in an extension of each `Patient` it can
 //! be of ([`IN_QUESTION`]), and says it again when somebody decided. Its `since` orders
 //! what it says: an older word than the one held changes nothing. Another Registry
 //! leaves the pseudonym out of the list and says nothing: one it announced for the
@@ -25,7 +25,7 @@ use super::body::{SubjectRef, named};
 use super::{ChangeKind, FeedEvent, Identifier, plan};
 use crate::storage::error::StorageError;
 
-/// FerroPIX's extension of a `Patient` a pseudonym can be of.
+/// `FerroPIX`'s extension of a `Patient` a pseudonym can be of.
 const IN_QUESTION: &str = "https://ferropix.eu/fhir/StructureDefinition/pseudonym-in-question";
 
 /// What the Registry says of a pseudonym, read from the `Patient` that carries it.
@@ -55,9 +55,10 @@ pub(crate) struct Question {
 
 /// A resource of the message, down to the extensions of its `Patient`s.
 #[derive(Debug, Default, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(default)]
 struct Resource {
-    resource_type: String,
+    #[serde(rename = "resourceType")]
+    kind: String,
     id: Option<String>,
     entry: Vec<Entry>,
     extension: Vec<Extension>,
@@ -75,7 +76,8 @@ struct Entry {
 #[serde(rename_all = "camelCase", default)]
 struct Extension {
     url: String,
-    extension: Vec<Extension>,
+    #[serde(rename = "extension")]
+    parts: Vec<Extension>,
     value_identifier: Option<Named>,
     value_code: Option<String>,
     value_date_time: Option<String>,
@@ -93,7 +95,7 @@ impl Extension {
     /// The question it states; `None` for one that lacks a part or has a state this
     /// release does not know.
     fn question(&self) -> Option<Question> {
-        let part = |url: &str| self.extension.iter().find(|part| part.url == url);
+        let part = |url: &str| self.parts.iter().find(|part| part.url == url);
         let named = part("identifier")?.value_identifier.as_ref()?;
         let word = match part("state")?.value_code.as_deref()? {
             "open" => Word::Open,
@@ -126,7 +128,7 @@ impl Resource {
         {
             resource.questions(domain, said);
         }
-        let Some(id) = self.id.as_ref().filter(|_| self.resource_type == "Patient") else {
+        let Some(id) = self.id.as_ref().filter(|_| self.kind == "Patient") else {
             return;
         };
         for extension in self.extension.iter().filter(|one| one.url == IN_QUESTION) {
@@ -342,7 +344,8 @@ pub(super) async fn hold(
                since = CASE WHEN q.state = EXCLUDED.state AND NOT EXCLUDED.stated \
                  THEN q.since ELSE EXCLUDED.since END, \
                stated = EXCLUDED.stated \
-             WHERE (EXCLUDED.stated AND (NOT q.stated OR q.since <= EXCLUDED.since)) \
+             WHERE (EXCLUDED.stated AND (NOT q.stated OR q.since < EXCLUDED.since \
+                   OR (q.since = EXCLUDED.since AND q.state = EXCLUDED.state))) \
                 OR (NOT EXCLUDED.stated AND NOT q.stated)",
         )
         .bind(Uuid::now_v7())

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! A pseudonym the Registry takes away from a patient (#8840), in the messages
-//! FerroPIX sends once a steward takes two patients apart: while nobody knows whose
+//! `FerroPIX` sends once a steward takes two patients apart: while nobody knows whose
 //! it is, the record under it opens by neither one's number, and it goes to the
 //! patient the Registry names afterwards. PMIR 1.6.0 §2:3.93.4.1.3 leaves the
 //! Consumer's handling to its capabilities: the rules are our own design.
@@ -23,11 +23,17 @@ use ferroehr::ids::EhrId;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::ehr_index::types::SubjectRef;
 
-/// FerroPIX's extension of a `Patient` a pseudonym can be of.
+/// `FerroPIX`'s extension of a `Patient` a pseudonym can be of.
 const IN_QUESTION: &str = "https://ferropix.eu/fhir/StructureDefinition/pseudonym-in-question";
 
-/// `notice` with the extension that says of `pseudonym` that its question is `state`.
-fn in_question(notice: Notice, pseudonym: &str, state: &str) -> Notice {
+/// When the question was asked, answered, and open again after the answer was undone.
+const ASKED: &str = "2026-12-31T09:30:00.000001Z";
+const ANSWERED: &str = "2026-12-31T11:30:00.000002+01:00";
+const UNDONE: &str = "2026-12-31T11:00:00Z";
+
+/// `notice` with the extension that says of `pseudonym` that its question is `state`
+/// since `since`.
+fn in_question(notice: Notice, pseudonym: &str, (state, since): (&str, &str)) -> Notice {
     let Notice::Updated(patient) = notice else {
         panic!("an update")
     };
@@ -35,7 +41,7 @@ fn in_question(notice: Notice, pseudonym: &str, state: &str) -> Notice {
     patient["extension"] = json!([{ "url": IN_QUESTION, "extension": [
         { "url": "identifier", "valueIdentifier": { "system": CLINICAL, "value": pseudonym } },
         { "url": "state", "valueCode": state },
-        { "url": "since", "valueDateTime": "2026-12-31T09:30:00Z" },
+        { "url": "since", "valueDateTime": since },
     ] }]);
     Notice::Updated(Box::new(
         serde_json::from_value(patient).expect("the Patient reads"),
@@ -76,7 +82,11 @@ impl Two {
         let one = states(&two.first, &["NAT-A", "NAT-B"], &[&two.doubtful]);
         receive(svc, "one", &[one]).await;
         applied(svc).await;
-        assert_eq!(two.reached(svc).await, [vec![two.ehr], vec![two.ehr]]);
+        assert_eq!(
+            two.reached(svc).await,
+            [vec![two.ehr], vec![two.ehr]],
+            "both numbers open the one record"
+        );
         two
     }
 
@@ -86,14 +96,14 @@ impl Two {
     }
 
     /// Each with their own pseudonym and the doubtful one at neither, whose question
-    /// is `state`; `None` for a Registry that says nothing of it.
-    fn at_neither(&self, state: Option<&str>) -> [Notice; 2] {
+    /// is what `said` states; `None` for a Registry that says nothing of it.
+    fn at_neither(&self, said: Option<(&str, &str)>) -> [Notice; 2] {
         [
             self.first_alone(),
             states(&self.second, &["NAT-B"], &[&self.of_second]),
         ]
-        .map(|notice| match state {
-            Some(state) => in_question(notice, &self.doubtful, state),
+        .map(|notice| match said {
+            Some(said) => in_question(notice, &self.doubtful, said),
             None => notice,
         })
     }
@@ -103,7 +113,7 @@ impl Two {
         [in_question(
             states(&self.second, &["NAT-B"], &[&self.of_second, &self.doubtful]),
             &self.doubtful,
-            "this-patient",
+            ("this-patient", ANSWERED),
         )]
     }
 
@@ -127,9 +137,10 @@ impl Two {
         applied(svc).await;
         assert_eq!(
             declared(db).await,
-            expected(&[&[&self.of_first], &[&self.of_second]])
+            expected(&[&[&self.of_first], &[&self.of_second]]),
+            "each has their own alone"
         );
-        assert_eq!(self.reached(svc).await, [vec![], vec![]]);
+        assert_eq!(self.reached(svc).await, [vec![], vec![]], "still closed");
     }
 
     /// Asserts that the doubtful record opens by the second one's number alone, and
@@ -137,9 +148,14 @@ impl Two {
     async fn assert_the_seconds(&self, svc: &FerroEhrService, db: &testkit::TestDb) {
         assert_eq!(
             declared(db).await,
-            expected(&[&[&self.of_first], &[&self.of_second, &self.doubtful]])
+            expected(&[&[&self.of_first], &[&self.of_second, &self.doubtful]]),
+            "the second one has it"
         );
-        assert_eq!(self.reached(svc).await, [vec![], vec![self.ehr]]);
+        assert_eq!(
+            self.reached(svc).await,
+            [vec![], vec![self.ehr]],
+            "it opens for the second alone"
+        );
     }
 }
 
@@ -148,7 +164,7 @@ async fn a_pseudonym_in_question_opens_by_neither_number() {
     let db = testkit::db().await.expect("testkit database");
     let svc = consumer(&db).await;
     let two = Two::as_one(&svc).await;
-    two.assert_closes(&svc, &db, &two.at_neither(Some("open")))
+    two.assert_closes(&svc, &db, &two.at_neither(Some(("open", ASKED))))
         .await;
 }
 
@@ -165,7 +181,7 @@ async fn a_pseudonym_of_neither_patient_opens_by_neither_number() {
     let db = testkit::db().await.expect("testkit database");
     let svc = consumer(&db).await;
     let two = Two::as_one(&svc).await;
-    two.assert_closes(&svc, &db, &two.at_neither(Some("neither")))
+    two.assert_closes(&svc, &db, &two.at_neither(Some(("neither", ANSWERED))))
         .await;
 }
 
@@ -179,12 +195,12 @@ async fn a_pseudonym_in_question_that_its_patient_still_has_stays() {
         in_question(
             states(&two.first, &["NAT-A"], &[&two.doubtful]),
             &two.doubtful,
-            "open",
+            ("open", ASKED),
         ),
         in_question(
             states(&two.second, &["NAT-B"], &[&two.of_second]),
             &two.doubtful,
-            "open",
+            ("open", ASKED),
         ),
     ];
     receive(&svc, "asked", &asked).await;
@@ -222,7 +238,7 @@ async fn a_later_answer_gives_the_pseudonym_to_the_patient_it_names() {
     let db = testkit::db().await.expect("testkit database");
     let svc = consumer(&db).await;
     let two = Two::as_one(&svc).await;
-    receive(&svc, "apart", &two.at_neither(Some("open"))).await;
+    receive(&svc, "apart", &two.at_neither(Some(("open", ASKED)))).await;
     applied(&svc).await;
 
     receive(&svc, "answer", &two.the_seconds()).await;
@@ -236,12 +252,12 @@ async fn an_answer_that_is_undone_closes_the_record_again() {
     let db = testkit::db().await.expect("testkit database");
     let svc = consumer(&db).await;
     let two = Two::as_one(&svc).await;
-    receive(&svc, "first", &two.at_neither(Some("open"))).await;
+    receive(&svc, "first", &two.at_neither(Some(("open", ASKED)))).await;
     applied(&svc).await;
     receive(&svc, "answer", &two.the_seconds()).await;
     applied(&svc).await;
 
-    two.assert_closes(&svc, &db, &two.at_neither(Some("open")))
+    two.assert_closes(&svc, &db, &two.at_neither(Some(("open", UNDONE))))
         .await;
 }
 
@@ -260,7 +276,7 @@ async fn an_undone_merge_with_a_pseudonym_in_doubt_is_applied() {
     applied(&svc).await;
     assert_eq!(two.reached(&svc).await, [vec![two.ehr], vec![two.ehr]]);
 
-    two.assert_closes(&svc, &db, &two.at_neither(Some("open")))
+    two.assert_closes(&svc, &db, &two.at_neither(Some(("open", ASKED))))
         .await;
 }
 
@@ -270,13 +286,13 @@ async fn an_answer_that_overtakes_the_parting_holds() {
     let db = testkit::db().await.expect("testkit database");
     let svc = consumer(&db).await;
     let two = Two::as_one(&svc).await;
-    decided(&two.at_neither(Some("open")));
+    decided(&two.at_neither(Some(("open", ASKED))));
 
     receive(&svc, "answer", &two.the_seconds()).await;
     applied(&svc).await;
     two.assert_the_seconds(&svc, &db).await;
 
-    receive(&svc, "apart", &two.at_neither(Some("open"))).await;
+    receive(&svc, "apart", &two.at_neither(Some(("open", ASKED)))).await;
     decided(&two.the_seconds());
     applied(&svc).await;
     two.assert_the_seconds(&svc, &db).await;
@@ -287,12 +303,12 @@ async fn a_parting_told_again_changes_nothing() {
     let db = testkit::db().await.expect("testkit database");
     let svc = consumer(&db).await;
     let two = Two::as_one(&svc).await;
-    receive(&svc, "apart", &two.at_neither(Some("open"))).await;
+    receive(&svc, "apart", &two.at_neither(Some(("open", ASKED)))).await;
     applied(&svc).await;
     let written = versions(&db).await;
 
     let again = Uuid::now_v7().to_string();
-    receive(&svc, &again, &two.at_neither(Some("open"))).await;
+    receive(&svc, &again, &two.at_neither(Some(("open", ASKED)))).await;
     applied(&svc).await;
 
     assert_eq!(versions(&db).await, written);
