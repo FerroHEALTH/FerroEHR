@@ -93,6 +93,8 @@ pub(super) struct Work<'a> {
     astray: BTreeSet<Uuid>,
     /// What an administrator approved, in a message that is an approval.
     approved: Option<Wait>,
+    /// Whether what was approved is no longer what the administrator was shown.
+    outdated: bool,
     /// The pseudonyms the patient announced here waits for.
     waits: Vec<SubjectRef>,
     /// What the commit may write on a protected `PERSON` beside numbers.
@@ -123,6 +125,7 @@ impl<'a> Work<'a> {
             left_out: BTreeSet::new(),
             astray: BTreeSet::new(),
             approved: None,
+            outdated: false,
             waits: Vec::new(),
             fed: Fed::default(),
             given_up: BTreeSet::new(),
@@ -496,6 +499,9 @@ impl Work<'_> {
     /// Whether the merge of the first of `pair` into the second, each with their `PERSON`,
     /// waits for an administrator: one of the two has a sign-in or a representation, and
     /// nobody approved it. Both are bound to their own `PERSON` then, and nothing moves.
+    ///
+    /// # Errors
+    /// [`Refusal::ApprovalOutdated`] when it was approved as it no longer is.
     async fn merge_waits(
         &mut self,
         tx: &mut PgConnection,
@@ -512,6 +518,9 @@ impl Work<'_> {
             || self.is_policy_party(tx, survivor.1).await?
         {
             return Ok(false);
+        }
+        if self.outdated {
+            return Err(ApplyError::Refused(Refusal::ApprovalOutdated));
         }
         for (pix, person) in pair {
             Self::bind(tx, pix, Some(person), None).await?;

@@ -152,6 +152,7 @@ type ClaimRow = (
     jiff_sqlx::Timestamp,
     Option<String>,
     Option<Uuid>,
+    Option<String>,
 );
 
 /// A message claimed for apply.
@@ -166,8 +167,9 @@ pub(super) struct Claimed {
     before: Option<String>,
     /// Whether it was found by reading back.
     read_back: bool,
-    /// The [`super::waiting::Wait`] an administrator approved with it.
-    pub(super) approves: Option<Uuid>,
+    /// The [`super::waiting::Wait`] an administrator approved with it, and the digest of
+    /// what they were shown.
+    pub(super) approves: Option<(Uuid, String)>,
     sender: FeedSender,
     /// Its changes, in history order.
     pub(super) events: Vec<FeedEvent>,
@@ -352,7 +354,7 @@ impl FerroEhrService {
                      WHERE state = 'received' ORDER BY sequence, part LIMIT 1) \
                    AND (m.leased_until IS NULL OR m.leased_until < now() OR m.leased_by = $1) \
                  RETURNING m.message_id, m.sequence, m.attempts, m.origin, m.issuer, m.client_id, m.events, \
-                   now(), m.reason, m.approves",
+                   now(), m.reason, m.approves, m.approved_digest",
         )
         .bind(replica)
         .bind(LEASE_SECONDS)
@@ -371,9 +373,10 @@ impl FerroEhrService {
                 at,
                 before,
                 approves,
+                digest,
             )| {
                 Claimed {
-                    approves,
+                    approves: approves.zip(digest),
                     message_id,
                     sequence,
                     attempts,

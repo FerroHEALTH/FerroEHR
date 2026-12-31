@@ -75,6 +75,7 @@ pub mod operator;
 pub mod read_back;
 pub mod receive;
 pub mod shared;
+pub mod shown;
 pub mod standing;
 pub mod subscribe;
 pub mod undone;
@@ -295,6 +296,10 @@ pub enum Refusal {
     /// were read back, which proves neither a merge nor a removal.
     #[error("the Patient Identity Registry had no answer for a tied patient")]
     Unanswered,
+    /// What an administrator approved is no longer what they were shown: a record, a number
+    /// or somebody who reaches the records came or went since. It waits on.
+    #[error("what was approved has changed since it was shown")]
+    ApprovalOutdated,
     /// The contribution the message makes does not commit.
     #[error("the contribution the message makes is refused by the commit checks")]
     Commit,
@@ -339,6 +344,7 @@ impl Refusal {
             Self::PseudonymHeld => "pseudonym-held",
             Self::Unmapped => "unmapped",
             Self::Unanswered => "unanswered",
+            Self::ApprovalOutdated => "approval-outdated",
             Self::Commit => "commit",
         }
     }

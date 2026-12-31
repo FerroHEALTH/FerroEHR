@@ -33,6 +33,8 @@ pub(super) struct Wait {
     pub(super) namespace: Option<String>,
     /// A pseudonym.
     pub(super) value: Option<String>,
+    /// What the digest of it is keyed with, which is never printed.
+    pub(super) seal: Uuid,
 }
 
 impl Wait {
@@ -82,7 +84,7 @@ pub(super) async fn is_protected(
 /// [`StorageError::Database`] on a driver failure.
 pub(super) async fn by_id(conn: &mut PgConnection, id: Uuid) -> Result<Option<Wait>, StorageError> {
     Ok(sqlx::query_as(
-        "SELECT id, pix_id, person_id, survivor_pix, survivor_person, namespace, value \
+        "SELECT id, pix_id, person_id, survivor_pix, survivor_person, namespace, value, seal \
          FROM pmir_waiting WHERE id = $1",
     )
     .bind(id)

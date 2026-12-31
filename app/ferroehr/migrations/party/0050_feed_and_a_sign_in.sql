@@ -40,6 +40,9 @@ CREATE TABLE pmir_waiting (
     -- The message that said it, and since when it waits.
     message_id      text NOT NULL REFERENCES pmir_message (message_id),
     since           timestamptz NOT NULL DEFAULT now(),
+    -- What the digest an approval gives back is keyed with. It is printed nowhere, since a
+    -- number could be guessed from a digest without it.
+    seal            uuid NOT NULL DEFAULT gen_random_uuid(),
     CONSTRAINT ck_pmir_waiting_kind
         CHECK ((survivor_pix IS NULL) = (survivor_person IS NULL)
                AND (namespace IS NULL) = (value IS NULL)
@@ -57,10 +60,14 @@ ALTER TABLE pmir_message
     ADD CONSTRAINT ck_pmir_message_origin CHECK (origin IN ('feed', 'read-back', 'approval')),
     -- The pmir_waiting row an administrator approved, whom decided_by names.
     ADD COLUMN approves uuid,
+    -- The digest of what they were shown of it.
+    ADD COLUMN approved_digest text,
     ADD CONSTRAINT ck_pmir_message_approves
         CHECK ((origin = 'approval') = (approves IS NOT NULL)
+               AND (approves IS NULL) = (approved_digest IS NULL)
                AND (approves IS NULL OR decided_by IS NOT NULL));
 COMMENT ON COLUMN pmir_message.origin IS 'feed for an ITI-93 message, read-back for a state read from the Registry (ITI-78) that differed from the store, approval for what an administrator approved.';
+COMMENT ON COLUMN pmir_message.approved_digest IS 'The digest of what the administrator was shown of the pmir_waiting row: the approval applies while it is the same. Our own design (#8867).';
 COMMENT ON COLUMN pmir_message.approves IS 'The pmir_waiting row an administrator approved: decided_by names them and received_at is when. Our own design (#8867).';
 
 -- A patient whose PERSON was erased waits for nothing here.

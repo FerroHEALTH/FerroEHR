@@ -229,6 +229,30 @@ async fn a_merge_of_two_without_a_sign_in_or_a_representation_is_made_at_once() 
     assert_eq!(listed, Vec::<String>::new());
 }
 
+/// There is no second record to open: the survivor takes over the `PERSON` and its record.
+#[tokio::test]
+async fn a_merge_into_a_patient_without_a_person_waits_for_nobody() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let pair = Pair::known(&db, &svc, (Held::Nothing, Held::SignIn)).await;
+    let cara = Uuid::now_v7().to_string();
+
+    let notices = [
+        merges(&pair.ben.pix, &cara),
+        states(&cara, &["NAT-BEN", "NAT-CARA"], &[&pair.ben.pseudonym]),
+    ];
+    let listed = worked_in(&svc, "merge", &notices).await;
+
+    assert_eq!(listed, Vec::<String>::new());
+    assert_eq!(waiting(&db).await, 0);
+    assert_eq!(opens(&svc, "NAT-CARA").await, [pair.ben.ehr]);
+    assert_eq!(opens(&svc, "NAT-EVA").await, [pair.eva.ehr]);
+    assert_eq!(
+        of(&db, pair.ben_person).await,
+        [pair.ben.pseudonym.as_str()]
+    );
+}
+
 #[tokio::test]
 async fn the_rest_of_a_load_is_worked_in_while_a_merge_waits() {
     let db = testkit::db().await.expect("testkit database");

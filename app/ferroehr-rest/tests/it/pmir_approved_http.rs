@@ -6,6 +6,7 @@
 //! leaves the Consumer's handling to its capabilities: our own design.
 
 use ferroehr::service::demographic::identity_feed::apply::Applied;
+use ferroehr::service::demographic::identity_feed::approval::Decided;
 use ferroehr::versioning::committer::{CommitterIdentity, with_committer};
 
 use crate::pmir_signed_in_http::{Reader, World};
@@ -36,9 +37,12 @@ async fn approved(w: &World) {
     let [one] = listed.waiting.as_slice() else {
         panic!("one merge waits");
     };
-    let approved = with_committer(Some(operator()), w.svc.pmir_approve(one.id))
+    let decided = with_committer(Some(operator()), w.svc.pmir_approve(one.id, &one.digest))
         .await
         .expect("the approval is stored");
+    let Decided::Approved(approved) = decided else {
+        panic!("it stands as it was shown");
+    };
     let applied = w.applies().await;
     assert_eq!(applied, [Applied::Applied(approved.message_id)]);
 }

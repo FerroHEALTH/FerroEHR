@@ -31,8 +31,11 @@ impl Work<'_> {
         tx: &mut PgConnection,
         told: &[FeedEvent],
     ) -> Result<(), ApplyError> {
-        if let Some(id) = self.message.approves {
-            self.approved = waiting::by_id(tx, id).await?;
+        if let Some((id, digest)) = &self.message.approves
+            && let Some(wait) = waiting::by_id(tx, *id).await?
+        {
+            self.outdated = self.service.pmir_shown(tx, &wait).await?.digest != *digest;
+            self.approved = (!self.outdated).then_some(wait);
         }
         self.held = question::hold(tx, told).await?;
         self.give_up(tx).await?;

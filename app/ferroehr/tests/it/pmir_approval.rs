@@ -6,7 +6,6 @@
 //! §2:3.93.4.1.3 leaves the Consumer's handling to its capabilities: our own design.
 
 use ihe_iti::pmir::server::notification::Notice;
-use uuid::Uuid;
 
 use crate::patient_index::{NATIONAL, sorted};
 use crate::pmir_apart::{merges, opens};
@@ -20,7 +19,7 @@ use crate::pmir_waiting::{Held, Pair, waiting};
 use ferroehr::error::ServiceError;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::identity_feed::apply::Applied;
-use ferroehr::service::demographic::identity_feed::approval::Waiting;
+use ferroehr::service::demographic::identity_feed::approval::{Decided, Waiting};
 use ferroehr::service::demographic::identity_feed::config::IdentifierDomain;
 use ferroehr::versioning::committer::with_committer;
 
@@ -38,10 +37,13 @@ async fn approved(svc: &FerroEhrService) -> String {
     let [one] = told.as_slice() else {
         panic!("one thing waits");
     };
-    with_committer(Some(operator()), svc.pmir_approve(one.id))
+    let decided = with_committer(Some(operator()), svc.pmir_approve(one.id, &one.digest))
         .await
-        .expect("the approval is stored")
-        .message_id
+        .expect("the approval is stored");
+    let Decided::Approved(approved) = decided else {
+        panic!("it stands as it was shown");
+    };
+    approved.message_id
 }
 
 #[tokio::test]
@@ -139,10 +141,10 @@ async fn an_approval_is_given_once() {
     let svc = consumer(&db).await;
     let pair = Pair::known(&db, &svc, (Held::SignIn, Held::Nothing)).await;
     worked_in(&svc, "merge", &pair.merge(&["NAT-EVA", "NAT-BEN"])).await;
-    let id: Uuid = told(&svc).await[0].id;
+    let one = told(&svc).await.remove(0);
     approved(&svc).await;
 
-    let again = with_committer(Some(operator()), svc.pmir_approve(id)).await;
+    let again = with_committer(Some(operator()), svc.pmir_approve(one.id, &one.digest)).await;
 
     assert!(matches!(again, Err(ServiceError::Conflict(_))), "{again:?}");
 }
@@ -256,7 +258,7 @@ async fn an_approval_whose_survivor_is_merged_on_is_refused_and_says_what_to_do(
     let [one] = told.as_slice() else {
         panic!("one thing waits");
     };
-    let refused = with_committer(Some(operator()), svc.pmir_approve(one.id)).await;
+    let refused = with_committer(Some(operator()), svc.pmir_approve(one.id, &one.digest)).await;
     let Err(ServiceError::Conflict(said)) = refused else {
         panic!("the approval is refused: {refused:?}");
     };

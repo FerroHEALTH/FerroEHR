@@ -22,6 +22,7 @@ use std::time::Duration;
 use anyhow::Context as _;
 use clap::Subcommand;
 use ferroehr::service::FerroEhrService;
+use ferroehr::service::demographic::identity_feed::approval::Decided;
 use ferroehr::service::demographic::identity_feed::config::FEED_PATH;
 use ferroehr::service::demographic::identity_feed::health::{FeedHealth, RefusedMessagesHealth};
 use ferroehr::service::demographic::identity_feed::operator::Decision;
@@ -75,15 +76,17 @@ pub enum FeedCmd {
     },
     /// Approve a merge or a pseudonym that waits because a `PERSON` of it has a sign-in
     /// or a representation. Without `--yes` it prints both `PERSON`s, the records
-    /// concerned, whom the approval opens them for and closes them to, and what holds
-    /// until then, and approves nothing. With `--yes` a running replica asks the Registry
-    /// once more and works it in.
+    /// concerned, whom the approval opens them for and closes them to, what holds until
+    /// then and a `digest` of it all, and approves nothing. With `--yes` and that digest a
+    /// running replica asks the Registry once more and works it in. When a record, a number
+    /// or somebody who reaches the records came or went since, nothing is approved and the
+    /// new state is printed.
     Approve {
         /// The `id` under `waiting` in `list`.
         id: uuid::Uuid,
-        /// Approve it.
-        #[arg(long)]
-        yes: bool,
+        /// Approve what was printed with this `digest`.
+        #[arg(long, value_name = "DIGEST")]
+        yes: Option<String>,
         /// The operator the approval and the access record name.
         #[arg(long, value_name = "NAME")]
         operator: String,
@@ -235,14 +238,26 @@ async fn act(service: &FerroEhrService, cmd: &FeedCmd) -> anyhow::Result<String>
                     let retried = service.pmir_retry(message_id).await.context("retrying")?;
                     Ok(serde_json::to_string_pretty(&retried)?)
                 }
-                FeedCmd::Approve { id, yes: false, .. } => {
+                FeedCmd::Approve { id, yes: None, .. } => {
                     let waiting = service.pmir_waiting_one(*id).await.context("reading")?;
                     Ok(serde_json::to_string_pretty(&waiting)?)
                 }
-                FeedCmd::Approve { id, yes: true, .. } => {
-                    let approved = service.pmir_approve(*id).await.context("approving")?;
-                    Ok(serde_json::to_string_pretty(&approved)?)
-                }
+                FeedCmd::Approve {
+                    id,
+                    yes: Some(digest),
+                    ..
+                } => match service
+                    .pmir_approve(*id, digest)
+                    .await
+                    .context("approving")?
+                {
+                    Decided::Approved(approved) => Ok(serde_json::to_string_pretty(&approved)?),
+                    Decided::Changed(waiting) => anyhow::bail!(
+                        "nothing is approved: {id} is not what was printed with that digest. It \
+                         stands so by now:\n{}",
+                        serde_json::to_string_pretty(&waiting)?
+                    ),
+                },
                 FeedCmd::ReadBack { .. } => {
                     let standing = service.pmir_read_back().await.context("reading back")?;
                     Ok(serde_json::to_string_pretty(&standing)?)

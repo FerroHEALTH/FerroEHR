@@ -238,6 +238,7 @@ mod patient_names;
 mod persistence;
 mod pmir_apart;
 mod pmir_approval;
+mod pmir_approval_shown;
 mod pmir_chain;
 mod pmir_consumer;
 mod pmir_demographics;

@@ -4,63 +4,31 @@
 //! An administrator's decision on what waits ([`super::waiting`]): what the approval of a
 //! merge or a pseudonym opens for whom, and the approval itself (#8867).
 //!
-//! An approval is a message of its own, which names who gave it and when. The applier asks
-//! the Registry what it states by then, and moves no more than what was approved. No
-//! specification governs it: our own design (PMIR 1.6.0 §2:3.93.4.1.3).
-
-use std::collections::BTreeSet;
+//! An approval is a message of its own, which names who gave it, when, and the digest of what
+//! they were shown ([`super::shown`]). The applier asks the Registry what it states by then,
+//! and moves nothing once the digest is another. No specification governs it: our own design
+//! (PMIR 1.6.0 §2:3.93.4.1.3).
 
 use serde::Serialize;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::apply::APPLY_LOCK;
-use super::body::{SubjectRef, named};
 use super::holders::Holders;
 use super::operator::operator;
 use super::read_back::{RECEIPT_LOCK, ReadBackError};
 use super::receive::{Answer, CHANNEL, Origin};
+use super::shown::Party;
 use super::subscribe::Subscription;
 use super::waiting::{self, Wait};
-use super::{ChangeKind, FeedEvent, Identifier, plan};
+use super::{ChangeKind, FeedEvent, Identifier, Refusal, plan};
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
 use crate::ids::EhrId;
 use crate::service::FerroEhrService;
-use crate::storage::access_projection::EhrSubject;
 use crate::storage::error::StorageError;
-use crate::storage::subject_ehrs::ehrs_of_subjects;
 use crate::system_log::event::EventActionCode;
-
-/// A patient of something that waits, with who reads their record by a sign-in.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Party {
-    /// The Registry's `Patient.id`.
-    pub identity: String,
-    /// Their `PERSON`.
-    pub person: Uuid,
-    /// Whether the `PERSON` has a sign-in.
-    pub signs_in: bool,
-    /// The `PERSON`s that represent them, now or from a later day.
-    pub represented_by: Vec<Uuid>,
-    /// The `PERSON`s they represent, now or from a later day.
-    pub represents: Vec<Uuid>,
-}
-
-impl Party {
-    /// Whoever reads the record of this `PERSON` by a sign-in, in words.
-    fn readers(&self) -> Vec<String> {
-        let own = self
-            .signs_in
-            .then(|| format!("Whoever signs in as PERSON {}", self.person));
-        let represented = self
-            .represented_by
-            .iter()
-            .map(|other| format!("PERSON {other}, who represents PERSON {},", self.person));
-        own.into_iter().chain(represented).collect()
-    }
-}
 
 /// Something that waits, as the administrator who decides on it reads it: ids, and never a
 /// number, a pseudonym or a name.
@@ -79,6 +47,9 @@ pub struct Waiting {
     /// The patient the merge names as the survivor.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub survivor: Option<Party>,
+    /// The patient whose `PERSON` declares the pseudonym by now, and would no longer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub declared_by: Option<Party>,
     /// The records the approval moves or opens.
     pub ehr_ids: Vec<EhrId>,
     /// What an approval opens and closes, for whom.
@@ -87,6 +58,18 @@ pub struct Waiting {
     pub until_then: String,
     /// The way out without an approval.
     pub otherwise: &'static str,
+    /// The digest of the records, the numbers and whoever reaches the records, which the
+    /// approval gives back.
+    pub digest: String,
+}
+
+/// What became of an approval.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Decided {
+    /// It is stored, and a running replica works it in.
+    Approved(Box<Approved>),
+    /// Nothing is approved: what waits is no longer what was shown, and stands so by now.
+    Changed(Box<Waiting>),
 }
 
 /// What an approval did.
@@ -118,7 +101,7 @@ struct Row {
 
 /// What waits, or only the one of the id `$1`, oldest first.
 const WAITING: &str = "SELECT id, pix_id, person_id, survivor_pix, survivor_person, namespace, \
-       value, message_id, since \
+       value, seal, message_id, since \
      FROM pmir_waiting WHERE $1::uuid IS NULL OR id = $1 ORDER BY since, id";
 
 /// Refuses the approval of a merge whose survivor is merged into another patient by now: the
@@ -140,96 +123,6 @@ async fn survivor_stands(conn: &mut PgConnection, wait: &Wait) -> Result<(), Ser
          in its place, or undo the merge of {survivor}, after which this one can be approved",
         wait.id, wait.pix_id
     )))
-}
-
-/// The patient `identity` with the `PERSON` `person`.
-async fn party(
-    conn: &mut PgConnection,
-    identity: &str,
-    person: Uuid,
-) -> Result<Party, StorageError> {
-    let (signs_in, represented_by, represents) = sqlx::query_as(
-        "WITH held AS (SELECT representative_id, subject_id FROM binding_representation \
-             WHERE (representative_id = $1 OR subject_id = $1) AND retired_at IS NULL \
-               AND NOT isempty(validity) \
-               AND (upper_inf(validity) OR upper(validity) > CURRENT_DATE)) \
-         SELECT EXISTS (SELECT FROM binding_identifier \
-                         WHERE party_id = $1 AND retired_at IS NULL), \
-                ARRAY(SELECT DISTINCT representative_id FROM held WHERE subject_id = $1 \
-                       ORDER BY 1), \
-                ARRAY(SELECT DISTINCT subject_id FROM held WHERE representative_id = $1 \
-                       ORDER BY 1)",
-    )
-    .bind(person)
-    .fetch_one(&mut *conn)
-    .await?;
-    Ok(Party {
-        identity: identity.to_owned(),
-        person,
-        signs_in,
-        represented_by,
-        represents,
-    })
-}
-
-/// The record subjects the approval of `wait` moves or opens.
-async fn moved(conn: &mut PgConnection, wait: &Wait) -> Result<Vec<SubjectRef>, StorageError> {
-    if let Some(pseudonym) = wait.pseudonym() {
-        return Ok(vec![pseudonym]);
-    }
-    let declared: Vec<(Uuid, String, String)> = sqlx::query_as(
-        "SELECT holder_id, namespace, subject_id FROM binding_record_subject \
-         WHERE holder_id = $1 OR holder_id = $2",
-    )
-    .bind(wait.person_id)
-    .bind(wait.survivor_person)
-    .fetch_all(&mut *conn)
-    .await?;
-    let (merged, own): (Vec<_>, Vec<_>) = declared
-        .into_iter()
-        .partition(|(holder, ..)| *holder == wait.person_id);
-    let own: Vec<SubjectRef> = own.into_iter().map(|(_, space, id)| (space, id)).collect();
-    Ok(merged
-        .into_iter()
-        .map(|(_, space, id)| (space, id))
-        .filter(|subject| !named(&own, subject))
-        .collect())
-}
-
-/// What the approval of the merge of `merged` into `survivor` opens and closes.
-fn after_merge(merged: &Party, survivor: &Party) -> Vec<String> {
-    let opens = survivor.readers().into_iter().map(|reader| {
-        format!(
-            "{reader} reads the records in ehr_ids as well, beside those of PERSON {}.",
-            survivor.person
-        )
-    });
-    let closes = merged
-        .readers()
-        .into_iter()
-        .map(|reader| format!("{reader} no longer reads the records in ehr_ids."));
-    let numbers = format!(
-        "The numbers the Registry states for {} and the records in ehr_ids go to PERSON {}, so \
-         each number finds the records of both.",
-        survivor.identity, survivor.person
-    );
-    opens
-        .chain(closes)
-        .chain(std::iter::once(numbers))
-        .collect()
-}
-
-/// What the approval of a pseudonym for `patient` opens.
-fn after_pseudonym(patient: &Party) -> Vec<String> {
-    let opens = patient
-        .readers()
-        .into_iter()
-        .map(|reader| format!("{reader} reads the records in ehr_ids."));
-    let numbers = format!(
-        "Each number of PERSON {} finds the records in ehr_ids.",
-        patient.person
-    );
-    opens.chain(std::iter::once(numbers)).collect()
 }
 
 impl FerroEhrService {
@@ -262,31 +155,15 @@ impl FerroEhrService {
             .map_err(StorageError::from)?;
         let mut waiting = Vec::with_capacity(rows.len());
         for row in rows {
-            let subjects: Vec<EhrSubject> = moved(&mut conn, &row.wait)
-                .await?
-                .into_iter()
-                .flat_map(|(space, id)| [(space.clone(), id.to_lowercase()), (space, id)])
-                .flat_map(|(space, id)| [(space.clone(), id.to_uppercase()), (space, id)])
-                .collect::<BTreeSet<SubjectRef>>()
-                .into_iter()
-                .map(|(space, id)| EhrSubject::new(space, id))
-                .collect();
-            let patient = party(&mut conn, &row.wait.pix_id, row.wait.person_id).await?;
-            let survivor = match (&row.wait.survivor_pix, row.wait.survivor_person) {
-                (Some(pix), Some(person)) => Some(party(&mut conn, pix, person).await?),
-                _ => None,
-            };
+            let shown = self.pmir_shown(&mut conn, &row.wait).await?;
             self.record_party_access(
                 EventActionCode::Read,
                 format!("{OBJECT}:{}", row.wait.id),
                 Some(READ),
             )
             .await?;
-            let ehrs: BTreeSet<EhrId> = ehrs_of_subjects(&self.pool, &subjects)
-                .await?
-                .into_iter()
-                .map(|(_, ehr)| ehr)
-                .collect();
+            let after_approval = shown.after_approval();
+            let (patient, survivor) = (shown.patient, shown.survivor);
             waiting.push(Waiting {
                 id: row.wait.id,
                 reason: match survivor {
@@ -295,15 +172,14 @@ impl FerroEhrService {
                 },
                 since: row.since.to_jiff(),
                 message_id: row.message_id,
-                ehr_ids: ehrs.into_iter().collect(),
-                after_approval: match &survivor {
-                    Some(survivor) => after_merge(&patient, survivor),
-                    None => after_pseudonym(&patient),
-                },
+                ehr_ids: shown.ehr_ids,
+                after_approval,
                 until_then: match &survivor {
                     Some(survivor) => format!(
-                        "PERSON {} and PERSON {} stay apart: each number, sign-in and \
-                         representation reaches the records it reached before the message.",
+                        "PERSON {} and PERSON {} stay apart: each number, sign-in, representative \
+                         and care team finds the records of its own patient alone, and no answer \
+                         says that there are more. There is no time limit: it lasts until somebody \
+                         decides.",
                         patient.person, survivor.person
                     ),
                     None => format!(
@@ -324,6 +200,8 @@ impl FerroEhrService {
                 },
                 patient,
                 survivor,
+                declared_by: shown.declared_by,
+                digest: shown.digest,
             });
         }
         Ok(waiting)
@@ -347,9 +225,10 @@ impl FerroEhrService {
         Ok(count)
     }
 
-    /// Approves what waits as `id` in the name of the request's operator: a message of its
-    /// own that keeps who approved it and when, which a running replica applies as the
-    /// Registry states the patients by then.
+    /// Approves what waits as `id` in the name of the request's operator, as they were shown
+    /// it with `digest`: a message of its own that keeps who approved it and when, which a
+    /// running replica applies as the Registry states the patients by then. An approval that
+    /// was refused because of a change makes way.
     ///
     /// # Errors
     /// [`ServiceError::NotFound`] when nothing waits as `id`, [`ServiceError::Conflict`]
@@ -357,7 +236,7 @@ impl FerroEhrService {
     /// survivor is merged into another patient by now,
     /// [`ServiceError::BadRequest`] outside a request naming its operator, and
     /// [`ServiceError`] when a store or the audit trail refuses.
-    pub async fn pmir_approve(&self, id: Uuid) -> Result<Approved, ServiceError> {
+    pub async fn pmir_approve(&self, id: Uuid, digest: &str) -> Result<Decided, ServiceError> {
         let operator = operator()?;
         let approved = self.pmir_waiting_one(id).await?;
         let mut conn = self.recorded_conn(&self.demographic_pool).await?;
@@ -375,9 +254,11 @@ impl FerroEhrService {
         let wait = waiting::by_id(&mut tx, id).await?.ok_or_else(|| none(id))?;
         let standing: Option<(String, String)> = sqlx::query_as(
             "SELECT message_id, state FROM pmir_message \
-             WHERE approves = $1 AND state IN ('received', 'refused') LIMIT 1",
+             WHERE approves = $1 AND (state = 'received' \
+                    OR state = 'refused' AND reason IS DISTINCT FROM $2) LIMIT 1",
         )
         .bind(id)
+        .bind(Refusal::ApprovalOutdated.code())
         .fetch_optional(&mut *tx)
         .await
         .map_err(StorageError::from)?;
@@ -388,6 +269,11 @@ impl FerroEhrService {
             )));
         }
         survivor_stands(&mut tx, &wait).await?;
+        if self.pmir_shown(&mut tx, &wait).await?.digest != digest {
+            tx.rollback().await.map_err(StorageError::from)?;
+            drop(conn);
+            return Ok(Decided::Changed(Box::new(self.pmir_waiting_one(id).await?)));
+        }
         let event = FeedEvent {
             kind: ChangeKind::Approved,
             pseudonyms: wait
@@ -403,9 +289,19 @@ impl FerroEhrService {
             .collect();
         let message_id = format!("approval-{}", Uuid::now_v7());
         sqlx::query(
+            "UPDATE pmir_message SET state = 'settled', events = NULL, decision = 'discard', \
+                    decision_reason = $2, settled_at = now() \
+             WHERE approves = $1 AND state = 'refused'",
+        )
+        .bind(id)
+        .bind(format!("approved anew by the message {message_id}"))
+        .execute(&mut *tx)
+        .await
+        .map_err(StorageError::from)?;
+        sqlx::query(
             "INSERT INTO pmir_message (message_id, issuer, client_id, events, identities, \
-                                       origin, approves, decided_by) \
-             SELECT $1, m.issuer, m.client_id, $2, $3, $4, w.id, $5 FROM pmir_waiting w \
+                                       origin, approves, decided_by, approved_digest) \
+             SELECT $1, m.issuer, m.client_id, $2, $3, $4, w.id, $5, $7 FROM pmir_waiting w \
                JOIN pmir_message m ON m.message_id = w.message_id WHERE w.id = $6",
         )
         .bind(&message_id)
@@ -414,6 +310,7 @@ impl FerroEhrService {
         .bind(Origin::Approval.code())
         .bind(&operator)
         .bind(id)
+        .bind(digest)
         .execute(&mut *tx)
         .await
         .map_err(StorageError::from)?;
@@ -435,11 +332,12 @@ impl FerroEhrService {
             reason = approved.reason,
             "what waited of the patient identity feed is approved"
         );
-        Ok(Approved {
+        self.pmir_refused_count().await?;
+        Ok(Decided::Approved(Box::new(Approved {
             message_id,
             state: "received",
             waited: approved,
-        })
+        })))
     }
 
     /// What `registry` states of the patients of an approval that was `told`, with whose the
@@ -498,60 +396,4 @@ fn none(id: Uuid) -> ServiceError {
         Missing::VersionedObject,
         format!("nothing of the patient identity feed waits as {id}"),
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{Party, after_merge, after_pseudonym};
-    use uuid::Uuid;
-
-    fn party(person: u128, signs_in: bool, represented_by: &[u128]) -> Party {
-        Party {
-            identity: format!("pix-{person}"),
-            person: Uuid::from_u128(person),
-            signs_in,
-            represented_by: represented_by
-                .iter()
-                .copied()
-                .map(Uuid::from_u128)
-                .collect(),
-            represents: Vec::new(),
-        }
-    }
-
-    #[test]
-    fn a_merge_names_whom_it_opens_a_record_for_and_whom_it_closes_one_to() {
-        let (merged, survivor) = (party(1, true, &[]), party(2, false, &[3]));
-        let told = after_merge(&merged, &survivor);
-        assert_eq!(
-            told[0],
-            format!(
-                "PERSON {}, who represents PERSON {}, reads the records in ehr_ids as well, \
-                 beside those of PERSON {}.",
-                Uuid::from_u128(3),
-                survivor.person,
-                survivor.person
-            )
-        );
-        assert_eq!(
-            told[1],
-            format!(
-                "Whoever signs in as PERSON {} no longer reads the records in ehr_ids.",
-                merged.person
-            )
-        );
-        assert_eq!(told.len(), 3);
-    }
-
-    #[test]
-    fn a_pseudonym_names_whom_it_opens_a_record_for() {
-        let patient = party(1, true, &[]);
-        assert_eq!(
-            after_pseudonym(&patient)[0],
-            format!(
-                "Whoever signs in as PERSON {} reads the records in ehr_ids.",
-                patient.person
-            )
-        );
-    }
 }

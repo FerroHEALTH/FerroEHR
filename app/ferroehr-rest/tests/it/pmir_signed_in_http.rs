@@ -42,6 +42,7 @@ use crate::access_log_reads_http::{get, token_with_role};
 use crate::basic_binding_http::{capability, granted_over, named};
 use crate::basic_person_scopes_http::{READ, RECORDS};
 use crate::common::{self, BASE};
+use crate::contact_point_http::ehr_naming;
 use crate::policy_fixture::{as_admin, care_writer, create, grant, granting};
 use crate::portal_representatives_http::{
     PORTAL, PROVIDER, config, interval, record, representation,
@@ -81,6 +82,8 @@ pub(crate) struct Somebody {
     number: &'static str,
     user: &'static str,
     pub(crate) ehr: String,
+    /// Whoever represents them from a later day, as a patient with a record of their own.
+    later: Option<Box<Self>>,
 }
 
 /// The assembled server and the Registry, which merges Ben into Eva.
@@ -153,11 +156,28 @@ impl Somebody {
             Reader::Nobody | Reader::Themself | Reader::Representative => None,
             Reader::LaterRepresentative => Some(interval("2100-01-01", "2100-12-31")),
         };
+        let mut later = None;
         let signs_in = match reader {
             Reader::Nobody => None,
             Reader::Themself => Some(patient),
             Reader::Representative | Reader::LaterRepresentative => {
-                let other = Box::pin(create(svc, PartyKind::Person, &person(&[login], None))).await;
+                let own = Uuid::now_v7().to_string();
+                let own = (reader == Reader::LaterRepresentative).then_some(own);
+                let body = person(&[login], own.as_deref());
+                let other = Box::pin(create(svc, PartyKind::Person, &body)).await;
+                if let Some(pseudonym) = own {
+                    let ehr = ehr_naming(svc, CLINICAL, &pseudonym).await;
+                    let pix = Uuid::now_v7().to_string();
+                    let own = Self {
+                        pix,
+                        pseudonym,
+                        number,
+                        user,
+                        ehr,
+                        later: None,
+                    };
+                    later = Some(Box::new(own));
+                }
                 let relationship = representation(other, patient, "254", validity);
                 as_admin(Box::pin(record(svc, &relationship))).await;
                 Some(other)
@@ -166,13 +186,14 @@ impl Somebody {
         if let Some(who) = signs_in {
             reads(svc, who).await;
         }
-        let ehr = crate::contact_point_http::ehr_naming(svc, CLINICAL, &pseudonym).await;
+        let ehr = ehr_naming(svc, CLINICAL, &pseudonym).await;
         Self {
             pix: Uuid::now_v7().to_string(),
             pseudonym,
             number,
             user,
             ehr,
+            later,
         }
     }
 }
@@ -495,18 +516,21 @@ async fn a_representative_reaches_one_record_alone_after_a_merge_of_that_patient
     w.assert_reaches("ben", &[&w.ben], &[&w.eva], "after").await;
 }
 
-/// A representation that begins later opens neither record, whichever way they merge.
+/// A representation that begins later opens neither record, whichever way they merge, to
+/// somebody who does reach their own.
 #[tokio::test]
 async fn a_representative_from_a_later_day_reaches_neither_after_a_merge() {
     let w = World::known(Reader::LaterRepresentative, Reader::LaterRepresentative).await;
     let both = [&w.eva, &w.ben];
-    for user in ["eva", "ben"] {
-        w.assert_reaches(user, &[], &both, "before").await;
-    }
+    let reaches = async |when: &str| {
+        for one in both {
+            let own = one.later.as_deref().expect("a representative");
+            w.assert_reaches(one.user, &[own], &both, when).await;
+        }
+    };
+    reaches("before").await;
 
     w.merges().await;
 
-    for user in ["eva", "ben"] {
-        w.assert_reaches(user, &[], &both, "after").await;
-    }
+    reaches("after").await;
 }

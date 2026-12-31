@@ -492,6 +492,9 @@ impl Work<'_> {
             return Ok(false);
         }
         let waits = waiting::is_protected(tx, &[from, patient.1]).await?;
+        if waits && self.outdated {
+            return Err(ApplyError::Refused(Refusal::ApprovalOutdated));
+        }
         if waits {
             self.waits.push(subject);
         }
