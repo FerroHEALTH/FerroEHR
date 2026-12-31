@@ -795,6 +795,10 @@ answers here, with `ferroehr pmir sort-record`:
 - `{"decision": "nobody", "decided_by": …, "reason": …}`: nobody can tell. The record stays
   closed until [its documents are moved](#documents-of-another-patient).
 
+FerroEHR knows only the `patients` of the message that left the pseudonym out. When that
+message named one of the two alone, the other one's record says nothing of the doubt and is
+not under `move_to`: write their documents there by hand, as the REST steps above say.
+
 The answer stands until the Registry states the pseudonym for somebody else or says a word
 of the question itself. A question the Registry asked is answered there alone.
 

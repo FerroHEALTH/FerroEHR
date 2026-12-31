@@ -71,7 +71,8 @@ async fn an_operator_says_that_nobody_can_tell() {
     let svc = consumer(&db).await;
     let two = without_a_word(&svc).await;
     let document = object(&document(&svc, two.ehr).await);
-    leaves_out(&svc, &two, "left-out").await;
+    receive(&svc, "left-out", &two.at_neither(None)).await;
+    applied(&svc).await;
     let record = answers(&svc, &two, None).await.expect("answered");
     assert_eq!(record.to_do, Some(ToDo::NobodyCanTell));
 
