@@ -229,7 +229,7 @@ async fn what_a_refused_part_splits_stays_closed() {
     assert_worked_in(&db, &others).await;
 }
 
-/// The commit checks keep the feed off the `PERSON` of a patient who can sign in (#8867).
+/// A patient who can sign in follows the Registry as the others do, but for the sign-in (#8867).
 #[tokio::test]
 async fn a_patient_with_a_sign_in_stops_nobody_else_of_the_load() {
     let db = testkit::db().await.expect("testkit database");
@@ -249,8 +249,12 @@ async fn a_patient_with_a_sign_in_stops_nobody_else_of_the_load() {
 
     turns(&svc).await;
 
-    assert_refused(&svc, &[&[&eva]]).await;
-    assert_eq!(list(&svc).await[0].reason, "commit", "by the checks");
+    assert_refused(&svc, &[]).await;
+    assert_eq!(
+        trc(&svc, NATIONAL, "NAT-EVA").await.len(),
+        0,
+        "no record names them yet"
+    );
     assert_worked_in(&db, &others).await;
     let keys: Vec<String> = sqlx::query_scalar(
         "SELECT value FROM party.binding_patient_identifier WHERE issuer = 'https://login.example'",

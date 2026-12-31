@@ -255,6 +255,7 @@ mod pmir_read_back;
 mod pmir_refusals;
 mod pmir_registry;
 mod pmir_shared;
+mod pmir_signed_in;
 mod pmir_subscription;
 mod pmir_undone;
 mod pmir_undone_twice;
