@@ -18,7 +18,6 @@ use ferroehr::withdrawals::disk::Disk;
 use ferroehr::withdrawals::journal::Act;
 use ferroehr::withdrawals::store::{Standing, Store};
 use ferroehr::withdrawals::watched::Watched;
-use ferrohealth_health::document::State as Health;
 use ferrohealth_health::registry::HealthIndicator as _;
 use uuid::Uuid;
 
@@ -116,14 +115,17 @@ async fn the_watch_tells_an_operator_while_a_journal_does_not_answer() {
     let mut watched = Watched::new([clinical, party], 30);
     let health = watched.health();
     assert_eq!(watched.look().await, None);
-    assert_eq!(health.check().await.state(), Health::Up);
+    assert_eq!(
+        health.check().await.state(),
+        ferrohealth_health::document::State::Up
+    );
     assert_eq!(gauge(WITHDRAWAL_JOURNAL_UNWRITABLE, "clinical"), 0);
 
     erase(&pool).await.expect("erased");
     let hung = Hung::new(&place, head(&pool).await.0);
     assert_eq!(watched.look().await, None, "the server goes on");
     let told = health.check().await;
-    assert_eq!(told.state(), Health::Degraded);
+    assert_eq!(told.state(), ferrohealth_health::document::State::Degraded);
     let detail = told.detail().unwrap_or_default();
     assert!(detail.contains("1 acts wait"), "{detail}");
     assert_eq!(gauge(WITHDRAWAL_JOURNAL_UNWRITABLE, "clinical"), 1);
@@ -133,7 +135,7 @@ async fn the_watch_tells_an_operator_while_a_journal_does_not_answer() {
     assert!(matches!(refused, StorageError::JournalRefuses), "{refused}");
 
     hung.answer();
-    while health.check().await.state() != Health::Up {
+    while health.check().await.state() != ferrohealth_health::document::State::Up {
         assert_eq!(watched.look().await, None);
     }
     assert_eq!(gauge(WITHDRAWAL_JOURNAL_UNWRITABLE, "clinical"), 0);
