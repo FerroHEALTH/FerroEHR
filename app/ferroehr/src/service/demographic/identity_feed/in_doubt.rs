@@ -63,6 +63,8 @@ struct Row {
     id: Uuid,
     namespace: String,
     value: String,
+    /// The state it is stored with, and `unnamed` for an answer that says whose it is not,
+    /// and nothing yet of whose it is.
     state: String,
     patients: Vec<String>,
     since: jiff_sqlx::Timestamp,
@@ -70,12 +72,9 @@ struct Row {
     /// The `PERSON`s of the patients it can be of; of its patient alone once the answer
     /// named them.
     persons: Vec<Uuid>,
-    /// Whether the answer says whose it is not, and nothing yet of whose it is.
-    unnamed: bool,
-    /// Whether it opens for whoever a `PERSON` declares it for.
-    opens: bool,
-    /// Whether that is a patient the Registry still knows, whose own word can come.
-    awaited: bool,
+    /// Whether the Registry still knows the patient it opens for, so that their own word can
+    /// come; `None` when it opens for nobody.
+    known: Option<bool>,
     /// Whether whoever it can be of, or is of, was erased.
     erased: bool,
 }
@@ -94,9 +93,9 @@ impl Row {
     fn standing(&self) -> Standing {
         match self.state.as_str() {
             "nobody" => Standing::Nobody,
-            _ if !self.opens => Standing::Closed,
+            _ if self.known.is_none() => Standing::Closed,
             "open" => Standing::Kept,
-            _ if self.unnamed && self.awaited => Standing::Kept,
+            "unnamed" if self.known == Some(true) => Standing::Kept,
             _ => Standing::Answered,
         }
     }
@@ -107,27 +106,26 @@ impl Row {
             "nobody" => Some(ToDo::NobodyCanTell),
             _ if self.erased => Some(ToDo::StillToErase),
             "open" => Some(ToDo::Open),
-            _ if self.unnamed && self.standing() != Standing::Answered => Some(ToDo::Open),
+            "unnamed" if self.standing() != Standing::Answered => Some(ToDo::Open),
             _ => None,
         }
     }
 }
 
 /// The questions, oldest first.
-const QUESTIONS: &str = "SELECT q.id, q.namespace, q.value, q.state, q.patients, q.since, q.stated, \
-       q.state = 'decided' AND q.holder_pix IS NULL AS unnamed, \
+const QUESTIONS: &str = "SELECT q.id, q.namespace, q.value, q.patients, q.since, q.stated, \
+       CASE WHEN q.state = 'decided' AND q.holder_pix IS NULL THEN 'unnamed' ELSE q.state END AS state, \
        ARRAY(SELECT i.person_id FROM pmir_identity i \
               WHERE i.person_id IS NOT NULL AND i.pix_id = ANY (CASE \
                 WHEN q.state = 'decided' AND q.holder_pix IS NOT NULL THEN ARRAY[q.holder_pix] \
                 WHEN q.state = 'decided' THEN ARRAY(SELECT unnest(q.patients) EXCEPT SELECT unnest(q.without)) \
                 ELSE q.patients END)) AS persons, \
-       EXISTS (SELECT FROM binding_record_subject b JOIN pmir_identity i ON i.person_id = b.holder_id \
-                WHERE b.namespace = q.namespace AND lower(b.subject_id) = lower(q.value)) AS awaited, \
-       EXISTS (SELECT FROM binding_record_subject b \
-                WHERE b.namespace = q.namespace AND lower(b.subject_id) = lower(q.value) \
-                  AND NOT EXISTS (SELECT FROM pmir_suppression s \
-                        WHERE s.kind = 'subject' AND s.holder_id = b.holder_id \
-                          AND s.namespace = b.namespace AND lower(s.value) = lower(b.subject_id))) AS opens, \
+       (SELECT bool_or(EXISTS (SELECT FROM pmir_identity i WHERE i.person_id = b.holder_id)) \
+          FROM binding_record_subject b \
+         WHERE b.namespace = q.namespace AND lower(b.subject_id) = lower(q.value) \
+           AND NOT EXISTS (SELECT FROM pmir_suppression s \
+                 WHERE s.kind = 'subject' AND s.holder_id = b.holder_id \
+                   AND s.namespace = b.namespace AND lower(s.value) = lower(b.subject_id))) AS known, \
        (SELECT coalesce(bool_and(i.erased_at IS NOT NULL AND i.person_id IS NULL), false) \
           FROM unnest(CASE WHEN q.holder_pix IS NOT NULL THEN ARRAY[q.holder_pix] \
                  WHEN q.state = 'decided' THEN ARRAY(SELECT unnest(q.patients) EXCEPT SELECT unnest(q.without)) \
@@ -165,7 +163,7 @@ impl FerroEhrService {
         let mut forgotten: Vec<Uuid> = Vec::new();
         for row in &rows {
             let recorded = held.contains(&row.subject());
-            if !recorded && (row.erased || row.unnamed || row.state == "nobody") {
+            if !recorded && (row.erased || matches!(row.state.as_str(), "unnamed" | "nobody")) {
                 forgotten.push(row.id);
                 continue;
             }

@@ -143,6 +143,9 @@ type RefusedRow = (
     Vec<String>,
 );
 
+/// The state, the sequence, the identities and the events of a stored message.
+type Stored = (String, i64, Vec<String>, sqlx::types::Json<Vec<FeedEvent>>);
+
 impl FerroEhrService {
     /// The refused messages still to settle, oldest first, each recorded as
     /// read by the request's operator.
@@ -244,15 +247,14 @@ impl FerroEhrService {
             .execute(&mut *tx)
             .await
             .map_err(StorageError::from)?;
-        let row: Option<(String, i64, Vec<String>, sqlx::types::Json<Vec<FeedEvent>>)> =
-            sqlx::query_as(
-                "SELECT state, sequence, identities, events FROM pmir_message \
+        let row: Option<Stored> = sqlx::query_as(
+            "SELECT state, sequence, identities, events FROM pmir_message \
              WHERE message_id = $1 FOR UPDATE",
-            )
-            .bind(message_id)
-            .fetch_optional(&mut *tx)
-            .await
-            .map_err(StorageError::from)?;
+        )
+        .bind(message_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(StorageError::from)?;
         let (state, sequence, identities, events) = row.ok_or_else(|| missing(message_id))?;
         if state != "refused" {
             return Err(ServiceError::conflict(format!(

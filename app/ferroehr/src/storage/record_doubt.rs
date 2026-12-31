@@ -221,8 +221,9 @@ pub async fn restrictions_to_follow(conn: &mut PgConnection) -> Result<Vec<Follo
 }
 
 /// Each record with a restriction that follows one that is lifted, or one of a patient the
-/// record is not and can no longer be of: the register rows that end, and the time by the
-/// clock of the store, which `told_at` is read from too.
+/// record is not and can no longer be of: the register rows that end.
+///
+/// The time they end at is of the clock `told_at` is read from.
 ///
 /// A patient deleted at the Registry has no `PERSON` there any more, so a record that is at
 /// none, or whose patient is not known, keeps what it follows.

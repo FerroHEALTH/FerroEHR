@@ -204,6 +204,10 @@ impl Placed {
     }
 }
 
+/// A row of `pmir_question`: the pseudonym, who has it, who does not, the state and
+/// whether the Registry said so.
+type Held = (String, String, Option<String>, Vec<String>, String, bool);
+
 /// What one message says of one pseudonym, over all its patients.
 #[derive(Debug)]
 struct Said {
@@ -392,7 +396,7 @@ pub(super) async fn hold(
     answered(conn, events).await?;
     ended(conn, events).await?;
     let named: Vec<&str> = events.iter().map(|event| event.id.as_str()).collect();
-    let rows: Vec<(String, String, Option<String>, Vec<String>, String, bool)> = sqlx::query_as(
+    let rows: Vec<Held> = sqlx::query_as(
         "SELECT namespace, value, holder_pix, without, state, stated FROM pmir_question \
          WHERE patients && $1 \
          ORDER BY id",
