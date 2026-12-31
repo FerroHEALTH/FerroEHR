@@ -52,7 +52,7 @@ use crate::party_binding::grants::capabilities::Capabilities;
 use crate::party_binding::grants::operation::Operation;
 use crate::party_binding::grants::operation::PROVIDER;
 use crate::party_binding::policy_mark::{self, PolicyContent};
-use crate::party_binding::protect::judged::{Judged, body};
+use crate::party_binding::protect::judged::{Judged, body, one_state};
 use crate::party_binding::store::parsed;
 use crate::storage::version_repo::gate::Prior;
 use crate::versioning::Kind;
@@ -339,23 +339,6 @@ async fn care_writer_roster(
         return Ok(false);
     };
     Ok(only_care_differs(&before, &after)?)
-}
-
-/// Whether the `versions` of `vo_id` are in one lifecycle state.
-async fn one_state(
-    tx: &mut PgConnection,
-    vo_id: VoId,
-    versions: [i32; 2],
-) -> Result<bool, ServiceError> {
-    let states: i64 = sqlx::query_scalar(
-        "SELECT count(DISTINCT v.lifecycle_state) FROM version v \
-         WHERE v.vo_id = $1 AND v.sys_version = ANY($2)",
-    )
-    .bind(vo_id)
-    .bind(versions)
-    .fetch_one(&mut *tx)
-    .await?;
-    Ok(states == 1)
 }
 
 /// Judges the commit `committed` of a standalone `PARTY_RELATIONSHIP`, whose

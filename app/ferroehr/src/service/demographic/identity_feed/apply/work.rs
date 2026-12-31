@@ -402,20 +402,10 @@ impl Work<'_> {
         if let (Some(from), Some(to)) = (merged, survivor_person)
             && from != to
         {
-            if self.is_policy_party(tx, from).await? || self.is_policy_party(tx, to).await? {
+            let Some(moved) = self.bring(tx, from, to).await? else {
                 return Ok(());
-            }
-            let own = self
-                .person(to)
-                .await?
-                .map_or_default(|person| body::record_subjects(&person.body));
-            subjects = self
-                .person(from)
-                .await?
-                .map_or_default(|person| body::record_subjects(&person.body));
-            subjects.retain(|subject| !named(&own, subject));
-            self.rehome(from, to, &subjects, &subjects).await?;
-            self.withhold(tx, (from, to), &subjects).await?;
+            };
+            subjects = moved;
         }
         let own = self.own_subjects(survivor_person, &subjects).await?;
         Self::bind(tx, &survivor, survivor_person, None).await?;
@@ -442,6 +432,32 @@ impl Work<'_> {
         .execute(&mut *tx)
         .await?;
         Ok(())
+    }
+
+    /// Moves the record subjects the `PERSON` `from` of a merged patient declares onto `to`,
+    /// the survivor's, but for one both declare; `None` when either is a policy party, which
+    /// takes no part in a merge of the feed.
+    async fn bring(
+        &mut self,
+        tx: &mut PgConnection,
+        from: Uuid,
+        to: Uuid,
+    ) -> Result<Option<Vec<SubjectRef>>, ApplyError> {
+        if self.is_policy_party(tx, from).await? || self.is_policy_party(tx, to).await? {
+            return Ok(None);
+        }
+        let own = self
+            .person(to)
+            .await?
+            .map_or_default(|person| body::record_subjects(&person.body));
+        let mut subjects = self
+            .person(from)
+            .await?
+            .map_or_default(|person| body::record_subjects(&person.body));
+        subjects.retain(|subject| !named(&own, subject));
+        self.rehome(from, to, &subjects, &subjects).await?;
+        self.withhold(tx, (from, to), &subjects).await?;
+        Ok(Some(subjects))
     }
 
     /// The record subjects `survivor` declares of its own, without `moved`, which a

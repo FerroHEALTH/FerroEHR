@@ -35,7 +35,7 @@ use super::{ChangeKind, FeedEvent, FeedSender, Refusal, standing};
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::party_binding::grants::capabilities::{Actor, with_capabilities};
-use crate::party_binding::protect::fed::feeding;
+use crate::party_binding::protect::fed::{Fed, feeding};
 use crate::policy_register::listen::Listened;
 use crate::service::FerroEhrService;
 use crate::storage::error::StorageError;
@@ -546,29 +546,8 @@ impl FerroEhrService {
         let fed = work.fed();
         let changes = work.changes().await?;
         if !changes.is_empty() {
-            let description = message.description();
-            let audit = self.audit_composed(change_type::MODIFICATION, &description);
-            let creation = self.audit_composed(change_type::CREATION, &description);
-            let changes = changes
-                .into_iter()
-                .map(|change| match change {
-                    Change::Create { .. } => (creation.clone(), change),
-                    _ => (audit.clone(), change),
-                })
-                .collect();
-            feeding(
-                fed,
-                change::commit_contribution(
-                    &mut tx,
-                    None,
-                    None,
-                    &audit,
-                    (changes, &change::set::Listed::default()),
-                    (Vec::new(), None),
-                    &self.signing_ctx(),
-                ),
-            )
-            .await?;
+            self.commit_changes(&mut tx, message, (changes, fed))
+                .await?;
         }
         let mut holders: Vec<Uuid> = sqlx::query_scalar(
             "DELETE FROM pmir_suppression WHERE message_id = $1 AND holder_id <> ALL ($2) \
@@ -587,11 +566,7 @@ impl FerroEhrService {
         if whole {
             Self::done(&mut tx, message).await?;
         } else {
-            sqlx::query("UPDATE pmir_message SET left_out = $2 WHERE message_id = $1")
-                .bind(&message.message_id)
-                .bind(&left_out)
-                .execute(&mut *tx)
-                .await?;
+            Self::leave_out(&mut tx, message, &left_out).await?;
         }
         let record = self.party_record(
             EventActionCode::Update,
@@ -609,13 +584,60 @@ impl FerroEhrService {
             self.mark_undone_by(&message.message_id).await;
         }
         self.settle_doubt_after().await;
-        if whole {
-            Ok(())
-        } else if !left_out.is_empty() {
-            Err(ApplyError::Refused(Refusal::ProtectedPerson))
-        } else {
-            Err(ApplyError::Refused(Refusal::Contested))
+        match (whole, left_out.is_empty()) {
+            (true, _) => Ok(()),
+            (false, false) => Err(ApplyError::Refused(Refusal::ProtectedPerson)),
+            (false, true) => Err(ApplyError::Refused(Refusal::Contested)),
         }
+    }
+
+    /// Commits `changes` as the contribution `message` makes, which may write `fed` on a
+    /// protected `PERSON`.
+    async fn commit_changes(
+        &self,
+        tx: &mut sqlx::PgConnection,
+        message: &Claimed,
+        (changes, fed): (Vec<change::Change>, Fed),
+    ) -> Result<(), ApplyError> {
+        let description = message.description();
+        let audit = self.audit_composed(change_type::MODIFICATION, &description);
+        let creation = self.audit_composed(change_type::CREATION, &description);
+        let changes = changes
+            .into_iter()
+            .map(|change| match change {
+                Change::Create { .. } => (creation.clone(), change),
+                _ => (audit.clone(), change),
+            })
+            .collect();
+        feeding(
+            fed,
+            change::commit_contribution(
+                &mut *tx,
+                None,
+                None,
+                &audit,
+                (changes, &change::set::Listed::default()),
+                (Vec::new(), None),
+                &self.signing_ctx(),
+            ),
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Notes on `message`, which stays with an operator, the kinds `left_out` of what it
+    /// says.
+    async fn leave_out(
+        tx: &mut sqlx::PgConnection,
+        message: &Claimed,
+        left_out: &[&str],
+    ) -> Result<(), ApplyError> {
+        sqlx::query("UPDATE pmir_message SET left_out = $2 WHERE message_id = $1")
+            .bind(&message.message_id)
+            .bind(left_out)
+            .execute(&mut *tx)
+            .await?;
+        Ok(())
     }
 
     /// Marks `message` applied, which keeps nothing of what it said.
