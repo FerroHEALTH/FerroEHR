@@ -124,7 +124,18 @@ guarded_handler! {
                                           syntactically invalid content\" \
                                           (`Requests_and_responses.md` §\"HTTP \
                                           status codes\")."),
-            AdminRefusal
+            AdminRefusal,
+            (status = 409, description = "A restriction of processing is in force in one \
+                                          of the EHRs, or on a document that was moved \
+                                          into one after an undone merge, in the EHR it \
+                                          came from: nothing is deleted, and the message \
+                                          says how many are in force. One that is set \
+                                          while the EHRs are deleted, 128 at a time, or \
+                                          a stored row that still refers to one of them, \
+                                          stops the deletion at that batch, and the \
+                                          message says how many EHRs were deleted \
+                                          before. No openEHR specification governs this: \
+                                          our own design.")
         )
     )]
     admin_ehr_delete_all => |state, parts| {
@@ -191,7 +202,14 @@ guarded_handler! {
                                           (`responses/404_unknown_ehr_id.yaml`), \
                                           distinct from the generic \
                                           `responses/404.yaml` the bulk route \
-                                          binds.")
+                                          binds."),
+            (status = 409, description = "A restriction of processing is in force in the \
+                                          EHR, or on a document that was moved into it \
+                                          after an undone merge, in the EHR it came \
+                                          from; or a stored row still refers to the EHR. \
+                                          The message names it. Nothing is deleted. No \
+                                          openEHR specification governs this: our own \
+                                          design.")
         )
     )]
     admin_ehr_delete => |state, parts| {

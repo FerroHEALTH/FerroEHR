@@ -19,6 +19,8 @@
 //! than the erasure. No specification governs a restore: our own design
 //! (#8361).
 
+mod compared;
+mod erased;
 pub mod journal;
 pub mod record;
 
@@ -319,7 +321,10 @@ impl FerroEhrService {
             };
             line.standing =
                 match Box::pin(self.do_again(operator, again, (line, range.lost_at))).await {
-                    Ok(()) => Standing::Done,
+                    Ok(standing) => {
+                        line.to_do = (standing == Standing::ByHand).then_some(erased::HELD);
+                        standing
+                    }
                     Err(error) => {
                         let cause: &(dyn std::error::Error + 'static) = &error;
                         tracing::error!(error = cause, act = %line.id, "an act was not done again");
@@ -709,13 +714,14 @@ impl FerroEhrService {
     }
 
     /// Does `again`, the act of `line`, as `operator`, for the restore after the
-    /// loss at `lost_at`.
+    /// loss at `lost_at`; [`Standing::ByHand`] for an erased EHR that is held for another
+    /// person, which is no replay of the act yet.
     async fn do_again(
         &self,
         operator: &CommitterIdentity,
         again: Again,
         (line, lost_at): (&Line, jiff::Timestamp),
-    ) -> Result<(), ServiceError> {
+    ) -> Result<Standing, ServiceError> {
         let act = |operation, action, object, id: Option<String>| Act {
             operation,
             action,
@@ -745,7 +751,11 @@ impl FerroEhrService {
                     ObjectClass::Ehr,
                     id,
                 );
-                self.operate(by, act, self.admin_ehr_delete(ehr)).await?;
+                // The records of the repository do not say what had moved on from it.
+                let work = self.erase_ehr_again(ehr, None);
+                if self.operate(by, act, work).await? == Standing::ByHand {
+                    return Ok(Standing::ByHand);
+                }
             }
             Again::EraseParty(id) => {
                 let work = self.physical_party_delete(id);
@@ -783,6 +793,7 @@ impl FerroEhrService {
             }
         }
         let named = format!("{}:{}:{}", line.id, lost_at.as_nanosecond(), line.recorded);
-        self.note(operator, REPLAY, named).await
+        self.note(operator, REPLAY, named).await?;
+        Ok(Standing::Done)
     }
 }

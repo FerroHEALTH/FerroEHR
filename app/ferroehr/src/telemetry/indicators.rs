@@ -416,17 +416,24 @@ impl HealthIndicator for PolicyListenersHealth {
 pub struct WithdrawalJournalHealth {
     behind: watch::Receiver<Option<Waits>>,
     damaged: Arc<std::sync::atomic::AtomicBool>,
+    held: Arc<std::sync::atomic::AtomicU64>,
 }
 
 impl WithdrawalJournalHealth {
     /// Constructs over what the copier of the journal last found: what waits while the
-    /// journal takes no act, and whether one of its lines is `damaged`.
+    /// journal takes no act, whether one of its lines is `damaged`, and how many erased EHRs
+    /// a replay after a restore has `held` for a person.
     #[must_use]
     pub const fn new(
         behind: watch::Receiver<Option<Waits>>,
         damaged: Arc<std::sync::atomic::AtomicBool>,
+        held: Arc<std::sync::atomic::AtomicU64>,
     ) -> Self {
-        Self { behind, damaged }
+        Self {
+            behind,
+            damaged,
+            held,
+        }
     }
 }
 
@@ -452,7 +459,15 @@ impl HealthIndicator for WithdrawalJournalHealth {
                      log names it and what to do",
                 )
             } else {
-                Outcome::up()
+                match self.held.load(std::sync::atomic::Ordering::Acquire) {
+                    0 => Outcome::up(),
+                    held => Outcome::degraded(format!(
+                        "{held} erased records are held after a restore, because a document in \
+                         each is another person's or may be. A person has to decide on each \
+                         and erase it again: `ferroehr recovery owed` names those whose act is \
+                         not closed"
+                    )),
+                }
             }
         })
     }

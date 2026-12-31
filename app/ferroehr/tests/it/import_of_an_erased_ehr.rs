@@ -184,7 +184,10 @@ async fn the_journal_and_the_store_agree_after_an_import() {
     let imported = svc.import_ehr(None, received(&extract), &Unscoped).await;
     store.copy().await.expect("copied");
     let line = newest(&place, "clinical");
-    assert_eq!((line.object, &line.state), (ehr.0, &State::Erased));
+    let erased = State::EhrErased {
+        moved_on: Vec::new(),
+    };
+    assert_eq!((line.object, &line.state), (ehr.0, &erased));
     let now = store.now(ehr.0).await.expect("it reads");
     assert_eq!(now, line.state, "the store after {:?}", imported.err());
 }

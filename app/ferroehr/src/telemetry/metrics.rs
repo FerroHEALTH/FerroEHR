@@ -95,6 +95,8 @@ pub const PMIR_UNDONE_MERGES_OPEN: &str = "pmir_undone_merges_open";
 /// For how long the PMIR feed may have missed changes, 0 while it is whole,
 /// sampled as a gauge.
 pub const PMIR_FEED_BEHIND: &str = "pmir_feed_behind";
+/// Erased EHRs a replay after a restore holds for a person to decide on, sampled as a gauge.
+pub const WITHDRAWALS_HELD: &str = "withdrawals_held";
 /// Whether the journal of withdrawals takes no act, 1 or 0 (`store`), sampled as a gauge.
 pub const WITHDRAWAL_JOURNAL_UNWRITABLE: &str = "withdrawal_journal_unwritable";
 /// Acts in force that wait for their line in the journal of withdrawals (`store`),
@@ -222,6 +224,8 @@ pub struct Metrics {
     pub pmir_undone_merges_open: Gauge<u64>,
     /// For how long the PMIR feed may have missed changes, 0 while it is whole.
     pub pmir_feed_behind: Gauge<u64>,
+    /// Erased EHRs a replay after a restore holds for a person to decide on.
+    pub withdrawals_held: Gauge<u64>,
     /// Whether the journal of withdrawals takes no act, 1 or 0.
     pub withdrawal_journal_unwritable: Gauge<u64>,
     /// Acts in force that wait for their line in the journal of withdrawals.
@@ -377,6 +381,10 @@ impl Metrics {
                     "Seconds since when the patient identity feed may miss changes, 0 while whole",
                 )
                 .build(),
+            withdrawals_held: meter
+                .u64_gauge(WITHDRAWALS_HELD)
+                .with_description("Erased EHRs held after a restore until a person decided")
+                .build(),
             withdrawal_journal_unwritable: meter
                 .u64_gauge(WITHDRAWAL_JOURNAL_UNWRITABLE)
                 .with_description("1 while the journal of withdrawals takes no act, by store")
@@ -480,6 +488,7 @@ mod tests {
             PMIR_PERSONS_NOT_MADE,
             PMIR_UNDONE_MERGES_OPEN,
             PMIR_FEED_BEHIND,
+            WITHDRAWALS_HELD,
             PROCESS_START_TIME,
             TOKIO_WORKERS,
             TOKIO_GLOBAL_QUEUE_DEPTH,

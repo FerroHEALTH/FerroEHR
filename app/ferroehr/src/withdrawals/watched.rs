@@ -8,7 +8,7 @@
 
 use std::pin::pin;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use tokio::sync::watch;
@@ -17,6 +17,7 @@ use tokio::time::{Instant, timeout};
 use super::journal::JournalError;
 use super::store::{CopyError, Standing, Store, Waits};
 use crate::telemetry::indicators::WithdrawalJournalHealth;
+use crate::telemetry::metrics::metrics;
 
 /// How often the copier asks a store whether an act waits: one read of two tables
 /// that are empty but for what waits. An act notifies nobody, so it costs nothing.
@@ -38,6 +39,8 @@ pub struct Watched {
     behind: watch::Sender<Option<Waits>>,
     /// Whether the last full reading found a line that does not hold.
     damaged: Arc<AtomicBool>,
+    /// How many erased EHRs are held for a person.
+    held: Arc<AtomicU64>,
     keep_days: u16,
     /// When every line was last read.
     verified: Instant,
@@ -46,13 +49,15 @@ pub struct Watched {
 }
 
 impl Watched {
-    /// The watch over `stores`, whose lines were just read and stay `keep_days`.
+    /// The watch over `stores`, whose lines were just read and stay `keep_days`, and one
+    /// of which has `held` erased EHRs.
     #[must_use]
-    pub fn new(stores: [Store; 2], keep_days: u16) -> Self {
+    pub fn new(stores: [Store; 2], keep_days: u16, held: u64) -> Self {
         Self {
             stores,
             behind: watch::Sender::default(),
             damaged: Arc::default(),
+            held: Arc::new(AtomicU64::new(held)),
             keep_days,
             verified: Instant::now(),
             forgot: None,
@@ -68,7 +73,11 @@ impl Watched {
     /// The health of the journals, as the last look found it.
     #[must_use]
     pub fn health(&self) -> WithdrawalJournalHealth {
-        WithdrawalJournalHealth::new(self.behind.subscribe(), Arc::clone(&self.damaged))
+        WithdrawalJournalHealth::new(
+            self.behind.subscribe(),
+            Arc::clone(&self.damaged),
+            Arc::clone(&self.held),
+        )
     }
 
     /// Copies each withdrawal within a second of its commit, and ends when a store is
@@ -107,9 +116,18 @@ impl Watched {
     /// new act.
     pub async fn look(&mut self) -> Option<String> {
         let mut behind: Option<Waits> = None;
+        let mut held = Some(0_u64);
         for store in &self.stores {
             match compared(store).await {
-                Ok(Standing::Even) => {}
+                Ok(Standing::Even | Standing::Held { .. }) => {
+                    let here = store.still_held().await;
+                    if let Err(error) = &here {
+                        tracing::warn!(error = %error, "the records that are held are not counted");
+                    }
+                    held = held
+                        .zip(here.ok())
+                        .map(|(all, here)| all.saturating_add(here));
+                }
                 Ok(apart) | Err(CopyError::Apart(apart)) => return Some(store.told(apart)),
                 Err(error) => {
                     let waits = refuse(store, &error).await;
@@ -121,6 +139,11 @@ impl Watched {
         let before = self.behind.send_replace(behind);
         if behind.is_some() {
             return None;
+        }
+        // One that was not counted leaves the last count.
+        if let Some(held) = held {
+            self.held.store(held, Ordering::Release);
+            metrics().withdrawals_held.record(held, &[]);
         }
         if before.is_some() {
             count(&self.stores).await;
@@ -213,7 +236,7 @@ async fn refuse(store: &Store, error: &CopyError) -> Waits {
 async fn compared(store: &Store) -> Result<Standing, CopyError> {
     store.copy().await?;
     let standing = store.standing().await?;
-    if standing == Standing::Even {
+    if matches!(standing, Standing::Even | Standing::Held { .. }) {
         store.set_refusing(false).await?;
     }
     Ok(standing)

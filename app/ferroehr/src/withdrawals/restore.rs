@@ -54,7 +54,8 @@ pub struct Pending {
     /// The keeping of the journal was ended in this store, so no act done in it since
     /// left a note.
     pub unnoted: bool,
-    /// The newest line of each object, oldest first.
+    /// The newest line of each object, oldest first, but for the erased EHRs a document had
+    /// moved on from: those come before the others.
     pub acts: Vec<Owed>,
     /// The lines past the store's newest.
     ahead: Vec<Line>,
@@ -145,13 +146,17 @@ impl Store {
                         id: line.open.id,
                         at: line.open.at,
                         changed: changed.contains(&object)
-                            || (unnoted && sealed.state != State::Erased),
+                            || (unnoted
+                                && !sealed.state.is_erased()
+                                && sealed.state != State::DocumentErased),
                         sealed,
                         number: line.open.number,
                     })
                 })
                 .collect();
-            acts.sort_by_key(|act| act.number);
+            // A document that goes to its record first is there for what the line of that
+            // record says of it.
+            acts.sort_by_key(|act| (act.sealed.state.moved_on().is_empty(), act.number));
             let begins = lines.first().map(|line| line.open.at);
             Ok(Pending {
                 store: number,
@@ -219,6 +224,14 @@ impl Store {
             .execute(&mut *tx)
             .await?;
         }
+        if self.clinical() {
+            // What a person decided after an earlier restore says nothing of this one.
+            let owed: Vec<Uuid> = pending.acts.iter().map(|act| act.sealed.object).collect();
+            sqlx::query("UPDATE withdrawal SET held = false WHERE object_id = ANY($1) AND held")
+                .bind(owed)
+                .execute(&mut *tx)
+                .await?;
+        }
         if let Some(newest) = pending.ahead.last() {
             sqlx::query(
                 "UPDATE withdrawal_head SET number = $1, digest = $2, refusing = false, \
@@ -235,6 +248,44 @@ impl Store {
         Ok(())
     }
 
+    /// Holds `object`, whose line says that it was erased, in the register of what was
+    /// erased, with the time of that line: an import, a load and the identity feed ask it
+    /// (#8721, #8696).
+    ///
+    /// # Errors
+    /// The statement fails.
+    pub async fn register_erased(
+        &self,
+        object: Uuid,
+        at: jiff::Timestamp,
+    ) -> Result<(), CopyError> {
+        let sql = if self.clinical() {
+            "INSERT INTO ehr_deletion (ehr_id, deleted_at, journaled) VALUES ($1, $2, true) \
+             ON CONFLICT (ehr_id) DO UPDATE SET deleted_at = EXCLUDED.deleted_at"
+        } else {
+            "INSERT INTO party_deletion (vo_id, deleted_at) VALUES ($1, $2) \
+             ON CONFLICT (vo_id) DO UPDATE SET deleted_at = EXCLUDED.deleted_at"
+        };
+        let mut conn = acquire(&self.pool).await.map_err(StorageError::from)?;
+        sqlx::query(sql)
+            .bind(object)
+            .bind(jiff_sqlx::Timestamp::from(at))
+            .execute(&mut *conn)
+            .await?;
+        if !self.clinical() {
+            // A patient the feed knew without a PERSON when the backup was made.
+            sqlx::query(
+                "UPDATE pmir_identity SET erased_at = $2 WHERE person_id IS NULL \
+                    AND erased_at IS NULL AND pmir_identity_digest(pix_id) = $1",
+            )
+            .bind(object)
+            .bind(jiff_sqlx::Timestamp::from(at))
+            .execute(&mut *conn)
+            .await?;
+        }
+        Ok(())
+    }
+
     /// Notes that the line of the act `id` is no longer owed: it is in force, or a
     /// person closed it. Returns whether it was owed.
     ///
@@ -246,6 +297,36 @@ impl Store {
             .execute(&mut *acquire(&self.pool).await.map_err(StorageError::from)?)
             .await?;
         Ok(settled.rows_affected() > 0)
+    }
+
+    /// Notes that the owed act `id` is an erased EHR that is held under a restriction until
+    /// a person decided ([`Standing::Held`]).
+    ///
+    /// # Errors
+    /// The statement fails.
+    pub async fn hold(&self, id: Uuid) -> Result<(), CopyError> {
+        // NOTE: our own design (#5762), the restriction itself is recorded where it is set.
+        sqlx::query("UPDATE withdrawal SET held = true WHERE id = $1 AND owed")
+            .bind(id)
+            .execute(&mut *acquire(&self.pool).await.map_err(StorageError::from)?)
+            .await?;
+        Ok(())
+    }
+
+    /// Notes that nothing is left to do on the erased EHR of the act `id`, which was held.
+    ///
+    /// # Errors
+    /// The statement fails.
+    pub async fn let_go(&self, id: Uuid) -> Result<(), CopyError> {
+        if !self.clinical() {
+            return Ok(());
+        }
+        // NOTE: our own design (#5762), the operator who closes the act is recorded there.
+        sqlx::query("UPDATE withdrawal SET held = false WHERE id = $1 AND held")
+            .bind(id)
+            .execute(&mut *acquire(&self.pool).await.map_err(StorageError::from)?)
+            .await?;
+        Ok(())
     }
 
     /// The acts the store owes, off its own table: it needs no journal that reads.

@@ -60,7 +60,7 @@ fn marked(at: Timestamp, action: EventActionCode, ehr: EhrId, register: &str) ->
 }
 
 /// The record of the deletion of `ehr` alone, recorded `at`.
-fn erased(at: Timestamp, ehr: EhrId) -> Value {
+pub(crate) fn erased(at: Timestamp, ehr: EhrId) -> Value {
     let (operation, object) = (Some("admin_ehr_delete"), ehr.to_string());
     delivered(SOURCE, at, operation, DELETE, Some(ehr), &object)
 }
@@ -93,7 +93,10 @@ pub(crate) fn read(records: &[Value]) -> Withdrawn {
 }
 
 /// The plan of `records` on `svc`, and what applying it made of each act.
-async fn replayed(svc: &FerroEhrService, records: &[Value]) -> (Plan, Plan) {
+pub(crate) async fn replayed_from_records(
+    svc: &FerroEhrService,
+    records: &[Value],
+) -> (Plan, Plan) {
     let (withdrawn, range) = (read(records), range());
     let plan = svc
         .recovery_plan(&withdrawn, range)
@@ -144,14 +147,14 @@ async fn an_erased_record_is_planned_and_then_erased_once() {
     assert_eq!(plan.acts[0].ehr_id, Some(alone.to_string()));
     assert!(holds(&svc, alone).await, "a plan changes nothing");
 
-    let (_, applied) = replayed(&svc, &records).await;
+    let (_, applied) = replayed_from_records(&svc, &records).await;
     let expected = [Standing::Done, Standing::Done, Standing::NotInStore];
     assert_eq!(standings(&applied), expected, "{applied:?}");
     assert_eq!(applied.left(), 0);
     assert!(!holds(&svc, alone).await && !holds(&svc, among_many).await);
     assert!(holds(&svc, kept).await);
 
-    let (again, _) = replayed(&svc, &records).await;
+    let (again, _) = replayed_from_records(&svc, &records).await;
     assert_eq!(again.left(), 0, "{again:?}");
 }
 
@@ -193,7 +196,7 @@ async fn nothing_made_after_an_erasure_is_erased() {
             entity["name"] = Value::Null;
         }
     }
-    let (_, applied) = replayed(&svc, &[erased(before, ehr), party, patient]).await;
+    let (_, applied) = replayed_from_records(&svc, &[erased(before, ehr), party, patient]).await;
     let mut stands = standings(&applied);
     stands.sort_by_key(|standing| format!("{standing:?}"));
     let expected = [
@@ -271,10 +274,10 @@ async fn an_ended_grant_is_ended_again_once() {
     let role: VoId = crate::fixtures::object(&role);
     let uid = format!("{role}::{}::2", ferroehr::service::DEFAULT_SYSTEM_ID);
     let records = [on_role("role_delete", EventActionCode::Delete, &uid)];
-    let (plan, applied) = replayed(&svc, &records).await;
+    let (plan, applied) = replayed_from_records(&svc, &records).await;
     assert_eq!(standings(&plan), [Standing::ToDo], "{plan:?}");
     assert_eq!(standings(&applied), [Standing::Done], "{applied:?}");
-    let (again, _) = replayed(&svc, &records).await;
+    let (again, _) = replayed_from_records(&svc, &records).await;
     assert_eq!(standings(&again), [Standing::AlreadyDone], "{again:?}");
 }
 
@@ -483,7 +486,7 @@ async fn a_mark_comes_back_as_it_was_left() {
         act(restricted, EventActionCode::Create, "restriction"),
         act(lifted, EventActionCode::Delete, "restriction"),
     ];
-    let (_, applied) = replayed(&svc, &records).await;
+    let (_, applied) = replayed_from_records(&svc, &records).await;
     let of = |ehr: EhrId| {
         let ehr = Some(ehr.to_string());
         let line = applied.acts.iter().find(|act| act.ehr_id == ehr);
