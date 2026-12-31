@@ -11,20 +11,40 @@
 
 use sqlx::PgConnection;
 
+use super::super::body::SubjectRef;
+use super::super::read_back::ReadBackError;
+use super::super::receive::CHANNEL;
+use super::super::subscribe::Subscription;
+use super::super::{Identifier, question};
 use super::decision::{Decision, Said};
 use super::sorting::{REGISTER, SortedRecord};
+use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::ids::EhrId;
 use crate::service::FerroEhrService;
 use crate::storage::error::StorageError;
 use crate::system_log::event::EventActionCode;
 
+/// Whether the `PERSON` of the identity `i` does not agree with what a person answered to
+/// the question `q`: a join, and the first condition behind it.
+macro_rules! disagrees {
+    () => {
+        "CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM binding_record_subject b \
+                WHERE b.holder_id = i.person_id AND b.namespace = q.namespace \
+                  AND lower(b.subject_id) = lower(q.value)) AS declared) d \
+         WHERE q.answer IS NOT NULL \
+           AND ((q.holder_pix = i.pix_id AND NOT d.declared) \
+             OR (i.pix_id = ANY (q.without) AND d.declared))"
+    };
+}
+
 impl FerroEhrService {
     /// Says that the record `ehr_id` is of the patient `holder`, the Registry's
     /// `Patient.id` of one of those it can be of, or with `None` that nobody can tell.
     ///
-    /// For a patient, everybody is read back from the Registry, and the message this makes
-    /// about them gives their `PERSON` the pseudonym, which opens the record.
+    /// For a patient, they are read back from the Registry before anybody else, and the
+    /// message this makes about them gives their `PERSON` the pseudonym, which opens the
+    /// record.
     ///
     /// # Errors
     /// [`ServiceError::BadRequest`] for a patient it cannot be of, an empty or overlong
@@ -84,9 +104,7 @@ impl FerroEhrService {
         }
         let kind = holder.map_or(Decision::Nobody, |_| Decision::Answer);
         said.keep(&mut tx, asked.id, (kind, holder)).await?;
-        if holder.is_some() {
-            super::super::standing::read_again(&mut tx).await?;
-        }
+        opens_as_answered(&mut tx, &asked.subject()).await?;
         let record = self.mark_record(EventActionCode::Update, ehr_id, None, REGISTER);
         self.commit_act_recorded(tx, vec![record]).await?;
         drop(conn);
@@ -98,8 +116,9 @@ impl FerroEhrService {
     /// Takes back what [`Self::answer_record_in_doubt`] said of the record `ehr_id`: it is
     /// in doubt again, for each patient it can be of, and closed for new documents.
     ///
-    /// Everybody is read back from the Registry, and the message this makes about the
-    /// patient the answer named takes the pseudonym from their `PERSON`.
+    /// It opens for nobody from this transaction on, whether the Registry answers or not.
+    /// The patient the answer named is read back before anybody else, and the message this
+    /// makes about them takes the pseudonym from their `PERSON`.
     ///
     /// # Errors
     /// [`ServiceError::BadRequest`] for an empty or overlong reason or decider, or outside a
@@ -130,7 +149,7 @@ impl FerroEhrService {
         }
         said.keep(&mut tx, asked.id, (Decision::Withdraw, None))
             .await?;
-        super::super::standing::read_again(&mut tx).await?;
+        opens_as_answered(&mut tx, &asked.subject()).await?;
         let record = self.mark_record(EventActionCode::Update, ehr_id, None, REGISTER);
         self.commit_act_recorded(tx, vec![record]).await?;
         drop(conn);
@@ -138,6 +157,63 @@ impl FerroEhrService {
         self.settle_records_in_doubt().await?;
         self.record_in_doubt(ehr_id).await
     }
+
+    /// Reads back from `registry` each patient whose `PERSON` does not agree yet with what
+    /// a person answered here, whatever else is being read back; how many it asked about.
+    ///
+    /// # Errors
+    /// A [`ReadBackError`] when the Registry or the store does not answer; the next look
+    /// asks again.
+    pub async fn pmir_read_answered(
+        &self,
+        registry: &Subscription,
+    ) -> Result<usize, ReadBackError> {
+        let waiting: Vec<String> = {
+            let mut conn = acquire(&self.demographic_pool)
+                .await
+                .map_err(ServiceError::from)?;
+            sqlx::query_scalar(concat!(
+                "SELECT DISTINCT i.pix_id FROM pmir_question q \
+                   CROSS JOIN LATERAL unnest(q.patients) p (pix) \
+                   JOIN pmir_identity i ON i.pix_id = p.pix AND i.person_id IS NOT NULL ",
+                disagrees!(),
+                " AND NOT EXISTS (SELECT FROM pmir_message m WHERE m.state = 'received' \
+                     AND m.identities && ARRAY[i.pix_id]) \
+                  ORDER BY i.pix_id"
+            ))
+            .fetch_all(&mut *conn)
+            .await?
+        };
+        for patient in &waiting {
+            let mut conn = self
+                .recorded_conn(&self.demographic_pool)
+                .await
+                .map_err(ServiceError::from)?;
+            let mut tx = conn.begin().await?;
+            if self.make_up(&mut tx, registry, patient).await? == Some(true) {
+                self.commit_act_recorded(tx, Vec::new()).await?;
+            }
+        }
+        Ok(waiting.len())
+    }
+}
+
+/// Has each replica read again for whom the pseudonym `subject` opens its record, and wakes
+/// the applier, which reads the patients concerned back.
+async fn opens_as_answered(
+    tx: &mut PgConnection,
+    (namespace, value): &SubjectRef,
+) -> Result<(), StorageError> {
+    let pseudonym = Identifier {
+        system: namespace.clone(),
+        value: value.clone(),
+    };
+    question::opens_anew(tx, &pseudonym).await?;
+    sqlx::query("SELECT pg_notify($1, '')")
+        .bind(CHANNEL)
+        .execute(&mut *tx)
+        .await?;
+    Ok(())
 }
 
 /// Whether the `PERSON` of the patient `pix` does not agree yet with what a person answered
@@ -149,16 +225,12 @@ pub(in crate::service::demographic::identity_feed) async fn waits_for(
     conn: &mut PgConnection,
     pix: &str,
 ) -> Result<bool, StorageError> {
-    Ok(sqlx::query_scalar(
+    Ok(sqlx::query_scalar(concat!(
         "SELECT EXISTS (SELECT 1 FROM pmir_question q \
-            JOIN pmir_identity i ON i.pix_id = $1 AND i.person_id IS NOT NULL \
-            CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM binding_record_subject b \
-                   WHERE b.holder_id = i.person_id AND b.namespace = q.namespace \
-                     AND lower(b.subject_id) = lower(q.value)) AS declared) d \
-           WHERE (q.holder_pix = $1 OR q.patients @> ARRAY[$1]) AND q.answer IS NOT NULL \
-             AND ((q.holder_pix = $1 AND NOT d.declared) \
-               OR ($1 = ANY (q.without) AND d.declared)))",
-    )
+            JOIN pmir_identity i ON i.pix_id = $1 AND i.person_id IS NOT NULL ",
+        disagrees!(),
+        " AND (q.holder_pix = $1 OR q.patients @> ARRAY[$1]))"
+    ))
     .bind(pix)
     .fetch_one(&mut *conn)
     .await?)

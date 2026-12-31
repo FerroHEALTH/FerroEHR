@@ -166,9 +166,9 @@ const CARE_OF_HOLDERS: &str = concat!(
 /// of `binding_record_subject`.
 const DECLARED: &str = concat!(
     "SELECT r.holder_id, r.namespace, r.subject_id, \
-     r.lifecycle_state IN ('532', '553') AND NOT EXISTS (SELECT 1 FROM pmir_suppression s \
-       WHERE s.kind = 'subject' AND s.holder_id = r.holder_id AND s.namespace = r.namespace \
-       AND lower(s.value) = lower(r.subject_id)) AS live \
+     r.lifecycle_state IN ('532', '553') AND ",
+    super::subject::opens!(),
+    " AS live \
      FROM binding_caller_fact_party p \
      JOIN binding_record_subject r ON r.holder_id = p.party_id \
      WHERE ",

@@ -28,6 +28,7 @@ use super::body::SubjectRef;
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::ids::EhrId;
+use crate::party_binding::grants::caller::subject::opens;
 use crate::service::FerroEhrService;
 use crate::storage::access_projection::EhrSubject;
 use crate::storage::error::StorageError;
@@ -92,7 +93,7 @@ struct Row {
     persons: Vec<Uuid>,
     /// Whether the Registry still knows the patient it opens for, so that their own word can
     /// come; `None` when it opens for nobody. The `PERSON` of a patient an answer here says it
-    /// is not of does not count: the next reading back takes it from them.
+    /// is not of does not count: it opens for them no more.
     known: Option<bool>,
     /// Whether whoever it can be of, or is of, was erased.
     erased: bool,
@@ -134,7 +135,8 @@ impl Row {
 }
 
 /// The questions, oldest first.
-const QUESTIONS: &str = "SELECT q.id, q.namespace, q.value, q.patients, q.since, q.stated, \
+const QUESTIONS: &str = concat!(
+    "SELECT q.id, q.namespace, q.value, q.patients, q.since, q.stated, \
        CASE WHEN q.state = 'decided' AND q.holder_pix IS NULL THEN 'unnamed' \
             WHEN q.emptied THEN 'emptied' ELSE q.state END AS state, \
        ARRAY(SELECT i.person_id FROM pmir_identity i \
@@ -142,20 +144,18 @@ const QUESTIONS: &str = "SELECT q.id, q.namespace, q.value, q.patients, q.since,
                 WHEN q.state = 'decided' AND q.holder_pix IS NOT NULL THEN ARRAY[q.holder_pix] \
                 WHEN q.state = 'decided' THEN ARRAY(SELECT unnest(q.patients) EXCEPT SELECT unnest(q.without)) \
                 ELSE q.patients END)) AS persons, \
-       (SELECT bool_or(EXISTS (SELECT FROM pmir_identity i WHERE i.person_id = b.holder_id)) \
-          FROM binding_record_subject b \
-         WHERE b.namespace = q.namespace AND lower(b.subject_id) = lower(q.value) \
-           AND NOT EXISTS (SELECT FROM pmir_suppression s \
-                 WHERE s.kind = 'subject' AND s.holder_id = b.holder_id \
-                   AND s.namespace = b.namespace AND lower(s.value) = lower(b.subject_id)) \
-           AND NOT (q.answer IS NOT NULL AND EXISTS (SELECT FROM pmir_identity w \
-                 WHERE w.person_id = b.holder_id AND w.pix_id = ANY (q.without)))) AS known, \
+       (SELECT bool_or(EXISTS (SELECT FROM pmir_identity i WHERE i.person_id = r.holder_id)) \
+          FROM binding_record_subject r \
+         WHERE r.namespace = q.namespace AND lower(r.subject_id) = lower(q.value) AND ",
+    opens!(),
+    ") AS known, \
        (SELECT coalesce(bool_and(i.erased_at IS NOT NULL AND i.person_id IS NULL), false) \
           FROM unnest(CASE WHEN q.holder_pix IS NOT NULL THEN ARRAY[q.holder_pix] \
                  WHEN q.state = 'decided' THEN ARRAY(SELECT unnest(q.patients) EXCEPT SELECT unnest(q.without)) \
                  ELSE q.patients END) p (pix) \
                LEFT JOIN pmir_identity i ON i.pix_id = p.pix) AS erased \
-     FROM pmir_question q ORDER BY q.id";
+     FROM pmir_question q ORDER BY q.id"
+);
 
 impl FerroEhrService {
     /// Tells the clinical store which records the open questions concern, forgets the

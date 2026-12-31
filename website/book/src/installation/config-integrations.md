@@ -679,6 +679,25 @@ another index a pseudonym counts as in doubt once it is left out of its patient'
 What one patient's message says is about that patient: the pseudonym leaves another one
 only when theirs says so, or when the index names who has it or says that nobody can tell.
 
+**Nothing here is urgent enough to guess.** The notice stands: leave the record until
+somebody who knows the patients is there.
+
+#### What waits for a person
+
+`ferroehr pmir list --operator <name>` shows under `records_in_doubt` what waits for a
+person. The `pmir_records_in_doubt` gauge counts it, with the label
+`other_patient_restricted`, and the alerts `RecordInDoubt` and
+`RecordInDoubtOfRestrictedPatient` in `docker/observability/alerts.yml` read it:
+
+| `to_do` | What to do |
+|---|---|
+| `open` | look with a clinician whose results they are, and have a steward answer it at the index; with `"stated": false` nobody will there, so [answer here](#a-registry-that-does-not-say-what-is-in-question) |
+| `nobody-can-tell` | nobody can tell whose it is: [move its documents](#documents-of-another-patient) |
+| `answer-not-applied` | the index has said whose it is, and the message is not applied: retry the refused message, or have the index send that patient again. After an `answer` given here there is no message to retry: FerroEHR reads that patient back from the Registry, and asks again until the Registry answers |
+| `still-to-erase` | the record is of a patient who was erased meanwhile: erase it (`DELETE /admin/ehr/{ehr_id}`) |
+
+#### Until the answer
+
 | Until the answer | The pseudonym stays with its patient | It is at neither patient |
 |---|---|---|
 | The record in doubt | opens by that patient's number and takes new documents | opens by neither number, from the receipt of the message on, and takes no new document (`409`) |
@@ -745,7 +764,8 @@ operator carries it out and names them:
 6. For a record nobody can place, once it holds no document: `{"decision": "empty",
    "decided_by": …, "reason": …}`. That ends the notice, the `409` and the restriction it
    follows. The same word of the index later opens nothing again; another word does, and so
-   does a document that comes back.
+   does a document that comes back. Does the notice stay at a patient all the same? Look
+   under [`numbers_of_two`](#a-number-of-two-patients).
 
 `record-in-doubt` lists the first 500 versions of the documents, those that still stand
 first, and says `"truncated": true` when there are more. A document it does not list is moved
@@ -852,8 +872,8 @@ pseudonym for a patient. A Registry that never does leaves it to you. When
 answers here, with `ferroehr pmir sort-record`:
 
 - `{"decision": "answer", "patient": "<one of patients>", "decided_by": …, "reason": …}`:
-  the record is this patient's. FerroEHR reads the patients back from the Registry and works
-  it in; until then the record is listed as `answer-not-applied`.
+  the record is this patient's. FerroEHR reads this patient back from the Registry before
+  anybody else and works it in; until then the record is listed as `answer-not-applied`.
 - `{"decision": "nobody", "decided_by": …, "reason": …}`: nobody can tell. The record stays
   closed until [its documents are moved](#documents-of-another-patient).
 
@@ -868,10 +888,14 @@ of the question itself. A question the Registry asked is answered there alone.
 
 Was the answer wrong? `{"decision": "withdraw", "decided_by": …, "reason": …}` takes it back,
 an `answer` and a `nobody` alike. The record is in doubt again and takes no new document from
-then on, and each of its `patients` has the notice again. The number of the patient the
-answer named still opens it until FerroEHR has read the patients back from the Registry and
-worked that in. The right answer need not wait for that. Then look for documents written
-meanwhile: they went to the record of the wrong patient.
+then on, and each of its `patients` has the notice again. **From that moment on it opens by
+nobody's number, also while the Registry does not answer**: a look-up of the patient the
+answer named gives their own record alone. Whoever kept its `ehr_id` and may read it is told
+`record-in-doubt`; a caller in an emergency is not told. The right answer can follow at once.
+Then look for documents written meanwhile: they went to the record of the wrong patient.
+
+FerroEHR does not check `decided_by`: it is what the operator typed. Keep the decision in
+writing, and name that ticket or letter in `reason`, without an identifier of the patient.
 
 #### An erasure and a record in doubt
 
@@ -922,26 +946,15 @@ patient whose record the number opens (`opens_for`, `ehr_ids`) and who else it i
 for (`also_stated_for`), and never the number. `by_number_alone` is `refused`: a partner who
 has the number and nothing else gets no record by it. The `pmir_numbers_of_two` gauge counts
 them, and the alert `NumberOfTwoPatients` reads it. **Have a steward correct it at the
-Registry.** There is nothing to do in FerroEHR: once the Registry states the number for one
-of the two, that one has it after the next look of the feed, within some ten seconds.
+Registry.** Before the steward corrects it, look at what was written since that day in the
+record the number opens, and move what is the other one's [by hand](#by-hand): the notice
+ends with the correction, and `sort-record` does not take such a record. Once the Registry
+states the number for one of the two, that one has it after the next look of the feed,
+within some ten seconds.
 
 After an erasure of the patient who has the number, the other one gets it, although the
 Registry can still state it for both. No notice and no row is left of it, since nothing is
 kept of an erased patient. Have the erased patient's number taken away at the Registry.
-
-#### What waits for a person
-
-`ferroehr pmir list --operator <name>` shows under `records_in_doubt` what waits for a
-person. The `pmir_records_in_doubt` gauge counts it, with the label
-`other_patient_restricted`, and the alerts `RecordInDoubt` and
-`RecordInDoubtOfRestrictedPatient` in `docker/observability/alerts.yml` read it:
-
-| `to_do` | What to do |
-|---|---|
-| `open` | look with a clinician whose results they are, and have a steward answer it at the index |
-| `nobody-can-tell` | nobody can tell whose it is: [move its documents](#documents-of-another-patient) |
-| `answer-not-applied` | the index has said whose it is, and the message is not applied: retry the refused message, or have the index send that patient again |
-| `still-to-erase` | the record is of a patient who was erased meanwhile: erase it (`DELETE /admin/ehr/{ehr_id}`) |
 
 ## `[record.change_feed]`
 
