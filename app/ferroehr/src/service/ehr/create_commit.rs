@@ -111,6 +111,7 @@ impl FerroEhrService {
                     },
                 ))),
                 object_restricted: None,
+                in_doubt_since: None,
             };
             let set = Set {
                 ehr_id,

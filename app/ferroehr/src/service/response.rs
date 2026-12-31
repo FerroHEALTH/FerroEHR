@@ -115,7 +115,7 @@ impl ResourceMeta {
     /// Attach since when nobody knows which of two patients the EHR a commit wrote into
     /// is of.
     #[must_use]
-    pub fn with_doubt(self, since: Option<jiff::Timestamp>) -> Self {
+    pub fn with_doubt(self, since: Option<Timestamp>) -> Self {
         self.with_notices(RecordNotices {
             in_doubt_since: since,
             ..RecordNotices::default()

@@ -106,6 +106,7 @@ async fn check_writes(
         now: None,
         restriction: Some(restriction_and_revision(tx, ehr_id).await?),
         object_restricted: None,
+        in_doubt_since: None,
     };
     if containers.is_empty() {
         let gate = ensure_not_restricted_tx(tx, Some(ehr_id), None, &known);

@@ -354,6 +354,7 @@ async fn members(
                 now: Some(gate.now),
                 restriction: Some(gate.restriction.clone()),
                 object_restricted: found.map(|found| found.restricted),
+                in_doubt_since: None,
             },
             deleted: matches!(change, Change::Delete { .. })
                 .then_some(deleted)
