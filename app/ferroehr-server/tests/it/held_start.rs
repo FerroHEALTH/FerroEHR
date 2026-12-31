@@ -14,7 +14,8 @@ use ferroehr::config::recovery::RecoveryConfig;
 use ferroehr::db::domain::DomainPools;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::version_update::WriteRequest;
-use ferroehr_server::withdrawals::{admitted, even, health, stores};
+use ferroehr_server::withdrawals::{admitted, even, stores};
+use ferrohealth_health::registry::HealthIndicator as _;
 
 /// A key for the journal of this test: 32 bytes in base64.
 const KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
@@ -81,9 +82,12 @@ async fn a_server_starts_beside_a_held_record_and_for_no_other_act() {
 
     owe(true).await;
     let watched = admitted(&config, &pools).await.expect("it starts");
-    let watched = watched.expect("it watches its journal");
-    let said = format!("{:?}", health(&watched).check().await);
-    assert!(said.contains("1 erased records are held"), "{said}");
+    let mut watched = watched.expect("it watches its journal");
+    for time in ["at the start", "after a look"] {
+        let said = format!("{:?}", watched.health().check().await);
+        assert!(said.contains("1 erased records are held"), "{time}: {said}");
+        assert_eq!(watched.look().await, None, "{time}: it goes on");
+    }
     svc.ehr_read(other)
         .await
         .expect("another patient is served");
