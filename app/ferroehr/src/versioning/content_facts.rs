@@ -27,8 +27,8 @@ pub(crate) struct ContentFacts<'a> {
     pub(crate) composer_type: Option<&'a str>,
     /// The `type` of the composer's `external_ref`.
     pub(crate) composer_ref_type: Option<&'a str>,
-    /// The composer's `(issuer, id)` identifiers, skipping one without an issuer.
-    pub(crate) composer_identifiers: Vec<(&'a str, &'a str)>,
+    /// The composer's identifiers.
+    pub(crate) composer_identifiers: Vec<Identifier<'a>>,
     /// `feeder_audit.originating_system_audit.system_id`.
     pub(crate) feeder_system_id: Option<&'a str>,
     /// The `(issuer, id)` identifiers of the facility the COMPOSITION names.
@@ -36,9 +36,28 @@ pub(crate) struct ContentFacts<'a> {
     /// Where that facility sits: `EVENT_CONTEXT.health_care_facility`, or with
     /// no context `feeder_audit.originating_system_audit.location`.
     pub(crate) facility_path: &'static str,
-    /// Whether a participation's performer is a `PARTY_IDENTIFIED` carrying an
-    /// identifier.
-    pub(crate) identified_performer: bool,
+    /// The identifiers of the participations' performers that are a
+    /// `PARTY_IDENTIFIED`.
+    pub(crate) performer_identifiers: Vec<Identifier<'a>>,
+}
+
+/// What a `DV_IDENTIFIER` says (RM `DV_IDENTIFIER`,
+/// `org.openehr.rm.data_types.dv_identifier.adoc`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Identifier<'a> {
+    /// The authority that issued it.
+    pub(crate) issuer: Option<&'a str>,
+    /// The identifier.
+    pub(crate) id: &'a str,
+    /// What it identifies: its `type`.
+    pub(crate) kind: Option<&'a str>,
+}
+
+impl<'a> Identifier<'a> {
+    /// The issuer and the id, of one that has an issuer.
+    fn issued(self) -> Option<(&'a str, &'a str)> {
+        Some((self.issuer?, self.id))
+    }
 }
 
 /// The path of a context's facility.
@@ -69,16 +88,16 @@ impl<'a> ContentFacts<'a> {
                 FEEDER_FACILITY,
             ),
         };
-        let identified_performer = composition
+        let performer_identifiers = composition
             .context
             .as_ref()
             .and_then(|context| context.participations.as_ref())
-            .is_some_and(|participations| {
-                participations.iter().any(|participation| {
-                    let (kind, _, identifiers) = proxy(&participation.performer);
-                    kind == Some("PARTY_IDENTIFIED") && !identifiers.is_empty()
-                })
-            });
+            .into_iter()
+            .flatten()
+            .map(|participation| proxy(&participation.performer))
+            .filter(|(kind, _, _)| *kind == Some("PARTY_IDENTIFIED"))
+            .flat_map(|(_, _, identifiers)| identifiers)
+            .collect();
         Self {
             composer_type,
             composer_ref_type,
@@ -86,7 +105,7 @@ impl<'a> ContentFacts<'a> {
             feeder_system_id: origin.map(|details| details.system_id.as_str()),
             facility,
             facility_path,
-            identified_performer,
+            performer_identifiers,
         }
     }
 
@@ -94,16 +113,15 @@ impl<'a> ContentFacts<'a> {
     pub(crate) fn of_canonical(canonical: &'a Value) -> Self {
         let composer = canonical.get("composer");
         let (facility, facility_path) = facility_of(canonical);
-        let identified_performer = canonical
+        let performer_identifiers = canonical
             .pointer("/context/participations")
             .and_then(Value::as_array)
             .into_iter()
             .flatten()
             .filter_map(|participation| participation.get("performer"))
-            .any(|party| {
-                party.get("_type").and_then(Value::as_str) == Some("PARTY_IDENTIFIED")
-                    && identifiers(Some(party)).next().is_some()
-            });
+            .filter(|party| party.get("_type").and_then(Value::as_str) == Some("PARTY_IDENTIFIED"))
+            .flat_map(|party| held_by(Some(party)))
+            .collect();
         Self {
             composer_type: composer
                 .and_then(|c| c.get("_type"))
@@ -111,19 +129,19 @@ impl<'a> ContentFacts<'a> {
             composer_ref_type: canonical
                 .pointer("/composer/external_ref/type")
                 .and_then(Value::as_str),
-            composer_identifiers: identifiers(composer).collect(),
+            composer_identifiers: held_by(composer).collect(),
             feeder_system_id: canonical
                 .pointer("/feeder_audit/originating_system_audit/system_id")
                 .and_then(Value::as_str),
             facility: identifiers(facility).collect(),
             facility_path,
-            identified_performer,
+            performer_identifiers,
         }
     }
 }
 
 /// A party proxy's RM type, `external_ref` type and identifiers.
-fn proxy(party: &PartyProxy) -> (Option<&'static str>, Option<&str>, Vec<(&str, &str)>) {
+fn proxy(party: &PartyProxy) -> (Option<&'static str>, Option<&str>, Vec<Identifier<'_>>) {
     match party {
         PartyProxy::PartySelf(party) => (
             Some("PARTY_SELF"),
@@ -133,31 +151,36 @@ fn proxy(party: &PartyProxy) -> (Option<&'static str>, Option<&str>, Vec<(&str, 
         PartyProxy::PartyIdentified(PartyIdentified::PartyIdentified(party)) => (
             Some("PARTY_IDENTIFIED"),
             party.external_ref.as_ref().map(|r| r.r#type.as_str()),
-            issued(party.identifiers.as_deref()),
+            held(party.identifiers.as_deref()).collect(),
         ),
         PartyProxy::PartyIdentified(PartyIdentified::PartyRelated(party)) => (
             Some("PARTY_RELATED"),
             party.external_ref.as_ref().map(|r| r.r#type.as_str()),
-            issued(party.identifiers.as_deref()),
+            held(party.identifiers.as_deref()).collect(),
         ),
     }
 }
 
-/// The identifiers of a `PARTY_IDENTIFIED` of either form.
+/// The `(issuer, id)` identifiers of a `PARTY_IDENTIFIED` of either form,
+/// skipping one without an issuer.
 fn identified(party: &PartyIdentified) -> Vec<(&str, &str)> {
-    match party {
-        PartyIdentified::PartyIdentified(party) => issued(party.identifiers.as_deref()),
-        PartyIdentified::PartyRelated(party) => issued(party.identifiers.as_deref()),
-    }
+    let identifiers = match party {
+        PartyIdentified::PartyIdentified(party) => party.identifiers.as_deref(),
+        PartyIdentified::PartyRelated(party) => party.identifiers.as_deref(),
+    };
+    held(identifiers).filter_map(Identifier::issued).collect()
 }
 
-/// Every `(issuer, id)` of `identifiers`, skipping one without an issuer.
-fn issued(identifiers: Option<&[DvIdentifier]>) -> Vec<(&str, &str)> {
+/// Each of `identifiers`.
+fn held(identifiers: Option<&[DvIdentifier]>) -> impl Iterator<Item = Identifier<'_>> {
     identifiers
         .unwrap_or_default()
         .iter()
-        .filter_map(|identifier| Some((identifier.issuer.as_deref()?, identifier.id.as_str())))
-        .collect()
+        .map(|identifier| Identifier {
+            issuer: identifier.issuer.as_deref(),
+            id: identifier.id.as_str(),
+            kind: identifier.r#type.as_deref(),
+        })
 }
 
 /// The facility `canonical` names, with its path: its
@@ -176,16 +199,23 @@ pub(crate) fn facility_of(canonical: &Value) -> (Option<&Value>, &'static str) {
 /// Every `(issuer, id)` of `party`'s `identifiers`, skipping one without an
 /// issuer.
 pub(crate) fn identifiers(party: Option<&Value>) -> impl Iterator<Item = (&str, &str)> {
+    held_by(party).filter_map(Identifier::issued)
+}
+
+/// Each of `party`'s `identifiers`.
+fn held_by(party: Option<&Value>) -> impl Iterator<Item = Identifier<'_>> {
     party
         .and_then(|party| party.get("identifiers"))
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .filter_map(|identifier| {
-            Some((
-                identifier.get("issuer")?.as_str()?,
-                identifier.get("id")?.as_str()?,
-            ))
+            let text = |attribute: &str| identifier.get(attribute).and_then(Value::as_str);
+            Some(Identifier {
+                issuer: text("issuer"),
+                id: text("id")?,
+                kind: text("type"),
+            })
         })
 }
 
@@ -237,7 +267,7 @@ mod tests {
                         "{}",
                         path.display()
                     );
-                    identified += usize::from(facts.identified_performer);
+                    identified += usize::from(!facts.performer_identifiers.is_empty());
                 }
                 compared += 1;
             }
@@ -255,7 +285,8 @@ mod tests {
             "external_ref": { "_type": "PARTY_REF", "namespace": "demographic", "type": "ORGANISATION",
                 "id": { "_type": "GENERIC_ID", "value": "org-1", "scheme": "local" } },
             "identifiers": [
-                { "_type": "DV_IDENTIFIER", "issuer": "urn:oid:2.999.1", "id": "ward-7" },
+                { "_type": "DV_IDENTIFIER", "issuer": "urn:oid:2.999.1", "id": "ward-7",
+                  "type": "facility" },
                 { "_type": "DV_IDENTIFIER", "id": "no-issuer" }
             ]
         });

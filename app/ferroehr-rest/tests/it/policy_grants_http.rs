@@ -219,7 +219,10 @@ fn role(performer: &str, operation: &str, template: &str, until: Option<&str>) -
                 { "_type": "ELEMENT", "archetype_node_id": "at0023",
                   "name": operation_code("template"), "value": text(template) },
                 { "_type": "ELEMENT", "archetype_node_id": "at0024",
-                  "name": operation_code("origin"), "value": operation_code("relay") }
+                  "name": operation_code("origin"), "value": operation_code("relay") },
+                { "_type": "ELEMENT", "archetype_node_id": "at0025",
+                  "name": operation_code("professional_identifier_issuer"),
+                  "value": text("https://professionals.example") }
             ] }
         }]
     });

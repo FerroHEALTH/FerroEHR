@@ -9,7 +9,7 @@
 use axum::response::Response;
 use ferroehr::service::response::ResourceMeta;
 use ferroehr::storage::ehr_repo::RecordNotices;
-use ferroehr::versioning::notice::ImportNotices;
+use ferroehr::versioning::notice::{CommitNotices, ImportNotices};
 use http::{HeaderValue, header};
 
 /// The response header of what a client is to know beside the answer.
@@ -28,14 +28,14 @@ const NOTICES_RELATION: &str = "https://ferroehr.eu/rel/notices";
 /// to the notices of each version that has any. A commit with none sets
 /// neither.
 pub(crate) fn set_notices(resp: &mut Response, extensions_path: &str, meta: &ResourceMeta) {
-    let count: usize = meta.not_checked.iter().map(|(_, count)| count).sum();
-    if count == 0 {
-        return;
+    let mut counted = CommitNotices::default().counts();
+    for (_, notices) in &meta.noticed {
+        for ((_, sum), (_, count)) in counted.iter_mut().zip(notices.counts()) {
+            *sum += count;
+        }
     }
-    if let Ok(value) = HeaderValue::from_str(&format!("not-checked={count}")) {
-        resp.headers_mut().insert(H_NOTICES, value);
-    }
-    for (uid, _) in &meta.not_checked {
+    set_counts(resp, &counted);
+    for (uid, _) in &meta.noticed {
         let link = format!(
             "<{extensions_path}/ehr/{}/composition/{uid}/notices>; rel=\"{NOTICES_RELATION}\"",
             meta.ehr_id
@@ -46,23 +46,31 @@ pub(crate) fn set_notices(resp: &mut Response, extensions_path: &str, meta: &Res
     }
 }
 
-/// Set the [`H_NOTICES`] header of an import to what no template checked, each
-/// kind with something to count; none sets no header. The versions list their
-/// own notices. Our own design (#8335).
+/// Set the [`H_NOTICES`] header of an import to what it counts over the
+/// versions it stored. The versions list their own notices. Our own design
+/// (#8335).
 pub(crate) fn set_import_notices(resp: &mut Response, notices: ImportNotices) {
-    let counted: Vec<String> = [
-        ("template-missing", notices.template_missing),
-        ("template-refused", notices.template_refused),
-        ("not-checked", notices.not_checked),
-    ]
-    .into_iter()
-    .filter(|(_, count)| *count > 0)
-    .map(|(kind, count)| format!("{kind}={count}"))
-    .collect();
-    if counted.is_empty() {
-        return;
-    }
-    if let Ok(value) = HeaderValue::from_str(&counted.join(", ")) {
+    set_counts(
+        resp,
+        &[
+            ("template-missing", notices.template_missing),
+            ("template-refused", notices.template_refused),
+            ("not-checked", notices.not_checked),
+        ],
+    );
+}
+
+/// Set the [`H_NOTICES`] header to each kind of `counted` with something to
+/// count; none sets no header.
+fn set_counts(resp: &mut Response, counted: &[(&str, usize)]) {
+    let told: Vec<String> = counted
+        .iter()
+        .filter(|(_, count)| *count > 0)
+        .map(|(kind, count)| format!("{kind}={count}"))
+        .collect();
+    if !told.is_empty()
+        && let Ok(value) = HeaderValue::from_str(&told.join(", "))
+    {
         resp.headers_mut().insert(H_NOTICES, value);
     }
 }

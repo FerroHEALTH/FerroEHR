@@ -599,10 +599,15 @@ pub(crate) async fn artefact_stored(pool: &sqlx::PgPool, hrid: &str) -> bool {
 /// domains on its one pool. Hold the database for as long as the service.
 pub(crate) async fn service() -> (testkit::TestDb, ferroehr::service::FerroEhrService) {
     let db = testkit::db().await.expect("testkit database");
-    let svc = ferroehr::service::FerroEhrService::new(
-        &ferroehr::db::domain::DomainPools::from_shared(&db.pool()),
-    );
+    let svc = service_on(&db);
     (db, svc)
+}
+
+/// A further platform service over `db`, with copies of its own.
+pub(crate) fn service_on(db: &testkit::TestDb) -> ferroehr::service::FerroEhrService {
+    ferroehr::service::FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(
+        &db.pool(),
+    ))
 }
 
 /// Records each of `issuers` as an `active` key space in `db`, as a

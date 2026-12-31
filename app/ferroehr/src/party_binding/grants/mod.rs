@@ -51,7 +51,8 @@ use crate::party_binding::grants::caller::care_of::CarerKind;
 use crate::party_binding::grants::capabilities::{Credentials, Grant};
 use crate::party_binding::grants::operation::{
     BINDING_ISSUER, DEVICE, DEVICE_IDENTIFIER_ISSUER, FACILITY, FACILITY_PARTS, ORIGIN, Operation,
-    PROVIDER, READER, RELAY, ROLE, ROLE_TERMINOLOGY, SUBJECT_NAMESPACE, TARGET_KIND, TOKEN_SCOPE,
+    PROFESSIONAL_IDENTIFIER_ISSUER, PROVIDER, READER, RELAY, ROLE, ROLE_TERMINOLOGY,
+    SUBJECT_NAMESPACE, TARGET_KIND, TOKEN_SCOPE,
 };
 use crate::party_binding::grants::trust::FederationTrust;
 
@@ -116,8 +117,9 @@ pub(crate) async fn check_role(
 /// Refuses the committed body `facts` of a `ROLE` when a grant it carries
 /// lacks the terms its operation is checked by: a `commit_composition` grant
 /// without an origin, a `device` grant without a device identifier issuer, a
-/// facility without its issuer and exactly one of its identifier and prefix,
-/// and an import or export grant without a subject namespace.
+/// `relay` grant without an issuer of the professionals it may name, a blank issuer
+/// of either, a facility without its issuer and exactly one of its identifier and
+/// prefix, and an import or export grant without a subject namespace.
 ///
 /// # Errors
 /// [`ServiceError::Unprocessable`] (`422`) naming the first such capability.
@@ -269,6 +271,24 @@ fn commit_terms(credentials: Credentials<'_>) -> Option<&'static str> {
     }
     if origins.contains(&DEVICE) && credentials.texts(DEVICE_IDENTIFIER_ISSUER).is_empty() {
         return Some("has the origin device and needs a device_identifier_issuer");
+    }
+    let people = credentials.texts(PROFESSIONAL_IDENTIFIER_ISSUER);
+    if origins.contains(&RELAY) && people.is_empty() {
+        return Some(
+            "has the origin relay and needs a professional_identifier_issuer: each issuer of \
+             the identifiers of the professionals it relays",
+        );
+    }
+    let devices = credentials.texts(DEVICE_IDENTIFIER_ISSUER);
+    if people
+        .iter()
+        .chain(&devices)
+        .any(|issuer| issuer.trim().is_empty())
+    {
+        return Some(
+            "has a blank professional_identifier_issuer or device_identifier_issuer, and an \
+             issuer is compared exactly",
+        );
     }
     let malformed = credentials.clusters(FACILITY).into_iter().any(|facility| {
         facility.texts(FACILITY_PARTS[0]).len() != 1

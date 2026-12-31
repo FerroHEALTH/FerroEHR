@@ -334,7 +334,8 @@ pub(super) async fn resolve_create(
     {
         return Err(ServiceError::not_permitted(committer::composer::REFUSAL));
     }
-    system::admit_content(content.kind, &content.body)?;
+    let told = system::admit_content(content.kind, &content.body)?;
+    content.notices.extend(told);
     external::admit_content(content.kind, &content.body, content.template_id.as_deref())?;
     let vo_id = content
         .allocated
@@ -415,7 +416,8 @@ pub(super) async fn resolve_modify(
     {
         committer::composer::confirm_unchanged(tx, vo_id, &next.preceding, &stated).await?;
     }
-    system::admit_content(kind, &content.body)?;
+    let told = system::admit_content(kind, &content.body)?;
+    content.notices.extend(told);
     external::admit_content(kind, &content.body, content.template_id.as_deref())?;
     person::refuse_altering_others(tx, kind, vo_id, &next.preceding).await?;
     // NOTE: RM common master06 §Version Lifecycle: each transition is legal; the lost server

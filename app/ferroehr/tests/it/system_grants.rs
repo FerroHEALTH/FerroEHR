@@ -59,6 +59,9 @@ pub(crate) fn cluster(code: &str, items: &[Value]) -> Value {
             "items": items })
 }
 
+/// The issuer of the professionals' identifiers a relayed record names.
+pub(crate) const PROFESSIONALS: &str = "urn:oid:2.999.5";
+
 /// The `ARCHETYPED` of the deployment's own `archetype`, with no template.
 fn archetyped(archetype: &str) -> Value {
     json!({ "_type": "ARCHETYPED",
@@ -93,7 +96,8 @@ pub(crate) fn capability(operation: &str, items: &[Value]) -> Value {
 }
 
 /// The grant to commit COMPOSITIONs of `template` at the facility `ward-7`
-/// of [`FACILITIES`], from `origins`, naming devices of [`DEVICES`].
+/// of [`FACILITIES`], from `origins`, naming devices of [`DEVICES`] and, as a
+/// relay, professionals of [`PROFESSIONALS`].
 pub(crate) fn writes(template: &str, origins: &[&str]) -> Value {
     let mut items = vec![
         named("template", &text(template)),
@@ -107,12 +111,18 @@ pub(crate) fn writes(template: &str, origins: &[&str]) -> Value {
         named("device_identifier_issuer", &text(DEVICES)),
     ];
     items.extend(origins.iter().map(|origin| named("origin", &coded(origin))));
+    if origins.contains(&"relay") {
+        items.push(named(
+            "professional_identifier_issuer",
+            &text(PROFESSIONALS),
+        ));
+    }
     capability("commit_composition", &items)
 }
 
 /// Creates `body` as a party of `kind`, as the server; its container and
 /// version uid.
-async fn create(svc: &FerroEhrService, kind: PartyKind, body: &Value) -> (VoId, String) {
+pub(crate) async fn create(svc: &FerroEhrService, kind: PartyKind, body: &Value) -> (VoId, String) {
     let mut write = WriteRequest::new(crate::typed_body::typed(body));
     write.lifecycle_state = Some("532".to_owned());
     let created = Box::pin(svc.party_create(kind, write))
@@ -176,18 +186,22 @@ pub(crate) async fn system_client(
         .await
         .expect("the AGENT acts for the provider");
     }
+    if !capabilities.is_empty() {
+        create(svc, PartyKind::Role, &role_of(vo, capabilities)).await;
+    }
+    vo
+}
+
+/// The `ROLE` the `AGENT` `vo` performs, holding `capabilities`.
+pub(crate) fn role_of(vo: VoId, capabilities: &[Value]) -> Value {
     let archetype = "openEHR-DEMOGRAPHIC-ROLE.integration.v1";
-    let role = json!({
+    json!({
         "_type": "ROLE", "archetype_node_id": archetype,
         "archetype_details": archetyped(archetype), "name": text("Integration"),
         "identities": identities("integration"),
         "performer": reference("AGENT", vo),
         "capabilities": capabilities
-    });
-    if !capabilities.is_empty() {
-        create(svc, PartyKind::Role, &role).await;
-    }
-    vo
+    })
 }
 
 /// A system caller: the identity of its token and the capabilities its
