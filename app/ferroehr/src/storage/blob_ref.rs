@@ -192,8 +192,11 @@ const NAMING: i64 = 200;
 pub const NAMING_OBJECTS: &str = concat!(
     "SELECT n.uri, o.vo_id FROM unnest($2::text[]) AS n(uri) \
      CROSS JOIN LATERAL ( \
-         SELECT DISTINCT b.vo_id FROM blob_ref b JOIN vo_head h ON h.vo_id = b.vo_id \
-         WHERE b.uri = n.uri AND h.ehr_id = $1 AND h.restricted_at IS NULL AND ",
+         SELECT DISTINCT b.vo_id FROM ( \
+             SELECT r.tier, r.vo_id, r.sys_version \
+             FROM blob_ref r JOIN vo_head h ON h.vo_id = r.vo_id \
+             WHERE r.uri = n.uri AND h.ehr_id = $1 AND h.restricted_at IS NULL OFFSET 0) AS b \
+         WHERE ",
     version_read!(),
     " ORDER BY b.vo_id DESC LIMIT $6) AS o"
 );
