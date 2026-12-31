@@ -112,7 +112,12 @@ export default function RecordProblems({ ehrId, record, leftOut, cut, problems, 
             meta: { oneLine: true, phone: 'hide' },
             cell: ({ row }) => row.original.severity ?? '',
         },
-        { id: 'recorder', header: t.recorder, meta: { phone: 'hide' }, cell: ({ row }) => writer(row.original.recorder) },
+        {
+            id: 'recorder',
+            header: t.recorder,
+            meta: { phone: 'hide' },
+            cell: ({ row }) => writer(row.original.recorder),
+        },
         {
             id: 'status',
             header: t.status,
