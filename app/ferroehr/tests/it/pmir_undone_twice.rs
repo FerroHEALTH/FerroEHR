@@ -111,10 +111,7 @@ impl Pair {
             survivor["questions"] = Value::Null;
         }
         let gone = merged(text(&self.second["id"]), text(&self.first["id"]));
-        [
-            Notice::Merged(Box::new(gone)),
-            notice(&survivor, since.map(|since| ("this-patient", since))),
-        ]
+        [Notice::Merged(Box::new(gone)), notice(&survivor, said)]
     }
 
     /// The two announced and merged, their `PERSON`s made by a client or by the feed.
