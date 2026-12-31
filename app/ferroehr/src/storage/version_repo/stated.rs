@@ -72,7 +72,7 @@ impl Stated {
         let whole = whole
             .map(serde_json::from_str)
             .transpose()
-            .map_err(StorageError::BodyDecode)?
+            .map_err(StorageError::body_decode)?
             .map(Box::new);
         Ok((text.is_some() || whole.is_some()).then_some(Self { text, whole }))
     }

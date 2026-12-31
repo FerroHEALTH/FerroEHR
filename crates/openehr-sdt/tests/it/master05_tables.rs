@@ -326,6 +326,7 @@ fn web_template(root: WebTemplateNode) -> WebTemplate {
         tree: root,
         other_details: IndexMap::new(),
         archetype_refs: None,
+        memory_bytes: 0,
     }
 }
 

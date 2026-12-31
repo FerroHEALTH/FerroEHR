@@ -69,9 +69,9 @@ pub enum CheckError {
     Committer {
         /// The `PERSON`'s container.
         party: Uuid,
-        /// The decode failure.
+        /// The place of the decode failure.
         #[source]
-        source: openehr_its::json::JsonParseError,
+        source: crate::error::unread::UnreadBody,
     },
     /// The party store failed.
     #[error("the party versions could not be read")]

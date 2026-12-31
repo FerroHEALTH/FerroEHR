@@ -44,6 +44,7 @@ use super::model::{
     CodedName, WebTemplate, WebTemplateBindingCodedValue, WebTemplateCardinality, WebTemplateNode,
 };
 use super::shape;
+use crate::flat::room::{MAX_TEMPLATE_BYTES, Room};
 use crate::flat::validation::is_locatable;
 
 /// A rubric (`text`/`description`) for a code, resolved from an archetype ontology.
@@ -83,6 +84,7 @@ struct Ctx {
     ontology: Ontology,
     term_bindings: TermBindings,
     constraint_bindings: ConstraintBindings,
+    room: Room,
 }
 
 impl Ctx {
@@ -102,7 +104,11 @@ impl Ctx {
     }
 
     fn text(&self, scope: Scope<'_>, code: &str, lang: &str) -> Option<String> {
-        self.rubric(scope, lang, code).and_then(|r| r.text.clone())
+        self.rubric(scope, lang, code)?
+            .text
+            .as_ref()
+            .filter(|text| self.room.take(text.len()))
+            .cloned()
     }
 
     /// The external term bindings for `code` within the scope's archetype, keyed by
@@ -125,6 +131,7 @@ impl Ctx {
             }
             if let Some(item) = set.items.iter().find(|it| it.code == code)
                 && let Some(bcv) = binding_coded_value(item)
+                && self.room.take(bcv.value.len() + bcv.terminology_id.len())
             {
                 out.insert(set.terminology.clone(), bcv);
             }
@@ -151,7 +158,7 @@ impl Ctx {
         for set in sets {
             for item in set.items.iter().filter(|it| it.code == ac_code) {
                 let query_uri = item.value.trim();
-                if query_uri.is_empty() {
+                if query_uri.is_empty() || !self.room.take(query_uri.len()) {
                     continue;
                 }
                 out.push(WebTemplateConstraintBinding {
@@ -250,9 +257,22 @@ impl Labels for ArchetypeLabels<'_> {
 /// version string.
 ///
 /// # Errors
-/// [`crate::flat::error::FlatError::InvalidTemplate`] if the template lacks a template id.
+/// [`crate::flat::error::FlatError::InvalidTemplate`] if the template lacks a template id,
+/// [`crate::flat::error::FlatError::TooLarge`] if its Web Template takes more than
+/// 128 MiB with its paths, ids and texts.
 pub fn build_web_template(
     opt: &OperationalTemplate,
+) -> Result<WebTemplate, crate::flat::error::FlatError> {
+    build_web_template_within(opt, MAX_TEMPLATE_BYTES)
+}
+
+/// [`build_web_template`] with a limit of `max_bytes`.
+///
+/// # Errors
+/// As [`build_web_template`].
+pub fn build_web_template_within(
+    opt: &OperationalTemplate,
+    max_bytes: usize,
 ) -> Result<WebTemplate, crate::flat::error::FlatError> {
     let template_id = opt.template_id.value.clone();
     if template_id.is_empty() {
@@ -267,6 +287,7 @@ pub fn build_web_template(
         term_bindings: collect_term_bindings(opt),
         constraint_bindings: collect_constraint_bindings(opt),
         default_language,
+        room: Room::of(max_bytes),
     };
 
     let mut definition = opt.definition.clone();
@@ -287,7 +308,7 @@ pub fn build_web_template(
         None,
         shape::Identity::Archetyped,
     );
-    tree = shape::finish(tree);
+    tree = shape::finish(tree, &ctx.room)?;
     constraint::check_evaluable(&tree)?;
 
     Ok(WebTemplate {
@@ -302,6 +323,7 @@ pub fn build_web_template(
         tree,
         other_details: other_details(opt),
         archetype_refs: None,
+        memory_bytes: ctx.room.taken(),
     })
 }
 
@@ -316,6 +338,15 @@ fn build_node(
     group: Option<&str>,
     identity: shape::Identity,
 ) -> WebTemplateNode {
+    let step = owner.map_or(0, |attr| inputs::attribute_name(attr).len())
+        + object_node_id(co)
+            .len()
+            .max(object_archetype_node_id(co).len())
+        + name_constraint(co).map_or(0, |name| name.len());
+    let path = parent_path.len().saturating_add(step);
+    if !ctx.room.node(path, inputs::attributes(co).len()) {
+        return WebTemplateNode::new(String::new(), String::new());
+    }
     in_scope_of(co, parent_scope, |scope| {
         let mut node = create_node(ctx, owner, co, parent_path, scope, identity);
         build_children(ctx, co, &mut node, scope, group);
@@ -459,6 +490,11 @@ fn apply_localized_rubrics(
         let Some(r) = ctx.rubric(scope, lang, name_code) else {
             continue;
         };
+        let texts = [&r.text, &r.description];
+        let length = texts.into_iter().flatten().map(String::len).sum::<usize>();
+        if !ctx.room.take(length) {
+            return;
+        }
         if let Some(t) = &r.text {
             node.localized_names.insert(lang.clone(), t.clone());
         }
@@ -556,7 +592,9 @@ fn build_children(
     if has_inputs(&node.rm_type) && (children.is_empty() || is_party(&node.rm_type)) {
         let labels = ArchetypeLabels { ctx, scope };
         let (built, ptypes) = inputs::build_inputs(&node.rm_type, co, &labels, group);
-        node.inputs = built;
+        if ctx.room.options(&built) {
+            node.inputs = built;
+        }
         node.proportion_types = ptypes;
         capture_leaf_constraints(co, node);
     }

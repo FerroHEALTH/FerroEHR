@@ -107,7 +107,7 @@ pub async fn insert_imported_vo_version(
         .body
         .map(serde_json::to_string)
         .transpose()
-        .map_err(StorageError::BodyDecode)?;
+        .map_err(StorageError::body_decode)?;
     let written = bind_body(
         sqlx::query(
             "INSERT INTO version \
@@ -284,7 +284,7 @@ pub async fn insert_versions_verbatim(
             r.body
                 .map(serde_json::to_string)
                 .transpose()
-                .map_err(StorageError::BodyDecode)?,
+                .map_err(StorageError::body_decode)?,
         );
     }
     // NOTE: our own design (#7558), one archive load writes one domain, whose bodies share one column type.
@@ -678,7 +678,7 @@ async fn head_episodes(
         let Some(text) = body_of(row, "body")? else {
             continue;
         };
-        let body: Value = serde_json::from_str(&text).map_err(StorageError::BodyDecode)?;
+        let body: Value = serde_json::from_str(&text).map_err(StorageError::body_decode)?;
         let owner: Uuid = row.try_get("vo_id")?;
         for key in crate::versioning::episode::stored(&body) {
             owners.push(owner);

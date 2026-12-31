@@ -22,28 +22,33 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use openehr_rm::v1_2::access::RmObject;
 use openehr_rm::v1_2::paths::{PathSegment, RmPath};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
-use crate::flat::build::{BuildOptions, composition_tree, structural_from};
+use self::draft::{Draft, Visit};
+use crate::flat::build::{
+    BuildOptions, build_root_tree, composition_tree, structural_from, structural_len,
+};
 use crate::flat::error::FlatError;
-use crate::flat::identity::{recorded_archetype_id, stamp_archetype_details};
 use crate::flat::instance::matches;
+use crate::flat::room::{MAX_REPEATED_BYTES, Room};
 use crate::flat::typed::{self, Build, Obj};
 use crate::flat::uid::deterministic_uuid;
 use crate::flat::validation::leaf::{allowed_duration_fields, matches_pattern};
 use crate::flat::validation::order::{in_range, mean_seconds};
-use crate::flat::webtemplate::constraint::{WebTemplateStructuralStub, pattern_body};
+use crate::flat::webtemplate::constraint::{WebTemplateStructuralStub, matcher, pattern_body};
 use crate::flat::webtemplate::duration_allowed_fields;
 use crate::flat::webtemplate::model::{
     WebTemplate, WebTemplateInput, WebTemplateInputType, WebTemplateNode, WebTemplateRange,
 };
 
+pub(in crate::flat) mod draft;
 mod interval;
 mod party;
+pub mod sections;
 mod temporal;
 
 /// The fixed example instant, also the `now` of the `ctx/time` default.
-const EXAMPLE_DATE_TIME: &str = "2022-02-03T04:05:06Z";
+pub(in crate::flat) const EXAMPLE_DATE_TIME: &str = "2022-02-03T04:05:06Z";
 const EXAMPLE_DURATION: &str = "PT1H";
 
 /// The level of detail for a generated example (`detail_level` query parameter).
@@ -110,8 +115,8 @@ impl ExampleType {
 /// # Errors
 ///
 /// [`FlatError::NoExampleForRoot`] for a template whose root is not a
-/// COMPOSITION, and the build's own [`FlatError`] should the generated document
-/// not build.
+/// COMPOSITION, [`FlatError::ExampleTooLarge`] for an example over a limit, and the build's
+/// own [`FlatError`] should the generated document not build.
 pub fn example_composition(wt: &WebTemplate, level: DetailLevel) -> Result<Value, FlatError> {
     Ok(example_composition_tree(wt, level)?.to_value())
 }
@@ -132,23 +137,27 @@ pub fn example_composition_tree(
         });
     }
     let options = BuildOptions::for_template(wt);
+    let names = Room::of(MAX_REPEATED_BYTES);
     // The FLAT document and its tree are dropped before the fills, so the
     // example's peak holds only the built tree.
     let mut tree = {
-        let flat = example_composition_flat(wt, level);
-        let doc = crate::flat::sim::flat::parse_flat(&flat)?;
-        drop(flat);
-        composition_tree(&doc, wt, EXAMPLE_DATE_TIME, &options)?
+        let doc = composition_draft(wt, level).into_document()?;
+        composition_tree(&doc, wt, EXAMPLE_DATE_TIME, &options, &names)
+            .map_err(|error| too_large_for(wt, error))?
     };
     for fill in mandatory_fills(&wt.tree)? {
         for_each_in_tree(&mut *tree, &fill.owner, &mut |obj| {
             if !obj.is_set(&fill.stub.attr) {
+                names.fit(fill.len)?;
                 obj.put(&fill.stub.attr, typed::o(fill.filler.clone_box()))?;
             }
             Ok(())
-        })?;
+        })
+        .map_err(|error| too_large_for(wt, error))?;
     }
-    fill_content_less_sections(&mut *tree, &wt.tree, options.rm_version)?;
+    let room = Room::of(sections::MAX_EMPTY_SECTIONS);
+    sections::fill_content_less_sections(&mut *tree, &wt.tree, options.rm_version, (&room, &names))
+        .map_err(|error| too_large_for(wt, error))?;
     Ok(ExampleComposition(tree))
 }
 
@@ -186,9 +195,9 @@ impl ExampleComposition {
     }
 }
 
-/// The FLAT document [`example_composition`] builds its example from.
-pub(crate) fn example_composition_flat(wt: &WebTemplate, level: DetailLevel) -> Map<String, Value> {
-    let mut flat: Map<String, Value> = Map::new();
+/// The entries [`example_composition`] builds its example from.
+pub(in crate::flat) fn composition_draft(wt: &WebTemplate, level: DetailLevel) -> Draft {
+    let mut flat = Draft::new();
 
     // The context the tree does not carry as leaves.
     flat.insert("ctx/language".to_owned(), json!(wt.default_language));
@@ -225,19 +234,45 @@ pub(crate) fn example_composition_flat(wt: &WebTemplate, level: DetailLevel) -> 
 /// # Errors
 ///
 /// [`FlatError::Conversion`] for a COMPOSITION-rooted template (use
-/// [`example_composition`]), and the build's own [`FlatError`].
+/// [`example_composition`]), [`FlatError::ExampleTooLarge`] for an example over a limit, and
+/// the build's own [`FlatError`].
 pub fn example_root_instance(wt: &WebTemplate, level: DetailLevel) -> Result<Value, FlatError> {
     if wt.tree.rm_type == "COMPOSITION" {
         return Err(FlatError::Conversion(
             "a COMPOSITION-rooted template's example is example_composition".to_owned(),
         ));
     }
-    let mut flat: Map<String, Value> = Map::new();
+    let mut flat = Draft::new();
     walk(&wt.tree, &wt.tree.id, 0, level, false, &mut flat);
-    let doc = crate::flat::sim::flat::parse_flat(&flat)?;
-    let mut value = crate::flat::build::build_root(&doc, wt, &BuildOptions::for_template(wt))?;
-    fill_mandatory_structures(&mut value, &wt.tree)?;
-    Ok(value)
+    filled_root(flat, wt)
+}
+
+/// The root the entries of `flat` build, its absent mandatory structures filled.
+///
+/// # Errors
+/// [`FlatError::ExampleTooLarge`] for one over the limits of an example, and the build's own
+/// [`FlatError`].
+fn filled_root(flat: Draft, wt: &WebTemplate) -> Result<Value, FlatError> {
+    let names = Room::of(MAX_REPEATED_BYTES);
+    let doc = flat.into_document()?;
+    let value = build_root_tree(&doc, wt, &BuildOptions::for_template(wt), &names)
+        .map(|built| typed::render(&*built))
+        .and_then(|mut value| {
+            fill_mandatory_structures(&mut value, &wt.tree, &names)?;
+            Ok(value)
+        });
+    value.map_err(|error| too_large_for(wt, error))
+}
+
+/// The refusal of the example of `wt` where `error` is that of a build which repeats too
+/// much, else `error`.
+fn too_large_for(wt: &WebTemplate, error: FlatError) -> FlatError {
+    match error {
+        FlatError::TooLarge { limit } => {
+            draft::too_large(&wt.tree.id, limit, "bytes of repeated names and texts")
+        }
+        error => error,
+    }
 }
 
 /// Generates an example party from a demographic template at `level`; a
@@ -247,7 +282,8 @@ pub fn example_root_instance(wt: &WebTemplate, level: DetailLevel) -> Result<Val
 ///
 /// [`FlatError::NotAPartyTemplate`] for a template whose root is not a party
 /// class, [`FlatError::NoExampleIdentity`] for a party template that
-/// constrains no identity, the build's own [`FlatError`], and
+/// constrains no identity, [`FlatError::ExampleTooLarge`] for an example over a
+/// limit, the build's own [`FlatError`], and
 /// [`FlatError::PartyDecode`] should the generated party not decode as its
 /// class.
 pub fn example_party(wt: &WebTemplate, level: DetailLevel) -> Result<Value, FlatError> {
@@ -255,7 +291,7 @@ pub fn example_party(wt: &WebTemplate, level: DetailLevel) -> Result<Value, Flat
         party::party_class(&wt.tree.rm_type).ok_or_else(|| FlatError::NotAPartyTemplate {
             root: wt.tree.rm_type.clone(),
         })?;
-    let mut flat: Map<String, Value> = Map::new();
+    let mut flat = Draft::new();
     walk(&wt.tree, &wt.tree.id, 0, level, false, &mut flat);
     party::satisfy_party_identities(&wt.tree, class, level, &mut flat)?;
     if class == "ROLE" {
@@ -267,9 +303,7 @@ pub fn example_party(wt: &WebTemplate, level: DetailLevel) -> Result<Value, Flat
         flat.insert(format!("{root}/performer|namespace"), json!("demographic"));
         flat.insert(format!("{root}/performer|type"), json!("PERSON"));
     }
-    let doc = crate::flat::sim::flat::parse_flat(&flat)?;
-    let mut value = crate::flat::build::build_root(&doc, wt, &BuildOptions::for_template(wt))?;
-    fill_mandatory_structures(&mut value, &wt.tree)?;
+    let value = filled_root(flat, wt)?;
     crate::flat::build::check_party_decodes(&value, class)?;
     Ok(value)
 }
@@ -280,7 +314,8 @@ pub fn example_party(wt: &WebTemplate, level: DetailLevel) -> Result<Value, Flat
 /// # Errors
 ///
 /// [`FlatError::NoExampleForRoot`] for a template rooted at any other class
-/// (an ENTRY or a SECTION, for example), and the generators' own errors.
+/// (an ENTRY or a SECTION, for example), [`FlatError::ExampleTooLarge`] for an example over
+/// a limit, and the generators' own errors.
 pub fn example_instance(wt: &WebTemplate, level: DetailLevel) -> Result<Example, FlatError> {
     if party::party_class(&wt.tree.rm_type).is_some() {
         example_party(wt, level).map(Example::Party)
@@ -355,22 +390,57 @@ fn walk(
     opt_depth: usize,
     level: DetailLevel,
     force: bool,
-    out: &mut Map<String, Value>,
+    out: &mut Draft,
 ) -> bool {
+    let visit = Visit::of(node, opt_depth, force);
+    if out.gives_nothing(&visit) {
+        return false;
+    }
+    let emitted = walk_node(node, prefix, opt_depth, level, force, out);
+    if !emitted {
+        out.gave_nothing(visit);
+    }
+    emitted
+}
+
+/// [`walk`] of a node that is not known to give nothing.
+fn walk_node(
+    node: &WebTemplateNode,
+    prefix: &str,
+    opt_depth: usize,
+    level: DetailLevel,
+    force: bool,
+    out: &mut Draft,
+) -> bool {
+    let before = out.written();
+    let again = out.again(node, prefix);
+    if again == Some(true) {
+        return true;
+    }
     if node.has_input() {
-        return emit_leaf(node, prefix, out);
+        let wrote = again.is_none() && emit_leaf(node, prefix, out);
+        out.keep(node, prefix, before, wrote);
+        return wrote;
     }
     // NOTE: AOM 1.4 `C_STRING.valid_value`: an RM String attribute the template
     // constrains, such as `ACTIVITY.action_archetype_id`, gets a value that matches.
-    if let Some(value) = node
-        .string_constraint
-        .as_deref()
-        .and_then(constrained_string_example)
+    if again.is_none()
+        && let Some(constraint) = node.string_constraint.as_deref()
     {
-        put(out, prefix, "", json!(value));
-        return true;
+        let value = constrained_string_example(constraint);
+        let wrote = value.is_some();
+        if let Some(value) = value {
+            put(out, prefix, "", json!(value));
+        }
+        out.keep(node, prefix, before, wrote);
+        if wrote {
+            return true;
+        }
     }
 
+    if !out.goes_over(node, prefix) {
+        return false;
+    }
     let groups = child_groups(node);
     let cx = WalkCtx {
         prefix,
@@ -393,7 +463,7 @@ fn walk(
 
     if !node.null_constraints.is_empty()
         && (emitted || force)
-        && !value_emitted(&groups, prefix, out)
+        && !value_emitted(&groups, prefix, before, out)
     {
         emitted |= walk_null_flavour(&node.null_constraints, &cx, out);
     }
@@ -401,7 +471,9 @@ fn walk(
     let performer = format!("{prefix}/performer");
     if node.rm_type == "PARTICIPATION"
         && emitted
-        && !out.keys().any(|key| key.starts_with(&performer))
+        && !out
+            .keys_since(before)
+            .any(|key| key.starts_with(&performer))
     {
         put(out, &performer, "name", json!("Example participant"));
     }
@@ -422,7 +494,7 @@ fn walk_children<'a>(
     node: &'a WebTemplateNode,
     groups: &[&'a WebTemplateNode],
     cx: &WalkCtx<'_>,
-    out: &mut Map<String, Value>,
+    out: &mut Draft,
 ) -> (bool, Vec<&'a str>) {
     let mut emitted = false;
     let mut included: Vec<&str> = Vec::new();
@@ -450,7 +522,7 @@ fn walk_children<'a>(
             DetailLevel::Required => child_opt == 0,
             DetailLevel::Medium | DetailLevel::Complete => true,
         };
-        if !include || skips_optional(child, cx.level) {
+        if !include || skips_optional(child, cx.level, out) {
             continue;
         }
         let ci = cardinality_index(node, child);
@@ -479,14 +551,14 @@ fn history_origin_of(child: &WebTemplateNode) -> Option<&str> {
 
 /// Whether an optional child is left out: one with no conforming instance
 /// form, or a coded name with no code, except at `complete`.
-fn skips_optional(child: &WebTemplateNode, level: DetailLevel) -> bool {
+fn skips_optional(child: &WebTemplateNode, level: DetailLevel, out: &mut Draft) -> bool {
     let uncoded_name = level != DetailLevel::Complete
         && child.name_rm_type.as_deref() == Some("DV_CODED_TEXT")
         && child.name_coded.is_none();
     is_optional(child)
         && (child.name_coded.as_ref().is_some_and(|cn| cn.incoherent)
             || uncoded_name
-            || is_unsatisfiable_leaf(child))
+            || out.unsatisfiable(child))
 }
 
 /// The index of the bounded container cardinality a child sits under, if any.
@@ -514,7 +586,7 @@ fn walk_child(
     child: &WebTemplateNode,
     cx: &WalkCtx<'_>,
     card_counts: &mut [usize],
-    out: &mut Map<String, Value>,
+    out: &mut Draft,
 ) -> bool {
     let ci = cardinality_index(node, child);
     let child_opt = cx.opt_depth + usize::from(is_optional(child));
@@ -549,9 +621,10 @@ fn satisfy_cardinalities<'a>(
     groups: &[&'a WebTemplateNode],
     included: &mut Vec<&'a str>,
     cx: &WalkCtx<'_>,
-    out: &mut Map<String, Value>,
+    out: &mut Draft,
 ) -> bool {
     let mut emitted = false;
+    let mut named: HashSet<&str> = included.iter().copied().collect();
     for card in &node.cardinalities {
         let min = card.min.and_then(|m| usize::try_from(m).ok()).unwrap_or(0);
         let mut count = included
@@ -562,7 +635,7 @@ fn satisfy_cardinalities<'a>(
             if count >= min {
                 break;
             }
-            if included.contains(&child.aql_path.as_str()) {
+            if !named.insert(child.aql_path.as_str()) {
                 continue;
             }
             let child_prefix = format!("{}/{}", cx.prefix, child.flat_segment());
@@ -581,7 +654,7 @@ fn satisfy_existence<'a>(
     groups: &[&'a WebTemplateNode],
     included: &mut Vec<&'a str>,
     cx: &WalkCtx<'_>,
-    out: &mut Map<String, Value>,
+    out: &mut Draft,
 ) -> bool {
     let mut emitted = false;
     for ex in &node.existence {
@@ -591,7 +664,7 @@ fn satisfy_existence<'a>(
         if let Some(child) = groups.iter().find(|c| {
             under_attribute(&c.aql_path, &ex.path)
                 && rm_declares(&c.aql_path)
-                && !skips_optional(c, cx.level)
+                && !skips_optional(c, cx.level, out)
         }) {
             let child_prefix = format!("{}/{}", cx.prefix, child.flat_segment());
             included.push(child.aql_path.as_str());
@@ -614,13 +687,22 @@ fn tail_attribute(aql_path: &str) -> &str {
     tail.split('[').next().unwrap_or(tail)
 }
 
-/// Whether a `value` child of `groups` emitted a flat entry under `prefix`.
-fn value_emitted(groups: &[&WebTemplateNode], prefix: &str, out: &Map<String, Value>) -> bool {
+/// Whether a `value` child of `groups` emitted a flat entry under `prefix`, after the
+/// first `before` entries.
+fn value_emitted(
+    groups: &[&WebTemplateNode],
+    prefix: &str,
+    before: usize,
+    out: &mut Draft,
+) -> bool {
     groups.iter().any(|c| {
-        if tail_attribute(&c.aql_path) != "value" {
+        if tail_attribute(&c.aql_path) != "value" || !out.steps(out.written() - before, prefix) {
             return false;
         }
-        party::emitted_under(&format!("{prefix}/{}", c.flat_segment()), out)
+        party::emitted_under(
+            &format!("{prefix}/{}", c.flat_segment()),
+            out.keys_since(before),
+        )
     })
 }
 
@@ -629,7 +711,7 @@ fn value_emitted(groups: &[&WebTemplateNode], prefix: &str, out: &Map<String, Va
 fn walk_null_flavour(
     null_constraints: &[WebTemplateNode],
     cx: &WalkCtx<'_>,
-    out: &mut Map<String, Value>,
+    out: &mut Draft,
 ) -> bool {
     null_constraints
         .iter()
@@ -646,6 +728,8 @@ struct MandatoryFill<'a> {
     owner: Vec<PathSegment>,
     stub: &'a WebTemplateStructuralStub,
     filler: Obj,
+    /// The bytes one filler copies of the stub.
+    len: usize,
 }
 
 /// Every mandatory structural attribute of `tree` with a stub, and the empty
@@ -688,89 +772,35 @@ fn mandatory_fills(tree: &WebTemplateNode) -> Result<Vec<MandatoryFill<'_>>, Fla
             owner,
             stub,
             filler,
+            len: structural_len(stub),
         });
     }
     Ok(fills)
 }
 
 /// Fills each absent mandatory structural attribute of the canonical value
-/// `root` with the empty node its stub constrains.
-fn fill_mandatory_structures(root: &mut Value, tree: &WebTemplateNode) -> Result<(), FlatError> {
+/// `root` with the empty node its stub constrains, each copy taken from
+/// `names`.
+///
+/// # Errors
+/// [`FlatError::TooLarge`] when they do not fit.
+fn fill_mandatory_structures(
+    root: &mut Value,
+    tree: &WebTemplateNode,
+    names: &Room,
+) -> Result<(), FlatError> {
     for fill in mandatory_fills(tree)? {
         let filler = typed::render(&*fill.filler);
         for_each_at_mut(root, &fill.owner, &mut |obj| {
             if let Value::Object(m) = obj
                 && !m.contains_key(&fill.stub.attr)
+                && names.take(fill.len)
             {
                 m.insert(fill.stub.attr.clone(), filler.clone());
             }
         });
     }
-    Ok(())
-}
-
-/// Adds the occurrences a content-less mandatory SECTION is short of, up to
-/// its lower bound (`SECTION.items` is optional).
-fn fill_content_less_sections(
-    composition: &mut dyn RmObject,
-    node: &WebTemplateNode,
-    rm_version: &str,
-) -> Result<(), FlatError> {
-    for child in &node.children {
-        if child.rm_type == "SECTION" && child.children.is_empty() {
-            insert_missing_occurrences(composition, child, rm_version)?;
-        }
-        fill_content_less_sections(composition, child, rm_version)?;
-    }
-    Ok(())
-}
-
-/// Inserts empty instances of `node` under every owner its `aql_path` reaches
-/// until each holds the node's occurrences lower bound.
-fn insert_missing_occurrences(
-    composition: &mut dyn RmObject,
-    node: &WebTemplateNode,
-    rm_version: &str,
-) -> Result<(), FlatError> {
-    let Some(min) = node
-        .min
-        .and_then(|m| usize::try_from(m).ok())
-        .filter(|m| *m >= 1)
-    else {
-        return Ok(());
-    };
-    // NOTE: no openEHR spec governs example generation — a path that does not
-    // parse locates nothing, so nothing is inserted.
-    let Ok(path) = node.aql_path.parse::<RmPath>() else {
-        return Ok(());
-    };
-    let Some((last, owner)) = path.segments.split_last() else {
-        return Ok(());
-    };
-    let name = last
-        .predicate
-        .name_value
-        .clone()
-        .or_else(|| node.localized_name.clone())
-        .or_else(|| node.name.clone())
-        .unwrap_or_else(|| node.id.clone());
-    let mut instance = typed::make(&node.rm_type, [("name", typed::o(typed::dv_text(&name)?))])?;
-    if let Some(id) = recorded_archetype_id(node) {
-        instance.put("archetype_node_id", typed::s(id))?;
-    }
-    stamp_archetype_details(&mut *instance, node, false, "", rm_version)?;
-    for_each_in_tree(composition, owner, &mut |obj| {
-        let Some(items) = obj.items(&last.attribute) else {
-            return Ok(());
-        };
-        let present = items
-            .filter(|item| matches(&last.predicate, typed::view(*item)))
-            .count();
-        for _ in present..min {
-            obj.push_obj(&last.attribute, instance.clone_box())?;
-        }
-        Ok(())
-    })
+    names.check()
 }
 
 /// Applies `f` to every object `segments` reach from `node` in a built tree,
@@ -876,7 +906,7 @@ fn rm_declares(aql_path: &str) -> bool {
 
 /// Emit the flat `path|suffix` entries for one leaf value at `base`. Returns
 /// whether anything was emitted.
-fn emit_leaf(node: &WebTemplateNode, base: &str, out: &mut Map<String, Value>) -> bool {
+fn emit_leaf(node: &WebTemplateNode, base: &str, out: &mut Draft) -> bool {
     let rm = node.rm_type.split('<').next().unwrap_or(&node.rm_type);
     match rm {
         "DV_TEXT" | "DV_PARAGRAPH" => {
@@ -1011,7 +1041,7 @@ fn emit_leaf(node: &WebTemplateNode, base: &str, out: &mut Map<String, Value>) -
 }
 
 /// Insert a flat entry at `base` (bare) or `base|suffix`.
-fn put(out: &mut Map<String, Value>, base: &str, suffix: &str, value: Value) {
+fn put(out: &mut Draft, base: &str, suffix: &str, value: Value) {
     let key = if suffix.is_empty() {
         base.to_owned()
     } else {
@@ -1076,12 +1106,13 @@ fn constrained_string_example(input: &WebTemplateInput) -> Option<String> {
         .validation
         .as_ref()
         .and_then(|held| held.pattern.as_deref());
+    let takes = pattern.map(matcher);
     // An open list with no pattern asks for nothing.
     let listed = input
         .list
         .iter()
         .filter(|_| input.list_open != Some(true) || pattern.is_some())
-        .find(|cv| pattern.is_none_or(|p| matches_pattern(p, &cv.value)));
+        .find(|cv| takes.as_ref().is_none_or(|takes| takes(&cv.value)));
     if let Some(cv) = listed {
         return Some(cv.value.clone());
     }
@@ -1136,7 +1167,7 @@ fn is_unsatisfiable_leaf(node: &WebTemplateNode) -> bool {
     value_pattern(node).is_some_and(|p| !matches_pattern(p, &ehr_uri_example(node)))
 }
 
-fn emit_coded_text(node: &WebTemplateNode, base: &str, out: &mut Map<String, Value>) {
+fn emit_coded_text(node: &WebTemplateNode, base: &str, out: &mut Draft) {
     let input = input_with_suffix(node, "code").or_else(|| first_input(node));
     let (code, value, terminology) = coded_example(input);
     // A template that lists the texts too: the code whose text is in the list, where there is one.
@@ -1157,7 +1188,7 @@ fn emit_coded_text(node: &WebTemplateNode, base: &str, out: &mut Map<String, Val
     put(out, base, "terminology", json!(terminology));
 }
 
-fn emit_code_phrase(node: &WebTemplateNode, base: &str, out: &mut Map<String, Value>) {
+fn emit_code_phrase(node: &WebTemplateNode, base: &str, out: &mut Draft) {
     let input = input_with_suffix(node, "code").or_else(|| first_input(node));
     let (code, _value, terminology) = coded_example(input);
     put(out, base, "code", json!(code));
@@ -1201,12 +1232,12 @@ fn takes_text(input: &WebTemplateInput, text: &str) -> bool {
 /// Units that the pattern of `input` takes: the first of openEHR's table of units that does,
 /// else a text that does.
 fn unit_for_pattern(input: &WebTemplateInput) -> Option<String> {
-    input.validation.as_ref()?.pattern.as_ref()?;
+    let takes = matcher(input.validation.as_ref()?.pattern.as_ref()?);
     let table = openehr_term::bundle::openehr().property_units();
     let of_table = table.units.iter().filter_map(|unit| unit.ucum.as_deref());
     of_table
         .chain(input.list.iter().map(|listed| listed.value.as_str()))
-        .find(|unit| takes_text(input, unit))
+        .find(|unit| takes(unit))
         .map(str::to_owned)
         .or_else(|| constrained_string_example(input))
 }
@@ -1220,7 +1251,7 @@ fn number_range<'a>(node: &'a WebTemplateNode, attr: &str) -> Option<&'a WebTemp
     })
 }
 
-fn emit_quantity(node: &WebTemplateNode, base: &str, out: &mut Map<String, Value>) {
+fn emit_quantity(node: &WebTemplateNode, base: &str, out: &mut Draft) {
     let unit_input = input_with_suffix(node, "unit");
     let unit = unit_input
         .and_then(|i| i.list.first())
@@ -1254,7 +1285,7 @@ fn emit_quantity(node: &WebTemplateNode, base: &str, out: &mut Map<String, Value
     put(out, base, "units", json!(unit));
 }
 
-fn emit_proportion(node: &WebTemplateNode, base: &str, out: &mut Map<String, Value>) {
+fn emit_proportion(node: &WebTemplateNode, base: &str, out: &mut Draft) {
     // Choose values satisfying the DV_PROPORTION invariants for the first
     // allowed kind AND the archetype's numerator/denominator ranges (RM
     // data_types `dv_proportion.adoc`: `Unitary_validity` denominator = 1,
@@ -1307,7 +1338,7 @@ fn pick_proportion_part(range: Option<&WebTemplateRange>, integral: bool, avoid_
     v
 }
 
-fn emit_ordinal(node: &WebTemplateNode, base: &str, out: &mut Map<String, Value>, scale: bool) {
+fn emit_ordinal(node: &WebTemplateNode, base: &str, out: &mut Draft, scale: bool) {
     let numeric_suffix = if scale { "scale" } else { "ordinal" };
     if let Some(cv) = first_input(node).and_then(|i| i.list.first()) {
         let numeric = if scale {

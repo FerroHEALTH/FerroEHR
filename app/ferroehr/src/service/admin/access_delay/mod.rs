@@ -247,7 +247,7 @@ impl FerroEhrService {
     /// a record about a composition held from them (Art. 3(3)) is left out
     /// until the hold is released or expires, and then served with its
     /// original time. Where the deployment may hold data so, no record shows what
-    /// sums up the objects of an access.
+    /// sums up the objects of an access or names its query.
     ///
     /// # Errors
     /// `precondition_violation` when no local store is wired, or `exception`
@@ -265,13 +265,16 @@ impl FerroEhrService {
         let now = jiff::Timestamp::now();
         // NOTE: EHDS Art. 3(3), decided by the register and never by a hold, whose begin and end a
         // change of what the person is shown would tell.
-        let filter = &crate::system_log::store::AuditSearchFilter {
-            reader: if self.access_delay_enabled() {
-                TrailReader::DelayedPerson
-            } else {
-                TrailReader::Person
-            },
-            ..filter.clone()
+        let served = if self.access_delay_enabled() {
+            crate::system_log::withheld::of_delayed_person(filter)
+        } else {
+            Some(crate::system_log::store::AuditSearchFilter {
+                reader: TrailReader::Person,
+                ..filter.clone()
+            })
+        };
+        let Some(filter) = &served else {
+            return Ok(crate::system_log::store::AuditPage::empty(filter));
         };
         match self.person_holds(&ehrs, now).await? {
             Some(holds) => audit_store.search_for_person(filter, &holds, now).await,

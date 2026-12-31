@@ -537,6 +537,33 @@ or to this timeout, so keep it **above** `record.query.timeout`: the AQL engine'
 typed refusal then fires first and this only catches what the engine does not
 govern.
 
+### Keeping values out of PostgreSQL's log
+
+PostgreSQL writes every refused statement into its own log. For a refused key
+or row it adds a `DETAIL` line with the values, such as the subject id of an EHR,
+a login name or an identifier of a person. Only a superuser, or a login granted
+the right, may turn that off. FerroEHR does it for its own sessions where its
+login may, and otherwise warns at start that your database logs the values. Set
+this on your own database, and in the parameter group of a managed one:
+
+```conf
+# postgresql.conf
+log_error_verbosity = terse
+```
+
+`terse` leaves out `DETAIL`, `HINT`, `QUERY` and `CONTEXT` ([PostgreSQL 18
+documentation, 19.8.2](https://www.postgresql.org/docs/18/runtime-config-logging.html#GUC-LOG-ERROR-VERBOSITY)).
+The error, its constraint and the statement stay, and FerroEHR binds every
+value apart from the statement. This works for a log that goes to `stderr` or
+`syslog`. A `csvlog` or `jsonlog` holds the `DETAIL` at every setting: change
+`log_destination`, or keep that log under your rules for patient data.
+CloudNativePG always logs as `csvlog`. FerroEHR warns at start when it finds one
+of the two. A reload is enough. Where you cannot change the
+configuration, `GRANT SET ON PARAMETER log_error_verbosity TO` the logins of
+FerroEHR does the same for its sessions. Keep
+`log_parameter_max_length_on_error` at its default of `0`, which logs no bound
+value. The compose files FerroEHR ships set `terse`.
+
 ## `[database.<domain>]`
 
 One DSN per storage domain. Every domain always lives in its own schema

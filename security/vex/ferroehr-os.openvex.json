@@ -3,8 +3,8 @@
   "@id": "https://ferroehr.eu/vex/distroless-os-packages",
   "author": "Cadasto B.V.",
   "role": "vendor",
-  "timestamp": "2026-12-23T00:00:00Z",
-  "version": 19,
+  "timestamp": "2026-12-30T00:00:00Z",
+  "version": 20,
   "tooling": "hand-authored; see security/vex/README.md",
   "statements": [
     {
@@ -2903,6 +2903,190 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
       "impact_statement": "Both images are gcr.io/distroless/cc-debian13:nonroot plus one program: /usr/local/bin/ferroehr in ferroehr, /usr/local/bin/ferroehr-viewer in ferroehr-viewer. That program is the only ELF executable in each image (no shell, no openssl command, no setuid or setgid file). On amd64 and arm64 alike its DT_NEEDED list is libgcc_s.so.1, libm.so.6, libc.so.6 and the dynamic loader, with no RPATH or RUNPATH, and it imports neither dlopen nor dlmopen, so the Debian libssl.so.3 and libcrypto.so.3 that libssl3t64 installs are never mapped into either process. Both programs speak TLS through rustls, whose cryptography (the ring and aws-lc-rs crates) is compiled into the program, and the lock file holds no openssl-sys or native-tls crate. The flaw is in OpenSSL's certificate path validation (libcrypto, OpenSSL 3.5 before 3.5.11): a leaf certificate whose RFC 3779 IPAddrBlocks extension repeats an address family takes a disproportionate amount of work when the application's verify callback accepts verification errors (OpenSSL security advisory of 2026-12-22, severity Low). Only a process that loads libcrypto.so.3 and verifies a certificate with it reaches it, and neither program loads it. https://security-tracker.debian.org/tracker/CVE-2026-120664: trixie is vulnerable in 3.5.10-1~deb13u1, the fix postponed to the next DSA as a minor issue; the images take it with the first gcr.io/distroless/cc-debian13 base that carries it.",
+      "ferroehr:linkage": {
+        "binaries": [
+          "ferroehr",
+          "ferroehr-viewer"
+        ],
+        "needed": [
+          "libc.so.6",
+          "libgcc_s.so.1",
+          "libm.so.6"
+        ],
+        "loader": {
+          "amd64": "ld-linux-x86-64.so.2",
+          "arm64": "ld-linux-aarch64.so.1"
+        },
+        "rpath": false,
+        "forbidden_imports": [
+          "dlmopen",
+          "dlopen"
+        ]
+      }
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-72896"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libssl3t64"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:oci/ferroehr-viewer",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libssl3t64"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Both images are gcr.io/distroless/cc-debian13:nonroot plus one program: /usr/local/bin/ferroehr in ferroehr, /usr/local/bin/ferroehr-viewer in ferroehr-viewer. That program is the only executable in each image (no shell, no openssl command). It links libgcc_s.so.1, libm.so.6 and libc.so.6, with the dynamic loader, has no RPATH or RUNPATH, and imports neither dlopen nor dlmopen nor any function of OpenSSL (read from the dynamic tables of the :main images of 2026-12-30, ferroehr sha256:ea2c6930 and ferroehr-viewer sha256:1618b9db, amd64 and arm64), so the Debian libssl.so.3 and libcrypto.so.3 that libssl3t64 installs are never mapped into either process. Both programs speak TLS through rustls, whose cryptography is compiled into the program, and the lock file holds no openssl-sys or native-tls crate. The flaw is in the CCM ciphers of OpenSSL 3.5 before 3.5.11 (AES, ARIA and SM4 in the default provider): a program that installs the key first and sets the IV length, the tag length or L afterwards has its nonce cut short without an error; the TLS implementation sets them before the key and does not reach it (OpenSSL security advisory of 2026-12-29, severity Low). Only a process that loads libssl.so.3 or libcrypto.so.3 reaches it, and neither program loads them. https://security-tracker.debian.org/tracker/CVE-2026-72896: trixie is listed vulnerable in 3.5.10-1~deb13u1 and Debian has no fixed package yet (read on 2026-12-30); the images take the fix with the first gcr.io/distroless/cc-debian13 base that carries it.",
+      "ferroehr:linkage": {
+        "binaries": [
+          "ferroehr",
+          "ferroehr-viewer"
+        ],
+        "needed": [
+          "libc.so.6",
+          "libgcc_s.so.1",
+          "libm.so.6"
+        ],
+        "loader": {
+          "amd64": "ld-linux-x86-64.so.2",
+          "arm64": "ld-linux-aarch64.so.1"
+        },
+        "rpath": false,
+        "forbidden_imports": [
+          "dlmopen",
+          "dlopen"
+        ]
+      }
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-107495"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libssl3t64"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:oci/ferroehr-viewer",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libssl3t64"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Both images are gcr.io/distroless/cc-debian13:nonroot plus one program: /usr/local/bin/ferroehr in ferroehr, /usr/local/bin/ferroehr-viewer in ferroehr-viewer. That program is the only executable in each image (no shell, no openssl command). It links libgcc_s.so.1, libm.so.6 and libc.so.6, with the dynamic loader, has no RPATH or RUNPATH, and imports neither dlopen nor dlmopen nor any function of OpenSSL (read from the dynamic tables of the :main images of 2026-12-30, ferroehr sha256:ea2c6930 and ferroehr-viewer sha256:1618b9db, amd64 and arm64), so the Debian libssl.so.3 and libcrypto.so.3 that libssl3t64 installs are never mapped into either process. Both programs speak TLS through rustls, whose cryptography is compiled into the program, and the lock file holds no openssl-sys or native-tls crate. The flaw is in the CCM ciphers of OpenSSL 3.5 before 3.5.11: a program that gives the associated data in more than one EVP_EncryptUpdate or EVP_DecryptUpdate call has the last part alone authenticated; the TLS, QUIC and CMS implementations give it in one call and are not affected (OpenSSL security advisory of 2026-12-29, severity Low). Only a process that loads libssl.so.3 or libcrypto.so.3 reaches it, and neither program loads them. https://security-tracker.debian.org/tracker/CVE-2026-107495: trixie is listed vulnerable in 3.5.10-1~deb13u1 and Debian has no fixed package yet (read on 2026-12-30); the images take the fix with the first gcr.io/distroless/cc-debian13 base that carries it.",
+      "ferroehr:linkage": {
+        "binaries": [
+          "ferroehr",
+          "ferroehr-viewer"
+        ],
+        "needed": [
+          "libc.so.6",
+          "libgcc_s.so.1",
+          "libm.so.6"
+        ],
+        "loader": {
+          "amd64": "ld-linux-x86-64.so.2",
+          "arm64": "ld-linux-aarch64.so.1"
+        },
+        "rpath": false,
+        "forbidden_imports": [
+          "dlmopen",
+          "dlopen"
+        ]
+      }
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-133887"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libssl3t64"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:oci/ferroehr-viewer",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libssl3t64"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Both images are gcr.io/distroless/cc-debian13:nonroot plus one program: /usr/local/bin/ferroehr in ferroehr, /usr/local/bin/ferroehr-viewer in ferroehr-viewer. That program is the only executable in each image (no shell, no openssl command). It links libgcc_s.so.1, libm.so.6 and libc.so.6, with the dynamic loader, has no RPATH or RUNPATH, and imports neither dlopen nor dlmopen nor any function of OpenSSL (read from the dynamic tables of the :main images of 2026-12-30, ferroehr sha256:ea2c6930 and ferroehr-viewer sha256:1618b9db, amd64 and arm64), so the Debian libssl.so.3 and libcrypto.so.3 that libssl3t64 installs are never mapped into either process. Both programs speak TLS through rustls, whose cryptography is compiled into the program, and the lock file holds no openssl-sys or native-tls crate. The flaw is in the verification of an RSA signature with X9.31 padding in OpenSSL 3.5 before 3.5.11, which reads through a NULL pointer when the RSA result is zero; only a program that selects X9.31 padding itself is exposed, and the TLS, QUIC and CMS implementations do not select it by default (OpenSSL security advisory of 2026-12-29, severity Low). Only a process that loads libssl.so.3 or libcrypto.so.3 reaches it, and neither program loads them. https://security-tracker.debian.org/tracker/CVE-2026-133887: trixie is listed vulnerable in 3.5.10-1~deb13u1 and Debian has no fixed package yet (read on 2026-12-30); the images take the fix with the first gcr.io/distroless/cc-debian13 base that carries it.",
+      "ferroehr:linkage": {
+        "binaries": [
+          "ferroehr",
+          "ferroehr-viewer"
+        ],
+        "needed": [
+          "libc.so.6",
+          "libgcc_s.so.1",
+          "libm.so.6"
+        ],
+        "loader": {
+          "amd64": "ld-linux-x86-64.so.2",
+          "arm64": "ld-linux-aarch64.so.1"
+        },
+        "rpath": false,
+        "forbidden_imports": [
+          "dlmopen",
+          "dlopen"
+        ]
+      }
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-136763"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libssl3t64"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:oci/ferroehr-viewer",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libssl3t64"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Both images are gcr.io/distroless/cc-debian13:nonroot plus one program: /usr/local/bin/ferroehr in ferroehr, /usr/local/bin/ferroehr-viewer in ferroehr-viewer. That program is the only executable in each image (no shell, no openssl command). It links libgcc_s.so.1, libm.so.6 and libc.so.6, with the dynamic loader, has no RPATH or RUNPATH, and imports neither dlopen nor dlmopen nor any function of OpenSSL (read from the dynamic tables of the :main images of 2026-12-30, ferroehr sha256:ea2c6930 and ferroehr-viewer sha256:1618b9db, amd64 and arm64), so the Debian libssl.so.3 and libcrypto.so.3 that libssl3t64 installs are never mapped into either process. Both programs speak TLS through rustls, whose cryptography is compiled into the program, and the lock file holds no openssl-sys or native-tls crate. The flaw is in the TLS server of OpenSSL 3.5 before 3.5.11: after a GOST key exchange a renegotiation of TLS 1.2 or earlier can end without the client's CertificateVerify message; a server reaches it only when it loads the GOST engine, configures GOST cipher suites and asks for a client certificate (OpenSSL security advisory of 2026-12-29, severity Low). Only a process that loads libssl.so.3 or libcrypto.so.3 reaches it, and neither program loads them. https://security-tracker.debian.org/tracker/CVE-2026-136763: trixie is listed vulnerable in 3.5.10-1~deb13u1 and Debian has no fixed package yet (read on 2026-12-30); the images take the fix with the first gcr.io/distroless/cc-debian13 base that carries it.",
       "ferroehr:linkage": {
         "binaries": [
           "ferroehr",

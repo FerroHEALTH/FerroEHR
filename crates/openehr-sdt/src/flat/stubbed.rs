@@ -7,8 +7,10 @@
 use openehr_rm::v1_2::access::RmObject;
 use openehr_rm::v1_2::paths::PathSegment;
 
+use crate::flat::build::{structural_from, structural_len};
 use crate::flat::error::FlatError;
 use crate::flat::instance::matches;
+use crate::flat::room::Room;
 use std::borrow::Cow;
 
 use crate::flat::typed::{Build, o, view};
@@ -20,6 +22,7 @@ use crate::flat::webtemplate::model::WebTemplateNode;
 pub(crate) fn fill_stubbed_descendants(
     obj: &mut dyn RmObject,
     node: &WebTemplateNode,
+    names: &Room,
 ) -> Result<(), FlatError> {
     for (index, stub) in node.structural_stubs.iter().enumerate() {
         let cached = node
@@ -43,10 +46,8 @@ pub(crate) fn fill_stubbed_descendants(
                 _ => false,
             };
             if rm_mandatory && !o_.is_set(&stub.attr) {
-                o_.put(
-                    &stub.attr,
-                    o(crate::flat::build::structural_from(stub, "Tree")?),
-                )?;
+                names.fit(structural_len(stub))?;
+                o_.put(&stub.attr, o(structural_from(stub, "Tree")?))?;
             }
         }
     }

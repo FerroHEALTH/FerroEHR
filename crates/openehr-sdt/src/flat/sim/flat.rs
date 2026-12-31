@@ -19,22 +19,33 @@ use serde_json::{Map, Value};
 
 use crate::flat::error::FlatError;
 use crate::flat::path::{self, FlatKey};
-use crate::flat::sim::{RawDatum, SimDocument, SimNode, is_present, keeps_empty};
+use crate::flat::room::Room;
+use crate::flat::sim::{MAX_NODES, RawDatum, SimDocument, SimNode, is_present, keeps_empty};
 use serde_json::value::RawValue;
 
 /// Parse a FLAT document into the simplified tree; absent-valued entries are
 /// skipped.
 ///
 /// # Errors
-/// [`FlatError::MalformedPath`] for a syntactically invalid key, and
+/// [`FlatError::MalformedPath`] for a syntactically invalid key and for one that
+/// takes the document over [`MAX_NODES`], and
 /// [`FlatError::GivenTwice`] for a second key of one place.
 pub fn parse_flat(map: &Map<String, Value>) -> Result<SimDocument, FlatError> {
+    parse_flat_within(map, &Room::of(MAX_NODES))
+}
+
+/// [`parse_flat`] that takes the nodes it makes from `nodes`, which several documents of
+/// one body share.
+///
+/// # Errors
+/// As [`parse_flat`].
+pub fn parse_flat_within(map: &Map<String, Value>, nodes: &Room) -> Result<SimDocument, FlatError> {
     let mut root = SimNode::default();
     for (key, value) in map {
         if !is_present(value) && !is_kept_empty(key, value) {
             continue;
         }
-        let (node, chain) = free_place(&mut root, key)?;
+        let (node, chain) = free_place(&mut root, key, nodes)?;
         node.put_datum(chain.into_owned(), value.clone());
     }
     root.prune_empty();
@@ -46,17 +57,19 @@ pub fn parse_flat(map: &Map<String, Value>) -> Result<SimDocument, FlatError> {
 /// once, as [`FlatKey::parse`] reads it.
 ///
 /// # Errors
-/// [`FlatError::MalformedPath`] for a key that is no well-formed FLAT path, and
+/// [`FlatError::MalformedPath`] for a key that is no well-formed FLAT path or takes
+/// more than `nodes` has left, and
 /// [`FlatError::GivenTwice`] for a second key of one place.
 fn free_place<'n, 'k>(
     root: &'n mut SimNode,
     key: &'k str,
+    nodes: &Room,
 ) -> Result<(&'n mut SimNode, Cow<'k, str>), FlatError> {
     let (segments, suffixes) = path::halves(key);
     let mut node = root;
     for segment in path::segments(key, segments) {
         let (name, index) = segment?;
-        node = node.occurrence_mut(name, index);
+        node = node.occurrence_within(name, index, nodes, key)?;
     }
     let chain = match suffixes {
         None => Cow::Borrowed(""),
@@ -72,8 +85,16 @@ fn free_place<'n, 'k>(
 /// # Errors
 /// The [`serde_json::Error`] of text that is no JSON object.
 pub fn parse_flat_text(text: &[u8]) -> Result<Result<SimDocument, FlatError>, serde_json::Error> {
+    parse_text_within(text, Room::of(MAX_NODES))
+}
+
+/// [`parse_flat_text`] that takes what it makes from `nodes`.
+fn parse_text_within(
+    text: &[u8],
+    nodes: Room,
+) -> Result<Result<SimDocument, FlatError>, serde_json::Error> {
     let mut deserializer = serde_json::Deserializer::from_slice(text);
-    let parsed = serde::Deserializer::deserialize_map(&mut deserializer, FlatVisitor)?;
+    let parsed = serde::Deserializer::deserialize_map(&mut deserializer, FlatVisitor(nodes))?;
     deserializer.end()?;
     Ok(parsed.map(|mut root| {
         root.prune_empty();
@@ -81,8 +102,9 @@ pub fn parse_flat_text(text: &[u8]) -> Result<Result<SimDocument, FlatError>, se
     }))
 }
 
-/// The visitor [`parse_flat_text`] reads the document's one object with.
-struct FlatVisitor;
+/// The visitor [`parse_flat_text`] reads the document's one object with, and the
+/// nodes the document may make.
+struct FlatVisitor(Room);
 
 impl<'de> serde::de::Visitor<'de> for FlatVisitor {
     type Value = Result<SimDocument, FlatError>;
@@ -101,7 +123,7 @@ impl<'de> serde::de::Visitor<'de> for FlatVisitor {
                 if refusal.is_some() || !raw_present(raw.get()) {
                     continue;
                 }
-                match free_place(&mut root, &key) {
+                match free_place(&mut root, &key, &self.0) {
                     Ok((node, _)) => node.raw = Some(RawDatum::Text(raw.to_owned())),
                     Err(e) => refusal = Some(e),
                 }
@@ -114,7 +136,7 @@ impl<'de> serde::de::Visitor<'de> for FlatVisitor {
             if !is_present(&value) && !is_kept_empty(&key, &value) {
                 continue;
             }
-            match free_place(&mut root, &key) {
+            match free_place(&mut root, &key, &self.0) {
                 Ok((node, chain)) => node.put_datum(chain.into_owned(), value),
                 Err(e) => refusal = Some(e),
             }
@@ -204,19 +226,27 @@ fn uses_deprecated_suffix(node: &SimNode) -> bool {
             .any(uses_deprecated_suffix)
 }
 
+/// The most bytes of keys [`deprecated_suffix_keys`] names: a key repeats the names
+/// above its datum, so all of them have no measure in the document (our own design).
+const MAX_NAMED_BYTES: usize = 64 * 1024;
+
 /// The FLAT key of every datum of `doc` under the deprecated `|unit` suffix,
 /// in tree order.
 ///
 /// A reader names each one with the preferred `|units` (ITS-REST master05
-/// §DV_QUANTITY). A document that uses none allocates nothing.
+/// §DV_QUANTITY). A document that uses none allocates nothing, and
+/// one that uses many has the first 64 KiB of them named.
 #[must_use]
 pub fn deprecated_suffix_keys(doc: &SimDocument) -> Vec<String> {
-    let mut keys = Vec::new();
+    let (mut keys, room) = (Vec::new(), Room::of(MAX_NAMED_BYTES));
     if !uses_deprecated_suffix(doc) {
         return keys;
     }
-    let Ok(()) = each_datum::<std::convert::Infallible>(doc, &mut |key, _| {
+    let _full: Result<(), ()> = each_datum(doc, &mut |key, _| {
         if ends_deprecated(key) {
+            if !room.take(key.len()) {
+                return Err(());
+            }
             keys.push(key.to_owned());
         }
         Ok(())
@@ -224,16 +254,9 @@ pub fn deprecated_suffix_keys(doc: &SimDocument) -> Vec<String> {
     keys
 }
 
-/// The FLAT JSON text of `doc`, in the order [`emit_flat`] gives its keys.
-///
-/// # Errors
-/// The serializer's refusal, which a JSON datum never raises.
-pub fn write_flat(doc: &SimDocument) -> Result<String, serde_json::Error> {
-    serde_json::to_string(&FlatText(doc))
-}
-
-/// [`write_flat`]'s serializer view of a tree.
-struct FlatText<'a>(&'a SimDocument);
+/// The FLAT form of a tree, written in the order [`emit_flat`] gives its keys.
+#[derive(Debug)]
+pub struct FlatText<'a>(pub &'a SimDocument);
 
 impl serde::Serialize for FlatText<'_> {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -424,7 +447,7 @@ mod tests {
                 .is_none()
         );
         assert_eq!(
-            write_flat(&from_text).unwrap(),
+            serde_json::to_string(&FlatText(&from_text)).unwrap(),
             serde_json::to_string(&emit_flat(&from_text)).unwrap()
         );
     }
@@ -467,6 +490,26 @@ mod tests {
         let root = &tree.children["root"].occurrences[0];
         assert_eq!(root.children.keys().collect::<Vec<_>>(), ["a", "b"]);
         assert_eq!(root.children["a"].occurrences[0].attrs.len(), 2);
+    }
+
+    /// Every node counts against one limit of the document, an empty place too, and both
+    /// readers refuse the key that goes over it.
+    #[test]
+    fn a_document_makes_a_limited_number_of_nodes() {
+        // The root, three places of `a` and its `x`, two places of `b`.
+        let input = doc(&[("root/a:2/x", json!(1)), ("root/b:1", json!(2))]);
+        let text = serde_json::to_vec(&input).unwrap();
+        assert!(parse_flat_within(&input, &Room::of(7)).is_ok());
+        assert!(parse_text_within(&text, Room::of(7)).unwrap().is_ok());
+        for refused in [
+            parse_flat_within(&input, &Room::of(6)),
+            parse_text_within(&text, Room::of(6)).unwrap(),
+        ] {
+            assert!(
+                matches!(&refused, Err(FlatError::MalformedPath { path, .. }) if path == "root/b:1"),
+                "{refused:?}"
+            );
+        }
     }
 
     /// A key without an index names the first instance, so both readers refuse a

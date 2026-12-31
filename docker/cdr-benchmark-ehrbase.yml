@@ -15,6 +15,9 @@ services:
     image: ghcr.io/ferrohealth/ferrotask-mirror/ehrbase/ehrbase-v2-postgres:16.2@sha256:abe14e8f9ba33cabc9946c6c17c5aa95b64b35387f266cd20a894149203196d7
     command:
       - postgres
+      # A refused key is logged without its values.
+      - -c
+      - log_error_verbosity=terse
       - -c
       - shared_preload_libraries=pg_stat_statements,pg_prewarm
       - -c

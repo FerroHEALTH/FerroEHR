@@ -702,7 +702,7 @@ pub(crate) fn parsed(
     body: &str,
     mapping: &BindingMapping,
 ) -> Result<Facts, StorageError> {
-    let value: Value = serde_json::from_str(body).map_err(StorageError::BodyDecode)?;
+    let value: Value = serde_json::from_str(body).map_err(StorageError::body_decode)?;
     Ok(Facts::of(kind, &value, mapping))
 }
 

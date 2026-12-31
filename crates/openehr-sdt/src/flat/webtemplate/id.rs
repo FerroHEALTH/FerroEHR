@@ -12,6 +12,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::model::WebTemplateNode;
+use crate::flat::room::Room;
 
 /// Steps 1–6 of the node-id algorithm (`ITS-REST simplified_formats master04
 /// §"Node ID Generation Rules"`): turn an archetype node `name` into an `id`
@@ -58,25 +59,33 @@ fn generate_node_id(name: &str) -> String {
 /// `_1`, `_2`, … per parent id.
 #[derive(Default)]
 struct Deduplicator {
-    used: HashMap<String, HashSet<String>>,
+    used: HashMap<String, Siblings>,
+}
+
+/// The ids below one parent.
+#[derive(Default)]
+struct Siblings {
+    ids: HashSet<String>,
+    /// The suffix to try first for a base that is taken: those before it are taken too.
+    next: HashMap<String, usize>,
 }
 
 impl Deduplicator {
     fn unique(&mut self, parent_id: &str, base: &str) -> String {
-        let set = self.used.entry(parent_id.to_owned()).or_default();
-        if set.insert(base.to_owned()) {
+        let Siblings { ids, next } = self.used.entry(parent_id.to_owned()).or_default();
+        if ids.insert(base.to_owned()) {
             return base.to_owned();
         }
         // Append the first free `_<n>` suffix (from 1). The loop always
         // terminates: each iteration either claims a fresh suffix or advances,
         // and the sibling set is finite.
-        let mut i = 1_usize;
+        let i = next.entry(base.to_owned()).or_insert(1);
         loop {
             let candidate = format!("{base}_{i}");
-            if set.insert(candidate.clone()) {
+            *i += 1;
+            if ids.insert(candidate.clone()) {
                 return candidate;
             }
-            i += 1;
         }
     }
 }
@@ -134,21 +143,27 @@ fn fix_polymorphic_order(children: &mut Vec<WebTemplateNode>) {
 }
 
 /// Assign the node `id` (and full path chain) across the whole tree, then resolve
-/// the `cardinalities`/`dependsOn` child-id references.
-pub(crate) fn build_ids(root: &mut WebTemplateNode) {
+/// the `cardinalities`/`dependsOn` child-id references. What the ids take, they take
+/// from `room`; the walk ends where it has no more.
+pub(super) fn build_ids(tree: &mut WebTemplateNode, room: &Room) {
     let mut dedup = Deduplicator::default();
-    assign(root, "", &mut dedup, None, None);
+    assign(tree, "", (&mut dedup, room), None, None);
 }
 
 fn assign(
     node: &mut WebTemplateNode,
     parent_prefix: &str,
-    dedup: &mut Deduplicator,
+    (dedup, room): (&mut Deduplicator, &Room),
     forced_base: Option<String>,
     parent_rm_type: Option<&str>,
 ) {
     let raw_name = forced_base.unwrap_or_else(|| base_name(node, parent_rm_type));
     let base = generate_node_id(&raw_name);
+    // The full id stands in the node, in the prefix of its children and beside them.
+    let full = parent_prefix.len().saturating_add(base.len());
+    if !room.take(full.saturating_mul(3)) {
+        return;
+    }
     let id = dedup.unique(parent_prefix, &base);
     node.full_id = format!("{parent_prefix}{id}");
     node.id = id;
@@ -173,10 +188,13 @@ fn assign(
         } else {
             None
         };
-        assign(child, &child_prefix, dedup, fb, Some(&rm_type));
+        assign(child, &child_prefix, (dedup, room), fb, Some(&rm_type));
     }
 
-    resolve_cardinalities(node);
+    let ids = node.children.iter().map(|c| c.id.len()).sum::<usize>();
+    if room.take(ids.saturating_mul(node.cardinalities.len())) {
+        resolve_cardinalities(node);
+    }
     resolve_depends_on(node);
 }
 

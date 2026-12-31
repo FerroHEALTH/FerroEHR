@@ -36,7 +36,7 @@
 use std::sync::Arc;
 
 use openehr_its::opt14::types::OperationalTemplate;
-use openehr_sdt::flat::example::{DetailLevel, Example, ExampleType};
+use openehr_sdt::flat::example::{DetailLevel, Example, ExampleType, example_instance};
 use openehr_sdt::flat::webtemplate::model::WebTemplate;
 use serde_json::{Value, json};
 
@@ -46,6 +46,8 @@ use crate::service::FerroEhrService;
 use crate::service::definition::copies::Generation;
 use crate::storage::template_repo::{self, NewTemplate, TemplateRow};
 use crate::templates::identity;
+
+use super::adl2_engine::on_engine_stack;
 
 impl FerroEhrService {
     /// Store an OPT 1.4 operational template from its canonical XML, returning
@@ -278,8 +280,7 @@ impl FerroEhrService {
     ///
     /// NOTE: example generation is not spec-mandated; it is a convenience
     /// surface, produced from the template's cached [`WebTemplate`] by
-    /// [`example_instance`](openehr_sdt::flat::example::example_instance)
-    /// at the requested [`DetailLevel`], with a deterministic `uid` for the
+    /// [`example_instance`] at the requested [`DetailLevel`], with a deterministic `uid` for the
     /// `output` ([`ExampleType::Output`]) form.
     ///
     /// # Errors
@@ -323,7 +324,7 @@ impl FerroEhrService {
             build_cached_web_template(&generation, &key, template_id, &xml, self.spec_profile.rm())
                 .await?
         };
-        let mut example = example_or_refusal(&wt, level)?;
+        let mut example = example_or_refusal(wt, level).await?;
         if kind == ExampleType::Output {
             example
                 .apply_output_uid(template_id)
@@ -420,6 +421,10 @@ fn note_cache_event(event: &'static str) {
         .add(1, &[opentelemetry::KeyValue::new("event", event)]);
 }
 
+/// Held by the one example that waits for the turn of the engine or has it. An example whose
+/// request is gone keeps its turn, so a compile waits for two of them at most.
+static EXAMPLE: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+
 /// The example instance of `wt` at `level`, or the refusal the example
 /// operation answers.
 ///
@@ -438,18 +443,28 @@ fn note_cache_event(event: &'static str) {
 ///
 /// [`ServiceError::BadRequest`] (`400`) naming the root for a template rooted
 /// at neither a COMPOSITION nor a party class, or naming the class of a party
-/// template that constrains no identity; [`ServiceError::Internal`] (`500`)
+/// template that constrains no identity; [`ServiceError::Unprocessable`] (`422`)
+/// for an example over a limit of the server; [`ServiceError::Internal`] (`500`)
 /// when the generated document does not build.
-pub(super) fn example_or_refusal(
-    wt: &WebTemplate,
+///
+/// The example is made in a turn of the template engine, off the runtime, and waits for the
+/// turn alone ([`EXAMPLE`]).
+pub(super) async fn example_or_refusal(
+    wt: Arc<WebTemplate>,
     level: DetailLevel,
 ) -> Result<Example, ServiceError> {
-    match openehr_sdt::flat::example::example_instance(wt, level) {
+    let _alone = crate::db::acquire::awaiting(EXAMPLE.acquire())
+        .await
+        .map_err(|e| ServiceError::internal("waiting for the example before", e))?;
+    match on_engine_stack(move || example_instance(&wt, level)).await? {
         Ok(instance) => Ok(instance),
         Err(
             e @ (openehr_sdt::flat::error::FlatError::NoExampleForRoot { .. }
             | openehr_sdt::flat::error::FlatError::NoExampleIdentity { .. }),
         ) => Err(ServiceError::bad_request(e.to_string(), e)),
+        Err(e @ openehr_sdt::flat::error::FlatError::ExampleTooLarge { .. }) => Err(
+            ServiceError::content_invalid(Violation::new(e.to_string()).with_source(e)),
+        ),
         Err(e) => Err(ServiceError::internal("generate the template example", e)),
     }
 }

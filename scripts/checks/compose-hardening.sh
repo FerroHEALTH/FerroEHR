@@ -34,6 +34,10 @@
 #      `verify-full` for a host that is not loopback: only verify-full checks
 #      the chain and the host name (PostgreSQL 19 documentation, section
 #      32.19.1). This rule reads every such file, not only the compose ones.
+#   8. Every PostgreSQL server started here sets `log_error_verbosity=terse`:
+#      the DETAIL line of a refused key holds its values, and a key may hold an
+#      identifier of a person (PostgreSQL 19 documentation, section 19.8.2).
+#      The hosted database under deploy/hosted/ is read too.
 #
 # Usage: scripts/checks/compose-hardening.sh   (no arguments)
 set -euo pipefail
@@ -153,6 +157,15 @@ done < <(git grep -n -P "${unverified_url}|${unverified_conninfo}|${unverified_e
   '*.yml' '*.yaml' '*.toml' '*.sh' '*.md' '*.env' '*.example' '*.tpl' '*.json' \
   ':!CHANGELOG.md' ':!changelog.d/**' ':!docs/specs/**' ':!corpus/**' ':!**/tests/**' \
   ':!**/testdata/**' ':!**/fixtures/**' ':!scripts/checks/compose-hardening.sh' 2>/dev/null | cut -d: -f1,2 || true)
+
+# (8) no PostgreSQL server logs the values of a refused key
+while IFS= read -r f; do
+  servers=$(grep -cE '^\s+- postgres$' "$f" || true)
+  terse=$(grep -cE '^\s+- log_error_verbosity=terse$' "$f" || true)
+  if [[ "$servers" != "$terse" ]]; then
+    report "$f starts $servers PostgreSQL server(s) and sets log_error_verbosity=terse on $terse"
+  fi
+done < <(mapfile_compat; find deploy/hosted -name '*.yaml' -print 2>/dev/null)
 
 if [[ "$failures" -gt 0 ]]; then
   echo "compose-hardening: $failures violation(s) — see above." >&2

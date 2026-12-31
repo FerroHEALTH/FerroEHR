@@ -205,6 +205,11 @@ services:
       # it saves (PostgreSQL docs: Write Ahead Log / wal_compression).
       - -c
       - wal_compression=${BENCH_PG_WAL_COMPRESSION:-lz4}
+      # A refused key is logged by its constraint alone. The DETAIL line would
+      # hold its values, such as a userName or an identifier of a person
+      # (PostgreSQL 19 documentation, section 19.8.2).
+      - -c
+      - log_error_verbosity=terse
       # TLS 1.3 alone, under the db-tls service's certificate, and its own
       # pg_hba.conf: a client on the network connects over TLS or not at all
       # (PostgreSQL 19 documentation, sections 18.9 and 20.1).
@@ -530,6 +535,9 @@ services:
     # TLS 1.3 alone, as ferroehr-postgres.
     command:
       - postgres
+      # As ferroehr-postgres.
+      - -c
+      - log_error_verbosity=terse
       - -c
       - ssl=on
       - -c

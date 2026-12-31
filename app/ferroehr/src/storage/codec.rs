@@ -135,7 +135,7 @@ pub(crate) fn decompose(root: Value) -> Result<Vec<crate::storage::row::NodeRow>
                 name_code: row.name_code,
                 name_terminology: row.name_terminology,
                 path: row.path,
-                data: serde_json::from_str(&whole).map_err(StorageError::BodyDecode)?,
+                data: serde_json::from_str(&whole).map_err(StorageError::body_decode)?,
                 promoted: row.promoted,
             })
         })

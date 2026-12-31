@@ -16,7 +16,7 @@ use uuid::Uuid;
 use super::archived_access::for_archived_ehr;
 use super::heads::heads;
 use super::{
-    ArchiveReader, DemographicRecord, EhrRecord, Manifest, archive_refusal, resolve_versions,
+    ArchiveReader, DemographicRecord, EhrRecord, Manifest, resolve_versions, unread_entry,
 };
 use crate::error::ServiceError;
 use crate::ids::EhrId;
@@ -81,7 +81,7 @@ fn placed_ehrs(
     for segment in segments {
         let bytes = archive.read(segment)?;
         let records: Vec<EhrRecord> =
-            serde_json::from_slice(&bytes).map_err(|e| archive_refusal(dir, segment, e))?;
+            serde_json::from_slice(&bytes).map_err(|e| unread_entry(dir, segment, e))?;
         for mut record in records {
             record
                 .versions
@@ -127,7 +127,7 @@ fn archived_episodes(
     for segment in segments {
         let bytes = archive.read(segment)?;
         let records: Vec<DemographicRecord> =
-            serde_json::from_slice(&bytes).map_err(|e| archive_refusal(dir, segment, e))?;
+            serde_json::from_slice(&bytes).map_err(|e| unread_entry(dir, segment, e))?;
         for mut record in records {
             if record.kind != Kind::PartyRelationship.as_str() {
                 continue;

@@ -936,8 +936,8 @@ filters or the person's own reads are the reason. An entry whose
 retention ended shows as removed, with the date. **Open** shows one entry:
 what happened, with the purpose, the ground, the operation, the client and
 the request id, and the items it reached with their template and version.
-The page never shows a justification's reason, a query's text or the
-credential's subject.
+The page never shows a justification's reason, a query's text, the name of a
+stored query or the credential's subject.
 
 The page reads the log with AQL over `ACCESS_LOG_ENTRY`, the class of the draft
 access log package (`docs/specifications/access-log`). The CDR serves it to the

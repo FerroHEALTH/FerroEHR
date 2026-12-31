@@ -68,6 +68,9 @@ pub trait Transport: Send + Sync {
 }
 
 /// A request that did not complete, as the engine reported it.
+///
+/// An error of [`ReqwestTransport`] never holds the request's address, in
+/// itself, its causes or its `Debug`: the query may name a patient.
 #[derive(Debug, thiserror::Error)]
 pub enum TransportError {
     /// The engine's timeout elapsed before the answer was read.
@@ -163,7 +166,11 @@ impl ReqwestTransport {
 }
 
 /// The engine error `source` stands for: a timeout, or any other failure.
+///
+/// The address leaves it: an ITS-REST query may name a patient (`subject_id`
+/// of `GET /ehr`), and a caller prints the causes of an error into its log.
 fn engine_error(source: reqwest::Error) -> TransportError {
+    let source = source.without_url();
     if source.is_timeout() {
         TransportError::Timeout {
             source: Box::new(source),
@@ -225,10 +232,7 @@ impl Transport for ReqwestTransport {
         request: http::Request<Bytes>,
     ) -> Result<http::Response<Bytes>, TransportError> {
         let budget = request.extensions().get::<RequestTimeout>().map(|t| t.0);
-        let mut request =
-            reqwest::Request::try_from(request).map_err(|source| TransportError::Send {
-                source: Box::new(source),
-            })?;
+        let mut request = reqwest::Request::try_from(request).map_err(engine_error)?;
         if let Some(budget) = budget {
             let timeout = self.timeout.map_or(budget, |own| own.min(budget));
             *request.timeout_mut() = Some(timeout);

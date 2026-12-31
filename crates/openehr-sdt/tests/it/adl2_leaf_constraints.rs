@@ -11,6 +11,7 @@ use openehr_adl::parse::Dialect;
 use openehr_am::v2_4::aom2::archetype::archetype::Archetype;
 use openehr_am::v2_4::aom2::archetype::authored_archetype::AuthoredArchetype;
 use openehr_sdt::flat::example::{DetailLevel, example_composition};
+use openehr_sdt::flat::room::MAX_TEMPLATE_BYTES;
 use openehr_sdt::flat::validation::validate_archetype_conformance;
 use openehr_sdt::flat::webtemplate::builder_v2_4::build_web_template_v2_4;
 use openehr_sdt::flat::webtemplate::model::WebTemplate;
@@ -46,7 +47,8 @@ fn template(leaf: &str) -> WebTemplate {
     let AuthoredArchetype::OperationalTemplate(opt) = *authored else {
         panic!("{leaf}: no operational template");
     };
-    build_web_template_v2_4(&opt, &[]).unwrap_or_else(|e| panic!("build {leaf}: {e}"))
+    build_web_template_v2_4(&opt, &[], MAX_TEMPLATE_BYTES)
+        .unwrap_or_else(|e| panic!("build {leaf}: {e}"))
 }
 
 /// Holds the template with `leaf` to its own example, to `accepted` and to `refused` values.

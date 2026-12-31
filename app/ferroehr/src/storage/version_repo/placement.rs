@@ -301,7 +301,7 @@ pub async fn composer_of(
     else {
         return Ok(None);
     };
-    let body: Composed = serde_json::from_str(&text).map_err(StorageError::BodyDecode)?;
+    let body: Composed = serde_json::from_str(&text).map_err(StorageError::body_decode)?;
     Ok(body.composer.map(|composer| composer.get().to_owned()))
 }
 

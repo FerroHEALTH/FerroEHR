@@ -25,6 +25,7 @@ use openehr_adl::assemble::parse_artefact;
 use openehr_adl::opt::create_opt;
 use openehr_adl::parse::Dialect;
 use openehr_am::v2_4::aom2::archetype::archetype::Archetype;
+use openehr_sdt::flat::room::MAX_TEMPLATE_BYTES;
 use openehr_sdt::flat::webtemplate::builder_v2_4::build_web_template_v2_4;
 use openehr_sdt::flat::webtemplate::constraint::{
     SlotAssertion, SlotSemantics, WebTemplateArchetypeSlot,
@@ -40,8 +41,12 @@ const DEVICE: &str = "openEHR-EHR-CLUSTER.device.v1";
 /// Every slot of the Web Template built from the OPT2 of `root` over `repo`.
 fn slots(root: &Archetype, repo: &ArchetypeRepository) -> Vec<WebTemplateArchetypeSlot> {
     let opt = create_opt(root, repo).unwrap_or_else(|e| panic!("create_opt: {e}"));
-    let wt = build_web_template_v2_4(&opt.template, &opt.prohibited_attributes)
-        .unwrap_or_else(|e| panic!("web template: {e}"));
+    let wt = build_web_template_v2_4(
+        &opt.template,
+        &opt.prohibited_attributes,
+        MAX_TEMPLATE_BYTES,
+    )
+    .unwrap_or_else(|e| panic!("web template: {e}"));
     let mut out = Vec::new();
     collect(&wt.tree, &mut out);
     out
@@ -293,7 +298,11 @@ fn every_ckm_14_slot_keeps_its_14_verdict_in_an_opt2() {
         let Ok(opt) = create_opt(&root, &ArchetypeRepository::default()) else {
             continue;
         };
-        let Ok(wt) = build_web_template_v2_4(&opt.template, &opt.prohibited_attributes) else {
+        let Ok(wt) = build_web_template_v2_4(
+            &opt.template,
+            &opt.prohibited_attributes,
+            MAX_TEMPLATE_BYTES,
+        ) else {
             continue;
         };
         let mut found = Vec::new();
@@ -333,7 +342,11 @@ fn every_adl_2_lone_include_recommends_and_every_paired_include_binds() {
         let Ok(opt) = create_opt(&root, &ArchetypeRepository::default()) else {
             continue;
         };
-        let Ok(wt) = build_web_template_v2_4(&opt.template, &opt.prohibited_attributes) else {
+        let Ok(wt) = build_web_template_v2_4(
+            &opt.template,
+            &opt.prohibited_attributes,
+            MAX_TEMPLATE_BYTES,
+        ) else {
             continue;
         };
         let mut found = Vec::new();

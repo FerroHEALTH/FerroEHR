@@ -59,6 +59,10 @@ pub struct WebTemplate {
     /// §Reconstitutability); `None` for an OPT 1.4.
     #[serde(skip)]
     pub archetype_refs: Option<BTreeMap<String, String>>,
+    /// The bytes the builder counted for this template in memory: its nodes with the
+    /// paths, ids and texts they repeat; 0 for a template no builder made.
+    #[serde(skip)]
+    pub memory_bytes: usize,
 }
 
 /// The `defining_code` a coded-name node must carry (RM common

@@ -753,6 +753,12 @@ How to move a running deployment to a new release, and how long a release is sup
     Registry knows by no identifier on it. The first patient announced with one of those
     identifiers is then taken for its owner. If you may have such patients, correct the
     identifiers on their `PERSON` or at the Registry before the upgrade.
+- **Set `log_error_verbosity = terse` on a PostgreSQL of your own** and reload it, before or
+  after the upgrade. Without it PostgreSQL writes the values of a refused key into its own
+  log, and one can be a patient's number. The compose files set it.
+  Elsewhere FerroEHR warns at start while it is missing. A `csvlog` or `jsonlog` holds the
+  values all the same: change `log_destination`, or keep that log as patient data
+  ([how](installation/config-server.md#keeping-values-out-of-postgresqls-log)).
 - **Pin the image.** Deploy an immutable tag or, better, a `@sha256` digest,
   never `latest`; roll back by re-pinning the prior digest, since the schema's
   backward compatibility makes that safe.
@@ -1036,6 +1042,36 @@ does not offer, a node under a name of its own (after 6.0.0-rc20 also an entry o
 beside an open slot that takes its archetype), or the workflow details of an action. After the upgrade, a FLAT read of the composition itself gives the answer
 for all of them.
 
+### Find the templates that are too large
+
+From 6.0.0-rc21 on, a template has [a largest size](templates-validation.md) once it is
+compiled, and a stored template over it is answered with **422** where it is used: no
+composition can be committed for it, and no composition of it can be read as FLAT or
+STRUCTURED. Canonical JSON and XML of what is stored can still be read. The limits are far
+above the templates we know. What can come near them is a template that repeats large
+archetypes very often, or one with many nodes in many languages, or with very long names.
+
+Find them before you upgrade: restore a copy of your database, start the new release on
+the copy, and ask each stored template for its example, which needs its Web Template. This
+prints the ones that have none; the answer to each says why, and one that is too large
+names its limit:
+
+```bash
+for kind in adl1.4 adl2; do
+  curl -fsS -H "Authorization: Bearer $TOKEN" "$BASE/definition/template/$kind" |
+    jq -r '.[].template_id | @uri' |
+    while read -r id; do
+      curl -sS -H "Authorization: Bearer $TOKEN" -w '\n%{http_code}\n' \
+        "$BASE/definition/template/$kind/$id/example" |
+        tail -n 1 | grep -qx 200 || echo "$kind $id"
+    done
+done
+```
+
+A refused template needs a smaller version under a template id of its own: fewer
+repetitions, fewer languages or shorter names. Add it before the upgrade, and let new
+compositions name it.
+
 ## How long the version you pinned is supported
 
 Plan the upgrade cadence around this:
@@ -1274,7 +1310,7 @@ The check that closes that gap runs the image against your rendered
 configuration:
 
 ```shell
-FERROEHR_IMAGE=ghcr.io/ferrohealth/ferroehr:6.0.0-rc20 \
+FERROEHR_IMAGE=ghcr.io/ferrohealth/ferroehr:6.0.0-rc21 \
   deploy/helm/ci/boot-check.sh my-values.yaml
 ```
 

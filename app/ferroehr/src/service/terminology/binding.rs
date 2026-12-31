@@ -151,6 +151,7 @@ pub(in crate::service) mod tests {
             tree: node,
             other_details: indexmap::IndexMap::new(),
             archetype_refs: None,
+            memory_bytes: 0,
         }
     }
 

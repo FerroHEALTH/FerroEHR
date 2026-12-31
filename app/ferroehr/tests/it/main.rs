@@ -267,6 +267,7 @@ mod record_subject;
 #[cfg(feature = "fhir")]
 mod recovery_replay;
 mod recovery_settings;
+mod refused_key_values;
 mod registered_templates;
 mod relationship_commit_contention;
 mod relationship_commit_parity;

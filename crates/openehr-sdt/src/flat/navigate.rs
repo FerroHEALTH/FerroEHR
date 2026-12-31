@@ -26,6 +26,7 @@ use serde_json::Value;
 use crate::flat::rmpath::{
     self, NameFallback, claimed_names, fallback_most, name_fallback_from_segments,
 };
+use crate::flat::room::Room;
 use crate::flat::webtemplate::model::WebTemplate;
 
 /// Returns the relative path from `parent` down to `child`, `None` when `child`
@@ -398,7 +399,7 @@ fn claims(paths: &[Vec<PathSegment>]) -> Vec<(PathSegment, Vec<String>)> {
             steps.push(vec![step.clone()]);
         }
     }
-    let names = claimed_names(&steps, std::iter::empty());
+    let names = claimed_names(&steps, std::iter::empty(), &Room::of(usize::MAX));
     steps
         .into_iter()
         .flatten()
@@ -451,6 +452,7 @@ mod tests {
             tree,
             other_details: indexmap::IndexMap::new(),
             archetype_refs: refs,
+            memory_bytes: 0,
         }
     }
 

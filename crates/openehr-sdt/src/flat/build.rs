@@ -28,17 +28,18 @@ use openehr_rm::v1_2::typing::base_name;
 use serde_json::Value;
 
 use crate::flat::ctx;
-use crate::flat::defaults;
+use crate::flat::defaults::{self, NodeDefaults};
 use crate::flat::error::FlatError;
 use crate::flat::identity::{
-    default_name, name_value, recorded_archetype_id, stamp_archetype_details,
+    default_name, name_len, name_value, recorded_archetype_id, stamp_archetype_details,
     stamp_locatable_identity,
 };
 
 use crate::flat::map;
 use crate::flat::places::{self, Given, Taken};
-use crate::flat::refs::RefDefaults;
+use crate::flat::refs::{self, RefDefaults};
 use crate::flat::rmpath;
+use crate::flat::room::{MAX_REPEATED_BYTES, Room};
 use crate::flat::sim::{SimDocument, SimNode};
 use crate::flat::stated::Stated;
 use crate::flat::typed::{self, Build, Obj, o, s};
@@ -121,11 +122,15 @@ pub fn build_composition_with(
     now: &str,
     options: &BuildOptions<'_>,
 ) -> Result<Composition, FlatError> {
-    Ok(access::finish(composition_tree(doc, wt, now, options)?)?)
+    let names = Room::of(MAX_REPEATED_BYTES);
+    Ok(access::finish(composition_tree(
+        doc, wt, now, options, &names,
+    )?)?)
 }
 
 /// The COMPOSITION tree [`build_composition_with`] finishes, mandatory
-/// attributes filled and unchecked.
+/// attributes filled and unchecked. What it repeats of the template and of `ctx/` is taken
+/// from `names`.
 ///
 /// # Errors
 ///
@@ -136,6 +141,7 @@ pub(crate) fn composition_tree(
     wt: &WebTemplate,
     now: &str,
     options: &BuildOptions<'_>,
+    names: &Room,
 ) -> Result<Obj, FlatError> {
     let root_id = &wt.tree.id;
     let mut data_root = None;
@@ -162,14 +168,15 @@ pub(crate) fn composition_tree(
     // §COMPOSITION`) are the default of what a `ctx/…` key leaves open.
     let merged_ctx = merge_root_ctx_spellings(ctx_node, data_root);
     let explicit_event_context = has_explicit_event_context(merged_ctx.as_ref());
+    names.fit(refs::participation_refs_len(ctx_node))?;
     let mut defaults = ctx::resolve(merged_ctx.as_ref(), now)?;
     apply_root_raw(&mut defaults, data_root, root_id)?;
-    let refs = RefDefaults::of(ctx_node);
+    let refs = RefDefaults::of(ctx_node, names);
     let stated = Stated::of(data_root, root_id, ctx_node, refs)?;
 
     // The template's narrowings of the folded wrappers, so a re-materialised
     // node takes its constrained type (master04 §Level Removal).
-    let build_ctx = BuildCtx::new(wt, options).with_defaults(&defaults, refs);
+    let build_ctx = BuildCtx::new(wt, options, names).with_defaults(&defaults, refs);
 
     let mut comp = match build(&wt.tree, data_root, root_id, &build_ctx)? {
         Some(built) => built,
@@ -181,6 +188,7 @@ pub(crate) fn composition_tree(
         true,
         &wt.template_id,
         options.rm_version,
+        names,
     )?;
     ensure_template_id(&mut *comp, &wt.tree, &wt.template_id, options.rm_version)?;
     // Category first: a persistent composition may omit the context (RM ehr
@@ -189,7 +197,8 @@ pub(crate) fn composition_tree(
     stated.write(&mut *comp)?;
     defaults::apply_composition_ctx(&mut *comp, &defaults, explicit_event_context)?;
     defaults::apply_root_links(&mut *comp, &defaults)?;
-    complete_tree(&mut *comp, Some(&defaults))?;
+    complete_tree(&mut *comp, Some(&NodeDefaults::new(&defaults, names)?))?;
+    names.check()?;
     Ok(comp)
 }
 
@@ -226,7 +235,7 @@ pub fn build_party(
             root: wt.tree.rm_type.clone(),
         });
     }
-    let tree = build_root_tree(doc, wt, options)?;
+    let tree = build_root_tree(doc, wt, options, &Room::of(MAX_REPEATED_BYTES))?;
     let party = access::finish::<Party>(tree).map_err(|e| FlatError::PartyDecode {
         class: class.to_owned(),
         source: Box::new(e),
@@ -250,18 +259,21 @@ pub fn build_root(
     wt: &WebTemplate,
     options: &BuildOptions<'_>,
 ) -> Result<Value, FlatError> {
-    Ok(typed::render(&*build_root_tree(doc, wt, options)?))
+    let names = Room::of(MAX_REPEATED_BYTES);
+    Ok(typed::render(&*build_root_tree(doc, wt, options, &names)?))
 }
 
-/// The unfinished tree [`build_root`] renders and [`build_party`] finishes.
+/// The unfinished tree [`build_root`] renders and [`build_party`] finishes, what it repeats
+/// of the template taken from `names`.
 ///
 /// # Errors
 ///
 /// As [`build_root`].
-fn build_root_tree(
+pub(crate) fn build_root_tree(
     doc: &SimDocument,
     wt: &WebTemplate,
     options: &BuildOptions<'_>,
+    names: &Room,
 ) -> Result<Obj, FlatError> {
     let root_id = &wt.tree.id;
     let mut data_root = None;
@@ -277,7 +289,7 @@ fn build_root_tree(
             "empty simplified document: no data root".to_owned(),
         ));
     };
-    let build_ctx = BuildCtx::new(wt, options);
+    let build_ctx = BuildCtx::new(wt, options, names);
     let mut root = match build(&wt.tree, data_root, root_id, &build_ctx)? {
         Some(built) => built,
         None => access::construct(concrete_type(&wt.tree.rm_type))?,
@@ -288,6 +300,7 @@ fn build_root_tree(
         true,
         &wt.template_id,
         options.rm_version,
+        names,
     )?;
     ensure_template_id(&mut *root, &wt.tree, &wt.template_id, options.rm_version)?;
     complete_tree(&mut *root, None)?;
@@ -481,11 +494,13 @@ struct BuildCtx<'a> {
     state_in_ctx: bool,
     /// What the context supplies to a reference (master06 §ID Namespace and Scheme).
     refs: RefDefaults<'a>,
+    /// The room for what the build repeats of the template.
+    names: &'a Room,
 }
 
 impl<'a> BuildCtx<'a> {
     /// The context for building against `wt` with `options`.
-    fn new(wt: &'a WebTemplate, options: &BuildOptions<'a>) -> Self {
+    fn new(wt: &'a WebTemplate, options: &BuildOptions<'a>, names: &'a Room) -> Self {
         Self {
             wt,
             slots: std::cell::OnceCell::new(),
@@ -495,6 +510,7 @@ impl<'a> BuildCtx<'a> {
             narrative_in_ctx: false,
             state_in_ctx: false,
             refs: RefDefaults::default(),
+            names,
         }
     }
 
@@ -559,6 +575,14 @@ pub(crate) struct WrapperFacts {
     name: Option<String>,
 }
 
+impl WrapperFacts {
+    /// The bytes of the type and the name.
+    pub(crate) fn length(&self) -> usize {
+        let texts = [&self.rm_type, &self.name];
+        texts.into_iter().flatten().map(String::len).sum()
+    }
+}
+
 /// What the template records about the wrapper at each relative segment of
 /// `child`, index-aligned.
 pub(crate) fn wrapper_types(
@@ -595,7 +619,7 @@ fn build(
     ctx: &BuildCtx<'_>,
 ) -> Result<Option<Obj>, FlatError> {
     if node.has_input() {
-        return build_leaf(node, sim, path, ctx.refs);
+        return build_leaf(node, sim, path, ctx);
     }
     if is_interval_value(node) && is_null_flavoured(sim) {
         return Ok(None);
@@ -639,7 +663,7 @@ fn build(
     map::apply_container_datum_attrs(node, sim, path, &mut *obj)?;
     require_stated(&*obj, path, ctx)?;
 
-    finish_identity(&mut *obj, node, false, "", ctx.rm_version)?;
+    finish_identity(&mut *obj, node, false, "", ctx.rm_version, ctx.names)?;
     // Applied after HISTORY exists, so the datum wins the default.
     if let Some(ts) = &history_origin
         && let Some(hist) = obj.object_mut("data")
@@ -699,9 +723,9 @@ fn build_leaf(
     node: &WebTemplateNode,
     sim: &SimNode,
     path: &str,
-    refs: RefDefaults<'_>,
+    ctx: &BuildCtx<'_>,
 ) -> Result<Option<Obj>, FlatError> {
-    let base = base_name(&node.rm_type);
+    let (base, refs) = (base_name(&node.rm_type), ctx.refs);
     if is_null_flavoured(sim) {
         // An ELEMENT without a value has none for a family of the value to stand on.
         return match sim.children.keys().find(|seg| !is_element_level(seg)) {
@@ -715,6 +739,7 @@ fn build_leaf(
         Cow::Borrowed(sim)
     };
     let mut dv = map::build_datum(&stated, base, Some(node), path)?;
+    ctx.names.fit(template_len(&*dv, &stated))?;
     for (seg, child) in &sim.children {
         if seg.starts_with('_') && !is_element_level(seg) && !leaf_consumes_segment(base, seg) {
             let occurrences = refs.family(seg, &child.occurrences);
@@ -722,6 +747,29 @@ fn build_leaf(
         }
     }
     Ok(Some(dv))
+}
+
+/// The bytes `dv` took of its template: the label and the terminology of a code that `sim`
+/// gives without them.
+fn template_len(dv: &dyn RmObject, sim: &SimNode) -> usize {
+    let (label, terminology): (&[&str], &[&str]) = match dv.rm_type() {
+        _ if sim.raw.is_some() => return 0,
+        "DV_CODED_TEXT" => (&["value"], &["defining_code", "terminology_id", "value"]),
+        "DV_ORDINAL" | "DV_SCALE" => (
+            &["symbol", "value"],
+            &["symbol", "defining_code", "terminology_id", "value"],
+        ),
+        "CODE_PHRASE" => (&[], &["terminology_id", "value"]),
+        _ => return 0,
+    };
+    let taken = |suffix: &str, steps: &[&str]| {
+        if sim.attrs.contains_key(suffix) {
+            0
+        } else {
+            typed::str_at(dv, steps).map_or(0, str::len)
+        }
+    };
+    taken("value", label) + taken("terminology", terminology)
 }
 
 /// Builds every template child the walk covers into `obj`, and returns the
@@ -1373,7 +1421,11 @@ fn place_own_level(
         let Some(mut el) = child_value else {
             return Ok(());
         };
-        set_node_id(&mut *el, seg.predicate.archetype_node_id.as_deref())?;
+        set_node_id(
+            &mut *el,
+            seg.predicate.archetype_node_id.as_deref(),
+            p.ctx.names,
+        )?;
         return cur.push_obj(&seg.attribute, el);
     }
     let mut el = new_struct(
@@ -1383,6 +1435,7 @@ fn place_own_level(
         p.child.name.as_deref(),
         p.child.name_coded.as_ref(),
         p.type_at(i),
+        p.ctx.names,
     )?;
     place(
         &mut *el,
@@ -1436,6 +1489,7 @@ fn place_structural_level(
                 p.name_at(i),
                 None,
                 p.type_at(i),
+                p.ctx.names,
             )?,
         )?;
         cur.items(&seg.attribute)
@@ -1490,6 +1544,7 @@ fn place_single_attribute(
                 p.name_at(i),
                 None,
                 constrained,
+                p.ctx.names,
             )?),
         )?;
     }
@@ -1603,7 +1658,10 @@ pub(crate) fn is_entry_family(rm_type: &str) -> bool {
 
 /// Creates a collapsed structural node for `seg`, typed by the template's
 /// narrowing or inferred (`master04 §Level Removal`), with its mandatory
-/// fields.
+/// fields. What it copies of the template is taken from `names`.
+///
+/// # Errors
+/// [`FlatError::TooLarge`] when `names` has no place for it.
 fn new_struct<'a>(
     parent: &str,
     seg: &'a PathSegment,
@@ -1611,6 +1669,7 @@ fn new_struct<'a>(
     name: Option<&str>,
     coded_name: Option<&CodedName>,
     constrained: Option<&'a str>,
+    names: &Room,
 ) -> Result<Obj, FlatError> {
     // An abstract narrowing becomes its default concrete subtype.
     let node_id = seg.predicate.archetype_node_id.as_deref();
@@ -1628,12 +1687,9 @@ fn new_struct<'a>(
     if is_locatable(rm_type) {
         // A path's name conjunct is the archetype's name for the node and wins
         // (BASE `master11-paths.adoc` §"Using a Name-based Predicate").
-        let display = seg
-            .predicate
-            .name_value
-            .as_deref()
-            .or(name)
-            .map_or_else(|| default_name(rm_type), str::to_owned);
+        let stated = seg.predicate.name_value.as_deref().or(name);
+        names.fit(name_len(stated, coded_name) + node_id.map_or(0, str::len))?;
+        let display = stated.map_or_else(|| default_name(rm_type), str::to_owned);
         o.put("name", typed::o(name_value(&display, coded_name)?))?;
         if let Some(nid) = node_id {
             o.put("archetype_node_id", s(nid))?;
@@ -1689,9 +1745,12 @@ pub(crate) fn is_locatable(rm_type: &str) -> bool {
     openehr_rm::v1_2::model::is_a(rm_type, "LOCATABLE")
 }
 
-fn set_node_id(v: &mut dyn RmObject, node_id: Option<&str>) -> Result<(), FlatError> {
+fn set_node_id(v: &mut dyn RmObject, node_id: Option<&str>, names: &Room) -> Result<(), FlatError> {
     match node_id {
-        Some(nid) => v.or_put("archetype_node_id", || Ok(s(nid))),
+        Some(nid) => v.or_put("archetype_node_id", || {
+            names.fit(nid.len())?;
+            Ok(s(nid))
+        }),
         None => Ok(()),
     }
 }
@@ -1716,15 +1775,16 @@ fn finish_identity(
     is_root: bool,
     template_id: &str,
     rm_version: &str,
+    names: &Room,
 ) -> Result<(), FlatError> {
     let rm_type = concrete_type(&node.rm_type);
     if is_no_locatable(rm_type) {
         return Ok(());
     }
-    stamp_locatable_identity(obj, node, rm_type)?;
-    stamp_archetype_details(obj, node, is_root, template_id, rm_version)?;
-    fill_mandatory_entry_attributes(obj, node, rm_type)?;
-    crate::flat::stubbed::fill_stubbed_descendants(obj, node)
+    stamp_locatable_identity(obj, node, rm_type, names)?;
+    stamp_archetype_details(obj, node, is_root, template_id, rm_version, names)?;
+    fill_mandatory_entry_attributes(obj, node, rm_type, names)?;
+    crate::flat::stubbed::fill_stubbed_descendants(obj, node, names)
 }
 
 /// Whether a node of `rm_type` has no LOCATABLE identity to complete.
@@ -1749,16 +1809,25 @@ fn fill_mandatory_entry_attributes(
     obj: &mut dyn RmObject,
     node: &WebTemplateNode,
     rm_type: &str,
+    names: &Room,
 ) -> Result<(), FlatError> {
     if is_entry_family(rm_type) {
         obj.or_put("subject", || Ok(o(access::construct("PARTY_SELF")?)))?;
     }
     match rm_type {
         "OBSERVATION" => obj.or_put("data", || {
-            Ok(o(structural_from_stub(node, "data", "HISTORY", "History")?))
+            Ok(o(structural_from_stub(
+                node, "data", "HISTORY", "History", names,
+            )?))
         }),
         "EVALUATION" | "ADMIN_ENTRY" => obj.or_put("data", || {
-            Ok(o(structural_from_stub(node, "data", "ITEM_TREE", "Tree")?))
+            Ok(o(structural_from_stub(
+                node,
+                "data",
+                "ITEM_TREE",
+                "Tree",
+                names,
+            )?))
         }),
         "ACTION" => obj.or_put("description", || {
             Ok(o(structural_from_stub(
@@ -1766,6 +1835,7 @@ fn fill_mandatory_entry_attributes(
                 "description",
                 "ITEM_TREE",
                 "Tree",
+                names,
             )?))
         }),
         _ => Ok(()),
@@ -1779,12 +1849,21 @@ fn structural_from_stub(
     attr: &str,
     default_rm_type: &str,
     default_name: &str,
+    names: &Room,
 ) -> Result<Obj, FlatError> {
     let path = format!("{}/{attr}", node.aql_path);
     match node.structural_stubs.iter().find(|s| s.path == path) {
-        Some(stub) => structural_from(stub, default_name),
+        Some(stub) => {
+            names.fit(structural_len(stub))?;
+            structural_from(stub, default_name)
+        }
         None => structural_container(default_rm_type, "at0001", default_name),
     }
+}
+
+/// The bytes [`structural_from`] copies of `stub`.
+pub(crate) fn structural_len(stub: &WebTemplateStructuralStub) -> usize {
+    stub.name.as_deref().map_or(0, str::len) + stub.node_id.len()
 }
 
 /// Synthesizes the empty structural node a [`WebTemplateStructuralStub`]
@@ -1900,7 +1979,7 @@ fn ensure_template_id(
 /// fields, in pre-order.
 fn complete_tree(
     obj: &mut dyn RmObject,
-    defaults: Option<&ctx::CtxDefaults>,
+    defaults: Option<&NodeDefaults<'_>>,
 ) -> Result<(), FlatError> {
     if let Some(defaults) = defaults {
         defaults::apply_node_defaults(obj, defaults)?;

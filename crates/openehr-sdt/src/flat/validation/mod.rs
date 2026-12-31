@@ -44,6 +44,7 @@ use crate::flat::instance::Instance;
 use crate::rm_instance::{ValidationKind, ValidationMessage};
 
 use crate::flat::path;
+use crate::flat::room::Room;
 use crate::flat::sim::{SimDocument, SimNode, is_present};
 use crate::flat::webtemplate::model::{WebTemplate, WebTemplateNode};
 use beside_slot::Shared;
@@ -70,12 +71,13 @@ pub struct Conformance {
 
 impl Conformance {
     /// What `v` found, as the pass leaves it.
-    fn of(v: Validator) -> Self {
+    fn of(mut v: Validator) -> Self {
+        let violations = v.refusals();
         let (unasked, bound): (Vec<Question>, Vec<Question>) =
             v.bindings.into_iter().partition(|one| one.may_fill_slot);
         let checks = |of: Vec<Question>| of.into_iter().map(|one| one.check).collect();
         Self {
-            violations: v.out,
+            violations,
             unchecked: v.unchecked,
             bound: checks(bound),
             unasked: checks(unasked),
@@ -156,7 +158,7 @@ pub fn validate_archetype_conformance_incomplete(
 pub fn validate_datum(value: &Value, node: &WebTemplateNode) -> Vec<ValidationMessage> {
     let mut validator = Validator::default();
     validator.walk(value, node);
-    validator.out
+    validator.refusals()
 }
 
 /// One terminology-server question the template's archetype constraint
@@ -269,40 +271,31 @@ struct LeafGroup {
     suffixes: Vec<String>,
 }
 
-/// The `(path, code)` of every FLAT leaf whose `|code` is outside its closed
+/// The `(path, code)` of the first FLAT leaf whose `|code` is outside its closed
 /// web-template value set while no `|value` supplies the text (master04
 /// §Validation: "Terminology bindings are valid").
 #[must_use]
-pub fn unresolvable_coded_leaves(doc: &SimDocument, wt: &WebTemplate) -> Vec<(String, String)> {
-    let mut out = Vec::new();
-    for (name, child) in &doc.children {
-        if name.as_str() == "ctx" {
-            continue;
-        }
-        let root = (name == &wt.tree.id).then_some(&wt.tree);
-        for_each_occurrence(name, child, "", |path, occ| {
-            coded_leaves_under(occ, root, path, &mut out);
-        });
-    }
-    out
+pub fn unresolvable_coded_leaf(doc: &SimDocument, wt: &WebTemplate) -> Option<(String, String)> {
+    let (name, root) = doc.children.get_key_value(&wt.tree.id)?;
+    unresolvable_in(name, root, &wt.tree, &mut String::new())
 }
 
-/// Calls `f` with the FLAT path and node of every non-empty occurrence of the
-/// child `name` under `parent` (`master04 §Instance Indexing`).
-fn for_each_occurrence(
+/// [`unresolvable_coded_leaf`] over the occurrences of the child `name`, which is
+/// `wt_node`, below the FLAT path `path` (`master04 §Instance Indexing`). Every path is
+/// written into one buffer, which is cut back.
+fn unresolvable_in(
     name: &str,
     child: &crate::flat::sim::SimChild,
-    parent: &str,
-    mut f: impl FnMut(&str, &SimNode),
-) {
+    wt_node: &WebTemplateNode,
+    path: &mut String,
+) -> Option<(String, String)> {
+    let above = path.len();
     let indexed = child.indexed || child.occurrences.len() > 1;
     for (i, occ) in child.occurrences.iter().enumerate() {
         if occ.is_empty() {
             continue;
         }
-        let mut path = String::with_capacity(parent.len() + name.len() + 4);
-        if !parent.is_empty() {
-            path.push_str(parent);
+        if above > 0 {
             path.push('/');
         }
         path.push_str(name);
@@ -310,18 +303,21 @@ fn for_each_occurrence(
             path.push(':');
             path.push_str(&i.to_string());
         }
-        f(&path, occ);
+        let found = unresolvable_at(occ, wt_node, path);
+        if found.is_some() {
+            return found;
+        }
+        path.truncate(above);
     }
+    None
 }
 
-/// [`unresolvable_coded_leaves`] over the node `node` at `path`, whose
-/// web-template node is `wt_node` when the path resolves to one.
-fn coded_leaves_under(
+/// [`unresolvable_coded_leaf`] over the node `node` at `path`, which is `wt_node`.
+fn unresolvable_at(
     node: &SimNode,
-    wt_node: Option<&WebTemplateNode>,
-    path: &str,
-    out: &mut Vec<(String, String)>,
-) {
+    wt_node: &WebTemplateNode,
+    path: &mut String,
+) -> Option<(String, String)> {
     let (mut code, mut has_value, mut terminology) = (None, false, None);
     for (chain, value) in node.attrs.iter().filter(|(chain, _)| !chain.is_empty()) {
         match path::suffixes(chain, chain).next() {
@@ -331,7 +327,7 @@ fn coded_leaves_under(
             _ => {}
         }
     }
-    if let (Some(code), false, Some(wt_node)) = (code, has_value, wt_node) {
+    if let (Some(code), false) = (code, has_value) {
         let miss = wt_node.inputs.iter().any(|input| {
             !input.list.is_empty()
                 && input.list_open != Some(true)
@@ -342,19 +338,16 @@ fn coded_leaves_under(
                     .any(|cv| same_code(terminology, &cv.value, code))
         });
         if miss {
-            out.push((path.to_owned(), code.to_owned()));
+            return Some((path.clone(), code.to_owned()));
         }
     }
-    for (name, child) in &node.children {
-        let child_wt = wt_node.filter(|_| !name.starts_with('_')).and_then(|n| {
-            n.children
-                .iter()
-                .find(|c| c.id == *name || c.alt_json_id.as_deref() == Some(name.as_str()))
-        });
-        for_each_occurrence(name, child, path, |child_path, occ| {
-            coded_leaves_under(occ, child_wt, child_path, out);
-        });
-    }
+    let data = |(name, _): &(&String, _)| !name.starts_with('_');
+    let mut data = node.children.iter().filter(data);
+    data.find_map(|(name, child)| {
+        let named = |c: &&WebTemplateNode| c.id == *name || c.alt_json_id.as_ref() == Some(name);
+        let of = wt_node.children.iter().find(named)?;
+        unresolvable_in(name, child, of, path)
+    })
 }
 
 /// Validates that the mandatory context fields are present.
@@ -420,7 +413,6 @@ fn find_node_by_segments<'a>(
     Some(node)
 }
 
-#[derive(Default)]
 struct Validator {
     out: Vec<ValidationMessage>,
     /// When set, lower existence, occurrences and cardinality limits are zero (RM
@@ -430,6 +422,24 @@ struct Validator {
     bindings: Vec<Question>,
     /// The codes nobody can judge by the names of their terminologies.
     unchecked: Vec<UncheckedCode>,
+    /// What the paths and texts of the three lists are taken from.
+    held: Room,
+}
+
+/// The most bytes of paths and texts one judgement holds (no openEHR spec governs this:
+/// our own resource bound).
+const MAX_HELD_BYTES: usize = 64 * 1024 * 1024;
+
+impl Default for Validator {
+    fn default() -> Self {
+        Self {
+            out: Vec::new(),
+            relax_lower_bounds: false,
+            bindings: Vec::new(),
+            unchecked: Vec::new(),
+            held: Room::of(MAX_HELD_BYTES),
+        }
+    }
 }
 
 /// Why a template constraint cannot be evaluated against any instance.
@@ -514,12 +524,33 @@ fn rm_types(nodes: &[&WebTemplateNode]) -> String {
 }
 
 impl Validator {
+    /// Adds a refusal. One that does not fit any more is not listed: that of
+    /// `refusals` refuses the instance.
     fn push(&mut self, path: impl Into<String>, message: impl Into<String>, kind: ValidationKind) {
-        self.out.push(ValidationMessage {
-            path: path.into(),
-            message: message.into(),
-            kind,
-        });
+        let (path, message) = (path.into(), message.into());
+        if self.held.take(path.len() + message.len()) {
+            self.out.push(ValidationMessage {
+                path,
+                message,
+                kind,
+            });
+        }
+    }
+
+    /// The refusals, with one of their own where not all that is to be said was held, so
+    /// nothing goes unjudged without a word.
+    fn refusals(&mut self) -> Vec<ValidationMessage> {
+        let mut refusals = std::mem::take(&mut self.out);
+        if self.held.check().is_err() {
+            refusals.push(ValidationMessage {
+                path: "/".to_owned(),
+                message: format!(
+                    "the paths and texts of what is to be said take more than {MAX_HELD_BYTES} bytes"
+                ),
+                kind: ValidationKind::Other,
+            });
+        }
+        refusals
     }
 
     // ── Pass 3: WebTemplate archetype-conformance walk ────────────────────────
@@ -546,6 +577,14 @@ impl Validator {
                 .attr("terminology_id")
                 .and_then(|t| t.str_at("value"))
                 .unwrap_or_default();
+            let texts = [&binding.ac_code, &binding.terminology, &binding.query_uri];
+            let length = texts.into_iter().map(String::len).sum::<usize>()
+                + wt.aql_path.len()
+                + instance_terminology.len()
+                + code.len();
+            if !self.held.take(length) {
+                return;
+            }
             self.bindings.push(Question {
                 check: ConstraintBindingCheck {
                     path: wt.aql_path.clone(),
@@ -610,7 +649,7 @@ impl Validator {
         let plan: &NodeWalk = if let Some(p) = &wt.walk {
             p
         } else {
-            built = NodeWalk::build(wt);
+            built = NodeWalk::build(wt, &Room::of(usize::MAX));
             &built
         };
         let compiled = &plan.compiled;

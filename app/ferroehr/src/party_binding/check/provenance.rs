@@ -92,7 +92,7 @@ async fn introduced(
             openehr_its::json::from_canonical_json::<PartyProxy>(&committer).map_err(|source| {
                 CheckError::Committer {
                     party: key.party_id,
-                    source,
+                    source: source.into(),
                 }
             })?;
         return Ok(Some(Introduced {

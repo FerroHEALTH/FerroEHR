@@ -81,6 +81,11 @@ services:
       - work_mem=16MB
       - -c
       - wal_compression=lz4
+      # A refused key is logged by its constraint alone. The DETAIL line would
+      # hold its values, such as a userName or an identifier of a person
+      # (PostgreSQL 19 documentation, section 19.8.2).
+      - -c
+      - log_error_verbosity=terse
       # TLS 1.3 alone, and its own pg_hba.conf: a client on the network connects
       # over TLS with its password or not at all (PostgreSQL 19 documentation,
       # sections 18.9 and 20.1).

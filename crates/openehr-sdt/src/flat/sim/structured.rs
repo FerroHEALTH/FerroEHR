@@ -18,12 +18,13 @@
 
 use std::borrow::Cow;
 
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 use crate::flat::error::FlatError;
 use crate::flat::path::FlatKey;
+use crate::flat::room::Room;
 use crate::flat::sim::doc::{Doc, Tree, map_sorts};
-use crate::flat::sim::{RawDatum, SimDocument, SimNode, keeps_empty};
+use crate::flat::sim::{MAX_NODES, RawDatum, SimDocument, SimNode, keeps_empty};
 
 /// The `ctx` grouping property (`master04 §Structured format` rule 4).
 const CTX: &str = "ctx";
@@ -55,8 +56,21 @@ pub fn parse_structured_text(
 ///
 /// # Errors
 /// [`FlatError::Conversion`] when the document is not a JSON object;
-/// [`FlatError::MalformedPath`] on an invalid property name.
+/// [`FlatError::MalformedPath`] on an invalid property name and on one that takes
+/// the document over [`MAX_NODES`].
 pub fn parse_structured<'a, D: Doc<'a>>(doc: D) -> Result<SimDocument, FlatError> {
+    parse_structured_within(doc, &Room::of(MAX_NODES))
+}
+
+/// [`parse_structured`] that takes the nodes it makes from `nodes`, which several documents
+/// of one body share.
+///
+/// # Errors
+/// As [`parse_structured`].
+pub fn parse_structured_within<'a, D: Doc<'a>>(
+    doc: D,
+    nodes: &Room,
+) -> Result<SimDocument, FlatError> {
     let Some(entries) = doc.entries()? else {
         return Err(FlatError::Conversion(
             "a STRUCTURED document must be a JSON object".to_owned(),
@@ -68,54 +82,41 @@ pub fn parse_structured<'a, D: Doc<'a>>(doc: D) -> Result<SimDocument, FlatError
             continue;
         }
         if key == CTX {
-            parse_ctx(value, root.occurrence_mut(CTX, None))?;
+            parse_ctx(value, root.occurrence_mut(CTX, None), nodes)?;
         } else {
-            parse_child_property(&mut root, &key, value, Place::Root)?;
+            parse_child_property(&mut root, &key, value, Place::Root, nodes)?;
         }
     }
     root.prune_empty();
     Ok(root)
 }
 
-/// Serialize the simplified tree as a STRUCTURED document.
-#[must_use]
-pub fn emit_structured(doc: &SimDocument) -> Value {
-    let mut out = Map::new();
-    for (name, child) in &doc.children {
-        if name == CTX {
-            if let Some(ctx) = child.occurrences.first() {
-                out.insert(CTX.to_owned(), emit_ctx(ctx));
-            }
-        } else if child.indexed || child.occurrences.len() > 1 {
-            // Spec-silent corner: a repeating data root. Kept as an array so
-            // nothing is dropped.
-            out.insert(
-                name.clone(),
-                Value::Array(child.occurrences.iter().map(emit_node).collect()),
-            );
-        } else if let Some(occ) = child.occurrences.first() {
-            // The data root maps to a single object (master04 §Structured
-            // format worked example).
-            out.insert(name.clone(), emit_node(occ));
-        }
-    }
-    Value::Object(out)
-}
-
-/// The STRUCTURED JSON text of `doc`: the bytes `serde_json::to_string` writes
-/// for [`emit_structured`], with no JSON document built between the tree and
-/// the text.
+/// The simplified tree as a STRUCTURED document, the one [`StructuredText`] writes.
 ///
-/// # Errors
-/// The serializer's refusal, which a JSON datum never raises.
-pub fn write_structured(doc: &SimDocument) -> Result<String, serde_json::Error> {
-    serde_json::to_string(&Part::Root(doc))
+/// # Panics
+/// Never: a tree holds only what a JSON value takes.
+#[must_use]
+#[expect(
+    clippy::expect_used,
+    reason = "StructuredText writes only string keys and JSON values, which always serialize"
+)]
+pub fn emit_structured(doc: &SimDocument) -> Value {
+    serde_json::to_value(StructuredText(doc)).expect("a tree should always be a JSON value")
 }
 
-/// One value of the STRUCTURED text, as [`write_structured`] writes it.
+/// The STRUCTURED form of a tree. The data root is a single object (master04 §Structured
+/// format worked example); a repeating one, on which the text is silent, is an array.
+#[derive(Debug)]
+pub struct StructuredText<'a>(pub &'a SimDocument);
+
+impl serde::Serialize for StructuredText<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        sorted(serializer, root_entries(self.0))
+    }
+}
+
+/// One value of the STRUCTURED text, as [`StructuredText`] writes it.
 enum Part<'a> {
-    /// The document's one object.
-    Root(&'a SimNode),
     /// A datum part.
     Value(&'a Value),
     /// A `|raw` datum as its canonical-JSON value.
@@ -137,7 +138,6 @@ impl serde::Serialize for Part<'_> {
         match self {
             Self::Value(value) => value.serialize(serializer),
             Self::Owned(value) => value.serialize(serializer),
-            Self::Root(doc) => sorted(serializer, root_entries(doc)),
             Self::Node(node) => match bare(node) {
                 Some(value) => value.serialize(serializer),
                 None => sorted(serializer, node_entries(node, true)),
@@ -176,7 +176,7 @@ fn bare(node: &SimNode) -> Option<&Value> {
     }
 }
 
-/// The properties of the document's object, as [`emit_structured`] inserts them.
+/// The properties of the document's object.
 fn root_entries(doc: &SimNode) -> Vec<(Cow<'_, str>, Part<'_>)> {
     let mut entries = Vec::with_capacity(doc.children.len());
     for (name, child) in &doc.children {
@@ -196,8 +196,10 @@ fn root_entries(doc: &SimNode) -> Vec<(Cow<'_, str>, Part<'_>)> {
     entries
 }
 
-/// The properties of a node that is no bare-only leaf, as `emit_node` (with
-/// its `children`) or `emit_ctx_item` inserts them.
+/// The properties of a node that is no bare-only leaf: a data node with its `children`, an
+/// entry of `ctx` without. A child is an array, even for one occurrence (master04
+/// §Structured format rule 5), and an interior index hole an empty object, so the numbers
+/// stay.
 fn node_entries(node: &SimNode, children: bool) -> Vec<(Cow<'_, str>, Part<'_>)> {
     let mut entries = Vec::with_capacity(node.attrs.len() + node.children.len() + 1);
     if let Some(raw) = node.raw.as_ref().and_then(RawDatum::to_value) {
@@ -222,7 +224,7 @@ fn node_entries(node: &SimNode, children: bool) -> Vec<(Cow<'_, str>, Part<'_>)>
     entries
 }
 
-/// The properties of the `ctx` object, as [`emit_ctx`] inserts them.
+/// The properties of the `ctx` object.
 fn ctx_entries(ctx: &SimNode) -> Vec<(Cow<'_, str>, Part<'_>)> {
     let mut entries = Vec::with_capacity(ctx.children.len());
     for (name, child) in &ctx.children {
@@ -238,7 +240,7 @@ fn ctx_entries(ctx: &SimNode) -> Vec<(Cow<'_, str>, Part<'_>)> {
     entries
 }
 
-/// Writes `entries` as one object in the key order a [`Map`] gives them:
+/// Writes `entries` as one object in the key order a [`serde_json::Map`] gives them:
 /// insertion order where `serde_json` preserves it, sorted otherwise. The
 /// keys of one node never repeat: a segment name holds no `|` and is never
 /// empty, and a `raw` chain is the node's `|raw` datum (`SimNode::put_datum`).
@@ -275,6 +277,7 @@ fn parse_child_property<'a, D: Doc<'a>>(
     key: &str,
     value: D,
     place: Place,
+    nodes: &Room,
 ) -> Result<(), FlatError> {
     if key.is_empty() {
         return put_datum(node, "", key, value);
@@ -312,15 +315,13 @@ fn parse_child_property<'a, D: Doc<'a>>(
             if !item.present() {
                 continue;
             }
-            let occ = node.place_mut(
-                &segment.name,
-                base.saturating_add(u32::try_from(i).unwrap_or(u32::MAX)),
-            );
-            parse_occurrence(occ, key, item)?;
+            let at = base.saturating_add(u32::try_from(i).unwrap_or(u32::MAX));
+            let occ = node.child_mut(&segment.name).place_within(at, nodes, key)?;
+            parse_occurrence(occ, key, item, nodes)?;
         }
     } else if place == Place::Root {
-        let occ = node.occurrence_mut(&segment.name, segment.index);
-        parse_occurrence(occ, key, value)?;
+        let occ = node.occurrence_within(&segment.name, segment.index, nodes, key)?;
+        parse_occurrence(occ, key, value, nodes)?;
     } else {
         return Err(FlatError::MalformedPath {
             path: key.to_owned(),
@@ -336,13 +337,14 @@ fn parse_occurrence<'a, D: Doc<'a>>(
     occ: &mut SimNode,
     property: &str,
     value: D,
+    nodes: &Room,
 ) -> Result<(), FlatError> {
     if let Some(entries) = value.entries()? {
         for (key, val) in entries {
             if !val.present() && !is_kept_empty(&key, val)? {
                 continue;
             }
-            parse_child_property(occ, &key, val, Place::Below)?;
+            parse_child_property(occ, &key, val, Place::Below, nodes)?;
         }
         Ok(())
     } else {
@@ -368,36 +370,6 @@ fn put_datum<'a, D: Doc<'a>>(
     Ok(())
 }
 
-fn emit_node(node: &SimNode) -> Value {
-    if node.is_bare_leaf()
-        && let Some(bare) = node.attrs.get("")
-    {
-        return bare.clone();
-    }
-    let mut out = Map::new();
-    if let Some(raw) = node.raw.as_ref().and_then(RawDatum::to_value) {
-        out.insert("|raw".to_owned(), raw);
-    }
-    for (chain, value) in &node.attrs {
-        let key = if chain.is_empty() {
-            String::new()
-        } else {
-            format!("|{chain}")
-        };
-        out.insert(key, value.clone());
-    }
-    for (name, child) in &node.children {
-        // Arrays always, even for single occurrences (master04 §Structured
-        // format rule 5). Interior index holes stay as empty objects so
-        // FLAT round-trips keep their numbering.
-        out.insert(
-            name.clone(),
-            Value::Array(child.occurrences.iter().map(emit_node).collect()),
-        );
-    }
-    Value::Object(out)
-}
-
 /// Whether `value` is an empty text the suffix property `key` keeps
 /// ([`keeps_empty`]).
 fn is_kept_empty<'a, D: Doc<'a>>(key: &str, value: D) -> Result<bool, FlatError> {
@@ -407,7 +379,7 @@ fn is_kept_empty<'a, D: Doc<'a>>(key: &str, value: D) -> Result<bool, FlatError>
 
 // ── ctx subtree ────────────────────────────────────────────────────────────
 
-fn parse_ctx<'a, D: Doc<'a>>(value: D, ctx: &mut SimNode) -> Result<(), FlatError> {
+fn parse_ctx<'a, D: Doc<'a>>(value: D, ctx: &mut SimNode, nodes: &Room) -> Result<(), FlatError> {
     let Some(entries) = value.entries()? else {
         return Err(FlatError::Conversion(
             "the STRUCTURED ctx property must be a JSON object".to_owned(),
@@ -433,11 +405,12 @@ fn parse_ctx<'a, D: Doc<'a>>(value: D, ctx: &mut SimNode) -> Result<(), FlatErro
                 if !item.present() {
                     continue;
                 }
-                let occ = ctx.place_mut(&segment.name, u32::try_from(i).unwrap_or(u32::MAX));
+                let at = u32::try_from(i).unwrap_or(u32::MAX);
+                let occ = ctx.child_mut(&segment.name).place_within(at, nodes, &key)?;
                 parse_ctx_item(occ, item, &key)?;
             }
         } else {
-            let occ = ctx.occurrence_mut(&segment.name, segment.index);
+            let occ = ctx.occurrence_within(&segment.name, segment.index, nodes, &key)?;
             parse_ctx_item(occ, val, &key)?;
         }
     }
@@ -466,47 +439,11 @@ fn parse_ctx_item<'a, D: Doc<'a>>(occ: &mut SimNode, value: D, key: &str) -> Res
     }
 }
 
-fn emit_ctx(ctx: &SimNode) -> Value {
-    let mut out = Map::new();
-    for (name, child) in &ctx.children {
-        if child.indexed || child.occurrences.len() > 1 {
-            out.insert(
-                name.clone(),
-                Value::Array(child.occurrences.iter().map(emit_ctx_item).collect()),
-            );
-        } else if let Some(occ) = child.occurrences.first() {
-            out.insert(name.clone(), emit_ctx_item(occ));
-        }
-    }
-    Value::Object(out)
-}
-
-fn emit_ctx_item(occ: &SimNode) -> Value {
-    if occ.is_bare_leaf()
-        && let Some(bare) = occ.attrs.get("")
-    {
-        return bare.clone();
-    }
-    let mut out = Map::new();
-    if let Some(raw) = occ.raw.as_ref().and_then(RawDatum::to_value) {
-        out.insert("|raw".to_owned(), raw);
-    }
-    for (chain, value) in &occ.attrs {
-        let key = if chain.is_empty() {
-            String::new()
-        } else {
-            format!("|{chain}")
-        };
-        out.insert(key, value.clone());
-    }
-    Value::Object(out)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::flat::sim::flat::{emit_flat, parse_flat};
-    use serde_json::json;
+    use serde_json::{Map, json};
 
     /// An index may stay in a property name (master04 §Structured format), so one
     /// instance can be written under two names, and the second is refused.
@@ -523,6 +460,22 @@ mod tests {
                 "{first} and {second} are one instance"
             );
         }
+    }
+
+    /// Every node counts against one limit of the document, an empty place too.
+    #[test]
+    fn a_document_makes_a_limited_number_of_nodes() {
+        // Two places of `ctx/c`, the root, three of `a` and its `x`, two of `b`.
+        let input = json!({
+            "ctx": {"c:1": "z"},
+            "root": {"a:2": [{"x": [1]}], "b": [null, 2]},
+        });
+        assert!(parse_structured_within(&input, &Room::of(9)).is_ok());
+        let refused = parse_structured_within(&input, &Room::of(8));
+        assert!(
+            matches!(&refused, Err(FlatError::MalformedPath { path, .. }) if path == "b"),
+            "{refused:?}"
+        );
     }
 
     /// master04 §Structured format worked example (abridged): the same data
@@ -643,7 +596,7 @@ mod tests {
         assert_eq!(emit_structured(&tree), structured);
     }
 
-    /// The text [`write_structured`] writes is the text of the document
+    /// The text [`StructuredText`] writes is the text of the document
     /// [`emit_structured`] builds, byte for byte: `ctx` scalars, objects and
     /// arrays, a repeating data root, an interior index hole, a `|raw` part,
     /// a bare value beside suffixes and keys that sort apart from their order.
@@ -674,7 +627,7 @@ mod tests {
         .collect();
         let tree = parse_flat(&flat).unwrap();
         assert_eq!(
-            write_structured(&tree).unwrap(),
+            serde_json::to_string(&StructuredText(&tree)).unwrap(),
             serde_json::to_string(&emit_structured(&tree)).unwrap()
         );
     }

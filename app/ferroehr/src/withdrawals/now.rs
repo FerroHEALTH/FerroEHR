@@ -141,7 +141,7 @@ async fn attribute(
         let body: Option<Value> = body_of(row, "body")?
             .map(|text| serde_json::from_str(&text))
             .transpose()
-            .map_err(StorageError::BodyDecode)?;
+            .map_err(StorageError::body_decode)?;
         let held = body.as_ref().and_then(|body| body.get(name));
         texts.push(held.map(Value::to_string));
     }
@@ -176,7 +176,7 @@ pub(super) async fn party(
     let body: Option<Value> = body_of(&row, "body")?
         .map(|text| serde_json::from_str(&text))
         .transpose()
-        .map_err(StorageError::BodyDecode)?;
+        .map_err(StorageError::body_decode)?;
     let content = match (kind, body) {
         (Some(kind), Some(body)) => Some(PartyContent::of(kind, &body, mapping)?),
         _ => None,

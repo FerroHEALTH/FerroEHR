@@ -18,7 +18,9 @@
 //! the hold ends, and a representative is not shown what could tell of data the
 //! person keeps from them ([`LogReader::left_out`]). Where the deployment may
 //! delay the person's access, the person is not shown how many rows or objects
-//! an access answered, nor the categories of one that does not name its objects. Where the controller's `ACCESS_POLICY` declares an Art.
+//! an access answered, nor the name of a stored query, nor the categories of an
+//! access that does not name its objects, nor its grounds and the reason its accessor
+//! stated. Where the controller's `ACCESS_POLICY` declares an Art.
 //! 9(3) restriction, the subject view of an entry whose accessor is of a kind
 //! it names withholds the accessor attributes it names (#5570); the full entry
 //! is unchanged. No openEHR spec governs the access log: our own design.
@@ -57,13 +59,17 @@ const OUTCOME_WITHHELD: [&str; 2] = ["reason", "description"];
 const QUERY_WITHHELD: [&str; 2] = ["text", "text_digest"];
 /// The members of each item's `ACCESS_ORIGIN` the subject view leaves out.
 const ORIGIN_WITHHELD: [&str; 1] = ["endpoint"];
-/// The members of the entry a representative is not shown beside those: the grounds,
-/// one for each directive that admitted an access or was lifted for it, with the
-/// accessor's words on why. The purposes tell of an emergency without them.
+/// The members of the entry a representative is not shown beside those, nor the person
+/// whose access may be delayed where the entry does not name its objects
+/// ([`names_objects`]): the grounds, one for each directive or rule that admitted an
+/// access or was lifted for what it reached, with the accessor's words on why. The
+/// purposes tell of an emergency without them.
 const GROUNDS: [&str; 1] = ["authorisations"];
 /// The members of the query left out for a reader from whom data may be kept: how
-/// many rows it answered, what they may not read among them.
-const QUERY_COUNT: [&str; 1] = ["rows"];
+/// many rows it answered, what they may not read among them, and the stored query's
+/// name. An entry stands where a row of the record matched, so the name can say what
+/// the record holds.
+const QUERY_SUMMARY: [&str; 2] = ["rows", "stored_query"];
 /// The members of the outcome left out for the same reason: how many rows or
 /// objects the access delivered.
 const OUTCOME_COUNT: [&str; 1] = ["delivered"];
@@ -199,7 +205,11 @@ impl LogReader {
     #[must_use]
     pub fn opens_by_entry(self, path: &[&str]) -> bool {
         self == Self::DelayedPerson
-            && matches!(path, ["items", member, ..] if ITEM_SUMMARY.contains(member))
+            && match path {
+                ["items", member, ..] => ITEM_SUMMARY.contains(member),
+                [member, ..] => GROUNDS.contains(member),
+                [] => false,
+            }
     }
 
     /// Whether what the attribute path `path` reaches is left out for this reader under
@@ -231,7 +241,8 @@ impl LogReader {
         match (self, at) {
             (Self::Reviewer | Self::Person, _) => &[],
             (Self::Representative, []) => &GROUNDS,
-            (_, ["query"]) => &QUERY_COUNT,
+            (Self::DelayedPerson, []) if !named => &GROUNDS,
+            (_, ["query"]) => &QUERY_SUMMARY,
             (_, ["outcome"]) => &OUTCOME_COUNT,
             (_, ["items"]) if !named => &ITEM_SUMMARY,
             (_, ["retention"]) if !named => &RETENTION_SUMMARY,
@@ -240,18 +251,20 @@ impl LogReader {
     }
 }
 
-/// Whether each item of `entry` names its objects, so that its categories and
-/// origins are theirs: a version, a COMPOSITION or a FOLDER.
+/// Whether `entry` has an item and each names its objects, so that its categories,
+/// origins and grounds are theirs: a version, a COMPOSITION or a FOLDER.
 ///
-/// Those of a query, an extract, a CONTRIBUTION or the record sum up what it held.
+/// Those of a query, an extract, a CONTRIBUTION or the record sum up what it held, and
+/// an entry without an item names nothing.
 #[must_use]
 pub fn names_objects(entry: &AccessLogEntry) -> bool {
     let items = entry.items.as_deref().unwrap_or_default();
-    items.iter().all(|item| {
-        item.version_id.is_some()
-            || matches!(&item.object, Some(ObjectRef::ObjectRef(object))
-                if OBJECT_CLASSES.contains(&object.r#type.as_str()))
-    })
+    !items.is_empty()
+        && items.iter().all(|item| {
+            item.version_id.is_some()
+                || matches!(&item.object, Some(ObjectRef::ObjectRef(object))
+                    if OBJECT_CLASSES.contains(&object.r#type.as_str()))
+        })
 }
 
 /// Whether the subject view under `restrictions` may leave out what the
@@ -494,6 +507,15 @@ mod tests {
         }
     }
 
+    /// The stored query of [`named_query`].
+    const STORED: &str = "org.example::hiv_screening";
+
+    /// The query of an entry, stored under [`STORED`], that answered two rows.
+    fn named_query() -> Value {
+        serde_json::json!({ "_type": "ACCESS_QUERY", "stored_query": STORED,
+            "language": "AQL", "rows": 2 })
+    }
+
     /// A representative is not shown what could tell of data kept from them, and is
     /// shown who accessed what, when and for which purpose.
     #[test]
@@ -507,7 +529,7 @@ mod tests {
         };
         let mut one = serde_json::to_value(entry()).expect("a JSON form");
         one["items"][0]["categories"] = serde_json::json!([one["action"].clone()]);
-        one["query"] = serde_json::json!({ "_type": "ACCESS_QUERY", "rows": 2 });
+        one["query"] = named_query();
         one["outcome"]["delivered"] = 2.into();
         let shown = view(&one);
         for member in ["accessor", "time_recorded", "items", "purposes"] {
@@ -515,6 +537,8 @@ mod tests {
         }
         assert!(shown.get("authorisations").is_none(), "{shown}");
         assert!(shown["query"].get("rows").is_none(), "{shown}");
+        assert!(shown["query"].get("stored_query").is_none(), "{shown}");
+        assert_eq!(shown["query"]["language"], "AQL", "{shown}");
         assert!(shown["outcome"].get("delivered").is_none(), "{shown}");
         for member in ["categories", "origins"] {
             assert!(shown["items"][0].get(member).is_some(), "{member}: {shown}");
@@ -539,6 +563,7 @@ mod tests {
         for path in [
             &["authorisations", "reason"][..],
             &["query", "rows"],
+            &["query", "stored_query"],
             &["outcome", "delivered"],
             &["retention", "retain_until", "value"],
             &["items", "categories", "value"],
@@ -553,13 +578,14 @@ mod tests {
         }
     }
 
-    /// Where the person's access may be delayed they are shown no count of any entry,
-    /// and the categories of one that names its objects alone.
+    /// Where the person's access may be delayed they are shown no count and no query
+    /// name of any entry, and the categories and grounds of one that names its objects
+    /// alone.
     #[test]
     fn a_person_whose_access_may_be_delayed_reads_the_categories_of_named_objects() {
         let shown = |class: &str, id: &str, reader: LogReader| {
             let mut entry = serde_json::to_value(entry()).expect("a JSON form");
-            entry["query"] = serde_json::json!({ "_type": "ACCESS_QUERY", "rows": 2 });
+            entry["query"] = named_query();
             entry["outcome"]["delivered"] = 2.into();
             let item = crate::access_log::entry::read_item(class, id, true);
             let mut item = serde_json::to_value(item).expect("JSON");
@@ -582,10 +608,12 @@ mod tests {
         ] {
             let person = shown(class, EHR, LogReader::Person);
             assert_eq!(person["query"]["rows"], 2, "{person}");
+            assert_eq!(person["query"]["stored_query"], STORED, "{person}");
             assert_eq!(person["outcome"]["delivered"], 2, "{person}");
             assert!(person["items"][0].get("categories").is_some(), "{person}");
             let delayed = shown(class, EHR, LogReader::DelayedPerson);
             assert!(delayed["query"].get("rows").is_none(), "{delayed}");
+            assert!(!delayed.to_string().contains(STORED), "{delayed}");
             assert!(delayed["outcome"].get("delivered").is_none(), "{delayed}");
             assert_eq!(
                 delayed["items"][0].get("categories").is_some(),
@@ -594,16 +622,49 @@ mod tests {
             );
             let kept = delayed["retention"].get("retain_until").is_some();
             assert_eq!(kept, named, "{delayed}");
-            for member in [
-                "accessor",
-                "time_recorded",
-                "action",
-                "purposes",
-                "authorisations",
-            ] {
+            assert!(person.get("authorisations").is_some(), "{person}");
+            let grounds = person.get("authorisations").filter(|_| named);
+            assert_eq!(delayed.get("authorisations"), grounds, "{class}");
+            for member in ["accessor", "time_recorded", "action", "purposes"] {
                 assert_eq!(delayed.get(member), person.get(member), "{class}: {member}");
             }
         }
+    }
+
+    /// An entry without an item names no document, so it shows a person whose access may
+    /// be delayed no ground either.
+    #[test]
+    fn an_entry_without_an_item_shows_a_delayed_person_no_ground() {
+        let mut entry = entry();
+        assert!(names_objects(&entry), "the fixture names its document");
+        entry.items = None;
+        assert!(!names_objects(&entry));
+        let shown = |reader| {
+            let record = AccessLogRecord::AccessLogEntry(entry.clone());
+            view_of(&record, reader, &Restrictions::default())
+                .expect("a JSON form")
+                .expect("an entry is served")
+        };
+        assert!(shown(LogReader::Person).get("authorisations").is_some());
+        let delayed = shown(LogReader::DelayedPerson);
+        assert!(delayed.get("authorisations").is_none(), "{delayed}");
+        assert!(delayed.get("purposes").is_some(), "{delayed}");
+    }
+
+    /// The grounds are selected of the entries that name their document and tested of
+    /// none, since a condition cannot tell the entries apart.
+    #[test]
+    fn a_delayed_person_selects_grounds_by_entry_and_tests_none() {
+        let none = Restrictions::default();
+        let reader = LogReader::DelayedPerson;
+        for path in [&["authorisations"][..], &["authorisations", "reason"]] {
+            assert!(reader.opens_by_entry(path), "{path:?}");
+            assert!(!reader.is_unselected(path, &none), "{path:?}");
+            assert!(reader.denies(path, &none, false), "{path:?}");
+            assert!(!LogReader::Person.opens_by_entry(path), "{path:?}");
+            assert!(!LogReader::Person.denies(path, &none, false), "{path:?}");
+        }
+        assert!(!reader.opens_by_entry(&["purposes"]));
     }
 
     /// The EHR an item of the record itself names.

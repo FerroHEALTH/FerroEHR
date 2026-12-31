@@ -50,7 +50,7 @@ fn cluster_chain(root_id: &str, levels: usize, first_id: usize, innermost: &str)
 }
 
 /// A minimal ADL 2 archetype around `definition`.
-fn archetype_source(hrid: &str, specialize: Option<&str>, definition: &str) -> String {
+pub(super) fn archetype_source(hrid: &str, specialize: Option<&str>, definition: &str) -> String {
     let spec = specialize.map_or(String::new(), |p| format!("\nspecialize\n    {p}\n"));
     format!(
         "archetype (adl_version=2.0.6; rm_release=1.1.0)\n    {hrid}\n{spec}\n\
@@ -63,11 +63,11 @@ fn archetype_source(hrid: &str, specialize: Option<&str>, definition: &str) -> S
     )
 }
 
-fn parse(src: &str) -> Archetype {
+pub(super) fn parse(src: &str) -> Archetype {
     parse_artefact(src, Dialect::Adl2).unwrap_or_else(|errs| panic!("fixture parses: {errs:?}"))
 }
 
-fn cluster_hrid(concept: &str) -> String {
+pub(super) fn cluster_hrid(concept: &str) -> String {
     format!("openEHR-EHR-CLUSTER.{concept}.v1.0.0")
 }
 

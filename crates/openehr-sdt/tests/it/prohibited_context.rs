@@ -19,6 +19,7 @@ use openehr_adl::parse::Dialect;
 use openehr_its::opt14;
 use openehr_sdt::flat::convert::{composition_from_flat, composition_to_flat};
 use openehr_sdt::flat::example::{DetailLevel, example_composition};
+use openehr_sdt::flat::room::MAX_TEMPLATE_BYTES;
 use openehr_sdt::flat::webtemplate::builder::build_web_template;
 use openehr_sdt::flat::webtemplate::builder_v2_4::build_web_template_v2_4;
 use openehr_sdt::flat::webtemplate::model::{WebTemplate, WebTemplateNode};
@@ -239,7 +240,8 @@ fn opt2_web_template(constraints: &str, with_prohibited: bool) -> WebTemplate {
     } else {
         &[]
     };
-    build_web_template_v2_4(&opt.template, prohibited).expect("build web template")
+    build_web_template_v2_4(&opt.template, prohibited, MAX_TEMPLATE_BYTES)
+        .expect("build web template")
 }
 
 #[test]

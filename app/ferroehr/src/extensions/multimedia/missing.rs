@@ -117,7 +117,7 @@ async fn naming(pool: &PgPool, uri: &str, key: BlobKey) -> Result<Vec<MissingBlo
         );
         let mut paths = Vec::new();
         if let Some(body) = body_of(row, "body")? {
-            let body: Value = serde_json::from_str(&body).map_err(StorageError::BodyDecode)?;
+            let body: Value = serde_json::from_str(&body).map_err(StorageError::body_decode)?;
             places(&body, uri, &mut String::new(), &mut paths);
         }
         found.extend(paths.into_iter().map(|path| MissingBlob {

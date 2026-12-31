@@ -15,7 +15,7 @@
 //! NOTE: keeping un-overridden proxies and open slots in the flat form is our
 //! own design (no openEHR spec governs it), for a lossless flat form.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use openehr_am::v2_4::aom2::archetype::archetype::Archetype;
 use openehr_am::v2_4::aom2::archetype::authored_archetype::AuthoredArchetype;
@@ -38,6 +38,7 @@ use crate::aom::access::{
 };
 use crate::aom::nesting::check_definition_nesting;
 use crate::artefact::{ArchetypeRepository, view};
+use crate::copies::{Copies, TooManyCopies};
 use crate::validate::conformance::tuple_member_names;
 
 mod navigate;
@@ -75,6 +76,9 @@ pub enum FlattenError {
         /// The bound that was crossed.
         limit: usize,
     },
+    /// The flat form copies more than one result may.
+    #[error("the flat form is too large")]
+    TooManyCopies(#[from] TooManyCopies),
 }
 
 /// Flatten `child` against its already-flattened parent `flat_parent` (for a
@@ -85,11 +89,21 @@ pub enum FlattenError {
 /// [`FlattenError::UnresolvedDifferentialPath`] if a child differential path
 /// cannot be located in the flat parent structure;
 /// [`FlattenError::NestingTooDeep`] if the composed flat definition nests
-/// past the engine bound.
+/// past the engine bound, [`FlattenError::TooManyCopies`] if it copies more than `repo`
+/// allows.
 pub fn flatten(
     child: &Archetype,
     flat_parent: &Archetype,
-    _repo: &ArchetypeRepository,
+    repo: &ArchetypeRepository,
+) -> Result<Archetype, FlattenError> {
+    flatten_within(child, flat_parent, &mut repo.copies())
+}
+
+/// [`flatten`] with what `copies` has left.
+fn flatten_within(
+    child: &Archetype,
+    flat_parent: &Archetype,
+    copies: &mut Copies,
 ) -> Result<Archetype, FlattenError> {
     let cv = view(child);
     let pv = view(flat_parent);
@@ -99,7 +113,7 @@ pub fn flatten(
     // id to the child's specialised root, then overlay the child differential.
     let mut flat_def = pv.definition.clone();
     set_complex_node_id(&mut flat_def, complex_node_id(cv.definition).to_owned());
-    overlay_root(&mut flat_def, cv.definition, child_level)?;
+    overlay_root(&mut flat_def, cv.definition, child_level, copies)?;
     check_definition_nesting(&flat_def, Nesting::ROOT)
         .map_err(|e| FlattenError::NestingTooDeep { limit: e.limit })?;
 
@@ -120,20 +134,29 @@ pub fn flatten(
 /// [`FlattenError::ParentNotFound`] if a lineage parent is absent from `repo`,
 /// [`FlattenError::CyclicLineage`] on a lineage cycle,
 /// [`FlattenError::LineageTooDeep`] past the engine bound on lineage length,
-/// or a differential-path or nesting error from [`flatten`].
+/// or a differential-path, nesting or copy error from [`flatten`].
 pub fn flat_form(
     archetype: &Archetype,
     repo: &ArchetypeRepository,
 ) -> Result<Archetype, FlattenError> {
-    let mut memo = BTreeMap::new();
-    flat_form_memo(archetype, repo, &mut memo, &mut Vec::new())
+    flat_form_within(archetype, repo, &mut repo.copies())
 }
 
-fn flat_form_memo(
+/// [`flat_form`] with what `copies` has left.
+pub(crate) fn flat_form_within(
     archetype: &Archetype,
     repo: &ArchetypeRepository,
-    memo: &mut BTreeMap<String, Archetype>,
+    copies: &mut Copies,
+) -> Result<Archetype, FlattenError> {
+    flat_form_above(archetype, repo, &mut Vec::new(), copies)
+}
+
+/// [`flat_form_within`] for an ancestor of the `stack` of references met below it.
+fn flat_form_above(
+    archetype: &Archetype,
+    repo: &ArchetypeRepository,
     stack: &mut Vec<String>,
+    copies: &mut Copies,
 ) -> Result<Archetype, FlattenError> {
     let v = view(archetype);
     let Some(parent_id) = flattening_parent(&v) else {
@@ -150,17 +173,13 @@ fn flat_form_memo(
             limit: MAX_NESTING_DEPTH,
         });
     }
-    if let Some(cached) = memo.get(&key) {
-        return flatten(archetype, cached, repo);
-    }
     let Some(parent) = repo.resolve(parent_id, namespace) else {
         return Err(FlattenError::ParentNotFound(parent_id.to_owned()));
     };
-    stack.push(key.clone());
-    let flat_parent = flat_form_memo(parent, repo, memo, stack)?;
+    stack.push(key);
+    let flat_parent = flat_form_above(parent, repo, stack, copies)?;
     stack.pop();
-    memo.insert(key, flat_parent.clone());
-    flatten(archetype, &flat_parent, repo)
+    flatten_within(archetype, &flat_parent, copies)
 }
 
 // ── overlay ───────────────────────────────────────────────────────────────
@@ -171,6 +190,7 @@ fn overlay_root(
     flat_def: &mut CComplexObject,
     child_def: &CComplexObject,
     level: usize,
+    copies: &mut Copies,
 ) -> Result<(), FlattenError> {
     // Root occurrences / rm-type overrides (rare, but valid).
     if let (CComplexObject::CComplexObject(fd), CComplexObject::CComplexObject(cd)) =
@@ -181,12 +201,17 @@ fn overlay_root(
     }
     for child_attr in complex_attributes(child_def) {
         if let Some(diff) = child_attr.differential_path.as_deref() {
-            let target = resolve_object_mut(flat_def, diff)
+            let target = resolve_object_mut(flat_def, diff, copies)?
                 .ok_or_else(|| FlattenError::UnresolvedDifferentialPath(diff.to_owned()))?;
-            overlay_attribute(target.attributes.get_or_insert_default(), child_attr, level)?;
+            overlay_attribute(
+                target.attributes.get_or_insert_default(),
+                child_attr,
+                level,
+                copies,
+            )?;
         } else {
             let attrs = complex_attributes_mut(flat_def);
-            overlay_attribute(attrs, child_attr, level)?;
+            overlay_attribute(attrs, child_attr, level, copies)?;
         }
     }
     Ok(())
@@ -203,6 +228,7 @@ fn overlay_attribute(
     base_attrs: &mut Vec<CAttribute>,
     child_attr: &CAttribute,
     level: usize,
+    copies: &mut Copies,
 ) -> Result<(), FlattenError> {
     let Some(pos) = base_attrs
         .iter()
@@ -235,7 +261,7 @@ fn overlay_attribute(
         base_attrs[pos].children = None;
         return Ok(());
     }
-    overlay_children(&mut base_attrs[pos], child_attr, level)
+    overlay_children(&mut base_attrs[pos], child_attr, level, copies)
 }
 
 /// The overlay classification of one child object node against the flat parent.
@@ -256,13 +282,19 @@ enum Overlaid {
 fn classify_children(
     base_nodes: &[CObject],
     child_attr: &CAttribute,
+    copies: &mut Copies,
 ) -> Result<Vec<(Overlaid, Option<SiblingOrder>)>, FlattenError> {
     let mut classified: Vec<(Overlaid, Option<SiblingOrder>)> = Vec::new();
+    let mut redefined = BTreeSet::new();
     for child in child_attr.children.iter().flatten() {
         let marker = sibling_order(child).cloned();
         let overlaid = if let Some(base_idx) = find_congruent_idx(base_nodes, object_node_id(child))
         {
-            let node = overlay_node(&base_nodes[base_idx], child)?;
+            // The first redefinition takes the place of the node, another one is a copy.
+            if !redefined.insert(base_idx) {
+                copies.count(&base_nodes[base_idx])?;
+            }
+            let node = overlay_node(&base_nodes[base_idx], child, copies)?;
             Overlaid::Redef { base_idx, node }
         } else {
             let mut node = child.clone();
@@ -286,7 +318,8 @@ fn place_default_nodes(
     base_nodes: &[CObject],
     classified: &[(Overlaid, Option<SiblingOrder>)],
     split: usize,
-) -> Vec<CObject> {
+    copies: &mut Copies,
+) -> Result<Vec<CObject>, TooManyCopies> {
     let mut work: Vec<CObject> = Vec::new();
     for (base_idx, base_node) in base_nodes.iter().enumerate() {
         let all_redefs = redef_nodes_for(classified, base_idx);
@@ -296,6 +329,7 @@ fn place_default_nodes(
         }
         let default_redefs = redef_nodes_for(&classified[..split], base_idx);
         if !clone_not_needed(base_node, base_attr, &all_redefs) {
+            copies.count(base_node)?;
             work.push(base_node.clone());
         }
         for node in default_redefs {
@@ -307,7 +341,7 @@ fn place_default_nodes(
             work.push(node.clone());
         }
     }
-    work
+    Ok(work)
 }
 
 /// Overlay one attribute's children: build the working list with redefinitions
@@ -321,10 +355,15 @@ fn overlay_children(
     base_attr: &mut CAttribute,
     child_attr: &CAttribute,
     _level: usize,
+    copies: &mut Copies,
 ) -> Result<(), FlattenError> {
     let base_nodes = base_attr.children.clone();
 
-    let classified = classify_children(base_nodes.as_deref().unwrap_or_default(), child_attr)?;
+    let classified = classify_children(
+        base_nodes.as_deref().unwrap_or_default(),
+        child_attr,
+        copies,
+    )?;
     let split = classified
         .iter()
         .position(|(_, m)| m.is_some())
@@ -334,7 +373,8 @@ fn overlay_children(
         base_nodes.as_deref().unwrap_or_default(),
         &classified,
         split,
-    );
+        copies,
+    )?;
 
     // Phase 2: place the run-range nodes by their runs (dependency-ordered).
     let mut runs = build_runs(&classified[split..]);
@@ -500,7 +540,11 @@ fn max_effective_occurrences(node: &CObject, attr: &CAttribute) -> Option<i32> {
 /// Overlay one child node onto its congruent base node (`master09.05`): two
 /// `C_COMPLEX_OBJECT`s merge, a prohibited child strips the sub-structure, and
 /// any other child replaces the node.
-pub(crate) fn overlay_node(base: &CObject, child: &CObject) -> Result<CObject, FlattenError> {
+pub(crate) fn overlay_node(
+    base: &CObject,
+    child: &CObject,
+    copies: &mut Copies,
+) -> Result<CObject, FlattenError> {
     if let (
         CObject::CComplexObject(CComplexObject::CComplexObject(bp)),
         CObject::CComplexObject(CComplexObject::CComplexObject(cp)),
@@ -528,11 +572,11 @@ pub(crate) fn overlay_node(base: &CObject, child: &CObject) -> Result<CObject, F
             // NOTE: AOM2 `C_ATTRIBUTE.path` reads a nested differential path from its owning object.
             if let Some(diff) = ca.differential_path.as_deref() {
                 let snapshot = CComplexObject::CComplexObject(out.clone());
-                let target = resolve_data_mut(&mut out, &snapshot, diff)
+                let target = resolve_data_mut(&mut out, &snapshot, diff, copies)?
                     .ok_or_else(|| FlattenError::UnresolvedDifferentialPath(diff.to_owned()))?;
-                overlay_attribute(target.attributes.get_or_insert_default(), ca, 0)?;
+                overlay_attribute(target.attributes.get_or_insert_default(), ca, 0, copies)?;
             } else {
-                overlay_attribute(out.attributes.get_or_insert_default(), ca, 0)?;
+                overlay_attribute(out.attributes.get_or_insert_default(), ca, 0, copies)?;
             }
         }
         overlay_attribute_tuples(&mut out, cp.attribute_tuples.as_deref().unwrap_or_default());

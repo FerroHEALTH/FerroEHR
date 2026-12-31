@@ -9,6 +9,7 @@
 use indexmap::IndexMap;
 use openehr_term::code_identity::same_code;
 
+use crate::flat::error::FlatError;
 use crate::flat::validation::is_locatable;
 
 use super::constraint::{
@@ -18,6 +19,7 @@ use super::constraint::{
 use super::model::{
     WebTemplateCardinality, WebTemplateInput, WebTemplateInputType, WebTemplateNode,
 };
+use crate::flat::room::Room;
 
 /// The Web-Template metadata **format** version string emitted by both front
 /// ends (`ITS-REST simplified_formats master04 §"Web Template Metadata"`:
@@ -65,12 +67,18 @@ fn tree_placeholder() -> WebTemplateNode {
 /// (master04 §"Level Removal"), the in-context RM children, the node ids, and
 /// the validation walk plan. The in-context children are synthesized before id
 /// assignment, so their ids go through the sibling uniqueness of [`super::id`].
-pub(super) fn finish(tree: WebTemplateNode) -> WebTemplateNode {
+///
+/// # Errors
+/// [`FlatError::TooLarge`] when the tree or its ids did not fit in `room`.
+pub(super) fn finish(tree: WebTemplateNode, room: &Room) -> Result<WebTemplateNode, FlatError> {
+    room.check()?;
     let mut tree = compact(tree, 1).unwrap_or_else(tree_placeholder);
     super::in_context::synthesize_in_context(&mut tree);
-    super::id::build_ids(&mut tree);
-    crate::flat::validation::plan::prepare_walk(&mut tree);
-    tree
+    super::id::build_ids(&mut tree, room);
+    room.check()?;
+    crate::flat::validation::plan::prepare_walk(&mut tree, room);
+    room.check()?;
+    Ok(tree)
 }
 
 // ── post-processing ──────────────────────────────────────────────────────────

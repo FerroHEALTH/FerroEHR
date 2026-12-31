@@ -37,8 +37,9 @@ use crate::db::acquire::acquire;
 use crate::system_log::AuditError;
 use crate::system_log::event::AuditEvent;
 use crate::system_log::store::{
-    AuditCriterion, AuditElement, AuditSearchFilter, AuditToken, AuditTokenSystem,
+    AuditCriterion, AuditElement, AuditSearchFilter, AuditToken, AuditTokenSystem, TrailReader,
 };
+use crate::system_log::withheld::names_query;
 
 /// The `address` parameter (`RESTful` ATNA §3.81.4.1.2.2).
 pub(crate) const ADDRESS: &str = "address";
@@ -452,7 +453,15 @@ pub(crate) async fn resolve_criteria(
 ) -> Result<Option<Vec<Option<TokenMatch>>>, AuditError> {
     let mut resolved = Vec::with_capacity(filter.criteria.len());
     for criterion in &filter.criteria {
-        let found = criterion_ids(pool, criterion).await?;
+        let mut found = criterion_ids(pool, criterion).await?;
+        if filter.reader == TrailReader::DelayedPerson
+            && let Some(found) = &mut found
+        {
+            found.columns.retain(|matched| {
+                matched.column != IdentifierColumn::ResourceId
+                    || !matched.value.as_deref().is_some_and(names_query)
+            });
+        }
         if found.as_ref().is_some_and(TokenMatch::is_empty) {
             // NOTE: `RESTful` ATNA §3.81.4.1.2.2 combines parameters with AND, so a parameter
             // no stored token matches leaves no record.

@@ -418,3 +418,247 @@ async fn the_entry_of_an_export_never_changes() {
         assert_eq!(exports(&log(&fx, &credential, None).await), before);
     }
 }
+
+/// The stored query of the case below, whose name says what it looks for.
+const SCREENING: &str = "org.example::hiv_screening";
+
+/// Asserts that the log reads the name of [`SCREENING`] to `user` when `told`, and
+/// else shows it on no path and finds no entry by it; the one entry of the query as
+/// they read it, without the name.
+async fn the_name_is_read(fx: &Fixture, user: &str, told: bool) -> Value {
+    let credential = common::basic_credential(user);
+    let page = log(fx, &credential, None).await;
+    let query = |entry: &&Value| entry["action"]["value"] == json!("query");
+    let found: Vec<Value> = entries(&page).into_iter().filter(query).cloned().collect();
+    let [mut entry] = <[Value; 1]>::try_from(found).expect("the one query");
+    let name = told.then_some(SCREENING);
+    assert_eq!(
+        entry["query"]["stored_query"].as_str(),
+        name,
+        "{user}: {entry}"
+    );
+    assert_eq!(page.to_string().contains(SCREENING), told, "{user}: {page}");
+    let whole = log(fx, &root(), Some("l/action/value = 'query'")).await;
+    let whole = entries(&whole)[0];
+    for member in ["time_recorded", "action", "purposes"] {
+        assert_eq!(entry.get(member), whole.get(member), "{user}: {member}");
+    }
+    assert_eq!(
+        entry["accessor"]["party"], whole["accessor"]["party"],
+        "{user}"
+    );
+    for condition in [
+        format!("l/query/stored_query = '{SCREENING}'"),
+        "EXISTS l/query/stored_query".to_owned(),
+    ] {
+        let page = log(fx, &credential, Some(&condition)).await;
+        assert_eq!(
+            entries(&page).len(),
+            usize::from(told),
+            "{user}: {condition}: {page}"
+        );
+    }
+    let select = "SELECT l/query/stored_query, l/query FROM ACCESS_LOG_ENTRY l \
+                  WHERE l/action/value = 'query'";
+    let uri = format!(
+        "{BASE}/query/aql?ehr_id={}&q={}",
+        fx.ehr,
+        urlencoding::encode(select)
+    );
+    let (status, page) = get(&fx.app, &uri, &credential).await;
+    assert_eq!(status, StatusCode::OK, "{user}: {page}");
+    assert_eq!(page["rows"][0][0].as_str(), name, "{user}: {page}");
+    assert_eq!(
+        page["rows"].to_string().contains(SCREENING),
+        told,
+        "{user}: {page}"
+    );
+    if let Some(query) = entry["query"].as_object_mut() {
+        query.remove("stored_query");
+    }
+    entry
+}
+
+/// An entry of a query stands where a row of the record matched, so where the delay may
+/// hold the person reads who asked, when and why and not the name of the stored query,
+/// whether or not a document is held (EHDS Art. 3(3) and 9(2)); a representative never
+/// reads it, and the controller always does.
+#[tokio::test]
+async fn the_name_of_a_stored_query_is_the_controllers_to_read() {
+    let fx = prepared().await;
+    let uid = inserted(&fx, &fx.ehr).await;
+    let definition = format!("{BASE}/definition/query/{SCREENING}/1.0.0");
+    let aql = "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c";
+    let text = ("text/plain", aql.to_owned());
+    let (status, body) = sent(&fx, ("PUT", &definition), "root", None, text).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let run = format!("{BASE}/query/{SCREENING}?ehr_id={}", fx.ehr);
+    let (status, body) = asked(&fx, &run, "root").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    the_name_is_read(&fx, BASIC_CHILD, true).await;
+    the_name_is_read(&fx, BASIC_PARENT, false).await;
+
+    delay_register(&fx, 0, BY_HAND).await;
+    for user in READERS {
+        let before = the_name_is_read(&fx, user, false).await;
+        mark(&fx, object(&uid), true).await;
+        assert_eq!(
+            the_name_is_read(&fx, user, false).await,
+            before,
+            "{user}: held"
+        );
+        mark(&fx, object(&uid), false).await;
+        assert_eq!(
+            the_name_is_read(&fx, user, false).await,
+            before,
+            "{user}: after"
+        );
+    }
+    let whole = log(
+        &fx,
+        &root(),
+        Some(&format!("l/query/stored_query = '{SCREENING}'")),
+    )
+    .await;
+    assert_eq!(entries(&whole).len(), 1, "the controller reads it: {whole}");
+}
+
+/// The words of a clinician in an emergency, percent-encoded, and as recorded.
+const REASON: (&str, &str) = ("To%20see%20the%20new%20biopsy", "To see the new biopsy");
+
+/// The clinician `dr` reads `uri` in an emergency, for [`REASON`].
+async fn in_an_emergency(fx: &Fixture, uri: &str) {
+    let request = common::req("GET", uri)
+        .auth(&common::basic_credential("dr"))
+        .accept("application/json")
+        .header("x-purpose-of-use", "ETREAT")
+        .header(common::REASON_HEADER, REASON.0)
+        .build();
+    let (status, body) = common::send_body(&fx.app, request).await;
+    assert_eq!(status, StatusCode::OK, "{uri}: {body}");
+}
+
+/// What `entry` is about: a query, or the class of the object it names.
+fn about(entry: &Value) -> &str {
+    if entry["action"]["value"] == json!("query") {
+        return "query";
+    }
+    entry["items"][0]["rm_type"].as_str().unwrap_or_default()
+}
+
+/// The entries of the emergency accesses as the administrator reads them, once the log
+/// holds one about each of `classes`.
+async fn emergencies(fx: &Fixture, classes: &[&str]) -> Vec<Value> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        let found = naming_it(fx, "root", &REASON.1.to_lowercase()).await;
+        if classes
+            .iter()
+            .all(|class| found.iter().any(|entry| about(entry) == *class))
+        {
+            return found;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "an entry about each of {classes:?}: {found:?}"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+}
+
+/// The entries `whole` as the person reads them, each with who, when and why, and with
+/// its grounds and the clinician's words where it names one document or, with the
+/// register off, `always`.
+async fn grounds_read(fx: &Fixture, whole: &[Value], always: bool) -> Vec<Value> {
+    let credential = common::basic_credential(BASIC_CHILD);
+    let page = log(fx, &credential, None).await;
+    let mut told = Vec::new();
+    let mut shown = Vec::new();
+    for full in whole {
+        let same = |entry: &&Value| entry["uid"] == full["uid"];
+        let entry = entries(&page).into_iter().find(same);
+        let entry = entry.unwrap_or_else(|| panic!("the entry is shown: {full}"));
+        let named = always || about(full) == "COMPOSITION";
+        let grounds = entry.get("authorisations");
+        assert_eq!(grounds.is_some(), named, "{entry}");
+        assert_eq!(entry.to_string().contains(REASON.1), named, "{entry}");
+        for member in ["time_recorded", "action", "purposes"] {
+            assert_eq!(entry.get(member), full.get(member), "{member}");
+        }
+        assert_eq!(entry["accessor"]["party"], full["accessor"]["party"]);
+        if named {
+            told.push(full["uid"]["value"].clone());
+        }
+        shown.push(entry.clone());
+    }
+    let select = "SELECT l/uid/value, l/authorisations/reason FROM ACCESS_LOG_ENTRY l";
+    let uri = format!(
+        "{BASE}/query/aql?ehr_id={}&q={}",
+        fx.ehr,
+        urlencoding::encode(select)
+    );
+    let (status, page) = get(&fx.app, &uri, &credential).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let mut selected: Vec<Value> = page["rows"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|row| row[1] == json!(REASON.1))
+        .map(|row| row[0].clone())
+        .collect();
+    selected.sort_by_key(Value::to_string);
+    selected.dedup();
+    told.sort_by_key(Value::to_string);
+    assert_eq!(selected, told, "{page}");
+    for condition in [
+        "EXISTS l/authorisations".to_owned(),
+        format!("l/authorisations/reason = '{}'", REASON.1),
+    ] {
+        let page = log(fx, &credential, Some(&condition)).await;
+        assert_eq!(!entries(&page).is_empty(), always, "{condition}: {page}");
+    }
+    shown
+}
+
+/// An emergency that lifts a directive for one document of several tells of what kind
+/// that document is, and the clinician's words may name it, so where the delay may hold
+/// the person reads neither of an entry that names no single document: a contribution, an
+/// export or a query. One that names a document they may read keeps both, whether or not
+/// another is held (EHDS Art. 3(3), 9(2) and 11(5)).
+#[tokio::test]
+async fn the_grounds_of_an_access_are_read_of_an_entry_that_names_its_document() {
+    let fx = prepared().await;
+    let (contribution, [open, kept]) = two_in_one(&fx).await;
+    let emergency = common::justification(&["ETREAT"], true, &["professional"]);
+    common::commit_justified_policy(&fx.svc, &[emergency], &json!({})).await;
+    let restriction = common::access_directive("restriction", &[&kept]);
+    let settings = common::directive_settings(&[restriction]);
+    let ehr = fx.ehr.parse().expect("an EHR id");
+    common::commit_access_settings(&fx.svc, ehr, settings).await;
+
+    let aql = urlencoding::encode("SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c");
+    for uri in [
+        format!("{BASE}/ehr/{}/composition/{open}", fx.ehr),
+        format!("{BASE}/ehr/{}/contribution/{contribution}", fx.ehr),
+        format!("{EXT}/message/export/{}", fx.ehr),
+        format!("{BASE}/query/aql?ehr_id={}&q={aql}", fx.ehr),
+    ] {
+        in_an_emergency(&fx, &uri).await;
+    }
+    let whole = emergencies(&fx, &["COMPOSITION", "CONTRIBUTION", "EXTRACT", "query"]).await;
+    for entry in &whole {
+        let lifted = entry["authorisations"].to_string().contains("EHR_ACCESS");
+        if ["CONTRIBUTION", "EXTRACT"].contains(&about(entry)) {
+            assert!(lifted, "the controller reads the directive: {entry}");
+        }
+    }
+
+    grounds_read(&fx, &whole, true).await;
+    delay_register(&fx, 0, BY_HAND).await;
+    let before = grounds_read(&fx, &whole, false).await;
+    mark(&fx, &kept, true).await;
+    assert_eq!(grounds_read(&fx, &whole, false).await, before, "held");
+    mark(&fx, &kept, false).await;
+    assert_eq!(grounds_read(&fx, &whole, false).await, before, "after");
+}

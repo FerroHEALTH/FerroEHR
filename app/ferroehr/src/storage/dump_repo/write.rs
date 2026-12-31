@@ -255,13 +255,16 @@ pub async fn insert_contributions(
 /// subject (`uq_ehr_subject`); [`StorageError::Database`] on any other
 /// failure.
 pub async fn insert_ehr(tx: &mut PgConnection, ehr: &EhrRow) -> Result<(), StorageError> {
-    sqlx::query(
+    // NOTE: PostgreSQL 18 §19.8.2, log_error_verbosity: a refused key is logged with its values,
+    // so the statement skips the row of a subject in use and the caller is told.
+    let inserted = sqlx::query(
         "WITH noted AS (INSERT INTO withdrawal_note (object_id) \
              SELECT $1::uuid FROM withdrawal_head h WHERE h.kept \
                 AND (EXISTS (SELECT 1 FROM withdrawal w WHERE w.object_id = $1) \
                      OR EXISTS (SELECT 1 FROM ehr_deletion d WHERE d.ehr_id = $1))) \
          INSERT INTO ehr (id, system_id, time_created, subject_id, subject_namespace) \
-         VALUES ($1, $2, $3::timestamptz, $4, $5)",
+         VALUES ($1, $2, $3::timestamptz, $4, $5) \
+         ON CONFLICT (subject_id, subject_namespace) WHERE subject_id IS NOT NULL DO NOTHING",
     )
     .bind(ehr.id)
     .bind(&ehr.system_id)
@@ -269,18 +272,16 @@ pub async fn insert_ehr(tx: &mut PgConnection, ehr: &EhrRow) -> Result<(), Stora
     .bind(&ehr.subject_id)
     .bind(&ehr.subject_namespace)
     .execute(tx)
-    .await
-    .map_err(|e| match &e {
-        sqlx::Error::Database(db) if db.constraint() == Some("uq_ehr_subject") => {
-            StorageError::SubjectInUse(
-                ehr.subject_id.clone().unwrap_or_else(|| "?".to_owned()),
-                ehr.subject_namespace
-                    .clone()
-                    .unwrap_or_else(|| "?".to_owned()),
-            )
-        }
-        _ => StorageError::Database(e),
-    })?;
+    .await?
+    .rows_affected();
+    if inserted == 0 {
+        return Err(StorageError::SubjectInUse(
+            ehr.subject_id.clone().unwrap_or_else(|| "?".to_owned()),
+            ehr.subject_namespace
+                .clone()
+                .unwrap_or_else(|| "?".to_owned()),
+        ));
+    }
     Ok(())
 }
 

@@ -483,7 +483,7 @@ async fn read_root_bodies(
         .await?
         .into_iter()
         .map(|(anchor, text)| {
-            let value = serde_json::from_str(&text).map_err(StorageError::BodyDecode)?;
+            let value = serde_json::from_str(&text).map_err(StorageError::body_decode)?;
             Ok((anchor, value))
         })
         .collect()

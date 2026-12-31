@@ -32,6 +32,7 @@
 
 use ferroehr::error::ServiceError;
 use ferroehr::error::refusal::{ArchiveDefect, Malformed};
+use ferroehr::error::unread::UnreadJson;
 use ferroehr::service::ehr::object::EhrObject;
 use ferroehr::service::ehr::scope::Unscoped;
 use ferroehr::service::version_update::WriteRequest;
@@ -1033,7 +1034,7 @@ async fn load_from_an_archive_with_a_mangled_manifest_is_a_bad_request() {
         .expect_err("a mangled manifest is refused");
     assert_eq!(refused_entry(&err), "manifest.json");
     assert!(
-        caused_by::<serde_json::Error>(&err),
+        caused_by::<UnreadJson>(&err),
         "the parse failure rides the chain as its typed cause, got {err:?}"
     );
     // The body names the entry and nothing else: no server path, no serde

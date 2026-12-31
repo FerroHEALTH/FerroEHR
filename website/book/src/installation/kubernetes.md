@@ -28,7 +28,11 @@ authentication](kubernetes-security.md), and the optional integrations on
 > There is **no in-chart PostgreSQL**. A CDR stores PHI, so its database must be
 > an externally managed, backed-up, point-in-time-recoverable PostgreSQL 18 or 19 (a
 > managed service or an operator-run cluster). The chart carries only the
-> connection string, preferably from an existing Secret.
+> connection string, preferably from an existing Secret. Set
+> [`log_error_verbosity = terse`](config-server.md#keeping-values-out-of-postgresqls-log)
+> on it, so its log holds no value of a refused row. A `csvlog` or `jsonlog`
+> holds the values all the same. CloudNativePG fixes `csvlog`: keep the logs of
+> such a cluster under your rules for patient data.
 
 ## Installing
 
@@ -55,7 +59,7 @@ helm install ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
   --set database.party.existingSecret=ferroehr-db-party \
   --set database.verifyExistingSecret=ferroehr-db-verify \
   --set migrations.job.existingSecret=ferroehr-db-migrate \
-  --set image.tag=6.0.0-rc20 \
+  --set image.tag=6.0.0-rc21 \
   --set ferropix.enabled=false --set config.record.subject_index=local
 ```
 
@@ -101,7 +105,7 @@ against.
 | | Selects | Pin with | Line |
 |---|---|---|---|
 | Chart version | templates, values schema, defaults | `--version 45.0.0-rc21` | SemVer over the chart's own contract |
-| Image tag | the server binary | `--set image.tag=6.0.0-rc20` (or `image.digest`) | the application's SemVer line |
+| Image tag | the server binary | `--set image.tag=6.0.0-rc21` (or `image.digest`) | the application's SemVer line |
 
 Always pin the image to an immutable version or, better, a `@sha256` digest,
 never `latest`. Pin the two deliberately: the `config` tree is passed through to

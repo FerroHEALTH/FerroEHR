@@ -32,6 +32,7 @@ use openehr_sdt::flat::convert::{
 };
 use openehr_sdt::flat::error::FlatError;
 use openehr_sdt::flat::example::{DetailLevel, example_composition};
+use openehr_sdt::flat::room::MAX_TEMPLATE_BYTES;
 use openehr_sdt::flat::webtemplate::builder::build_web_template;
 use openehr_sdt::flat::webtemplate::builder_v2_4::build_web_template_v2_4;
 use openehr_sdt::flat::webtemplate::model::{WebTemplate, WebTemplateNode};
@@ -104,7 +105,12 @@ fn adl2_templates_in(dir: &str) -> Vec<(String, WebTemplate)> {
         // What does not compile is pinned by the gates of `openehr-adl`.
         .filter_map(|(name, artefact)| {
             let opt = create_opt(artefact, &repo).ok()?;
-            let wt = build_web_template_v2_4(&opt.template, &opt.prohibited_attributes).ok()?;
+            let wt = build_web_template_v2_4(
+                &opt.template,
+                &opt.prohibited_attributes,
+                MAX_TEMPLATE_BYTES,
+            )
+            .ok()?;
             Some((name.clone(), wt))
         })
         .collect()
@@ -309,8 +315,12 @@ fn converted(name: &str) -> WebTemplate {
     let source = std::fs::read_to_string(&path).expect("the archetype reads");
     let archetype = parse_artefact(&source, Dialect::Adl2).expect("the archetype parses");
     let opt = create_opt(&archetype, &ArchetypeRepository::default()).expect("it compiles");
-    build_web_template_v2_4(&opt.template, &opt.prohibited_attributes)
-        .expect("the Web Template builds")
+    build_web_template_v2_4(
+        &opt.template,
+        &opt.prohibited_attributes,
+        MAX_TEMPLATE_BYTES,
+    )
+    .expect("the Web Template builds")
 }
 
 const REPORT: &str = "openEHR-EHR-COMPOSITION.report.v1.adls";

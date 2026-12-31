@@ -182,18 +182,15 @@ pub(super) async fn example_get(
     // The four representations `Accept_LOCATABLE` enumerates; any other media
     // type is a `406`.
     match negotiate::resolve_accept(h, EXAMPLE_FORMATS, WireFormat::CanonicalJson) {
-        Some(WireFormat::Flat) => {
+        Some(format @ (WireFormat::Flat | WireFormat::Structured)) => {
             // The ADL2 template's WebTemplate is not in the ADL 1.4 store, so
             // the `v2_4` front end resolves it.
             let wt = state.backend().web_template_adl2(&p.template_id).await?;
-            crate::formats::dispatch::composition_flat_response_with(StatusCode::OK, &comp, &wt)
-        }
-        Some(WireFormat::Structured) => {
-            let wt = state.backend().web_template_adl2(&p.template_id).await?;
-            crate::formats::dispatch::composition_structured_response_with(
+            crate::formats::dispatch::composition_simplified_response_with(
                 StatusCode::OK,
                 &comp,
                 &wt,
+                format,
             )
         }
         Some(WireFormat::CanonicalJson | WireFormat::CanonicalXml) => Ok(
