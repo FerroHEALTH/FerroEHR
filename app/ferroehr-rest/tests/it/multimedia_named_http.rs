@@ -36,15 +36,17 @@ fn at(mut value: Value, uri: &str) -> Value {
     value
 }
 
-/// The problem `said` without what differs for each request: the id of the
-/// request, and `uri`, which it names.
-pub(crate) fn refusal(said: &str, uri: &str) -> Value {
+/// The refusal of `headers` and the problem `said` without what differs for each
+/// request: its time, its id, and `uri`, which it names.
+pub(crate) fn refusal(headers: &HeaderMap, said: &str, uri: &str) -> (HeaderMap, Value) {
     let mut problem: Value = serde_json::from_str(&said.replace(uri, "it")).expect("a problem");
     let request = problem
         .as_object_mut()
         .and_then(|members| members.remove("instance"));
     assert!(request.is_some(), "a problem names its request: {said}");
-    problem
+    let mut headers = headers.clone();
+    headers.remove(header::DATE);
+    (headers, problem)
 }
 
 /// The image named by `uri` alone.
@@ -183,9 +185,9 @@ async fn an_image_is_named_where_a_document_of_the_ehr_holds_it() {
     let absent = composition_with(&app, &named(&nobody)).await.to_string();
     let mut answers = Vec::new();
     for (body, uri) in [(again, uri), (absent, nobody)] {
-        let (status, _, said) = commit(&app, &other, &body).await;
+        let (status, headers, said) = commit(&app, &other, &body).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{said}");
-        answers.push(refusal(&said, &uri));
+        answers.push(refusal(&headers, &said, &uri));
     }
     assert_eq!(answers[0], answers[1]);
 }

@@ -32,6 +32,10 @@ const COMPOSITIONS: usize = 25;
 /// letterhead, 5 for the scan and 1 for an image nobody holds.
 const CEILING: u64 = 20;
 
+/// The same for a caller whose credential reads some templates, where the version
+/// of each document is asked for its template.
+const BOUNDED: u64 = 150;
+
 #[tokio::test]
 async fn the_look_for_a_named_image_reads_one_ehr() {
     let db = testkit::db().await.expect("testkit database");
@@ -73,13 +77,22 @@ async fn the_look_for_a_named_image_reads_one_ehr() {
         .await
         .expect("a connection");
     let (mut report, mut over) = (String::new(), false);
-    for (image, expected) in [("letterhead", COMPOSITIONS), ("scan", 1), ("nothing", 0)] {
+    let asked = [("letterhead", COMPOSITIONS), ("scan", 1), ("nothing", 0)];
+    for ((image, held), every) in asked
+        .into_iter()
+        .flat_map(|one| [(one, true), (one, false)])
+    {
+        // The documents name no template, so a caller who reads one template reads none.
+        let expected = if every { held } else { 0 };
         let (mut buffers, mut rows) = (0, String::new());
         for _ in 0..3 {
             let explain = format!("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) {NAMING_OBJECTS}");
             let plan: Value = sqlx::query_scalar(sqlx::AssertSqlSafe(explain))
                 .bind(ehr.0)
                 .bind(vec![format!("s3://media/{image}")])
+                .bind(every)
+                .bind(vec!["another".to_owned()])
+                .bind(vec!["^another::.*$".to_owned()])
                 .bind(200_i64)
                 .fetch_one(&mut *conn)
                 .await
@@ -89,8 +102,12 @@ async fn the_look_for_a_named_image_reads_one_ehr() {
             buffers = read("Shared Hit Blocks") + read("Shared Read Blocks");
             rows = format!("{:.0}", root["Actual Rows"].as_f64().unwrap_or_default());
         }
-        writeln!(report, "{image}: {buffers} buffers, {rows} rows").expect("a line");
-        over |= buffers > CEILING || rows != expected.to_string();
+        writeln!(
+            report,
+            "{image}, every template {every}: {buffers} buffers, {rows} rows"
+        )
+        .expect("a line");
+        over |= buffers > if every { CEILING } else { BOUNDED } || rows != expected.to_string();
     }
     eprintln!("{report}");
     assert!(

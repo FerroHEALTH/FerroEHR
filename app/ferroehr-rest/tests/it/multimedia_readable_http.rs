@@ -14,12 +14,12 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use ferroehr_ext::multimedia::MultimediaEngine;
 use ferroehr_ext::multimedia::blob::{BlobKey, BlobStore};
-use http::StatusCode;
+use http::{HeaderMap, StatusCode};
 use serde_json::Value;
 
 use crate::access_opt_out_http::trail;
 use crate::access_restriction_http::{app_changed, ehr, mark, send};
-use crate::common::{BASE, EXT};
+use crate::common::{self, BASE, EXT};
 use crate::multimedia_named_http::{named, refusal};
 use crate::multimedia_spool_http::{TEMPLATE_ID, THRESHOLD, media, opt_xml, raw, replace_media};
 
@@ -40,8 +40,8 @@ async fn app() -> (testkit::TestDb, sqlx::PgPool, Router, Arc<MultimediaEngine>)
 }
 
 /// The clinician's commit of the template's example with `image` for every
-/// image: the status and the body.
-async fn commit(app: &Router, ehr: &str, image: &Value) -> (StatusCode, String) {
+/// image: the status, the headers and the body.
+async fn commit(app: &Router, ehr: &str, image: &Value) -> (StatusCode, HeaderMap, String) {
     let path =
         format!("{BASE}/definition/template/adl1.4/{TEMPLATE_ID}/example?detail_level=complete");
     let (status, example) = send(app, "GET", &path, "clinician", None, None).await;
@@ -49,8 +49,11 @@ async fn commit(app: &Router, ehr: &str, image: &Value) -> (StatusCode, String) 
     let mut body: Value = serde_json::from_str(&example).expect("a COMPOSITION");
     assert!(replace_media(&mut body, image) > 0, "a DV_MULTIMEDIA");
     let path = format!("{BASE}/ehr/{ehr}/composition");
-    let sent = Some(("application/json", body.to_string()));
-    send(app, "POST", &path, "clinician", None, sent).await
+    let request = common::req("POST", path)
+        .auth(common::basic_credential("clinician"))
+        .prefer_representation()
+        .json(body.to_string());
+    common::send(app, request.build()).await
 }
 
 /// The object id of the stored document `body`.
@@ -65,7 +68,7 @@ async fn an_image_is_named_where_its_writer_may_read_a_document_that_holds_it() 
     let (_db, _pool, app, engine) = app().await;
     let ehr = ehr(&app).await;
     let bytes = raw(THRESHOLD * 2);
-    let (status, said) = commit(&app, &ehr, &media(&STANDARD.encode(&bytes))).await;
+    let (status, _, said) = commit(&app, &ehr, &media(&STANDARD.encode(&bytes))).await;
     assert_eq!(status, StatusCode::CREATED, "{said}");
     let holder = object(&said);
     let uri = engine.store().uri_for(&BlobKey::of(&bytes));
@@ -74,14 +77,14 @@ async fn an_image_is_named_where_its_writer_may_read_a_document_that_holds_it() 
     mark(&app, &ehr, Some(&holder), false).await;
     let mut answers = Vec::new();
     for uri in [&uri, &nobody] {
-        let (status, said) = commit(&app, &ehr, &named(uri)).await;
+        let (status, headers, said) = commit(&app, &ehr, &named(uri)).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{said}");
-        answers.push(refusal(&said, uri));
+        answers.push(refusal(&headers, &said, uri));
     }
     assert_eq!(answers[0], answers[1], "one answer for both");
 
     mark(&app, &ehr, Some(&holder), true).await;
-    let (status, said) = commit(&app, &ehr, &named(&uri)).await;
+    let (status, _, said) = commit(&app, &ehr, &named(&uri)).await;
     assert_eq!(status, StatusCode::CREATED, "{said}");
 }
 
@@ -89,7 +92,8 @@ async fn an_image_is_named_where_its_writer_may_read_a_document_that_holds_it() 
 async fn the_access_log_counts_the_images_an_import_names_without_their_bytes() {
     let (_source_db, _source_pool, source, engine) = app().await;
     let ehr = ehr(&source).await;
-    let (status, said) = commit(&source, &ehr, &media(&STANDARD.encode(raw(THRESHOLD * 2)))).await;
+    let (status, _, said) =
+        commit(&source, &ehr, &media(&STANDARD.encode(raw(THRESHOLD * 2)))).await;
     assert_eq!(status, StatusCode::CREATED, "{said}");
     let path = format!("{EXT}/message/export/{ehr}");
     let (status, exported) = send(&source, "GET", &path, "root", None, None).await;
