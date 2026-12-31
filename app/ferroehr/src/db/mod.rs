@@ -47,6 +47,7 @@ mod retired;
 pub mod server_version;
 mod session;
 pub mod snapshot;
+pub mod unkept;
 mod verifier;
 
 use std::path::PathBuf;

@@ -2544,7 +2544,7 @@ twice the clinical statement timeout, and answers `503` otherwise (a
 longer transaction, an administrative load among them, makes the change
 answer `503`, never a success it could still overtake) (`FerroEhrService::answer_fences`).
 An AQL statement opens with a fixed comment (`aql::exec::READ_MARK`) and runs
-alone on its own connection outside any transaction, writing nothing, so the
+alone on its own connection, writing nothing, so the
 wait passes over a session running one with no transaction id; before it did,
 a party write took as long as the slowest query in flight (#7643). A write
 outside a request (a refill, the lease's key space tending, the PMIR applier, the contact erasure
