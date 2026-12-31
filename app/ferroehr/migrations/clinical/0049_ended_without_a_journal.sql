@@ -18,16 +18,20 @@
 ALTER TABLE withdrawal ADD COLUMN noted_at timestamptz NOT NULL DEFAULT now();
 COMMENT ON COLUMN withdrawal.noted_at IS 'When the newest act on the object was taken up here, so that an operator learns since when one waits for its line. Our own design (#8660).';
 
--- A second argument says that the act ends something: it is noted and never refused.
+-- A second argument names the column that says when the row ended. The act that sets it
+-- is noted and never refused.
 CREATE OR REPLACE FUNCTION withdrawal_noted() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path = clinical, pg_catalog
     AS $$
+DECLARE
+    ends boolean := TG_NARGS > 1 AND TG_OP = 'UPDATE'
+        AND to_jsonb(OLD) ->> TG_ARGV[1] IS NULL AND to_jsonb(NEW) ->> TG_ARGV[1] IS NOT NULL;
 BEGIN
     INSERT INTO withdrawal_note (object_id)
     SELECT COALESCE((to_jsonb(NEW) ->> TG_ARGV[0])::uuid,
                     '00000000-0000-0000-0000-000000000000')
-      FROM withdrawal_head h WHERE h.kept AND (TG_NARGS > 1 OR NOT h.refusing);
+      FROM withdrawal_head h WHERE h.kept AND (ends OR NOT h.refusing);
     IF NOT FOUND AND (SELECT h.kept FROM withdrawal_head h) THEN
         RAISE EXCEPTION 'the journal of withdrawals cannot be written, so nothing was changed'
             USING ERRCODE = 'FE361';
@@ -38,20 +42,9 @@ $$;
 COMMENT ON FUNCTION withdrawal_noted() IS 'Notes in withdrawal_note the EHR an act was about; while the journal cannot be written it refuses the act, but not one that ends a hold or a restriction. Our own design (#8361, #8664).';
 
 DROP TRIGGER restriction_withdrawn ON restriction;
-CREATE TRIGGER restriction_placed AFTER INSERT ON restriction
-    FOR EACH ROW EXECUTE FUNCTION withdrawal_noted('ehr_id');
-CREATE TRIGGER restriction_lifted AFTER UPDATE ON restriction
-    FOR EACH ROW WHEN (OLD.lifted_at IS NULL AND NEW.lifted_at IS NOT NULL)
-    EXECUTE FUNCTION withdrawal_noted('ehr_id', 'ends');
-CREATE TRIGGER restriction_changed AFTER UPDATE ON restriction
-    FOR EACH ROW WHEN (NOT (OLD.lifted_at IS NULL AND NEW.lifted_at IS NOT NULL))
-    EXECUTE FUNCTION withdrawal_noted('ehr_id');
-
+CREATE TRIGGER restriction_withdrawn AFTER INSERT OR UPDATE OF lifted_at ON restriction
+    FOR EACH ROW EXECUTE FUNCTION withdrawal_noted('ehr_id', 'lifted_at');
 DROP TRIGGER access_delay_released ON access_delay;
 CREATE TRIGGER access_delay_released AFTER UPDATE OF released_at ON access_delay
-    FOR EACH ROW WHEN (OLD.released_at IS NULL AND NEW.released_at IS NOT NULL)
-    EXECUTE FUNCTION withdrawal_noted('ehr_id', 'ends');
-CREATE TRIGGER access_delay_changed AFTER UPDATE OF released_at ON access_delay
-    FOR EACH ROW WHEN (OLD.released_at IS NOT NULL
-        AND OLD.released_at IS DISTINCT FROM NEW.released_at)
-    EXECUTE FUNCTION withdrawal_noted('ehr_id');
+    FOR EACH ROW WHEN (OLD.released_at IS DISTINCT FROM NEW.released_at)
+    EXECUTE FUNCTION withdrawal_noted('ehr_id', 'released_at');

@@ -438,10 +438,16 @@ impl Journal {
             let (open, digest) = self
                 .open_part(*number)?
                 .ok_or_else(|| damaged("it is missing"))?;
-            if lines
-                .last()
-                .is_some_and(|line| line.digest != open.previous)
+            if let Some(line) = lines.last()
+                && line.digest != open.previous
             {
+                let before = line.open.number;
+                let files = self.files()?;
+                let mut contents = files.iter().filter(|(_, open, _)| !open);
+                // A line whose content stands under another digest was changed itself.
+                if line.sealed.is_none() && contents.any(|(number, ..)| *number == before) {
+                    return Err(self.damaged(before, "its content was not written with it"));
+                }
                 return Err(damaged("it does not follow the line before it"));
             }
             let sealed = self.sealed_part(*number)?;

@@ -374,6 +374,7 @@ async fn a_hold_and_a_restriction_end_while_the_journal_cannot_be_written() {
     let (ehr, vo) = record(&app, &pool).await;
     let person = patient(&ehr);
     let held = json!({ "ehr_id": ehr, "vo_id": vo });
+    let hold = json!({ "ehr_id": ehr, "vo_id": vo, "note": "to discuss" });
     let restriction = json!({ "ehr_id": ehr, "ground": "gdpr-18-1-a" });
     let (status, answer) = admin(&app, "restriction", &restriction).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{answer}");
@@ -399,7 +400,7 @@ async fn a_hold_and_a_restriction_end_while_the_journal_cannot_be_written() {
     .expect("a count");
     assert_eq!(noted, 2, "the line of each follows");
 
-    for (path, body) in [("access-delay", &held), ("restriction", &restriction)] {
+    for (path, body) in [("access-delay", &hold), ("restriction", &restriction)] {
         let (status, answer) = admin(&app, path, body).await;
         assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{path}: {answer}");
         assert!(answer.contains("NOT in force"), "{path}: {answer}");
