@@ -690,6 +690,15 @@ hospital admits its own staff". Its capability names the issuer by
 - `admit_assurance`: the lowest `[authz.assurance]` level an admitted login
   carries.
 
+A professional is created at the first login only by a grant that names who
+they are: by a group, a role or an identity provider that professionals alone
+have. An assurance level says how surely somebody was identified and not what
+they are. A grant that declares it alone creates only a login whose `fhirUser`
+names a `Practitioner` or a `PractitionerRole`. A `fhirUser` that names a
+`Person`, a `Patient` or a `RelatedPerson` creates nobody under any grant. The
+start logs a `warn` for each grant that declares a level alone, with the element
+to add.
+
 A login is admitted when it meets every condition the grant declares; each
 list admits any one of its values. Several grants in force admit a login
 when any one of them does. A grant names at least one `login_issuer` and
@@ -699,7 +708,8 @@ without a condition is refused with `422`, as is an element whose value
 does not read. `[authz.grants] allowed` must list `create_at_login`, which
 the default does not.
 
-The provider admits the logins of its Microsoft Entra tenant from members of
+The group, the role or the identity provider of a grant must be one that professionals
+alone have: FerroEHR takes each login that has it for one. The provider admits the logins of its Microsoft Entra tenant from members of
 one group at assurance substantial or above, from 1 December 2026,
 `POST /demographic/role`:
 
