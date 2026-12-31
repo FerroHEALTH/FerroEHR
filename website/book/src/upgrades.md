@@ -1285,11 +1285,11 @@ your release runs FerroBRIDGE or FerroPIX with real data, take the order of
 | 1 | FerroEHR | 6.0.0-rc19 or later, with every FerroBRIDGE stopped |
 | 2 | FerroTERM | 0.8.6 |
 | 3 | FerroBRIDGE | 0.0.50, with every earlier one stopped |
-| 4 | FerroPIX | 0.0.78, with every earlier one stopped |
+| 4 | FerroPIX | 0.0.79, with every earlier one stopped |
 
 From 0.0.74 on, FerroPIX can answer two pseudonyms for a merged patient. FerroBRIDGE up to
 0.0.43 and FerroEHR up to 6.0.0-rc16 then do not find that patient. No FerroPIX
-of an earlier version may run once 0.0.78 has started. From 0.0.74 or earlier its first start
+of an earlier version may run once 0.0.79 has started. From 0.0.74 or earlier its first start
 rewrites the matching fields of every record, which an earlier one cannot read. A
 migration container does that before the server starts, and takes longer on a large store.
 
@@ -1308,14 +1308,36 @@ period sent before. This does not concern your own patient numbers in a `local` 
   [FerroPIX's upgrade page](https://ferropix.eu/docs/operate/upgrades.html) lists the numbers that end.
   An earlier store holds no last day, so ask the source, and run the query after the update.
 
-**FerroPIX 0.0.78 refuses more messages than 0.0.77,** all under a number of an authoritative
-domain. A message with both another given name and another birth date is refused, and so is
+**FerroPIX 0.0.79 lets a message about another person wait for a data steward.** Under your own
+numbers, those of a `local` domain, 0.0.78 wrote such a message over the patient who has the
+number. 0.0.79 keeps it until somebody answers **Same patient?** in FerroPIX's console, and
+until then the number shows the first patient. So arrange this before you update:
+
+- **Name the data steward,** and who answers at night and at the weekend. Without one, stay on
+  0.0.78 and do what [its page](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.78)
+  asks for the change of the year.
+- **Upgrade FerroPIX's console with the server.** This chart
+  leaves it off: its values are those of [FerroPIX's chart](https://ferropix.eu/docs/operate/helm-chart.html).
+- **Set an alarm** on `ferropix_questions_deaths` above 0, on `ferropix_questions_open` and on
+  `ferropix_questions_oldest_age_seconds`.
+- **Have your interface engine report an `AA` with the ERR code `207`.** Its message is kept
+  and not yet in the index. The engine does not send it again.
+- **Let one person answer in FerroPIX and in FerroBRIDGE, in FerroPIX first.** FerroBRIDGE asks
+  its own operator about such a message and does not know the answer given in FerroPIX.
+  "Same patient" there on a result that waits, before "one patient" in FerroPIX, files the result
+  in the record of the first patient, also when it is of the second (read in the code of
+  0.0.50, not tried).
+
+[FerroPIX's upgrade page](https://ferropix.eu/docs/operate/upgrades.html) has each case, and a
+query that counts how many questions to expect.
+
+**Under a number of an authoritative domain FerroPIX refuses more messages than 0.0.77.** Since
+0.0.78 a message with both another given name and another birth date is refused, and so is
 a change of a patient whose number another patient had before, or that was removed once, when it
-does not state the first day held. The source then sends two messages.
-[Its release page](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.78) has the cases, two
-queries to run before the update, and what stays open. **Under your own numbers in a `local`
-domain a message about another person is still written over the patient who has the number,**
-with a warning alone (FerroHEALTH/FerroPIX#1428): never give a used number to another person.
+does not state the first day held. The source then sends two messages. 0.0.79 also refuses a
+death with one difference, and nobody in FerroPIX is told: have somebody read the refused
+messages each day. [Its release page](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.79)
+has the cases and what stays open.
 
 FerroBRIDGE 0.0.50 does not run beside an earlier one either: the old replica
 cannot read what the new one keeps of a letter, an allergy or a laboratory result. Kubernetes starts the new pod before it stops
@@ -1415,8 +1437,9 @@ out: an interface engine that takes any `ERR` segment for a refusal has to read 
 A number that was given to another patient before 0.0.77 is not protected from a late message
 about the first one: FerroPIX's upgrade page has the queries that find such patients. The release
 pages of [0.0.76](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.76),
-[0.0.77](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.77) and
-[0.0.78](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.78) have the rest,
+[0.0.77](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.77),
+[0.0.78](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.78) and
+[0.0.79](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.79) have the rest,
 with the faults they know of.
 
 What FerroBRIDGE asks of its own configuration stands on the release pages of
