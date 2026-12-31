@@ -13,6 +13,8 @@ use std::ffi::OsString;
 use std::num::NonZeroU8;
 use std::process::ExitCode;
 
+use ferroehr::db::DbError;
+use ferroehr::db::session_kept::SessionError;
 use ferrohealth_server::run::{EXIT_CONFIG, Failure, Run};
 
 use crate::Cli;
@@ -61,7 +63,7 @@ pub async fn run(cli: Cli) -> Result<ExitCode, Failure> {
 
 /// The failure `error` ends the process with: [`EXIT_CONFIG`] when its cause
 /// chain holds a refusal of the configuration, [`EXIT_MIGRATION_BLOCKED`] when
-/// it holds a migration that could not have its lock, [`EXIT_IMAGES_MISSING`] when it
+/// it holds a migration that could not have its lock or its turn, [`EXIT_IMAGES_MISSING`] when it
 /// says that images are gone, 1 otherwise.
 fn failure(error: anyhow::Error) -> Failure {
     let refused = error.chain().any(refuses_configuration);
@@ -80,21 +82,26 @@ fn failure(error: anyhow::Error) -> Failure {
 }
 
 /// Whether `cause` is a refusal of the configuration: the loader's, the
-/// semantic validation's, the `[auth]` rules', the SCIM endpoint's check or the
-/// deployment profile's.
+/// semantic validation's, the `[auth]` rules', the SCIM endpoint's check, the
+/// deployment profile's, or a database address whose connections do not keep
+/// their session settings.
 fn refuses_configuration(cause: &(dyn Error + 'static)) -> bool {
     cause.is::<ferroehr::config::loader::ConfigErrors>()
         || cause.is::<ferroehr::config::loader::ConfigError>()
         || cause.is::<ferroehr::config::auth::AuthConfigError>()
         || cause.is::<ferroehr_rest::scim::endpoint::EndpointError>()
         || cause.is::<crate::config_check::DeploymentRefused>()
+        || matches!(
+            cause.downcast_ref(),
+            Some(DbError::Session(SessionError::NotKept { .. }))
+        )
 }
 
-/// Whether `cause` is a schema migration that could not have its lock.
+/// Whether `cause` is a schema migration that could not have its lock or its turn.
 fn blocked_migration(cause: &(dyn Error + 'static)) -> bool {
     matches!(
         cause.downcast_ref(),
-        Some(ferroehr::db::DbError::MigrationBlocked { .. })
+        Some(DbError::MigrationBlocked { .. } | DbError::TurnHeld(_))
     )
 }
 
@@ -118,7 +125,7 @@ mod tests {
     /// other failure by its status, 75.
     #[test]
     fn a_blocked_migration_exits_75() {
-        let blocked = ferroehr::db::DbError::MigrationBlocked {
+        let blocked = DbError::MigrationBlocked {
             migration: "clinical/0032".to_owned(),
             waited: ferroehr::db::lock_wait::Waited(None),
             source: sqlx::migrate::MigrateError::Dirty(32),
@@ -126,5 +133,31 @@ mod tests {
         let error = anyhow::Error::new(blocked).context("preparing the database schema");
         assert_eq!(failure(error).code().get(), 75);
         assert_eq!(failure(anyhow::anyhow!("another failure")).code().get(), 1);
+    }
+
+    /// A preparation whose turn did not come is a failure a later start may not meet.
+    #[test]
+    fn a_turn_that_did_not_come_exits_75() {
+        let held = DbError::from(ferroehr::db::preparation_turn::TurnHeld {
+            holder: Some(7),
+            waited: ferroehr::db::preparation_turn::TURN,
+        });
+        let error = anyhow::Error::new(held).context("applying migrations");
+        assert_eq!(failure(error).code().get(), 75);
+    }
+
+    /// A database address that cannot serve is a configuration to change, and one
+    /// that did not answer is a failure to try again.
+    #[test]
+    fn a_connection_that_loses_its_settings_exits_78() {
+        let key = || "[database] url".to_owned();
+        let refused = DbError::from(SessionError::NotKept { key: key() });
+        let error = anyhow::Error::new(refused).context("preparing the database schema");
+        assert_eq!(failure(error).code().get(), 78);
+        let silent = DbError::from(SessionError::Unanswered {
+            key: key(),
+            limit: std::time::Duration::from_secs(30),
+        });
+        assert_eq!(failure(anyhow::Error::new(silent)).code().get(), 1);
     }
 }

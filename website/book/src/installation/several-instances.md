@@ -147,9 +147,16 @@ session once, when it opens a connection, and relies on them in every
 statement after. Give each server connection to one client for its whole
 session: connect to PostgreSQL directly, or through a pooler in session mode
 (PgBouncer's `pool_mode = session`). Transaction mode and statement mode do
-not keep the settings of a session, and FerroEHR does not run through them:
-the server checks this when it starts and refuses with the domain and this
-page.
+not keep the settings of a session, and FerroEHR does not run through them.
+
+The server checks every `url` and `migrate_url` when it starts, and `ferroehr
+db migrate` checks the addresses it prepares the schema on, both before the
+first migration. `ferroehr db verify` makes the check of the server and writes
+nothing. An address that does not keep its settings ends the command with exit
+status `78`, its configuration key and this page. The check holds up to six
+connections for each address, two at least, and closes them again.
+`listen_url` is not checked: point it at the primary or at a pooler in session
+mode.
 
 In session mode a server connection is taken for as long as FerroEHR holds
 its own, and its pools stay open. The pooler therefore saves no PostgreSQL

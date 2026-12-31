@@ -292,18 +292,21 @@ fn load_licence(
     ))
 }
 
-/// `ferroehr db verify`: the recorded schema state, then the pseudonymisation
-/// boundary.
+/// `ferroehr db verify`: that the connections keep their session settings, the
+/// recorded schema state, then the pseudonymisation boundary.
 ///
 /// The isolation check runs on the runtime pools, since it measures what the
 /// serving credentials reach.
 ///
 /// # Errors
-/// A schema divergence, an unreadable migration set, a breached domain
+/// Connections that lose their session settings, a schema divergence, an unreadable migration set, a breached domain
 /// boundary, or a connection failure.
 pub(crate) async fn verify_schema_and_isolation(
     config: &ferroehr::config::FerroEhrConfig,
 ) -> anyhow::Result<()> {
+    db::session_kept::check(&config.database)
+        .await
+        .context("checking the database connections")?;
     db::verify_schema(&config.database)
         .await
         .map_err(|error| anyhow::Error::new(error).context("verifying the schema"))?;

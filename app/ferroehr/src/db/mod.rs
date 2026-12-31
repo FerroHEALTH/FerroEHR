@@ -43,10 +43,11 @@ pub mod lock_wait;
 pub mod parent_statistics;
 pub mod pool;
 pub mod pool_name;
+pub mod preparation_turn;
 mod retired;
 pub mod server_version;
 mod session;
-mod session_kept;
+pub mod session_kept;
 pub mod snapshot;
 pub mod unkept;
 mod verifier;
@@ -354,17 +355,14 @@ pub enum DbError {
         required: i32,
     },
 
-    /// A domain's connections do not keep what their session sets, which every
-    /// statement reads its schema and its time limit from.
-    #[error(
-        "the {domain} database is reached over connections that do not keep their session \
-         settings, which FerroEHR needs: connect to PostgreSQL directly or through a pooler in \
-         session mode (https://ferroehr.eu/docs/latest/installation/several-instances.html)"
-    )]
-    SessionNotKept {
-        /// The domain whose pool reached the server.
-        domain: Domain,
-    },
+    /// The connections of an address do not keep their session settings, or
+    /// could not be checked.
+    #[error(transparent)]
+    Session(#[from] session_kept::SessionError),
+
+    /// Another session prepares the database and does not end.
+    #[error(transparent)]
+    TurnHeld(#[from] preparation_turn::TurnHeld),
 
     /// The database was made by a version before 6, whose migration sets this
     /// build does not carry.
@@ -975,14 +973,24 @@ async fn preparation_plan(settings: &DbConfig) -> Result<Vec<PreparationGroup>, 
 ///
 /// # Errors
 ///
+/// [`DbError::Session`], before the first statement of the preparation, when the
+/// connections it runs on do not keep their session settings,
 /// [`DbError::DomainMigratorElsewhere`] when a domain's migration credential
-/// and its runtime DSN reach different databases, [`DbError::Sqlx`] when a DSN
+/// and its runtime DSN reach different databases, [`DbError::TurnHeld`] when another
+/// session prepares the database and does not end, [`DbError::Sqlx`] when a DSN
 /// does not parse, a connection fails, or a bootstrap statement is refused (a
 /// credential without `CREATE` on the database or on a schema), and
 /// [`DbError::Migrate`] when a migration fails to apply or an already-applied
 /// one fails checksum validation.
 pub async fn apply_schema(settings: &DbConfig) -> Result<(), DbError> {
-    for group in preparation_plan(settings).await? {
+    let plan = preparation_plan(settings).await?;
+    session_kept::verify(settings, session_kept::preparing(settings, &plan)).await?;
+    apply_plan(plan).await
+}
+
+/// Applies the embedded migrations in each database of `plan`.
+async fn apply_plan(plan: Vec<PreparationGroup>) -> Result<(), DbError> {
+    for group in plan {
         let options: PgConnectOptions = group.dsn.parse()?;
         let mut conn = migration_connection(&group.dsn).await?;
         let outcome = apply_migrations(&mut conn, &options, &group.domains).await;
@@ -1169,18 +1177,18 @@ async fn close_quietly(conn: PgConnection) {
 /// when the check itself cannot run. In both modes, first
 /// [`DbError::UnsupportedServer`] when a domain's server is older than
 /// [`server_version::MINIMUM`], then
-/// [`DbError::SessionNotKept`] when its connections do not keep their session
-/// settings, and last whatever
-/// [`verify_domain_isolation`] returns.
+/// [`DbError::Session`] when the connections of an address do not keep their
+/// session settings, and last whatever [`verify_domain_isolation`] returns.
 pub async fn prepare(
     settings: &DbConfig,
     pools: &DomainPools,
     profile: DeploymentProfile,
 ) -> Result<(), DbError> {
     server_version::verify(pools).await?;
-    session_kept::verify(pools).await?;
+    let plan = preparation_plan(settings).await?;
+    session_kept::verify_planned(settings, &plan).await?;
     match settings.migrations {
-        MigrationMode::Apply => apply_schema(settings).await?,
+        MigrationMode::Apply => apply_plan(plan).await?,
         MigrationMode::Verify => {
             tracing::info!(
                 "[database] migrations is `verify`: this server issues no DDL and requires an \
@@ -1572,16 +1580,6 @@ async fn verify_set(
     Ok(())
 }
 
-/// Asks for the session advisory lock the whole preparation of one database
-/// holds.
-///
-/// It is asked for again and again and never waited for: a statement that waits
-/// holds a snapshot, a concurrent index build waits for every older snapshot, and
-/// the two replicas would stand in a deadlock (PostgreSQL 18, "Building Indexes
-/// Concurrently").
-const PREPARATION_LOCK: &str =
-    "SELECT pg_try_advisory_lock(hashtext('ferroehr:schema-preparation'))";
-
 /// Runs the bootstrap, the `ext` set and each named set on one dedicated
 /// connection.
 ///
@@ -1591,11 +1589,9 @@ const PREPARATION_LOCK: &str =
 /// `RESTRICT` (<https://www.postgresql.org/docs/18/sql-dropschema.html>), so
 /// one that came to hold anything stays and the failure is reported.
 ///
-/// The whole sequence holds one session advisory lock
-/// (<https://www.postgresql.org/docs/18/explicit-locking.html#ADVISORY-LOCKS>),
-/// so replicas that boot together prepare one at a time and the later ones
-/// find every set applied. The lock ends with the session, and both callers
-/// close the connection afterwards, so an early return releases it too.
+/// The whole sequence holds one session advisory lock ([`preparation_turn`]). It
+/// ends with the session, and both callers close the connection afterwards, so an
+/// early return releases it too.
 async fn apply_migrations(
     conn: &mut PgConnection,
     options: &PgConnectOptions,
@@ -1607,12 +1603,7 @@ async fn apply_migrations(
         .await?;
     // NOTE: our own design (#6744): two sessions running `CREATE SCHEMA IF NOT EXISTS`
     // at once collide on `pg_namespace_nspname_index`, before sqlx's own migration lock.
-    while !sqlx::query_scalar::<_, bool>(PREPARATION_LOCK)
-        .fetch_one(&mut *conn)
-        .await?
-    {
-        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
-    }
+    preparation_turn::take(&mut *conn, preparation_turn::TURN).await?;
     if server_version::FindOrStore::of(conn) == server_version::FindOrStore::InsertThenRead {
         // NOTE: PostgreSQL 18 docs, check_function_bodies: audit 0001 and 0011 write PL/pgSQL
         // bodies with ON CONFLICT DO SELECT, which 18 cannot parse; audit 0012 replaces them.
