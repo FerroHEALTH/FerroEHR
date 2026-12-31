@@ -40,12 +40,12 @@ impl Drop for Place {
     }
 }
 
-fn journal(place: &Path) -> Arc<Journal> {
+pub(crate) fn journal(place: &Path) -> Arc<Journal> {
     Arc::new(Journal::open(place, "clinical", KEY).expect("the journal opens"))
 }
 
 /// Erases an EHR with the statement the server deletes one with.
-async fn erase(pool: &PgPool) -> Result<Uuid, StorageError> {
+pub(crate) async fn erase(pool: &PgPool) -> Result<Uuid, StorageError> {
     erase_as(pool, EhrId(Uuid::now_v7())).await
 }
 
@@ -85,7 +85,7 @@ pub(crate) async fn head(pool: &PgPool) -> (i64, String) {
 }
 
 /// A store whose journal began in `place`.
-async fn begun(pool: &PgPool, place: &Path) -> Store {
+pub(crate) async fn begun(pool: &PgPool, place: &Path) -> Store {
     let store = Store::new(pool.clone(), journal(place), Arc::default());
     store.begin().await.expect("a start");
     if standing(&store).await == Standing::NotBegun {
