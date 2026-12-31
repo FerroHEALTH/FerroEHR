@@ -118,9 +118,12 @@ impl Watched {
                 }
             }
         }
-        self.behind.send_replace(behind);
+        let before = self.behind.send_replace(behind);
         if behind.is_some() {
             return None;
+        }
+        if before.is_some() {
+            count(&self.stores).await;
         }
         if self.verified.elapsed() >= VERIFIED
             && let Some(whole) = self.whole().await
