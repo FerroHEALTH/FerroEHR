@@ -81,7 +81,7 @@ test('every page of a record whose patient has another one in doubt says so', as
         await page.goto(`/patients/${IN_DOUBT_EHR}${list}`);
         await expect(page.getByRole('heading', { level: 1, name: 'Robin Doubt' })).toBeVisible();
         await expect(page.getByText(/^Some documents here can be another patient's \(known since /)).toBeVisible();
-        await expect(page.getByText(/^Documents here can be another patient's, and /)).toBeVisible();
+        await expect(page.getByText(/^That can be new documents as well as older ones, /)).toBeVisible();
         if (list === '') await capture(page, 'record-in-doubt');
     }
 });

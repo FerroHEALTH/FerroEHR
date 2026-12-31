@@ -276,6 +276,8 @@ impl FerroEhrService {
         let served_rows = u64::try_from(result.rows.len()).unwrap_or(u64::MAX);
         let served_ehrs = Box::pin(self.served_ehr_list(&result, request)).await?;
         let ehrs_unnamed = result.ehrs_unnamed;
+        let rows_name_no_record =
+            ir.selects_constants() || (ir.aggregates() && result.served_ehrs.is_empty());
         let served = result.served_objects.take().unwrap_or_default();
         let served_origins = result.served_origins.clone();
         let origin_count = result.origin_count;
@@ -284,6 +286,7 @@ impl FerroEhrService {
         outcome.served_ehrs = served_ehrs;
         outcome.served_rows = served_rows;
         outcome.may_leave_out = ehr_access.may_leave_out();
+        outcome.rows_name_no_record = rows_name_no_record;
         outcome.served_origins = served_origins;
         outcome.origin_count = origin_count;
         outcome.accessed = Some(accessed);

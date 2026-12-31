@@ -128,10 +128,10 @@ guarded_handler! {
                                  `undone-merge=<instant>`: a merge of this patient \
                                  with another was undone, and nobody has decided yet \
                                  whose the documents written meanwhile are. \
-                                 `record-in-doubt=<date>`: nobody knows yet whose \
-                                 some documents are, so documents here can be \
-                                 another patient's and documents of this patient \
-                                 can be missing. They are separated by `, `; \
+                                 `record-in-doubt=<date>`: some documents here, \
+                                 new ones as well as older ones, can be another \
+                                 patient's, and documents of this patient can be \
+                                 missing. They are separated by `, `; \
                                  absent when none holds."),
                  ("Link" = String,
                   description = "One `<{base}/ehr/{ehr_id}>; rel=\"related\"` (RFC \
@@ -289,10 +289,10 @@ guarded_handler! {
                                  `undone-merge=<instant>`: a merge of this patient \
                                  with another was undone, and nobody has decided yet \
                                  whose the documents written meanwhile are. \
-                                 `record-in-doubt=<date>`: nobody knows yet whose \
-                                 some documents are, so documents here can be \
-                                 another patient's and documents of this patient \
-                                 can be missing. They are separated by `, `; \
+                                 `record-in-doubt=<date>`: some documents here, \
+                                 new ones as well as older ones, can be another \
+                                 patient's, and documents of this patient can be \
+                                 missing. They are separated by `, `; \
                                  absent when none holds."),
              ),
              example = json!(examples::ehr())),
@@ -529,10 +529,10 @@ guarded_handler! {
                                  `undone-merge=<instant>`: a merge of this patient \
                                  with another was undone, and nobody has decided yet \
                                  whose the documents written meanwhile are. \
-                                 `record-in-doubt=<date>`: nobody knows yet whose \
-                                 some documents are, so documents here can be \
-                                 another patient's and documents of this patient \
-                                 can be missing. `image-missing=<count>` counts, on a read with \
+                                 `record-in-doubt=<date>`: some documents here, \
+                                 new ones as well as older ones, can be another \
+                                 patient's, and documents of this patient can be \
+                                 missing. `image-missing=<count>` counts, on a read with \
                                  `expand_multimedia=true`, the images the object \
                                  store has lost. All are separated by `, `; \
                                  absent when none holds."),
@@ -1156,8 +1156,8 @@ guarded_handler! {
                                     commit accepted and tells its client of, each kind \
                                     with its count, such as `not-checked=2` for \
                                     codes nobody could check, and \
-                                    `record-in-doubt=<date>` for a record of which \
-                                    nobody knows yet whose some documents are; \
+                                    `record-in-doubt=<date>` for a record in which \
+                                    some documents can be another patient's; \
                                     absent when there is none."),
                     ("Link" = String,
                      description = "OUR EXTENSION: one link per version with \
@@ -1581,8 +1581,8 @@ guarded_handler! {
                                     commit accepted and tells its client of, each kind \
                                     with its count, such as `not-checked=2` for \
                                     codes nobody could check, and \
-                                    `record-in-doubt=<date>` for a record of which \
-                                    nobody knows yet whose some documents are; \
+                                    `record-in-doubt=<date>` for a record in which \
+                                    some documents can be another patient's; \
                                     absent when there is none."),
                     ("Link" = String,
                      description = "OUR EXTENSION: one link per version with \
@@ -1651,8 +1651,8 @@ guarded_handler! {
                                  commit accepted and tells its client of, each kind \
                                  with its count, such as `not-checked=2` for \
                                  codes nobody could check, and \
-                                 `record-in-doubt=<date>` for a record of which \
-                                 nobody knows yet whose some documents are; \
+                                 `record-in-doubt=<date>` for a record in which \
+                                 some documents can be another patient's; \
                                  absent when there is none."),
                  ("Link" = String,
                   description = "OUR EXTENSION: one link per version with \
@@ -3320,8 +3320,8 @@ guarded_handler! {
                                     commit accepted and tells its client of, each kind \
                                     with its count, such as `not-checked=2` for \
                                     codes nobody could check, and \
-                                    `record-in-doubt=<date>` for a record of which \
-                                    nobody knows yet whose some documents are; \
+                                    `record-in-doubt=<date>` for a record in which \
+                                    some documents can be another patient's; \
                                     absent when there is none."),
                     ("covers-nothing" = String,
                      description = "OUR EXTENSION: the directives of the EHR_ACCESS \

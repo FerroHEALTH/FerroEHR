@@ -105,10 +105,9 @@ pub(crate) async fn serve(
         }
         Err(error) => return Err(error),
     };
-    // NOTE: our own design (#8857), an empty answer would read as a record that holds nothing,
-    // while the caller held no record by a number of more than one patient.
-    let says_nothing =
-        outcome.served_rows == 0 && outcome.may_leave_out && outcome.log_read.is_none();
+    // NOTE: our own design (#8857), an empty answer, a count of 0 or a constant would read as a
+    // record that holds nothing, while the caller held none by a number of more than one patient.
+    let says_nothing = outcome.may_hide_a_record() && outcome.log_read.is_none();
     if says_nothing && attested::shares_its_number() {
         let refused = RestError::from(ApiError::Forbidden(attested::SHARED_NUMBER.to_owned()));
         return Ok(refused_naming_its_ehr(

@@ -750,14 +750,19 @@ typing error at one source. FerroEHR then applies the message without that numbe
 - **A caller who has the number and nothing else gets no record by it**: a MyHealth@EU
   [contact point](../identity-providers.md#the-myhealtheu-contact-point-route) and a
   credential that attests care under an agreement of `attested_care`. They cannot check
-  whose record it is. The refusal says why, also in place of an empty query result where
-  their access rests on care, and it holds for the partner of the first patient too. A carer with a stored relation, an access
-  with a justification such as an emergency, and the patients themselves reach the record as
-  before.
+  whose record it is. The refusal says why, and it holds for the partner of the first
+  patient too. A carer with a stored relation, an access with a justification such as an
+  emergency, and the patients themselves reach the record as before.
+- **A query of such a caller that finds nothing is refused with the same reason**, because
+  an empty answer reads as "nothing is recorded". That holds for no rows, for an aggregate
+  that read no record, such as a `COUNT` of 0, and for rows of constants alone. It is refused
+  wherever the access policy could have left something out, so a carer with a stored
+  relation who also attests this number can be refused where the record is truly empty.
 - A number neither patient had here opens nobody's record while both have a `PERSON`. When
   one of them has none, it opens the other one's record, with the notice. There is no
   notice when the Registry stated it for the one without a `PERSON` before the other one
-  got it: FerroEHR keeps no number of a patient it has no `PERSON` of.
+  got it: FerroEHR keeps no number of a patient without a `PERSON` while nobody else has
+  it.
 - When the patient who has it is merged into another one, the survivor keeps it, with the
   notice.
 

@@ -449,10 +449,14 @@ async fn an_attestation_by_a_number_of_two_patients_admits_nothing_and_says_so()
     assert_eq!(read(&app, &target, &attested).await, StatusCode::OK);
 }
 
-/// The answer to an attested caller's query for the documents of the EHR of [`PATIENT`],
-/// which holds none, under `policy` over the agreement `ROLE` it names; `shared` when the
-/// patient index states the number for two others as well.
-async fn empty_query(policy: fn(Value) -> Value, shared: bool) -> (StatusCode, String) {
+/// The answers to an attested caller's `queries` in the EHR of [`PATIENT`], which holds no
+/// document, under `policy` over the agreement `ROLE` it names; `shared` when the patient
+/// index states the number for two others as well.
+async fn queried(
+    policy: fn(Value) -> Value,
+    shared: bool,
+    queries: &[&str],
+) -> Vec<(StatusCode, String)> {
     const QUERY: &str = "patient/aql-*.s";
     let terms = agreement().also("read_scope", QUERY);
     let (_db, pool, svc, app) = Box::pin(serve_under(false, None, terms)).await;
@@ -464,39 +468,124 @@ async fn empty_query(policy: fn(Value) -> Value, shared: bool) -> (StatusCode, S
     }
     let mut claims = claims_in_role(&target, Some(PATIENT), 600, None);
     claims["scope"] = json!(format!("{READ} {QUERY}"));
-    let request = common::req("POST", format!("{BASE}/query/aql"))
-        .auth(&common::bearer(&claims))
-        .accept("application/json")
-        .header("openehr-ehr-id", &target)
-        .json(json!({ "q": "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c" }).to_string());
-    let (status, body) = common::send_body(&app, request.build()).await;
-    assert!(!body.contains(PATIENT), "no number in it: {body}");
-    (status, body)
+    let credential = common::bearer(&claims);
+    let mut answers = Vec::with_capacity(queries.len());
+    for query in queries {
+        let request = common::req("POST", format!("{BASE}/query/aql"))
+            .auth(&credential)
+            .accept("application/json")
+            .header("openehr-ehr-id", &target)
+            .json(json!({ "q": query }).to_string());
+        let (status, body) = common::send_body(&app, request.build()).await;
+        assert!(!body.contains(PATIENT), "no number in it: {body}");
+        answers.push((status, body));
+    }
+    answers
+}
+
+/// Each of `queries` answers `rows` to a caller whose number is one patient's, and is
+/// refused with its reason once it is a number of two (#8857).
+async fn refused_by_a_number_of_two(policy: fn(Value) -> Value, queries: &[(&str, Value)]) {
+    let texts: Vec<&str> = queries.iter().map(|(query, _)| *query).collect();
+    let answers = Box::pin(queried(policy, false, &texts)).await;
+    for ((query, rows), (status, body)) in queries.iter().zip(answers) {
+        assert_eq!(status, StatusCode::OK, "{query}: {body}");
+        let answer: Value = serde_json::from_str(&body).expect("a RESULT_SET");
+        assert_eq!(&answer["rows"], rows, "{query}: nothing is recorded");
+    }
+    let answers = Box::pin(queried(policy, true, &texts)).await;
+    for (query, (status, body)) in texts.iter().zip(answers) {
+        assert_eq!(status, StatusCode::FORBIDDEN, "{query}: {body}");
+        assert!(body.contains(crate::contact_point_http::SHARED), "{body}");
+    }
+}
+
+/// The policy that asks care of the caller for every document.
+fn care_only(named: Value) -> Value {
+    policy(Some(named))
+}
+
+/// The policy that asks care of the caller for the patient summaries alone.
+fn care_for_summaries(named: Value) -> Value {
+    let mut body = policy(Some(named));
+    body["rules"][0]["data"] = json!([{ "_type": "ACCESS_DATA_SCOPE",
+        "templates": ["International Patient Summary"] }]);
+    body
+}
+
+/// The policy that asks no care of the caller.
+fn no_care(named: Value) -> Value {
+    let mut body = policy(Some(named));
+    body.as_object_mut().map(|body| body.remove("rules"));
+    body
 }
 
 /// An empty answer says that nothing is recorded. A caller who holds no record by a number
 /// of two patients is told so instead (#8857).
 #[tokio::test]
 async fn an_empty_query_by_a_number_of_two_patients_is_refused_with_its_reason() {
-    let care_only = |named| policy(Some(named));
-    let (status, body) = Box::pin(empty_query(care_only, false)).await;
-    assert_eq!(status, StatusCode::OK, "nothing is recorded: {body}");
-    let (status, body) = Box::pin(empty_query(care_only, true)).await;
-    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
-    assert!(body.contains(crate::contact_point_http::SHARED), "{body}");
+    let documents = "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c";
+    Box::pin(refused_by_a_number_of_two(
+        care_only,
+        &[(documents, json!([]))],
+    ))
+    .await;
+}
+
+/// An aggregate over nothing answers one row, a 0 or a null, which says that nothing is
+/// recorded as an empty answer does. The caller may read
+/// part of the record, so the query runs (#8857).
+#[tokio::test]
+async fn an_aggregate_over_nothing_by_a_number_of_two_patients_is_refused_with_its_reason() {
+    let queries = [
+        (
+            "SELECT COUNT(c/uid/value) FROM EHR e CONTAINS COMPOSITION c",
+            json!([[0]]),
+        ),
+        (
+            "SELECT COUNT(*) FROM EHR e CONTAINS COMPOSITION c",
+            json!([[0]]),
+        ),
+        (
+            "SELECT MAX(c/context/start_time/value) FROM EHR e CONTAINS COMPOSITION c",
+            json!([[null]]),
+        ),
+    ];
+    Box::pin(refused_by_a_number_of_two(care_for_summaries, &queries)).await;
+}
+
+/// A row of constants names nothing it was read from, so it can say that a record holds no
+/// document while the caller may not read the ones it holds (#8857).
+#[tokio::test]
+async fn a_row_of_constants_by_a_number_of_two_patients_is_refused_with_its_reason() {
+    let none = "SELECT 'none' AS documents FROM EHR e NOT CONTAINS COMPOSITION c";
+    let queries = [(none, json!([["none"]]))];
+    Box::pin(refused_by_a_number_of_two(care_for_summaries, &queries)).await;
+}
+
+/// An aggregate that read the record answers beside a number of two patients: what it read
+/// needed no care of the caller.
+#[tokio::test]
+async fn an_aggregate_that_read_the_record_is_answered_beside_a_number_of_two_patients() {
+    let records = "SELECT COUNT(e/ehr_id/value) FROM EHR e";
+    for (status, body) in Box::pin(queried(care_for_summaries, true, &[records])).await {
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let answer: Value = serde_json::from_str(&body).expect("a RESULT_SET");
+        assert_eq!(answer["rows"], json!([[1]]), "{body}");
+    }
 }
 
 /// Where the policy asks no care of the caller, the number opened nothing for them, and
 /// their empty answer is true.
 #[tokio::test]
 async fn an_empty_query_that_needs_no_care_is_answered_beside_a_number_of_two_patients() {
-    let no_care = |named| {
-        let mut body = policy(Some(named));
-        body.as_object_mut().map(|body| body.remove("rules"));
-        body
-    };
-    let (status, body) = Box::pin(empty_query(no_care, true)).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
+    let queries = [
+        "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c",
+        "SELECT COUNT(c/uid/value) FROM EHR e CONTAINS COMPOSITION c",
+    ];
+    for (status, body) in Box::pin(queried(no_care, true, &queries)).await {
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
 }
 
 /// An attestation under an agreement the policy does not name admits

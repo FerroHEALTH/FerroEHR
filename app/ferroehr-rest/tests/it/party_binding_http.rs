@@ -454,12 +454,13 @@ pub(crate) async fn refusal_rows(
     panic!("fewer than {count} {binding} records were stored");
 }
 
-/// Waits until `count` access records say that the patient's number is one of two.
+/// Waits until the access records of `count` requests say that the patient's number is one
+/// of two; a request can have a record in each log.
 pub(crate) async fn shared_number_rows(pool: &sqlx::PgPool, count: i64) {
     let mut noted = 0;
     for _ in 0..50 {
         noted = sqlx::query_scalar(
-            "SELECT count(*) FROM audit.access_trail \
+            "SELECT count(DISTINCT request_id) FROM audit.access_trail \
              WHERE binding_detail -> 'patient-number' = '[\"shared\"]'::jsonb \
              AND summary IS NULL",
         )
