@@ -4,6 +4,7 @@
 //! A person answers whose a record is when the Registry left its pseudonym out without a word
 //! and never says more (#8847). No openEHR spec governs it: our own design.
 
+use crate::operator_acts::{drained, recording};
 use crate::pmir_doubt::{ASKED, Two};
 use crate::pmir_doubt_record::writes;
 use crate::pmir_doubt_sorted::{DECIDER, document, moves, object, own_record, told};
@@ -121,4 +122,23 @@ async fn an_answer_names_one_of_the_patients() {
         matches!(refused, Err(ServiceError::BadRequest(_))),
         "{refused:?}"
     );
+}
+
+#[tokio::test]
+async fn an_answer_is_in_the_access_log_of_the_record() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (svc, handle) = recording(consumer(&db).await, &pool).await;
+    let two = in_silence(&svc).await;
+    answers(&svc, &two, None).await.expect("answered");
+    drained(svc, handle).await;
+    let named: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit.access_trail \
+          WHERE ehr_id = $1 AND action = 'U' AND resource_id LIKE 'record-in-doubt:%'",
+    )
+    .bind(two.ehr.0.to_string())
+    .fetch_one(&pool)
+    .await
+    .expect("the access trail reads");
+    assert_eq!(named, 1, "the answer, once");
 }
