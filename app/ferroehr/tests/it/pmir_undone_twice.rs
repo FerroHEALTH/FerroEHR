@@ -177,7 +177,11 @@ async fn assert_apart_again(pair: &Pair, by_client: bool, said: (&str, &str)) {
     applied(&svc).await;
 
     let own = [&pair.first, &pair.second].map(Pair::pseudonym);
-    assert_eq!(declared(&db).await, expected(&[&[own[0]], &[own[1]]]));
+    assert_eq!(
+        declared(&db).await,
+        expected(&[&[own[0]], &[own[1]]]),
+        "each has their own alone"
+    );
 }
 
 #[tokio::test]
