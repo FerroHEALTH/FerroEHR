@@ -4,6 +4,41 @@ How to move a running deployment to a new release, and how long a release is sup
 
 <!-- toc -->
 
+- **First in v6.0.0-rc22, and before you go to 6.0.0: name the issuers in each `relay`
+  grant.** A grant with the origin `relay` says which system may store what a person did.
+  It now lists whose numbers count as a professional's. Without the list a sender that
+  names only itself stands in the record as the professional who acted.
+  - **In v6.0.0-rc22** a grant without the list goes on, and the log of each start names
+    its `ROLE`. The health indicator `relay_grants` reads `DEGRADED` until every grant has
+    one, and each act stored under such a grant answers `ferroehr-notices:
+    professional-not-judged=1`.
+  - **In 6.0.0** a grant without the list names nobody: each such act is refused with
+    `403`. An HL7 v2 or FHIR relay then stores nothing. Do the step before you go there.
+
+  These two queries give the issuers your relay named so far. Put its client in the place
+  of `lab-relay`, and send them as a user who may query every record:
+
+  <!-- relay-issuers -->
+  ```text
+  SELECT DISTINCT c/composer/identifiers/issuer AS issuer
+  FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c
+  WHERE v/commit_audit/committer/name = 'lab-relay'
+  ```
+
+  <!-- relay-issuers -->
+  ```text
+  SELECT DISTINCT c/context/participations/performer/identifiers/issuer AS issuer
+  FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c
+  WHERE v/commit_audit/committer/name = 'lab-relay'
+  ```
+
+  Keep those that give numbers to health professionals. Leave out an issuer under which a
+  system names itself: FerroBRIDGE writes such an identifier with the type `device`, and
+  it belongs in the `device_identifier_issuer` of a grant with the origin `device`. After
+  the start of rc22, read the `ROLE`, add one element
+  `professional_identifier_issuer` per issuer to its `relay` capability as in
+  [A system client](policy-examples.md#a-system-client), and `PUT` it back. From then on
+  FerroEHR refuses to store a `relay` grant without one (`422`).
 - **Before you upgrade to v6.0.0-rc21, save your ADL 1.4 sources.** From that release on
   no address answers the source of a stored ADL 1.4 archetype. While the old release still
   runs, `GET {extensions}/definition/archetype/adl1.4` lists them and `GET

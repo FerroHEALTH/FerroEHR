@@ -245,6 +245,7 @@ fn writes(template: &str, validity: Option<Value>) -> Value {
         &[
             named("template", &text(template)),
             named("origin", &operation_code("relay")),
+            named("professional_identifier_issuer", &text("urn:oid:2.999.5")),
         ],
         validity,
     )
@@ -438,6 +439,7 @@ async fn only_a_role_and_capability_valid_today_grant() {
         let mut items = vec![
             named("template", &text(template)),
             named("origin", &operation_code("relay")),
+            named("professional_identifier_issuer", &text("urn:oid:2.999.5")),
         ];
         for (code, at) in [("not_before", before), ("not_after", after)] {
             if let Some(at) = at {
@@ -568,6 +570,7 @@ async fn a_grant_without_the_terms_of_its_operation_is_refused_at_commit() {
                 "name": operation_code("facility"), "items": items })
     };
     let issuer = named("issuer", &text("urn:oid:2.999.1"));
+    let people = named("professional_identifier_issuer", &text("urn:oid:2.999.5"));
     for (items, refusal) in [
         (vec![template.clone()], "needs an origin"),
         (
@@ -579,9 +582,22 @@ async fn a_grant_without_the_terms_of_its_operation_is_refused_at_commit() {
             "needs a device_identifier_issuer",
         ),
         (
+            vec![template.clone(), origin("relay")],
+            "needs a professional_identifier_issuer",
+        ),
+        (
+            vec![
+                origin("relay"),
+                people.clone(),
+                named("device_identifier_issuer", &text("urn:oid:2.999.5")),
+            ],
+            "names one issuer as a device_identifier_issuer and as a",
+        ),
+        (
             vec![
                 template.clone(),
                 origin("relay"),
+                people.clone(),
                 facility(vec![named("identifier", &text("ward-7"))]),
             ],
             "facility cluster",
@@ -590,6 +606,7 @@ async fn a_grant_without_the_terms_of_its_operation_is_refused_at_commit() {
             vec![
                 template.clone(),
                 origin("relay"),
+                people.clone(),
                 facility(vec![
                     issuer.clone(),
                     named("identifier", &text("ward-7")),
@@ -635,6 +652,7 @@ async fn a_grant_without_the_terms_of_its_operation_is_refused_at_commit() {
             template,
             origin("relay"),
             origin("device"),
+            named("professional_identifier_issuer", &text("urn:oid:2.999.5")),
             named("device_identifier_issuer", &text("urn:oid:2.999.9")),
             facility(vec![issuer, named("identifier_prefix", &text("ward-"))]),
         ],

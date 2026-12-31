@@ -35,6 +35,7 @@ K8S_HL7_OPERATOR_SECRET="probe-ferrobridge-operator"
 K8S_HL7_OPERATOR="operator"
 K8S_HL7_FACILITY_ISSUER="urn:oid:2.999.7.2"
 K8S_HL7_FACILITY="EXAMPLE"
+K8S_HL7_PROFESSIONAL_ISSUER="urn:oid:2.999.8"
 K8S_HL7_FORWARD_PORT="${PROBE_K8S_BRIDGE_PORT:-18095}"
 K8S_HL7_PF_PID=""
 
@@ -217,13 +218,14 @@ YAML
 
 # FerroBRIDGE's rights in the CDR: an AGENT that carries its client id and the
 # ROLE it performs, which grants commit_composition as a relay for the one
-# facility (website/book/src/policy-examples.md, A system client).
+# facility and the issuer of the clinicians the messages name (website/book/src/policy-examples.md, A system client).
 k8s_hl7_grant() {
   local party agent="" code
   for party in agent role; do
     jq -n --arg party "$party" --arg agent "$agent" --arg issuer "$K8S_MACHINES_ISSUER" \
       --arg client "$K8S_BRIDGE_CLIENT_ID" --arg facility_issuer "$K8S_HL7_FACILITY_ISSUER" \
-      --arg facility "$K8S_HL7_FACILITY" '
+      --arg facility "$K8S_HL7_FACILITY" \
+      --arg professional_issuer "$K8S_HL7_PROFESSIONAL_ISSUER" '
       def text($v): {_type: "DV_TEXT", value: $v};
       def code($c): {_type: "DV_CODED_TEXT", value: $c, defining_code: {_type: "CODE_PHRASE",
         terminology_id: {_type: "TERMINOLOGY_ID", value: "openehr_access"}, code_string: $c}};
@@ -251,6 +253,7 @@ k8s_hl7_grant() {
              credentials: tree("id8"; "Grant"; [
                element("id90"; text("Operation"); code("commit_composition")),
                element("id18"; code("origin"); code("relay")),
+               element("id20"; code("professional_identifier_issuer"); text($professional_issuer)),
                {_type: "CLUSTER", archetype_node_id: "id10", name: code("facility"), items: [
                  element("id11"; code("issuer"); text($facility_issuer)),
                  element("id12"; code("identifier"); text($facility))]}])}]}

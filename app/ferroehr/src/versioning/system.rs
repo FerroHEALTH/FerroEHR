@@ -39,9 +39,11 @@ use serde_json::Value;
 use crate::error::{ServiceError, Violation};
 use crate::party_binding::grants::capabilities::{Capabilities, Credentials, Grant};
 use crate::party_binding::grants::operation::{
-    DEVICE, DEVICE_IDENTIFIER_ISSUER, FACILITY_PARTS, ORIGIN, Operation, RELAY, SCOPES,
+    DEVICE, DEVICE_IDENTIFIER_ISSUER, FACILITY_PARTS, ORIGIN, Operation,
+    PROFESSIONAL_IDENTIFIER_ISSUER, RELAY, SCOPES,
 };
 use crate::versioning::Kind;
+use crate::versioning::notice::Notice;
 
 /// The capabilities of the request's system caller for a commit of `kind`,
 /// when the commit is a COMPOSITION's; `None` for a commit no system caller
@@ -70,7 +72,7 @@ fn composing_grants(kind: Kind) -> Result<Option<Arc<Capabilities>>, ServiceErro
 }
 
 /// Admits the content of a create or a modify of `kind` by the request's
-/// system caller; any other caller passes.
+/// system caller, with what its answer tells of it; any other caller passes.
 ///
 /// # Errors
 /// [`ServiceError::Forbidden`] (`403`) for a caller without a grant, a
@@ -79,9 +81,9 @@ fn composing_grants(kind: Kind) -> Result<Option<Arc<Capabilities>>, ServiceErro
 /// [`ServiceError::Unprocessable`] (`422`) for an organisation composer, a
 /// person act naming no professional by an identifier, and a COMPOSITION
 /// naming no facility of an admitting grant.
-pub(crate) fn admit_content(kind: Kind, body: &Body) -> Result<(), ServiceError> {
+pub(crate) fn admit_content(kind: Kind, body: &Body) -> Result<Option<Notice>, ServiceError> {
     let Some(capabilities) = composing_grants(kind)? else {
-        return Ok(());
+        return Ok(None);
     };
     let grants: Vec<Credentials<'_>> = capabilities
         .of(Operation::CommitComposition)
@@ -91,7 +93,10 @@ pub(crate) fn admit_content(kind: Kind, body: &Body) -> Result<(), ServiceError>
 }
 
 /// Judges `canonical` against the `commit_composition` grants `grants`.
-fn judge(grants: &[Credentials<'_>], facts: &ContentFacts<'_>) -> Result<(), ServiceError> {
+fn judge(
+    grants: &[Credentials<'_>],
+    facts: &ContentFacts<'_>,
+) -> Result<Option<Notice>, ServiceError> {
     if facts.composer_ref_type == Some("ORGANISATION") {
         return Err(ServiceError::content_invalid(
             Violation::new(
@@ -107,36 +112,99 @@ fn judge(grants: &[Credentials<'_>], facts: &ContentFacts<'_>) -> Result<(), Ser
         .copied()
         .filter(|grant| device_act(*grant, facts))
         .collect();
-    let admitting: Vec<Credentials<'_>> = if devices.is_empty() {
-        let relays = of_origin(grants, RELAY);
-        if relays.is_empty() {
-            return Err(ServiceError::not_permitted(
-                "a COMPOSITION that is no device act records a person's act, which a system \
-                 client commits only under a commit_composition grant whose origin is relay; \
-                 a local person who acted commits under a token of their own",
-            ));
-        }
-        if !names_professional(facts) {
-            return Err(ServiceError::content_invalid(
-                Violation::new(
-                    "a relayed person act names the professional by an identifier, in the \
-                     composer or in the performer of a participation (EHDS Art. 13(4))",
-                )
-                .with_path("COMPOSITION.composer"),
-            ));
-        }
-        relays
-    } else {
-        let devices = of_origin(&devices, DEVICE);
-        if devices.is_empty() {
-            return Err(ServiceError::not_permitted(
-                "a device act is committed only under a commit_composition grant whose origin \
-                 is device",
-            ));
-        }
-        devices
-    };
-    admit_facility(&admitting, facts)
+    if devices.is_empty() {
+        return judge_relayed(grants, facts);
+    }
+    let devices = of_origin(&devices, DEVICE);
+    if devices.is_empty() {
+        return Err(ServiceError::not_permitted(
+            "a device act is committed only under a commit_composition grant whose origin is \
+             device",
+        ));
+    }
+    admit_facility(&devices, facts).map(|()| None)
+}
+
+/// Judges a person's act against the `commit_composition` grants `grants`.
+///
+/// A professional is named by an identifier of an issuer the grant lists as a
+/// `professional_identifier_issuer`. An issuer any of `grants` lists as a
+/// `device_identifier_issuer` never names one. A grant without a list admits any
+/// other issuer, and the act then carries a notice.
+fn judge_relayed(
+    grants: &[Credentials<'_>],
+    facts: &ContentFacts<'_>,
+) -> Result<Option<Notice>, ServiceError> {
+    let relays = of_origin(grants, RELAY);
+    if relays.is_empty() {
+        return Err(ServiceError::not_permitted(
+            "a COMPOSITION that is no device act records a person's act, which a system client \
+             commits only under a commit_composition grant whose origin is relay; a local \
+             person who acted commits under a token of their own",
+        ));
+    }
+    let named = named_issuers(facts);
+    let machines: Vec<&str> = grants
+        .iter()
+        .flat_map(|grant| grant.texts(DEVICE_IDENTIFIER_ISSUER))
+        .collect();
+    let people: Vec<&str> = named
+        .iter()
+        .copied()
+        .filter(|issuer| !machines.contains(issuer))
+        .collect();
+    // TODO(#8816): a grant without a list names nobody in 6.0.0, so `unlisted` goes.
+    let (unlisted, listing): (Vec<_>, Vec<_>) = relays.into_iter().partition(|grant| {
+        grant.texts(PROFESSIONAL_IDENTIFIER_ISSUER).is_empty() && !people.is_empty()
+    });
+    let naming: Vec<Credentials<'_>> = listing
+        .into_iter()
+        .filter(|grant| {
+            grant
+                .texts(PROFESSIONAL_IDENTIFIER_ISSUER)
+                .iter()
+                .any(|issuer| people.contains(issuer))
+        })
+        .collect();
+    if naming.is_empty() && unlisted.is_empty() {
+        return Err(names_nobody(&named));
+    }
+    if unlisted.is_empty() || covered(&naming, facts).is_some() {
+        return admit_facility(&naming, facts).map(|()| None);
+    }
+    admit_facility(&unlisted, facts)?;
+    Ok(Some(Notice::ProfessionalNotJudged { counted: true }))
+}
+
+/// The refusal of a relayed person act that names no professional, with the
+/// issuers `named` its composer and performers carry.
+fn names_nobody(named: &[&str]) -> ServiceError {
+    let mut detail = "a relayed person act names the professional by an identifier, in the \
+                      composer or in the performer of a participation (EHDS Art. 13(4))"
+        .to_owned();
+    if !named.is_empty() {
+        detail.push_str("; no commit_composition grant of the client lists the issuer ");
+        detail.push_str(&named.join(", "));
+        detail.push_str(" as a professional_identifier_issuer");
+    }
+    ServiceError::content_invalid(Violation::new(detail).with_path("COMPOSITION.composer"))
+}
+
+/// The issuers of the identifiers by which `facts` names who acted, each once:
+/// those of its composer and of the performers of its context's participations,
+/// where each is a `PARTY_IDENTIFIED`.
+fn named_issuers<'a>(facts: &ContentFacts<'a>) -> Vec<&'a str> {
+    let composer = (facts.composer_type == Some("PARTY_IDENTIFIED"))
+        .then_some(&facts.composer_identifiers)
+        .into_iter()
+        .flatten();
+    let mut issuers: Vec<&str> = composer
+        .chain(&facts.performer_identifiers)
+        .map(|(issuer, _)| *issuer)
+        .collect();
+    issuers.sort_unstable();
+    issuers.dedup();
+    issuers
 }
 
 /// The grants of `grants` whose `origin` elements code `origin`.
@@ -197,6 +265,19 @@ fn facilities(grant: Credentials<'_>) -> Vec<Facility<'_>> {
     identified.chain(clustered).collect()
 }
 
+/// The facility `facts` names that a grant of `admitting` covers.
+fn covered<'a>(
+    admitting: &[Credentials<'_>],
+    facts: &ContentFacts<'a>,
+) -> Option<(&'a str, &'a str)> {
+    let listed: Vec<Facility<'_>> = admitting.iter().copied().flat_map(facilities).collect();
+    facts
+        .facility
+        .iter()
+        .copied()
+        .find(|(issuer, id)| listed.iter().any(|facility| facility.covers(issuer, id)))
+}
+
 /// Refuses a COMPOSITION naming no facility of the grants `admitting`: in
 /// `EVENT_CONTEXT.health_care_facility`, or with no context in
 /// `feeder_audit.originating_system_audit.location`.
@@ -204,14 +285,7 @@ fn admit_facility(
     admitting: &[Credentials<'_>],
     facts: &ContentFacts<'_>,
 ) -> Result<(), ServiceError> {
-    let path = facts.facility_path;
-    let covered: Vec<Facility<'_>> = admitting.iter().copied().flat_map(facilities).collect();
-    if let Some((issuer, id)) = facts
-        .facility
-        .iter()
-        .copied()
-        .find(|(issuer, id)| covered.iter().any(|listed| listed.covers(issuer, id)))
-    {
+    if let Some((issuer, id)) = covered(admitting, facts) {
         crate::system_log::access_context::record_facility(issuer, id);
         return Ok(());
     }
@@ -221,7 +295,7 @@ fn admit_facility(
              covers (openehr_access::facility); the server writes no facility (EHDS \
              Art. 13(4))",
         )
-        .with_path(path),
+        .with_path(facts.facility_path),
     ))
 }
 
@@ -240,14 +314,6 @@ fn device_act(grant: Credentials<'_>, facts: &ContentFacts<'_>) -> bool {
         .composer_identifiers
         .iter()
         .any(|(issuer, id)| *id == system && issuers.contains(issuer))
-}
-
-/// Whether `canonical` names a professional by an identifier: its composer,
-/// or the performer of one of its context's participations, is a
-/// `PARTY_IDENTIFIED` carrying one.
-fn names_professional(facts: &ContentFacts<'_>) -> bool {
-    (facts.composer_type == Some("PARTY_IDENTIFIED") && !facts.composer_identifiers.is_empty())
-        || facts.identified_performer
 }
 
 #[cfg(test)]
@@ -269,13 +335,13 @@ mod tests {
         super::device_act(grant, &ContentFacts::of_canonical(canonical))
     }
 
-    fn judge(grants: &[Credentials<'_>], canonical: &Value) -> Result<(), ServiceError> {
+    fn judge(
+        grants: &[Credentials<'_>],
+        canonical: &Value,
+    ) -> Result<Option<Notice>, ServiceError> {
         super::judge(grants, &ContentFacts::of_canonical(canonical))
     }
 
-    fn names_professional(canonical: &Value) -> bool {
-        super::names_professional(&ContentFacts::of_canonical(canonical))
-    }
     use crate::party_binding::policy_mark::TERMINOLOGY;
 
     fn coded(code: &str) -> Value {
@@ -297,8 +363,13 @@ mod tests {
     }
 
     /// A `commit_composition` grant of `origins`, writing at ward 7 of one
-    /// issuer and any site of another.
+    /// issuer and any site of another, for the professionals of a third.
     fn grant(origins: &[&str]) -> Grant {
+        listing(origins, &["urn:oid:2.999.5"])
+    }
+
+    /// [`grant`] listing `professionals`.
+    fn listing(origins: &[&str], professionals: &[&str]) -> Grant {
         let mut items = vec![
             element("operation", &coded("commit_composition")),
             cluster(
@@ -321,6 +392,11 @@ mod tests {
             origins
                 .iter()
                 .map(|origin| element("origin", &coded(origin))),
+        );
+        items.extend(
+            professionals
+                .iter()
+                .map(|issuer| text("professional_identifier_issuer", issuer)),
         );
         Grant::new(
             Operation::CommitComposition,
@@ -419,21 +495,77 @@ mod tests {
         ));
     }
 
+    /// `composer`'s act at ward 7.
+    fn at_ward(composer: &Value) -> Value {
+        json!({ "composer": composer,
+                "context": { "health_care_facility": party("urn:oid:2.999.1", "ward-7") } })
+    }
+
+    /// The text of the `422` `judged` is.
+    fn refusal(judged: Result<Option<Notice>, ServiceError>) -> String {
+        match judged {
+            Err(ServiceError::Unprocessable { violation, .. }) => {
+                assert_eq!(violation.path(), Some("COMPOSITION.composer"));
+                format!("{violation:?}")
+            }
+            other => panic!("expected 422, got {other:?}"),
+        }
+    }
+
     #[test]
     fn a_professional_is_named_in_the_composer_or_a_participation() {
-        assert!(names_professional(
-            &json!({ "composer": party("urn:oid:2.999.5", "hp-1") })
-        ));
-        let named = json!({
-            "composer": { "_type": "PARTY_IDENTIFIED", "name": "Lab" },
-            "context": { "participations": [{ "performer": party("urn:oid:2.999.5", "hp-1") }] }
-        });
-        assert!(names_professional(&named));
-        assert!(!names_professional(
-            &json!({ "composer": { "_type": "PARTY_IDENTIFIED", "name": "A clinician" } })
-        ));
-        assert!(!names_professional(
-            &json!({ "composer": { "_type": "PARTY_SELF" } })
-        ));
+        let relay = grant(&[RELAY]);
+        let relay = [relay.credentials()];
+        assert_eq!(
+            judge(&relay, &at_ward(&party("urn:oid:2.999.5", "hp-1"))).ok(),
+            Some(None)
+        );
+        let nameless = json!({ "_type": "PARTY_IDENTIFIED", "name": "Lab" });
+        let mut performed = at_ward(&nameless);
+        performed["context"]["participations"] =
+            json!([{ "performer": party("urn:oid:2.999.5", "hp-1") }]);
+        assert_eq!(judge(&relay, &performed).ok(), Some(None));
+        for nobody in [nameless, json!({ "_type": "PARTY_SELF" })] {
+            assert!(!refusal(judge(&relay, &at_ward(&nobody))).contains("issuer"));
+        }
+    }
+
+    #[test]
+    fn a_relay_grant_names_the_professionals_of_its_issuers_alone() {
+        let relay = grant(&[RELAY]);
+        let other = at_ward(&party("urn:example:devices", "LAB"));
+        assert!(refusal(judge(&[relay.credentials()], &other)).contains("urn:example:devices"));
+    }
+
+    #[test]
+    fn a_grant_without_a_list_stores_the_act_with_a_notice() {
+        let open = listing(&[RELAY], &[]);
+        let act = at_ward(&party("urn:example:devices", "LAB"));
+        assert_eq!(
+            judge(&[open.credentials()], &act).ok(),
+            Some(Some(Notice::ProfessionalNotJudged { counted: true }))
+        );
+        // A grant beside it that lists the issuer judges the act.
+        let listed = listing(&[RELAY], &["urn:example:devices"]);
+        assert_eq!(
+            judge(&[open.credentials(), listed.credentials()], &act).ok(),
+            Some(None)
+        );
+    }
+
+    #[test]
+    fn a_device_issuer_names_no_professional_under_any_grant() {
+        // The feeder audit names no system, so this is no device act.
+        let act = at_ward(&party("urn:oid:2.999.9", "pump-1"));
+        let device = grant(&[DEVICE]);
+        for relay in [
+            listing(&[RELAY], &[]),
+            listing(&[RELAY], &["urn:oid:2.999.9"]),
+        ] {
+            assert!(
+                refusal(judge(&[relay.credentials(), device.credentials()], &act))
+                    .contains("urn:oid:2.999.9")
+            );
+        }
     }
 }

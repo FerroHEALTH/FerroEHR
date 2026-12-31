@@ -36,9 +36,9 @@ pub(crate) struct ContentFacts<'a> {
     /// Where that facility sits: `EVENT_CONTEXT.health_care_facility`, or with
     /// no context `feeder_audit.originating_system_audit.location`.
     pub(crate) facility_path: &'static str,
-    /// Whether a participation's performer is a `PARTY_IDENTIFIED` carrying an
-    /// identifier.
-    pub(crate) identified_performer: bool,
+    /// The `(issuer, id)` identifiers of the participations' performers that are
+    /// a `PARTY_IDENTIFIED`, skipping one without an issuer.
+    pub(crate) performer_identifiers: Vec<(&'a str, &'a str)>,
 }
 
 /// The path of a context's facility.
@@ -69,16 +69,16 @@ impl<'a> ContentFacts<'a> {
                 FEEDER_FACILITY,
             ),
         };
-        let identified_performer = composition
+        let performer_identifiers = composition
             .context
             .as_ref()
             .and_then(|context| context.participations.as_ref())
-            .is_some_and(|participations| {
-                participations.iter().any(|participation| {
-                    let (kind, _, identifiers) = proxy(&participation.performer);
-                    kind == Some("PARTY_IDENTIFIED") && !identifiers.is_empty()
-                })
-            });
+            .into_iter()
+            .flatten()
+            .map(|participation| proxy(&participation.performer))
+            .filter(|(kind, _, _)| *kind == Some("PARTY_IDENTIFIED"))
+            .flat_map(|(_, _, identifiers)| identifiers)
+            .collect();
         Self {
             composer_type,
             composer_ref_type,
@@ -86,7 +86,7 @@ impl<'a> ContentFacts<'a> {
             feeder_system_id: origin.map(|details| details.system_id.as_str()),
             facility,
             facility_path,
-            identified_performer,
+            performer_identifiers,
         }
     }
 
@@ -94,16 +94,15 @@ impl<'a> ContentFacts<'a> {
     pub(crate) fn of_canonical(canonical: &'a Value) -> Self {
         let composer = canonical.get("composer");
         let (facility, facility_path) = facility_of(canonical);
-        let identified_performer = canonical
+        let performer_identifiers = canonical
             .pointer("/context/participations")
             .and_then(Value::as_array)
             .into_iter()
             .flatten()
             .filter_map(|participation| participation.get("performer"))
-            .any(|party| {
-                party.get("_type").and_then(Value::as_str) == Some("PARTY_IDENTIFIED")
-                    && identifiers(Some(party)).next().is_some()
-            });
+            .filter(|party| party.get("_type").and_then(Value::as_str) == Some("PARTY_IDENTIFIED"))
+            .flat_map(|party| identifiers(Some(party)))
+            .collect();
         Self {
             composer_type: composer
                 .and_then(|c| c.get("_type"))
@@ -117,7 +116,7 @@ impl<'a> ContentFacts<'a> {
                 .and_then(Value::as_str),
             facility: identifiers(facility).collect(),
             facility_path,
-            identified_performer,
+            performer_identifiers,
         }
     }
 }
@@ -237,7 +236,7 @@ mod tests {
                         "{}",
                         path.display()
                     );
-                    identified += usize::from(facts.identified_performer);
+                    identified += usize::from(!facts.performer_identifiers.is_empty());
                 }
                 compared += 1;
             }

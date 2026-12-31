@@ -3516,7 +3516,10 @@ guarded_handler! {
                                           beside it, and nothing says which. An imported version can also carry `template-missing`, with the \
                                           `template_id` this server holds no operational \
                                           template for, and `template-refused`, with the \
-                                          `violations` a commit would refuse it for.",
+                                          `violations` a commit would refuse it for. \
+                                          `professional-not-judged` marks an act that a \
+                                          system relayed under a grant that lists no \
+                                          issuer of the professionals it may name.",
              body = super::composition_notices::Notices,
              example = json!({
                  "version_uid": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1",

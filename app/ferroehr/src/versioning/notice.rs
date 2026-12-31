@@ -53,6 +53,13 @@ pub enum Notice {
         /// What the validation found.
         violations: Vec<Violation>,
     },
+    /// A relayed person act stored under a `relay` grant that names no
+    /// `professional_identifier_issuer`, so nobody judged whether its identifier
+    /// is a professional's (EHDS Art. 13(4)).
+    ProfessionalNotJudged {
+        /// Whether the count of the commit's answer holds it.
+        counted: bool,
+    },
 }
 
 /// One finding of the validation of an imported version.
@@ -141,6 +148,10 @@ impl std::fmt::Debug for Notice {
                 .field("template_id", template_id)
                 .field("violations", violations)
                 .finish_non_exhaustive(),
+            Self::ProfessionalNotJudged { counted } => f
+                .debug_struct("ProfessionalNotJudged")
+                .field("counted", counted)
+                .finish(),
         }
     }
 }
@@ -191,6 +202,8 @@ pub(crate) struct NoticedVersion {
 pub struct CommitNotices {
     /// The codes nobody could check.
     pub not_checked: usize,
+    /// The relayed acts whose professional nobody judged.
+    pub professional_not_judged: usize,
 }
 
 impl CommitNotices {
@@ -201,7 +214,11 @@ impl CommitNotices {
         for notice in notices {
             match notice {
                 Notice::NotChecked { counted: true, .. } => count.not_checked += 1,
+                Notice::ProfessionalNotJudged { counted: true } => {
+                    count.professional_not_judged += 1;
+                }
                 Notice::NotChecked { .. }
+                | Notice::ProfessionalNotJudged { .. }
                 | Notice::TemplateMissing { .. }
                 | Notice::TemplateRefused { .. } => {}
             }
@@ -211,8 +228,11 @@ impl CommitNotices {
 
     /// Each kind with its count, as the answer names it.
     #[must_use]
-    pub const fn counts(self) -> [(&'static str, usize); 1] {
-        [("not-checked", self.not_checked)]
+    pub const fn counts(self) -> [(&'static str, usize); 2] {
+        [
+            ("not-checked", self.not_checked),
+            ("professional-not-judged", self.professional_not_judged),
+        ]
     }
 }
 
@@ -237,7 +257,7 @@ impl ImportNotices {
                 match notice {
                     Notice::TemplateMissing { .. } => count.template_missing += 1,
                     Notice::TemplateRefused { .. } => count.template_refused += 1,
-                    Notice::NotChecked { .. } => {}
+                    Notice::NotChecked { .. } | Notice::ProfessionalNotJudged { .. } => {}
                 }
             }
         }

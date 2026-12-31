@@ -137,6 +137,26 @@
                 "code_string": "relay"
               }
             }
+          },
+          {
+            "_type": "ELEMENT",
+            "archetype_node_id": "at0032",
+            "name": {
+              "_type": "DV_CODED_TEXT",
+              "value": "professional_identifier_issuer",
+              "defining_code": {
+                "_type": "CODE_PHRASE",
+                "terminology_id": {
+                  "_type": "TERMINOLOGY_ID",
+                  "value": "openehr_access"
+                },
+                "code_string": "professional_identifier_issuer"
+              }
+            },
+            "value": {
+              "_type": "DV_TEXT",
+              "value": "urn:oid:2.999.7.3"
+            }
           }
         ]
       }

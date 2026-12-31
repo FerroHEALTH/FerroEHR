@@ -59,6 +59,9 @@ pub(crate) fn cluster(code: &str, items: &[Value]) -> Value {
             "items": items })
 }
 
+/// The issuer of the professionals' identifiers a relayed record names.
+pub(crate) const PROFESSIONALS: &str = "urn:oid:2.999.5";
+
 /// The `ARCHETYPED` of the deployment's own `archetype`, with no template.
 fn archetyped(archetype: &str) -> Value {
     json!({ "_type": "ARCHETYPED",
@@ -93,7 +96,8 @@ pub(crate) fn capability(operation: &str, items: &[Value]) -> Value {
 }
 
 /// The grant to commit COMPOSITIONs of `template` at the facility `ward-7`
-/// of [`FACILITIES`], from `origins`, naming devices of [`DEVICES`].
+/// of [`FACILITIES`], from `origins`, naming devices of [`DEVICES`] and, as a
+/// relay, professionals of [`PROFESSIONALS`].
 pub(crate) fn writes(template: &str, origins: &[&str]) -> Value {
     let mut items = vec![
         named("template", &text(template)),
@@ -107,6 +111,12 @@ pub(crate) fn writes(template: &str, origins: &[&str]) -> Value {
         named("device_identifier_issuer", &text(DEVICES)),
     ];
     items.extend(origins.iter().map(|origin| named("origin", &coded(origin))));
+    if origins.contains(&"relay") {
+        items.push(named(
+            "professional_identifier_issuer",
+            &text(PROFESSIONALS),
+        ));
+    }
     capability("commit_composition", &items)
 }
 
