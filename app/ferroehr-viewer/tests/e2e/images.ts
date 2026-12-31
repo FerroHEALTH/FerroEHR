@@ -1,13 +1,15 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-/** The version id of a composition with three images outside it. */
+/** The version id of a composition whose images are kept outside it. */
 export const IMAGES = '4a5b6c7d-3e4f-4a5b-8c9d-1e2f3a4b5c6d::example.cdr::1';
 
-/** The images: one the store has, one it lost later, and one the version was stored without. */
+/** The images: two the store has, one it lost later, one the version was stored without, and one in another store. */
 export const HELD = 's3://media/1111111111111111111111111111111111111111111111111111111111111111';
+export const UNOPENED = 's3://media/4444444444444444444444444444444444444444444444444444444444444444';
 export const LOST = 's3://media/2222222222222222222222222222222222222222222222222222222222222222';
 export const NOTICED = 's3://media/3333333333333333333333333333333333333333333333333333333333333333';
+export const ELSEWHERE = 's3://archive/5555555555555555555555555555555555555555555555555555555555555555';
 
 /** The bytes of the image the store has: a drawing, of nobody. */
 export const DRAWING =

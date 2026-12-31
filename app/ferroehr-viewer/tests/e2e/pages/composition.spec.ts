@@ -41,18 +41,23 @@ test('an image is asked for when it is opened, and one that is lost says so', as
         if (request.url().endsWith('/image')) asked.push(request.url());
     });
     await page.goto(`/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/${IMAGES}`);
-    const missing = page.getByText('This image is not in the store.');
+    const missing = page.getByText('Image missing');
     // The one the version was stored without says it before anybody opens it.
     await expect(missing).toHaveCount(1);
     const open = page.getByRole('button', { name: 'Show image' });
-    await expect(open).toHaveCount(2);
+    await expect(open).toHaveCount(4);
+    // The address in the store stands in the document alone.
+    await expect(page.getByText('s3://')).toHaveCount(0);
     expect(asked).toHaveLength(0);
     await open.first().click();
     await expect(page.getByRole('img', { name: 'Chest, front view' })).toBeVisible();
-    await expect(open).toHaveCount(1);
-    await open.click();
+    await expect(open).toHaveCount(3);
+    await open.first().click();
     await expect(missing).toHaveCount(2);
-    expect(asked).toHaveLength(2);
+    await open.first().click();
+    await expect(page.getByText('This image cannot be shown here.')).toHaveCount(1);
+    await expect(open).toHaveCount(1);
+    expect(asked).toHaveLength(3);
     await capture(page, 'composition-images');
 });
 

@@ -169,6 +169,12 @@ function accurate(data: Node, text: string, write: WriteMagnitude): string {
     return span === null ? text : `${text} ± ${span}`;
 }
 
+/** The address of a file, but for one in the CDR's object store, which says nothing to a reader. */
+function linkOf(data: Node): string | null {
+    const uri = at(data, 'uri', 'value');
+    return uri?.startsWith('s3://') ? null : uri;
+}
+
 /**
  * A data value as text, by its RM type (RM 1.2.0 `data_types`): the value itself with its bound, its
  * unit and its accuracy. What the record says about the value is in `valueNotes`.
@@ -203,7 +209,7 @@ export function valueText(value: unknown, by: ValueWriting = PLAIN): string {
             return at(data, 'id') ?? '';
         case 'DV_MULTIMEDIA':
             return (
-                at(data, 'alternate_text') ?? at(data, 'uri', 'value') ?? at(data, 'media_type', 'code_string') ?? ''
+                at(data, 'alternate_text') ?? linkOf(data) ?? at(data, 'media_type', 'code_string') ?? ''
             );
         case 'DV_INTERVAL':
             return intervalText(data, by);
@@ -351,12 +357,15 @@ export function valueNotes(value: unknown, words: NoteWords, by: ValueWriting = 
                 return [data.is_terminal === true ? words.terminal : ''];
             case 'DV_IDENTIFIER':
                 return [said(words.type, 'type'), said(words.issuer, 'issuer'), said(words.assigner, 'assigner')];
-            case 'DV_MULTIMEDIA':
+            case 'DV_MULTIMEDIA': {
+                const size =
+                    typeof data.size === 'number' ? fill(words.bytes, { value: by.magnitude(data.size, 0) }) : '';
+                const kind = at(data, 'media_type', 'code_string') ?? '';
                 return [
-                    at(data, 'media_type', 'code_string') ?? '',
-                    typeof data.size === 'number' ? fill(words.bytes, { value: by.magnitude(data.size, 0) }) : '',
-                    at(data, 'alternate_text') === null ? '' : (at(data, 'uri', 'value') ?? ''),
+                    [kind === text ? '' : kind, size].filter((part) => part !== '').join(', '),
+                    linkOf(data) ?? '',
                 ];
+            }
             case 'DV_PARSABLE':
                 return [said(words.formalism, 'formalism')];
             default:

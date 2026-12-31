@@ -251,7 +251,12 @@ describe('each data type an element can hold', () => {
             uri: { value: 'https://example.org/x.png' },
         };
         expect(text(file)).toBe('Chest X-ray');
-        expect(notes(file)).toEqual(['image/png', '2,048 bytes', 'https://example.org/x.png']);
+        expect(notes(file)).toEqual(['image/png, 2,048 bytes', 'https://example.org/x.png']);
+        // The address in the CDR's object store says nothing to a reader.
+        const kept = { ...file, uri: { value: 's3://media/9f86' } };
+        expect(notes(kept)).toEqual(['image/png, 2,048 bytes']);
+        expect(text({ ...kept, alternate_text: undefined })).toBe('image/png');
+        expect(notes({ ...kept, alternate_text: undefined })).toEqual(['2,048 bytes']);
         expect(notes({ _type: 'DV_PARSABLE', value: 'x = 1', formalism: 'text/plain' })).toEqual([
             'Written as text/plain',
         ]);

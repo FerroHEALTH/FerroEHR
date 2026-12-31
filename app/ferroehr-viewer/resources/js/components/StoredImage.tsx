@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { Button } from '@ferrohealth/ui';
+import { Button, StatusBadge } from '@ferrohealth/ui';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
@@ -58,13 +58,24 @@ export function StoredImages({
 /** What the CDR answered for an image (`handlers::composition::Image`). */
 type Answer = Readonly<{ src: string | null; lost: boolean; failure: Failure | null }>;
 
+/** Says that an image is missing, as a warning. */
+function Missing() {
+    const t = useViewerMessages().composition;
+    return (
+        <span className="flex flex-col items-start gap-1">
+            <StatusBadge tone="warn">{t.imageMissing}</StatusBadge>
+            <span className="text-sm">{t.imageMissingWhy}</span>
+        </span>
+    );
+}
+
 /** The image `uri`, which the page asks for when the reader opens it. */
 export function StoredImage({ uri, label }: Readonly<{ uri: string; label: string }>) {
     const t = useViewerMessages().composition;
     const of = useContext(Images);
     const [answer, setAnswer] = useState<Answer | 'asked' | null>(null);
     if (of === null) return null;
-    if (of.missing.includes(uri)) return <p className="text-sm">{t.imageMissing}</p>;
+    if (of.missing.includes(uri)) return <Missing />;
     const open = () => {
         setAnswer('asked');
         void fetch(`${compositionHref(of.ehrId, of.uid)}/image`, {
@@ -92,8 +103,8 @@ export function StoredImage({ uri, label }: Readonly<{ uri: string; label: strin
     if (answer !== 'asked' && answer.src !== null)
         return <img src={answer.src} alt={label} className="max-h-[32rem] max-w-full self-start object-contain" />;
     return (
-        <p role="status" className="text-sm">
-            {answer === 'asked' ? t.imageLoading : answer.lost ? t.imageMissing : t.imageNotShown}
-        </p>
+        <span role="status" className="text-sm">
+            {answer !== 'asked' && answer.lost ? <Missing /> : answer === 'asked' ? t.imageLoading : t.imageNotShown}
+        </span>
     );
 }

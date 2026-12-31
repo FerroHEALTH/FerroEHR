@@ -12,7 +12,7 @@
 //! the `Accept` header names (canonical JSON or XML, or the simplified FLAT and
 //! STRUCTURED formats, ITS-REST `master02` §MIME Types).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::str::FromStr;
 
@@ -289,15 +289,34 @@ impl Images {
         }
     }
 
-    /// What this says of the image `uri` where the CDR counted `lost` images. The count
-    /// names none, so the image is lost only where every absent one is.
+    /// What this says of the image `uri` where the CDR counted `lost` images.
+    ///
+    /// The count names none, and it is of the CDR's own bucket. So the image is lost where
+    /// its bucket, and no other, has as many absent images as the CDR counted.
     fn answer(self, uri: &str, lost: usize) -> StoredImage {
-        match self.drawn {
-            Some(src) => StoredImage::Drawn(src),
-            None if self.absent.contains(uri) && self.absent.len() == lost => StoredImage::Lost,
-            None => StoredImage::Unshown,
+        if let Some(src) = self.drawn {
+            return StoredImage::Drawn(src);
+        }
+        let mut absent: BTreeMap<&str, usize> = BTreeMap::new();
+        for bucket in self.absent.iter().filter_map(|uri| bucket_of(uri)) {
+            let counted = absent.entry(bucket).or_default();
+            *counted = counted.saturating_add(1);
+        }
+        let mut own = absent.iter().filter(|(_, absent)| **absent == lost);
+        match (own.next(), own.next()) {
+            (Some((bucket, _)), None)
+                if self.absent.contains(uri) && bucket_of(uri) == Some(*bucket) =>
+            {
+                StoredImage::Lost
+            }
+            _ => StoredImage::Unshown,
         }
     }
+}
+
+/// The bucket an address of an object store names.
+fn bucket_of(uri: &str) -> Option<&str> {
+    Some(uri.strip_prefix("s3://")?.split_once('/')?.0)
 }
 
 /// The images an expanded read counts as lost, in its `ferroehr-notices`.

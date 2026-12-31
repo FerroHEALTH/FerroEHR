@@ -3,7 +3,7 @@
 
 import { done, fixture, get, json, lifecycleState, post, problem, put, read, type Answer } from '../answer.ts';
 import { BRANCHED, SENDER } from '../branched.ts';
-import { DRAWING, HELD, IMAGES, LOST, NOTICED } from '../images.ts';
+import { DRAWING, ELSEWHERE, HELD, IMAGES, LOST, NOTICED, UNOPENED } from '../images.ts';
 
 /** The magnitude that makes the stub refuse a new composition as the template would, `422`, and a new version as stale, `412`. */
 const REFUSED_MAGNITUDE = 999;
@@ -248,6 +248,8 @@ const imaged = (expanded: boolean) => [
     imaging('Chest', HELD, 'Chest, front view', expanded ? DRAWING : undefined),
     imaging('Left hand', LOST, 'Left hand, from above'),
     imaging('Right knee', NOTICED, 'Right knee, from the side'),
+    imaging('Left foot', ELSEWHERE, 'Left foot, from above'),
+    imaging('Skull', UNOPENED, 'Skull, from the side', expanded ? DRAWING : undefined),
 ];
 
 /** A composition, in the formats and versions its page reads, and the ones the form commits. */
