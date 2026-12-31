@@ -130,7 +130,9 @@ async fn run(pool: &PgPool, act: &'static str, ehr: Uuid) -> Result<(), sqlx::Er
 
 /// Whether the store refused an act because its journal takes none.
 fn refuses(error: &sqlx::Error) -> bool {
-    let code = error.as_database_error().and_then(|error| error.code());
+    let code = error
+        .as_database_error()
+        .and_then(sqlx::error::DatabaseError::code);
     code.as_deref() == Some("FE361")
 }
 
