@@ -147,7 +147,7 @@ impl Narrowing {
 }
 
 /// One composition of the page.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq)]
 pub struct Listed {
     /// The version id, `{uuid}::{system}::{version}`.
     pub uid: Option<String>,

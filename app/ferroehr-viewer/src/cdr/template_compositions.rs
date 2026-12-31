@@ -136,7 +136,7 @@ impl Narrowing {
 }
 
 /// One composition of the page.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq)]
 pub struct Committed {
     /// The record it is in.
     pub ehr_id: Uuid,

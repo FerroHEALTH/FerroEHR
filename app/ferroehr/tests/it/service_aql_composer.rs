@@ -47,7 +47,8 @@ async fn what_the_patient_composed_is_told_from_what_others_did() {
     let (_db, svc) = crate::fixtures::service().await;
     let ehr = create_ehr(&svc).await;
     let mother = related("10", "mother", Some("Robin Sample"));
-    let unnamed = related("10", "mother", None);
+    let mut unnamed = related("10", "mother", None);
+    unnamed["identifiers"] = json!([{ "_type": "DV_IDENTIFIER", "id": "R-1" }]);
     let own = json!({ "_type": "PARTY_SELF" });
     let oneself = related("0", "self", Some("Jordan Sample"));
     let mut uids = Vec::new();

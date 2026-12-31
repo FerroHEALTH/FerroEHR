@@ -187,6 +187,7 @@ mod tests {
             composition: None,
             draft: None,
             subject: None,
+            composer: None,
             cells: cells
                 .into_iter()
                 .map(|cell| cell.map(str::to_owned))
@@ -248,6 +249,7 @@ mod tests {
                 composition: None,
                 draft: None,
                 subject: None,
+                composer: None,
                 cells: cells.iter().map(filled).collect(),
                 headings: None,
             })
@@ -298,6 +300,7 @@ mod tests {
             composition: None,
             draft: None,
             subject: None,
+            composer: None,
             cells: cells.iter().map(|cell| Some((*cell).to_owned())).collect(),
             headings: None,
         };
