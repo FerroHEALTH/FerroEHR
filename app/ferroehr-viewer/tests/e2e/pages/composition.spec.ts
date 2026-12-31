@@ -7,6 +7,7 @@ import { expect, test } from '@playwright/test';
 
 import { BRANCHED } from '../branched';
 import { capture } from '../capture';
+import { IMAGES } from '../images';
 import { choose } from '../pick';
 
 test('a composition read by template path', async ({ page }) => {
@@ -32,6 +33,32 @@ test('an entry says whose it is, what its value sums up and whether it was done'
     await expect(page.getByText('Cancelled', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('Medication course cancelled')).toBeVisible();
     await capture(page, 'composition-entries');
+});
+
+test('an image is asked for when it is opened, and one that is lost says so', async ({ page }) => {
+    const asked: string[] = [];
+    page.on('request', (request) => {
+        if (request.url().endsWith('/image')) asked.push(request.url());
+    });
+    await page.goto(`/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/${IMAGES}`);
+    const missing = page.getByText('Image missing');
+    // The one the version was stored without says it before anybody opens it.
+    await expect(missing).toHaveCount(1);
+    const open = page.getByRole('button', { name: 'Show image' });
+    await expect(open).toHaveCount(4);
+    // The address in the store stands in the document alone.
+    await expect(page.getByText('s3://')).toHaveCount(0);
+    expect(asked).toHaveLength(0);
+    await open.first().click();
+    await expect(page.getByRole('img', { name: 'Chest, front view' })).toBeVisible();
+    await expect(open).toHaveCount(3);
+    await open.first().click();
+    await expect(missing).toHaveCount(2);
+    await open.first().click();
+    await expect(page.getByText('This image cannot be shown here.')).toHaveCount(1);
+    await expect(open).toHaveCount(1);
+    expect(asked).toHaveLength(3);
+    await capture(page, 'composition-images');
 });
 
 test('the versions of a composition', async ({ page }) => {

@@ -496,31 +496,30 @@ pub(super) async fn moved_into(
     Ok(moved)
 }
 
-/// The `PERSON`s that declare the pseudonym `held` and do not have it: once its holder is
-/// named, or nobody can have it, each one that is not of the holder, and else those of the
-/// patients whose own word says so. A patient's `PERSON`s are those of their identity and
-/// of the ones that stand merged into it.
+/// Those of `declarers`, the `PERSON`s that declare the pseudonym `held`, that do not
+/// have it: once its holder is named, or nobody can have it, each one that is not of the
+/// holder, and else those of the patients whose own word says so. A patient's `PERSON`s
+/// are those of their identity and of the survivors it stands merged into.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub(super) async fn declared_astray(
     conn: &mut PgConnection,
     held: &Placed,
+    declarers: &[Uuid],
 ) -> Result<Vec<Uuid>, StorageError> {
     Ok(sqlx::query_scalar(
         "WITH RECURSIVE line (pix_id, person_id, merged_into, has) AS ( \
-           SELECT pix_id, person_id, merged_into, pix_id IS NOT DISTINCT FROM $3 \
-             FROM pmir_identity WHERE pix_id = $3 OR pix_id = ANY ($4) \
+           SELECT pix_id, person_id, merged_into, pix_id IS NOT DISTINCT FROM $2 \
+             FROM pmir_identity WHERE pix_id = $2 OR pix_id = ANY ($3) \
            UNION SELECT i.pix_id, i.person_id, i.merged_into, l.has FROM pmir_identity i \
              JOIN line l ON i.pix_id = l.merged_into) \
-         SELECT b.holder_id FROM binding_record_subject b \
-         WHERE b.namespace = $1 AND lower(b.subject_id) = lower($2) \
-           AND NOT EXISTS (SELECT FROM line l WHERE l.has AND l.person_id = b.holder_id) \
-           AND ($5 OR EXISTS (SELECT FROM line l WHERE NOT l.has AND l.person_id = b.holder_id)) \
-         ORDER BY b.holder_id",
+         SELECT d.id FROM unnest($1::uuid[]) d (id) \
+         WHERE NOT EXISTS (SELECT FROM line l WHERE l.has AND l.person_id = d.id) \
+           AND ($4 OR EXISTS (SELECT FROM line l WHERE NOT l.has AND l.person_id = d.id)) \
+         ORDER BY d.id",
     )
-    .bind(&held.subject.0)
-    .bind(&held.subject.1)
+    .bind(declarers)
     .bind(&held.holder)
     .bind(&held.without)
     .bind(held.holder.is_some() || held.nobodys)
