@@ -19,7 +19,7 @@ use crate::pmir_doubt::Two;
 use crate::pmir_doubt_record::{restricted, restricts, writes};
 use crate::pmir_doubt_sorted::{
     DECIDER, document, empties, moved, moves, moves_signed, nobody_can_tell, nobodys, object,
-    restrictions_of, told, withheld,
+    own_record, restrictions_of, told, withheld,
 };
 use crate::pmir_operator::operator;
 use crate::pmir_person::consumer;

@@ -83,7 +83,8 @@ async fn a_wrong_answer_is_taken_back_and_both_stay_to_be_read() {
     }
 
     leaves_out(&svc, &two, "one-more").await;
-    assert_eq!(two.reached(&svc).await[0], [], "it opens for them no more");
+    let [first, _] = two.reached(&svc).await;
+    assert!(first.is_empty(), "it opens for them no more: {first:?}");
     let record = answers(&svc, &two, Some(&two.second))
         .await
         .expect("answered again");

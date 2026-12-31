@@ -2650,7 +2650,9 @@ identifiers and its record subjects out of this register and marks its identitie
 registers (#8686). A pseudonym the Registry takes from a patient, or asks about, is a row
 of `pmir_question` from receipt on, and the look after each change of one writes the
 subject references it concerns into the clinical `record_doubt`, which the gate and the
-notices of a record read (#8840). A merge moves the merged `PERSON`'s
+notices of a record read (#8840). What a person answers to one here is a row of
+`pmir_question_decision`, which is only ever added, and an erasure takes the patient and
+the reason out of it (#8847). A merge moves the merged `PERSON`'s
 record subjects onto the survivor's; an unmerge, read from `active` true with
 no `replaced-by` link, moves the recorded ones back from the `PERSON` that
 holds them by then, through every merge that followed; an update makes the

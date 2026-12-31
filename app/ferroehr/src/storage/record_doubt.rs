@@ -345,8 +345,10 @@ pub async fn carry_retention_hold(
 }
 
 /// Restricts the document `vo_id` of `ehr_id` for as long as the EHR `to` it is moved to is
-/// restricted as a whole: its earlier versions stay where they were. The marks are the
-/// caller's to refresh, and [`restrictions_to_follow`] has the records it passed before.
+/// restricted as a whole.
+///
+/// Its earlier versions stay where they were; [`restrictions_to_follow`] has the records it
+/// passed before. The marks are the caller's to refresh.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.

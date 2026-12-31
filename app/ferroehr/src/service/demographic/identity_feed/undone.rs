@@ -195,7 +195,7 @@ pub struct Decided {
     /// Who said whose the document is, by name and role, for a move out of a record two
     /// patients could be of.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub decided_by: Option<String>,
+    pub said_by: Option<String>,
     /// When.
     pub at: jiff::Timestamp,
     /// Whether it still has to be carried out: a move that stopped half way, which
@@ -219,7 +219,7 @@ impl From<Decision> for Decided {
             decision: decision.kind,
             reason: decision.reason,
             by: decision.by,
-            decided_by: decision.said_by,
+            said_by: decision.said_by,
             at: decision.at.to_jiff(),
             unfinished: !decision.done,
             to_ehr_id: decision.to_ehr_id.map(|ehr_id| ehr_id.0),
