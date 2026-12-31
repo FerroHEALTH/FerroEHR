@@ -998,8 +998,8 @@ acts again. No restart is needed. **A server that starts while the directory doe
 stops after a few seconds** with `the journal of withdrawals does not answer`: it cannot tell
 whether its database was restored, so it serves nobody.
 
-**When the volume stays away,** the acts that wait are safe in the database and in its backups,
-and every new one is refused. Do not leave it so for days:
+**When the volume stays away,** the acts that wait are in the database and in every backup made
+since, and every new one is refused. Do not leave it so for days:
 
 1. Stop the server and give `journal_dir` a new volume.
 2. When the old directory can still be read somewhere, copy it whole to the new volume and
@@ -1007,8 +1007,7 @@ and every new one is refused. Do not leave it so for days:
 3. When it cannot, leave the new directory empty and run `recovery accept-gap --apply` as
    [above](#with-a-journal-of-withdrawals), then start the server. The new journal begins with
    everything the database still names, and that includes every act that waited.
-4. Do again what was answered `503` in the meantime. Nothing keeps a list of these but the
-   system that sent them.
+4. Do again what was answered `503` in the meantime: the server did none of it.
 
 The server also reads every line once a day. When one is damaged the
 indicator says so, and nothing is refused: put a whole copy back while you have one.
