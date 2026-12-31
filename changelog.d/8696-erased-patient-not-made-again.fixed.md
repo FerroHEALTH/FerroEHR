@@ -1,0 +1,1 @@
+- After a restore with a journal of withdrawals, the identity feed makes no `PERSON` for a patient whose `PERSON` was made and erased after the backup. The journal names the patient by a digest of the Registry's id.

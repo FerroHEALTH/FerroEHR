@@ -604,7 +604,8 @@ async fn before_erased_person(pool: &sqlx::PgPool) {
     in_party(
         pool,
         concat!(
-            "DROP TRIGGER head_follows_a_version ON vo_head; \
+            "DROP TRIGGER pmir_identity_erased ON pmir_identity; \
+             DROP TRIGGER head_follows_a_version ON vo_head; \
              DROP FUNCTION head_follows_a_version(), pmir_forget(uuid[]), \
                binding_key_number(text, text, text); \
              ALTER TABLE pmir_identity DROP COLUMN erased_at; ",

@@ -175,7 +175,9 @@ impl Work<'_> {
         }
     }
 
-    /// Records the identity `pix` bound to `person`, merged into `merged_into`.
+    /// Records the identity `pix` bound to `person`, merged into `merged_into`. One the
+    /// feed did not know, whose `PERSON` was erased before a restore, takes the mark of
+    /// the register (#8696).
     async fn bind(
         tx: &mut PgConnection,
         pix: &str,
@@ -183,7 +185,9 @@ impl Work<'_> {
         merged_into: Option<&str>,
     ) -> Result<(), ApplyError> {
         sqlx::query(
-            "INSERT INTO pmir_identity (pix_id, person_id, merged_into) VALUES ($1, $2, $3) \
+            "INSERT INTO pmir_identity (pix_id, person_id, merged_into, erased_at) \
+             VALUES ($1, $2, $3, CASE WHEN $2 IS NULL THEN (SELECT d.deleted_at \
+               FROM party_deletion d WHERE d.vo_id = pmir_identity_digest($1)) END) \
              ON CONFLICT (pix_id) DO UPDATE SET \
                person_id = COALESCE(EXCLUDED.person_id, pmir_identity.person_id), \
                merged_into = EXCLUDED.merged_into, updated_at = now(), \

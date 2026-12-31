@@ -31,19 +31,24 @@ use ferroehr::service::ehr_index::types::SubjectRef;
 /// One replica over `db` whose patient index hands out the pseudonyms of
 /// [`CLINICAL`], with the type of the national domain named.
 pub(crate) async fn consumer(db: &testkit::TestDb) -> FerroEhrService {
+    let svc = reopened(db).await;
+    granted(&svc, CLIENT, &[care_writer()]).await;
+    svc
+}
+
+/// [`consumer`] over a store whose grants stand already.
+pub(crate) async fn reopened(db: &testkit::TestDb) -> FerroEhrService {
     let index =
         match crate::ehr_index_ihe::service(db, "https://pix.example/fhir").ehr_index_provider() {
             EhrIndexProvider::Ihe(source) => EhrIndexProvider::Ihe(Arc::clone(source)),
             other => panic!("an IHE provider, not {}", other.name()),
         };
-    let svc = replica(db, index)
+    replica(db, index)
         .await
         .with_pmir_identifier_domains(&[IdentifierDomain {
             system: NATIONAL.to_owned(),
             identifier_type: "NI".to_owned(),
-        }]);
-    granted(&svc, CLIENT, &[care_writer()]).await;
-    svc
+        }])
 }
 
 /// One patient as the index knows them, with the EHR their pseudonym names.

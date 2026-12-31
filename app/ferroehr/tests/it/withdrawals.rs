@@ -61,7 +61,7 @@ async fn erase_as(pool: &PgPool, ehr: EhrId) -> Result<Uuid, StorageError> {
 pub(crate) async fn deleted(pool: &PgPool, ehr: EhrId) -> Result<(), StorageError> {
     let mut conn = acquire(pool).await?;
     let mut tx = sqlx::Connection::begin(&mut *conn).await?;
-    let (erased, _) = delete_ehrs(&mut tx, &[ehr], None).await?;
+    let erased = delete_ehrs(&mut tx, &[ehr], None).await?.ehr_ids;
     assert_eq!(erased, [ehr], "it was there");
     Ok(tx.commit().await?)
 }
@@ -144,9 +144,10 @@ async fn an_ehr_erased_again_beside_a_new_one_has_its_row_renewed() {
             .expect("an EHR");
     }
     let mut conn = acquire(&pool).await.expect("a connection");
-    let (mut erased, _) = delete_ehrs(&mut conn, &[back, new], Some("second"))
+    let mut erased = delete_ehrs(&mut conn, &[back, new], Some("second"))
         .await
-        .expect("both erased");
+        .expect("both erased")
+        .ehr_ids;
     erased.sort_unstable_by_key(|ehr| ehr.0);
     assert_eq!(erased, [back, new]);
     let rows: Vec<(Uuid, Option<String>, bool, bool)> = sqlx::query_as(

@@ -1,0 +1,1 @@
+- After a restore with a journal of withdrawals, an EHR or a party that was made and erased after the backup cannot be imported or loaded again: the replay writes it in the register of erased records, with the time it was erased.
