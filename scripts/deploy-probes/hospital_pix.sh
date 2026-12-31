@@ -322,6 +322,20 @@ hp_feed_log() {
   done
 }
 
+# Commits the patient PERSON `body`, which declares the clinical pseudonym `pseudonym`; its id
+# in `hv <name>`. The feed makes a PERSON of a patient it hears of, so one of the two comes
+# first: on `409` the PERSON that declares the pseudonym is the patient's.
+hp_patient_person() {
+  local name="$1" body="$2" pseudonym="$3" holder
+  h_party "$name" person "$body" && return 0
+  [[ "$H_CODE" = 409 ]] || return 1
+  holder="$(hdc exec -T ferroehr-postgres psql -qtAX -U "${PG_INIT_USER:-ferroehr}" -d "${PG_INIT_DB:-ferroehr}" \
+    -c "SELECT holder_id FROM party.binding_record_subject
+      WHERE namespace = '$HP_CLINICAL' AND subject_id = '$pseudonym'" 2>/dev/null </dev/null)"
+  hv_set "$name" "$holder"
+  [[ -n "$holder" ]]
+}
+
 # The PIX merge and the steward revert, on the pixm stack hospital_pixm set
 # up: Lisa under Cardiology's care, her duplicate record with an EHR of its
 # own, merged into hers and split again.
@@ -339,14 +353,14 @@ hospital_pix_patients() {
     [[ "$fed" = 200 || "$fed" = 201 ]] || probe_fail "200 or 201 for the ITI-104 feed of $mrn" "$fed"
   done
   pseudonym="$(hp_pseudonym lisa-0001)"
-  h_party person_lisa person "$(j_patient "Lisa Bos" lisa-0001 "$pseudonym")" \
+  hp_patient_person person_lisa "$(j_patient "Lisa Bos" lisa-0001 "$pseudonym")" "$pseudonym" \
     || h_fail_call "Lisa's patient PERSON"
   hp_ehr lisa "$pseudonym" || h_fail_call "Lisa's EHR"
   # With its end, as j_care_of requires of a relationship no relationship_validity entry covers (#6073).
   h_care care_lisa_cardiology 1 admin "$(j_care_of "$(hv person_lisa)" GROUP "$(hv cardiology)" \
     "$(j_dates "$(h_day -5)" "$(h_day 30)")")" || h_fail_call "Lisa's admission to Cardiology"
   pseudonym="$(hp_pseudonym lisa-0002)"
-  h_party person_lisa_dup person "$(j_patient "L. Bos" lisa-0002 "$pseudonym")" \
+  hp_patient_person person_lisa_dup "$(j_patient "L. Bos" lisa-0002 "$pseudonym")" "$pseudonym" \
     || h_fail_call "the duplicate record's patient PERSON"
   hp_ehr lisa_dup "$pseudonym" || h_fail_call "the duplicate record's EHR"
   h_commit c_lisa_dup 2 p:anna "$(hv ehr_lisa_dup)" "$H_T_VITALS" \
@@ -470,7 +484,7 @@ hp_whose_patients() {
   for n in 1 2; do
     pseudonym="$(hp_pseudonym "nora-000$n")"
     hv_set "pseudonym_nora$n" "$pseudonym"
-    h_party "person_nora$n" person "$(j_patient "Nora Mulder" "nora-000$n" "$pseudonym")" \
+    hp_patient_person "person_nora$n" "$(j_patient "Nora Mulder" "nora-000$n" "$pseudonym")" "$pseudonym" \
       || h_fail_call "the PERSON of nora-000$n"
     h_care "care_nora$n" 1 admin "$(j_care_of "$(hv "person_nora$n")" GROUP "$(hv cardiology)" \
       "$(j_dates "$(h_day -5)" "$(h_day 30)")")" || h_fail_call "the admission of nora-000$n"
