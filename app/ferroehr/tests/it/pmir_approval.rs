@@ -306,3 +306,30 @@ async fn a_patient_who_waits_for_one_who_waits_keeps_their_number() {
     assert_eq!(listed, Vec::<String>::new());
     assert_eq!(waiting(&db).await, 2);
 }
+
+/// The third patient is stated with Ben's number and without his pseudonym: the number
+/// stays with Ben, who waits.
+#[tokio::test]
+async fn a_number_stays_with_who_waits_when_the_survivor_is_merged_on() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let pair = Pair::known(&db, &svc, (Held::Nothing, Held::SignIn)).await;
+    let cara = Patient::registered(&svc).await;
+    person(&svc, &cara, &[(NATIONAL, "NAT-CARA", "NI")]).await;
+    let known = states(&cara.pix, &["NAT-CARA"], &[&cara.pseudonym]);
+    worked_in(&svc, "cara", &[known]).await;
+    worked_in(&svc, "merge", &pair.merge(&["NAT-EVA", "NAT-BEN"])).await;
+    let stated = states(
+        &cara.pix,
+        &["NAT-CARA", "NAT-EVA", "NAT-BEN"],
+        &[&cara.pseudonym, &pair.eva.pseudonym],
+    );
+
+    let on = [merges(&pair.eva.pix, &cara.pix), stated];
+    let listed = worked_in(&svc, "on", &on).await;
+
+    let ben = carries(&db, pair.ben_person).await;
+    assert_eq!(ben, ["NI NAT-BEN", "login NAT-BEN"], "his number");
+    assert_eq!(opens(&svc, "NAT-BEN").await, [pair.ben.ehr], "by Ben's");
+    assert_eq!(listed, Vec::<String>::new());
+}

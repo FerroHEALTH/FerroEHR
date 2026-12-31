@@ -19,7 +19,7 @@ use crate::pmir_read_back::read_all;
 use crate::pmir_refusals::{CLIENT, merged};
 use crate::pmir_registry::registry;
 use crate::pmir_signed_in::{LOGIN, carries, person, worked_in};
-use crate::policy_fixtures::create;
+use crate::policy_fixtures::{CARE_PROVIDER, care_provider, create};
 use ferroehr::ids::VoId;
 use ferroehr::party_binding::grants::caller::care_of::CareOf;
 use ferroehr::service::FerroEhrService;
@@ -368,6 +368,7 @@ async fn keeps_the_care_team(held: (Held, Held)) {
     let db = testkit::db().await.expect("testkit database");
     let svc = consumer(&db).await;
     let pair = Pair::known(&db, &svc, held).await;
+    care_provider(&svc, CARE_PROVIDER).await;
     let (ward, _) = create(&svc, PartyKind::Group, &team())
         .await
         .expect("the team commits");

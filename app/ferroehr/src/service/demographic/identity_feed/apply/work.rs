@@ -374,6 +374,11 @@ impl Work<'_> {
             .as_ref()
             .is_some_and(|k| k.merged_into.is_some())
         {
+            // NOTE: our own design (#8867), a merge that waits stays as it is when its survivor
+            // is merged on and the Registry states it once more.
+            if waiting::is_restated(tx, event).await? {
+                return Ok(());
+            }
             return Err(ApplyError::Refused(Refusal::Survivor));
         }
         if known.as_ref().is_some_and(|k| k.merged_into.is_some()) {

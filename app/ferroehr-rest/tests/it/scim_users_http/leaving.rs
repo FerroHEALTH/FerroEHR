@@ -46,7 +46,11 @@ pub(super) async fn administered(
 }
 
 /// The version and the body of the party `id` of `kind`.
-pub(super) async fn stored(service: &FerroEhrService, kind: PartyKind, id: &str) -> (String, Value) {
+pub(super) async fn stored(
+    service: &FerroEhrService,
+    kind: PartyKind,
+    id: &str,
+) -> (String, Value) {
     let address = parse_uid_based_id(id).expect("an address");
     let (read, _) = service
         .party_get(kind, address, None)

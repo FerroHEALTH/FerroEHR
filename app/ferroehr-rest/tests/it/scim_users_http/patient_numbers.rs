@@ -16,12 +16,12 @@ use super::{CLIENT, app_with_service, call, create_body, created};
 async fn a_put_keeps_the_patient_number_beside_the_sign_in() {
     let (_db, service, app) = app_with_service().await;
     let key = "2819c223-7f76-453a-919d-413861904646";
-    let (id, version) = created(&app, CLIENT, "eva", key).await;
+    let (id, _) = created(&app, CLIENT, "eva", key).await;
     let number = json!({ "_type": "ELEMENT", "archetype_node_id": "id3",
         "name": { "_type": "DV_TEXT", "value": "Patient identifier" },
         "value": { "_type": "DV_IDENTIFIER", "issuer": "urn:oid:2.999.4.1", "id": "NAT-EVA",
             "type": "NI" } });
-    let (_, mut person) = stored(&service, PartyKind::Person, &id).await;
+    let (version, mut person) = stored(&service, PartyKind::Person, &id).await;
     let items = person["details"]["items"].as_array_mut();
     items.expect("the identifiers").push(number.clone());
     administered(&service, (PartyKind::Person, &id, &version), "532", &person).await;
