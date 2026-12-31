@@ -937,7 +937,10 @@ Kubernetes](installation/kubernetes.md#the-journal-of-withdrawals) it is a volum
 its own.
 
 The journal holds one line for each EHR and each person, organisation, system, role, group or
-relationship something was withdrawn on, and the line says what it gives access to now:
+relationship something was withdrawn on, and the line says what it gives access to now. What was
+erased has a line that says so and nothing else. A document that was erased with the EHR it had
+been moved to has a line of its own, and a patient of the identity feed whose person was erased
+has one under a digest of the Registry's id, which is not the id itself. Of the others:
 
 - **an EHR:** its restrictions with their grounds, the holds on a result that have not run out,
   the objection to research, the two flags of
@@ -1072,6 +1075,22 @@ Of a person's logins, client ids and roles the journal only takes away. One that
 given after the backup is lost with everything else of that time: let the identity system
 synchronise, or give it again. A login that was changed is changed again.
 
+**What was erased stays erased.** The replay erases each EHR, party and document the backup still
+holds, also one the backup has under a restriction: that was decided when it was erased first.
+An EHR or a party that was made and erased after the backup is not in it, so the replay writes it
+in the register of erased records, with the time of its line. An extract and an older dump then do
+not bring it back, and the identity feed makes no person for that patient until somebody registers
+them. A single document has no place in that register yet: one that was made after the backup and
+erased with the record it was moved to can come back with an extract or a dump of the record it was
+written in ([#8829](https://github.com/FerroHEALTH/FerroEHR/issues/8829)).
+
+**A document that belongs to another patient is not erased with the record.** After an undone merge
+a document can move on to the patient it belongs to. When the backup is from before that move, it
+still stands in the record that was erased later. The line of that record says where the document
+went, and the replay puts it there first, under the id it had. Where that record is not in the
+backup either, or no line says where the document went, the replay erases nothing of the record. It
+[holds the record](#a-record-the-replay-holds) for you.
+
 The relationships of a person, and an organisation, a system, a role, a group or a
 relationship of its own, come back as the line has them, also what was given there after the
 backup. When the line names a party that was made after the backup, the act fails in every
@@ -1098,10 +1117,60 @@ cut -f1 owed.txt | docker compose run --rm --no-deps -T ferroehr recovery close 
   --acts - --reason by-hand-next --operator "$(id -un)"
 ```
 
+### A record the replay holds
+
+The replay ends with `the server can start, and … erased records are held under a restriction`.
+Each of these was erased, and the backup has a document in it that is another patient's, or may be:
+
+- the document moved on after the backup, to a patient whose record the backup lacks;
+- nothing says where the documents of the record went: the line is of v6.0.0-rc21 or earlier, or the
+  list is of the [audit repository](#without-a-journal-from-the-audit-repository). A record is held
+  then when the backup has a document in it that a move brought there or was to take away, an undone
+  merge of its patient that waits for a decision, or a merge that still stands.
+
+The whole record is under a restriction of processing. Every read, query, extract and the change
+feed refuse it or leave it out. **The server starts and serves every other patient.** Until each is
+erased again, its health is `DEGRADED` (`withdrawal_journal`), the gauge `withdrawals_held` counts the
+records with the alert `ErasedRecordsHeld`. Until its act is closed, the log says so at every start,
+and commands that need a database with nothing left wait, `ferroehr dump` among them. An act that is left for any other
+reason still keeps the server from starting.
+
+Decide on each, one record at a time:
+
+1. Print the plan with `--plan -`. The act has the record in `object_id` and the documents in
+   `documents_of_others`. An empty list means that the server cannot name them: look at every
+   document of the record.
+2. Close the act with `recovery close --journal --reason by-hand-next`, as above. Before that the
+   restriction cannot be lifted. Health, gauge and alert stay until the record is gone, so write down
+   its id: `recovery owed` no longer names it. After a replay of the audit repository there is nothing
+   to close, and no health, gauge or alert either.
+3. Take the record from everybody but you in the access policy, or do the next steps while nobody
+   else reaches the server. Then lift the restriction with
+   `POST {ext}/admin/restriction/lift`.
+4. Read each document that belongs to another patient and write it into their record. Open that
+   record first where the backup lacks it.
+5. Erase the record again with `DELETE {base}/admin/ehr/{ehr_id}`, and make a backup.
+
 Something done after the restore stays as it is until you close it so: `--reason changed-since`
 when it holds, or `by-hand-next` when the line of the journal does. No clock decides it.
 
-**Two things no journal line says.** Look at both before you let people in:
+**What a test shows, and what only the code says.** A test of FerroEHR restores a backup and
+replays the journal for each of these: a backup from before a move, from the middle of one and from
+after it, also under a restriction; a document that moved on to another patient; a line of
+v6.0.0-rc21; an extract of what was made and erased after the backup; and the identity feed. No test
+restores a backup for these, which follow from reading the code. Do this for each that is yours:
+
+- **A document that moved twice before its last record was erased.** Take your own list of what you
+  erased, and ask the server for each record and each document of it after the replay. Erase again
+  what answers.
+- **A newer dump loaded after the replay.** Load none from before an erasure without that list, and
+  go through it once more after the load.
+- **The images of a moved document,** when you keep images in an object store. Run
+  `ferroehr db sweep-blobs --apply` after the replay.
+- **A replay that was stopped between two of its steps.** Print the plan and apply it again until the
+  command exits with 0.
+
+**Three things no journal line says.** Look at them before you let people in:
 
 - **A merge of two patients that was undone after the backup.** The restore puts it back, and
   what is written about one is shown for the other. With `[pix]` the replay asks for every
@@ -1111,6 +1180,11 @@ when it holds, or `by-hand-next` when the line of the journal does. No clock dec
   `[pix]`, undo the merge by hand.
 - **An entry that was erased from the access log.** The restore brings it back. Ask the
   [audit repository](#without-a-journal-from-the-audit-repository) for these.
+- **A moved document whose record was erased under v6.0.0-rc21 or earlier,** when its move had
+  stopped half way, or when the backup is from before the move and that release wrote the last line
+  of the journal. Nothing ties the two then. With `[pix]`, wait until the health indicator of the
+  feed is up: a merge that was undone after the backup has no review before that. Then look at the
+  open reviews of undone merges.
 
 | What the server or the command says | What you do |
 |---|---|
@@ -1256,6 +1330,11 @@ docker compose run --rm --no-deps -T -v "$PWD/ids.txt:/ids.txt:ro" ferroehr reco
 
 Then read a new plan and apply it. Delete `withdrawn.json` and `repository.header` at the
 end: the list names patients by their pseudonyms.
+
+**What was erased can come back here in three ways a journal closes:** a document stays in the
+record it was moved from when the backup is from before that move; what was made and erased after the
+backup is in no register, so an extract or an older dump brings it back; and the identity feed makes
+the person of an erased patient again. Look at your own list of erasures for these.
 
 **What the plan cannot show:** a record the repository never took (look at
 `ferroehr audit-delivery list` on the running server from time to time: a refused

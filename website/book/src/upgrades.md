@@ -88,6 +88,28 @@ How to move a running deployment to a new release, and how long a release is sup
   runs, `GET {extensions}/definition/archetype/adl1.4` lists them and `GET
   {extensions}/definition/archetype/adl1.4/{archetype_id}` answers one. Save each that you
   keep nowhere else. The upgrade deletes none, and compositions are not affected.
+- **With a [journal of withdrawals](database-operations.md#with-a-journal-of-withdrawals), stop
+  every server of v6.0.0-rc21 or earlier before the first newer one starts, and copy the
+  journal directory with the backup you take.** The newer release writes kinds of line the
+  older one cannot read, for every EHR that was erased and for a document that was erased with it. An
+  older server beside it would take the journal for damaged and refuse withdrawals.
+  **The way back to v6.0.0-rc21** is the backup from before the upgrade together with that copy
+  of the journal: neither works with the other's newer half. Keep the newer journal, since it alone says what
+  was withdrawn after the upgrade: do each of these acts again by hand before you let people in.
+- **The upgrade itself erases content, and only the backup brings it back.** Where a document was
+  moved twice after undone merges and the last record was erased, v6.0.0-rc21 left its content in the
+  first one. The migration empties it there, also under a restriction of processing. When you offload
+  images, run `ferroehr db sweep-blobs --apply` once after the upgrade: the migration cannot reach
+  the object store.
+- **After a restore a record can be held for you.** A journal line of v6.0.0-rc21 or earlier does not
+  say whether a document of an erased record had moved on to another patient. Where the backup shows
+  that one may have, the replay keeps the record under a restriction, the server starts, and a person
+  decides ([A record the replay holds](database-operations.md#a-record-the-replay-holds)). A restore
+  of a backup made after the upgrade has no such line for what was erased since.
+- **The erasure of an EHR answers `409` where v6.0.0-rc21 erased:** a restriction of processing is in
+  force in it, or on a document that was moved into it, in the record it came from. Decide with the
+  person who asked for the restriction, lift it, and send the erasure again
+  ([Physical deletion](operations-admin-apis.md#physical-deletion)).
 - **Upgrade in place within v6; the migrations are append-only.** A released
   migration is never edited again, so a database created by an earlier v6
   release takes the new release's migrations on top of the ones it already

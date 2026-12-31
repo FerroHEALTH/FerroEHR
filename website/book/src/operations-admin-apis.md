@@ -61,8 +61,8 @@ erasure requests and test-data cleanup.
 
 | Route | Success | Refusals |
 |---|---|---|
-| `DELETE {base}/admin/ehr/{ehr_id}` | **204**: the EHR and every resource it owns (compositions, `EHR_STATUS`, item tags, contributions, and all their historical versions) are physically gone | **400** malformed id (rejected before any deletion), **404** no EHR with that id, **409** something the server stores still refers to the EHR: nothing is removed and the message names it |
-| `DELETE {base}/admin/ehr/all` | **204**: bulk delete | **400** an id in the list is blank or no well-formed UUID, or the query string holds another parameter; the whole request is refused before anything is deleted |
+| `DELETE {base}/admin/ehr/{ehr_id}` | **204**: the EHR and every resource it owns (compositions, `EHR_STATUS`, item tags, contributions, and all their historical versions) are physically gone | **400** malformed id (rejected before any deletion), **404** no EHR with that id, **409** a restriction of processing is in force in the EHR or on a document that was moved into it, or something the server stores still refers to the EHR: nothing is removed and the message names it |
+| `DELETE {base}/admin/ehr/all` | **204**: bulk delete | **400** an id in the list is blank or no well-formed UUID, or the query string holds another parameter; the whole request is refused before anything is deleted, **409** a restriction of processing is in force on any of them: nothing is deleted and the message says how many. EHRs are deleted 128 at a time, so one that is set meanwhile stops the erasure at its batch, and the message says how many EHRs were erased before |
 
 Three commands delete the rest, each with `--operator NAME`:
 
@@ -99,6 +99,27 @@ document of the other patient stays as it is, with the committer and the descrip
 sender stated: that of a CONTRIBUTION which brought documents of both, and the one audit an
 import has for all its versions. After an import, the deletion that follows the versions says
 that the content was erased, and when.
+
+That holds for every record the document passed when it was moved more than once, and for a
+move that stopped half way. Such a document still stands in the other record: it is deleted
+there with the erasure, and the change feed gets a tombstone that names the document and no
+EHR. An `EHR_STATUS` that closes the other record to changes does not stop this, since an
+administrator's deletion is no change of its contents. The access log of the other record names
+each document as `moved-document-erase:<id>`, or as
+`moved-document-erase-in-inactive-ehr:<id>` where that record is closed.
+
+**A restriction of processing stops the erasure with `409`** until somebody lifts it, and nothing
+is removed: who asked for it wants the data kept as they stand, and may need them for a legal
+claim (GDPR Art. 18). That holds for one on the EHR, for one on an object in it, and for a
+document that was moved into the EHR and is restricted in the record it came from, itself or with
+that whole EHR. Decide with the person who asked, lift the restriction with
+`POST {ext}/admin/restriction/lift`, and send the erasure again. A replay after a restore does not
+ask again: it carries out an erasure that was done, whatever restriction the backup holds.
+
+**A dump that is loaded into another repository cannot tell.** An archive says nothing of a move
+between two patients, so an erasure there leaves the content in the record the document came
+from. Load an archive that was made after the erasure, or erase the document in both records
+there.
 
 **A committer that a sender stated** is erased with the commit. FerroEHR 6.0.0-rc20
 and earlier candidates kept it in a table that many commits share when the server did not
@@ -311,7 +332,7 @@ anything.
 |---|---|---|
 | `POST {ext}/admin/restriction` | `{"ehr_id": "…", "vo_id": "…"?, "ground": "…", "note": "…"?}` | **204**: the restriction is recorded and in force |
 | `GET {ext}/admin/restriction` | `?ehr_id=…` | **200**: the register, newest request first, lifts included |
-| `POST {ext}/admin/restriction/lift` | `{"ehr_id": "…", "vo_id": "…"?}` | **204**: every in-force restriction at that grain is lifted |
+| `POST {ext}/admin/restriction/lift` | `{"ehr_id": "…", "vo_id": "…"?}` | **204**: every in-force restriction at that grain is lifted. **409**: a replay holds the EHR ([a record the replay holds](database-operations.md#a-record-the-replay-holds)) |
 | `POST {ext}/admin/research-objection` | `{"ehr_id": "…", "objected": true, "ground": "…"?}` | **204**: the objection, its override, or its withdrawal is recorded |
 | `GET {ext}/admin/research-objection` | `?ehr_id=…` | **200**: `{"objected": …, "objected_at": …, "ground": …}`, whether an objection stands unoverridden, when the subject objected and any override ground; `false` and nulls for an EHR with none |
 | `PUT {ext}/admin/retention/policy` | `{"kind": "…", "jurisdiction": "…", "category": "…"?, "origin": "…"?, "period": "…", "anchor": "…", "source": "…"}` | **204**: the period is declared, keyed on one EHDS priority category when `category` is set and on one origin a `data_origin` grant in force names when `origin` is set |

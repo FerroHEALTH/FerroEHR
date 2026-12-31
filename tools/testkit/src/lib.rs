@@ -33,6 +33,7 @@
 // (C-QUESTION-MARK, https://rust-lang.github.io/api-guidelines/documentation.html#c-question-mark).
 #![doc(test(attr(deny(warnings))))]
 mod admission;
+mod backup;
 mod cluster;
 pub mod https;
 pub mod isolated;
@@ -253,7 +254,6 @@ pub async fn empty_db() -> Result<TestDb, TestkitError> {
 /// handed out, so a database that is not fully migrated fails here, named as
 /// harness breakage, rather than inside the test that received it.
 pub(crate) async fn provision(server: &str, source: Source<'_>) -> Result<TestDb, TestkitError> {
-    const POOL_DEADLINE: Duration = Duration::from_secs(15);
     let name = fresh_name();
     // The lease is taken before the clone exists, so no sweep ever sees the
     // clone without its owner.
@@ -275,27 +275,8 @@ pub(crate) async fn provision(server: &str, source: Source<'_>) -> Result<TestDb
     drop(admin.close().await);
 
     let url = clone_url(server, &name);
-    // Every clone pool shares one server, which admits the clones it has
-    // room for (`admission`).
-    let mut config = DbConfig::new(url.clone());
-    config.max_connections = Some(admission::POOL);
-    config.min_connections = Some(0);
-    // Retry ESTABLISHMENT only: under a full-parallel nextest run the shared
-    // server's accept path is briefly saturable, which is load, not a defect.
-    let start = Instant::now();
-    let pool = loop {
-        match db::connect_domain(&config, Domain::Clinical).await {
-            Ok(pool) => break pool,
-            Err(error) => {
-                if start.elapsed() >= POOL_DEADLINE {
-                    return Err(TestkitError::from(error));
-                }
-            }
-        }
-        tokio::time::sleep(Duration::from_millis(200)).await;
-    };
     let db = TestDb {
-        pool,
+        pool: backup::pooled(&url).await?,
         url,
         name,
         lease: Some(lease),
