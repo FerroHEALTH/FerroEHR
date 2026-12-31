@@ -271,6 +271,7 @@ mod refused_key_values;
 mod registered_templates;
 mod relationship_commit_contention;
 mod relationship_commit_parity;
+mod relay_grants;
 mod relocated_domain_preparation;
 mod replica_chains;
 mod report;

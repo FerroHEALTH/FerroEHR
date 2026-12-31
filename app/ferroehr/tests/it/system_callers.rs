@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 use crate::committer_binding::{ISSUER, KEY, bound, placeholder, professional, service};
 use crate::fixtures::{attestation_by, ckm_example};
 use crate::system_grants::{
-    DEVICES, FACILITIES, MACHINES, System, run, system, system_client, writes,
+    DEVICES, FACILITIES, MACHINES, PROFESSIONALS, System, run, system, system_client, writes,
 };
 use ferroehr::error::ServiceError;
 use ferroehr::ids::EhrId;
@@ -27,25 +27,27 @@ use ferroehr::service::version_update::WriteRequest;
 use ferroehr::versioning::change::Committed;
 use ferroehr::versioning::committer::{CommitterIdentity, with_committer};
 
-/// The issuer of the professionals' identifiers a relayed record names.
-const PROFESSIONALS: &str = "urn:oid:2.999.5";
-
 /// The system caller of `client`, acting for a provider, granted to commit
 /// `template` from `origins`.
-async fn granted(svc: &FerroEhrService, client: &str, template: &str, origins: &[&str]) -> System {
+pub(crate) async fn granted(
+    svc: &FerroEhrService,
+    client: &str,
+    template: &str,
+    origins: &[&str],
+) -> System {
     system_client(svc, client, true, &[writes(template, origins)]).await;
     system(svc, client).await
 }
 
 /// A `PARTY_IDENTIFIED` carrying one identifier.
-fn party(name: &str, issuer: &str, id: &str) -> Value {
+pub(crate) fn party(name: &str, issuer: &str, id: &str) -> Value {
     json!({ "_type": "PARTY_IDENTIFIED", "name": name,
             "identifiers": [{ "_type": "DV_IDENTIFIER", "issuer": issuer, "id": id }] })
 }
 
 /// Uploads the vital-signs template and returns its example with the
 /// template id.
-async fn example(svc: &FerroEhrService) -> (Value, String) {
+pub(crate) async fn example(svc: &FerroEhrService) -> (Value, String) {
     let example = ckm_example(svc, "vital-signs").await;
     let template = example
         .pointer("/archetype_details/template_id/value")
@@ -56,7 +58,7 @@ async fn example(svc: &FerroEhrService) -> (Value, String) {
 }
 
 /// `example` composed by `composer` at the facility `facility`.
-fn vital_signs(example: &Value, composer: Value, facility: &str) -> Value {
+pub(crate) fn vital_signs(example: &Value, composer: Value, facility: &str) -> Value {
     let mut body = example.clone();
     body["composer"] = composer;
     body["context"]["health_care_facility"] = party("Ward 7", FACILITIES, facility);
@@ -64,7 +66,7 @@ fn vital_signs(example: &Value, composer: Value, facility: &str) -> Value {
 }
 
 /// Commits `body` into `ehr` as `caller`.
-async fn commit(
+pub(crate) async fn commit(
     svc: &FerroEhrService,
     ehr: EhrId,
     caller: Option<&System>,
@@ -97,7 +99,7 @@ fn forbidden<T: std::fmt::Debug>(result: Result<T, ServiceError>) {
 }
 
 /// Asserts a `422` whose violation names `element`.
-fn unprocessable<T: std::fmt::Debug>(result: Result<T, ServiceError>, element: &str) {
+pub(crate) fn unprocessable<T: std::fmt::Debug>(result: Result<T, ServiceError>, element: &str) {
     match result {
         Err(ServiceError::Unprocessable { violation, .. }) => {
             assert_eq!(violation.path(), Some(element), "{violation:?}");

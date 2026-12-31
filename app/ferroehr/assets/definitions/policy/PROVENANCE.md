@@ -24,7 +24,8 @@ book's "Operational policy" page describes the model.
    interface form, `openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.acts_for.v1`.
 3. `openEHR-DEMOGRAPHIC-ROLE.system_client.v1.0.0.adls`: what a system may
    do, one `CAPABILITY` per grant: what it commits (its templates,
-   facilities, origin and device identifier issuers) and what it imports or
+   facilities, origin and the issuers of the device and professional
+   identifiers it names) and what it imports or
    exports (its subject namespaces), each credentials element named by its
    `openehr_access` code. A migration is a system client whose grants
    are the import and export operations.

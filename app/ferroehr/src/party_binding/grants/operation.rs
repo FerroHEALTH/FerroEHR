@@ -131,6 +131,10 @@ pub const DEVICE: &str = "device";
 /// identifier a [`DEVICE`] grant may name as its composer.
 pub const DEVICE_IDENTIFIER_ISSUER: &str = "device_identifier_issuer";
 
+/// The code naming the element whose text is an issuer of the identifiers of the
+/// professionals a [`RELAY`] grant may name (EHDS Art. 13(4)).
+pub const PROFESSIONAL_IDENTIFIER_ISSUER: &str = "professional_identifier_issuer";
+
 /// The code naming a grant's element whose `DV_IDENTIFIER` names a provider.
 ///
 /// On [`Operation::WriteCareRelationship`] it names, by issuer and id, a
@@ -181,6 +185,7 @@ fn names_no_operation(code: &str) -> bool {
         RELAY,
         DEVICE,
         DEVICE_IDENTIFIER_ISSUER,
+        PROFESSIONAL_IDENTIFIER_ISSUER,
         NO_SUBJECT_NAMESPACE,
     ]
     .contains(&code)

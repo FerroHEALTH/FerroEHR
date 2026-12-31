@@ -267,6 +267,7 @@ pub async fn prepare(
         .await
         .context("reading the policy grants")?;
     service.grants().log_agreements();
+    service.grants().log_unlisted_relays();
     service
         .grants()
         .spawn_refresher(std::time::Duration::from_secs(60));

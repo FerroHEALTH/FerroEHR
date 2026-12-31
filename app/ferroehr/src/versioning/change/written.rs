@@ -98,6 +98,6 @@ pub(super) fn skipped_resend(r: &ResolvedWrite, audit: &AuditInput) -> Option<Co
         content_digest: r.content_digest,
         deleted: None,
         subject_moved: false,
-        not_checked: 0,
+        notices: crate::versioning::notice::CommitNotices::default(),
     })
 }

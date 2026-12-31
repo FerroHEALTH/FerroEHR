@@ -825,6 +825,8 @@ hospital_setup() {
   h_client lab lab-system "$(hv lab_org)" "$(j_capability "$query")" \
     "$(j_capability "$(j_operation commit_composition)" \
       "$(j_qualifier origin "$(jq -nc '{_type:"DV_TEXT",value:"relay"}')")" \
+      "$(j_qualifier professional_identifier_issuer \
+        "$(jq -nc '{_type:"DV_TEXT",value:"urn:oid:2.999.7.9"}')")" \
       "$(jq -nc --argjson n "$(j_term facility)" --argjson i "$(j_term issuer)" \
         --argjson d "$(j_term identifier)" '{_type:"CLUSTER",archetype_node_id:"at0041",name:$n,
         items:[{_type:"ELEMENT",archetype_node_id:"at0042",name:$i,value:{_type:"DV_TEXT",value:"urn:oid:2.999.7.9"}},
