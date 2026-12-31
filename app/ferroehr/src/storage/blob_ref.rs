@@ -149,8 +149,9 @@ macro_rules! version_read {
     };
 }
 
-/// The external blob URIs the versions of `vo_id` reference, each with the ordinal of
-/// the version. With an EHR and the templates the caller reads, only those of
+/// The external blob URIs the versions of `vo_id` reference, by version ordinal.
+///
+/// With an EHR and the templates the caller reads, only those of
 /// versions of such a template, of an object of that EHR.
 ///
 /// # Errors
@@ -201,9 +202,10 @@ pub const NAMING_OBJECTS: &str = concat!(
     " GROUP BY b.vo_id ORDER BY b.vo_id DESC LIMIT $6) AS o"
 );
 
-/// The objects of `ehr_id` that name one of `uris` in a version `reads` covers, as `(uri,
-/// object, ordinals of those versions)`, at most the newest 200 for each; none whose processing is
-/// restricted (GDPR Art. 18(2)).
+/// The objects of `ehr_id` that name one of `uris` in a version `reads` covers.
+///
+/// Each comes as `(uri, object, ordinals of those versions)`, at most the newest 200 for each
+/// URI, and none whose processing is restricted (GDPR Art. 18(2)).
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
