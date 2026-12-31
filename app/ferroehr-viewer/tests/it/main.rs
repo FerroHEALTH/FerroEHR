@@ -141,6 +141,8 @@ mod status;
 #[cfg(test)]
 mod stored;
 #[cfg(test)]
+mod stored_image;
+#[cfg(test)]
 mod support;
 #[cfg(test)]
 mod tags;

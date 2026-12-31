@@ -122,13 +122,13 @@ async fn a_page_reads_the_compositions_the_count_and_the_filters() {
             Option::<String>::None,
         )
         .equals("compositions.listing.value.rows.6.draft", "incomplete")
-        .equals("compositions.listing.value.rows.4.composer.patient", true)
+        .equals("compositions.listing.value.rows.3.composer.patient", true)
         .equals(
-            "compositions.listing.value.rows.3.composer.relationship",
+            "compositions.listing.value.rows.4.composer.relationship",
             "mother",
         )
         .equals(
-            "compositions.listing.value.rows.3.composer.name",
+            "compositions.listing.value.rows.4.composer.name",
             "Robin Sample",
         )
         .has_count("compositions.options.value.templates", 7)

@@ -15,7 +15,14 @@ type Node = { readonly [key: string]: unknown };
  * One recorded value: the names that lead to it, the value as text and what the record says of it;
  * and the text it is stored as, where the value is a date or a time the page writes out.
  */
-export type Line = { label: string; value: string; notes: string[]; stored?: string };
+export type Line = {
+    label: string;
+    value: string;
+    notes: string[];
+    stored?: string;
+    /** The address of an image the CDR keeps outside the document. */
+    image?: string;
+};
 
 /**
  * One entry of the content: its name, its archetype, its lines, and what a reader must know before
@@ -162,6 +169,12 @@ function accurate(data: Node, text: string, write: WriteMagnitude): string {
     return span === null ? text : `${text} ± ${span}`;
 }
 
+/** The address of a file, but for one in the CDR's object store, which says nothing to a reader. */
+function linkOf(data: Node): string | null {
+    const uri = at(data, 'uri', 'value');
+    return uri?.startsWith('s3://') ? null : uri;
+}
+
 /**
  * A data value as text, by its RM type (RM 1.2.0 `data_types`): the value itself with its bound, its
  * unit and its accuracy. What the record says about the value is in `valueNotes`.
@@ -195,9 +208,7 @@ export function valueText(value: unknown, by: ValueWriting = PLAIN): string {
         case 'DV_IDENTIFIER':
             return at(data, 'id') ?? '';
         case 'DV_MULTIMEDIA':
-            return (
-                at(data, 'alternate_text') ?? at(data, 'uri', 'value') ?? at(data, 'media_type', 'code_string') ?? ''
-            );
+            return at(data, 'alternate_text') ?? linkOf(data) ?? at(data, 'media_type', 'code_string') ?? '';
         case 'DV_INTERVAL':
             return intervalText(data, by);
         case 'DV_STATE':
@@ -344,12 +355,13 @@ export function valueNotes(value: unknown, words: NoteWords, by: ValueWriting = 
                 return [data.is_terminal === true ? words.terminal : ''];
             case 'DV_IDENTIFIER':
                 return [said(words.type, 'type'), said(words.issuer, 'issuer'), said(words.assigner, 'assigner')];
-            case 'DV_MULTIMEDIA':
-                return [
-                    at(data, 'media_type', 'code_string') ?? '',
-                    typeof data.size === 'number' ? fill(words.bytes, { value: by.magnitude(data.size, 0) }) : '',
-                    at(data, 'alternate_text') === null ? '' : (at(data, 'uri', 'value') ?? ''),
-                ];
+            case 'DV_MULTIMEDIA': {
+                const size =
+                    typeof data.size === 'number' ? fill(words.bytes, { value: by.magnitude(data.size, 0) }) : '';
+                const kind = at(data, 'media_type', 'code_string') ?? '';
+                const file = [kind === text ? '' : kind, size].filter((part) => part !== '').join(', ');
+                return [file, linkOf(data) ?? ''];
+            }
             case 'DV_PARSABLE':
                 return [said(words.formalism, 'formalism')];
             default:
@@ -375,6 +387,22 @@ function storedAs(value: unknown, how: ReadingWords): { stored?: string } {
     if (typeof type !== 'string' || !DATED.has(type)) return {};
     const stored = valueText(value, { ...how.by, date: undefined, time: undefined });
     return stored === valueText(value, how.by) ? {} : { stored };
+}
+
+/** The kinds of image a browser draws, by their IANA media types. */
+const DRAWN = new Set(['image/gif', 'image/jpeg', 'image/png', 'image/webp']);
+
+/**
+ * The image of a `DV_MULTIMEDIA` the CDR moved to its object store: an `s3` address without `data`. A
+ * compressed one is left out, since a browser does not unpack it.
+ */
+function imageOf(value: unknown): { image?: string } {
+    const data = node(value);
+    const uri = at(value, 'uri', 'value');
+    if (data?._type !== 'DV_MULTIMEDIA' || uri === null || !uri.startsWith('s3://')) return {};
+    if (typeof data.data === 'string' || node(data.compression_algorithm) !== null) return {};
+    const kind = at(value, 'media_type', 'code_string')?.toLowerCase() ?? '';
+    return DRAWN.has(kind) ? { image: uri } : {};
 }
 
 /** How a composition's values are read: the page's words and numbers. */
@@ -640,6 +668,7 @@ function lines(value: unknown, trail: string[], how: ReadingWords, out: Line[], 
             label,
             value: isNull ? absence(here, how.words) : valueText(here.value, how.by),
             ...storedAs(here.value, how),
+            ...imageOf(here.value),
             notes: [
                 ...of,
                 ...(isNull ? [] : valueNotes(here.value, how.words, how.by)),
