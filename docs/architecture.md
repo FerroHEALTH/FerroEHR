@@ -929,7 +929,13 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   object gives access to now (`withdrawals::access`) to
   `journal_dir`, each naming the digest of the one before, its content sealed
   with AES-256-GCM under `key_file`. No request waits for it. `withdrawal_head`
-  names the store's newest line: a journal that goes on after it means a restored
+  names the store's newest line. Every id an erasure took content from has a line of its own
+  (#8711): the EHR or the party, each document a move after an undone merge brought into the
+  EHR, in every record it passed (`moved_into`, state `document_erased`), and a patient of the
+  identity feed, by a digest of the Registry's id (`pmir_identity_digest`, #8696). A replay
+  takes each out of the store and holds it in `ehr_deletion` or `party_deletion` with the time
+  of its line, which an import, a load and the feed ask (#8721); a document is no entry there.
+  A journal that goes on after the store's newest line means a restored
   store, one that ends before it an older journal, another digest a second
   database, and the server and the operator's commands work on none of them. A store
   that holds records and keeps no journal, and one that keeps a journal

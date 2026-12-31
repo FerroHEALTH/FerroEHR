@@ -437,8 +437,7 @@ async fn what_was_made_and_erased_after_the_backup_is_not_imported_again() {
     }
 
     let svc = plain(&copy);
-    let carried: Extract =
-        openehr_its::json::from_canonical_value(&extract).expect("an extract");
+    let carried: Extract = openehr_its::json::from_canonical_value(&extract).expect("an extract");
     let imported = svc.import_ehr(None, carried, &Unscoped).await;
     assert!(
         matches!(imported, Err(ServiceError::Conflict(_))),

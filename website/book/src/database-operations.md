@@ -937,7 +937,10 @@ Kubernetes](installation/kubernetes.md#the-journal-of-withdrawals) it is a volum
 its own.
 
 The journal holds one line for each EHR and each person, organisation, system, role, group or
-relationship something was withdrawn on, and the line says what it gives access to now:
+relationship something was withdrawn on, and the line says what it gives access to now. What was
+erased has a line that says so and nothing else. A document that was erased with the EHR it had
+been moved to has a line of its own, and a patient of the identity feed whose person was erased
+has one under a digest of the Registry's id, which is not the id itself. Of the others:
 
 - **an EHR:** its restrictions with their grounds, the holds on a result that have not run out,
   the objection to research, the two flags of
@@ -1011,6 +1014,12 @@ Of a person's logins, client ids and roles the journal only takes away. One that
 given after the backup is lost with everything else of that time: let the identity system
 synchronise, or give it again. A login that was changed is changed again.
 
+**What was erased stays erased.** The replay erases each EHR, party and document the backup still
+holds, also one the backup has under a restriction: that was decided when it was erased first.
+What was made and erased after the backup is not in it, so the replay writes it in the register
+of erased records, with the time of its line. An extract and an older dump then do not bring it
+back, and the identity feed makes no person for that patient.
+
 The relationships of a person, and an organisation, a system, a role, a group or a
 relationship of its own, come back as the line has them, also what was given there after the
 backup. When the line names a party that was made after the backup, the act fails in every
@@ -1040,7 +1049,7 @@ cut -f1 owed.txt | docker compose run --rm --no-deps -T ferroehr recovery close 
 Something done after the restore stays as it is until you close it so: `--reason changed-since`
 when it holds, or `by-hand-next` when the line of the journal does. No clock decides it.
 
-**Two things no journal line says.** Look at both before you let people in:
+**Three things no journal line says.** Look at them before you let people in:
 
 - **A merge of two patients that was undone after the backup.** The restore puts it back, and
   what is written about one is shown for the other. With `[pix]` the replay asks for every
@@ -1050,6 +1059,9 @@ when it holds, or `by-hand-next` when the line of the journal does. No clock dec
   `[pix]`, undo the merge by hand.
 - **An entry that was erased from the access log.** The restore brings it back. Ask the
   [audit repository](#without-a-journal-from-the-audit-repository) for these.
+- **A moved document whose record was erased under v6.0.0-rc21 or earlier, when its move had
+  stopped half way.** That release kept nothing that ties the two. Look at the open reviews of
+  undone merges.
 
 | What the server or the command says | What you do |
 |---|---|

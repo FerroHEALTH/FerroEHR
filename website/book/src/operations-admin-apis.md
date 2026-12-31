@@ -100,6 +100,24 @@ sender stated: that of a CONTRIBUTION which brought documents of both, and the o
 import has for all its versions. After an import, the deletion that follows the versions says
 that the content was erased, and when.
 
+That holds for every record the document passed when it was moved more than once, and for a
+move that stopped half way. Such a document still stands in the other record: it is deleted
+there with the erasure, and the change feed gets a tombstone that names the document and no
+EHR. An `EHR_STATUS` that closes the other record to changes does not stop this, since an
+administrator's deletion is no change of its contents. The access log of the other record names
+each document as `moved-document-erase:<id>`, or as
+`moved-document-erase-in-inactive-ehr:<id>` where that record is closed.
+
+**A restriction of processing on such a document stops the erasure with `409`**, and nothing is
+removed: who asked for it may need the data for a legal claim (GDPR Art. 18). The answer names
+the document and its EHR. Decide with that person, lift the restriction with
+`POST {ext}/admin/restriction/lift`, and send the erasure again.
+
+**A dump that is loaded into another repository cannot tell.** An archive says nothing of a move
+between two patients, so an erasure there leaves the content in the record the document came
+from. Load an archive that was made after the erasure, or erase the document in both records
+there.
+
 **A committer that a sender stated** is erased with the commit. FerroEHR 6.0.0-rc20
 and earlier candidates kept it in a table that many commits share when the server did not
 know the caller: an integration engine or a Basic account that names a patient or a

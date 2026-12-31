@@ -9,6 +9,14 @@ How to move a running deployment to a new release, and how long a release is sup
   runs, `GET {extensions}/definition/archetype/adl1.4` lists them and `GET
   {extensions}/definition/archetype/adl1.4/{archetype_id}` answers one. Save each that you
   keep nowhere else. The upgrade deletes none, and compositions are not affected.
+- **With a [journal of withdrawals](database-operations.md#with-a-journal-of-withdrawals), stop
+  every server of v6.0.0-rc21 or earlier before the first newer one starts, and copy the
+  journal directory with the backup you take.** The newer release writes a kind of line the
+  older one cannot read, for a document that was erased with the record it was moved to. An
+  older server beside it would take the journal for damaged and refuse withdrawals.
+  **The way back to v6.0.0-rc21** is the backup from before the upgrade together with that copy
+  of the journal: neither works with the other's newer half. Keep the newer journal, since it alone says what
+  was withdrawn after the upgrade: do each of these acts again by hand before you let people in.
 - **Upgrade in place within v6; the migrations are append-only.** A released
   migration is never edited again, so a database created by an earlier v6
   release takes the new release's migrations on top of the ones it already
