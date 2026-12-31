@@ -246,10 +246,10 @@ pub(super) fn expand_requested(query: Option<&str>) -> Result<bool, ApiError> {
 }
 
 /// Builds the answer of a read, which counts the lost images of `media`, on the
-/// bounded CPU pool when the read was expanded, and where it is otherwise: re-typing a re-inlined 32 MiB
-/// `DV_MULTIMEDIA` for XML, or encoding it, holds a thread for tens of
-/// milliseconds, and on an async worker it would hold every request queued
-/// beside it (#7279).
+/// bounded CPU pool when the read was expanded, and where it is otherwise:
+/// re-typing a re-inlined 32 MiB `DV_MULTIMEDIA` for XML, or encoding it, holds a
+/// thread for tens of milliseconds, and on an async worker it would hold every
+/// request queued beside it (#7279).
 ///
 /// # Errors
 /// A `500` when the runtime shuts down first.
@@ -543,7 +543,11 @@ mod pool_tests {
     async fn a_32_mib_expanded_xml_answer_is_built_without_holding_small_requests() {
         let value = expanded_read();
         let (delay, took) = small_delay_beside(async move {
-            let out = super::answered(true, move || xml_answer(value))
+            let expanded = super::Media {
+                expanded: true,
+                missing: 0,
+            };
+            let out = super::answered(expanded, move || xml_answer(value))
                 .await
                 .expect("the answer should be built");
             assert!(
