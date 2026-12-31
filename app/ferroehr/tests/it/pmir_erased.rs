@@ -23,7 +23,7 @@ use crate::pmir_refusals::{apply, consumer, merged, national, receive, refused, 
 use crate::policy_fixtures::create;
 
 /// Erases the one PERSON the store holds.
-async fn erase_the_one(db: &testkit::TestDb, svc: &FerroEhrService) {
+pub(crate) async fn erase_the_one(db: &testkit::TestDb, svc: &FerroEhrService) {
     let held: Vec<VoId> =
         sqlx::query_scalar("SELECT vo_id FROM party.vo_head WHERE kind = 'PERSON'")
             .fetch_all(&db.pool())

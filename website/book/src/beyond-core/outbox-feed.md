@@ -251,7 +251,8 @@ An **erasure tombstone** tells each reader that an EHR or a party was
 physically deleted, so it deletes what it derived (GDPR Art. 19). It carries
 `"event": "erase"`, the erased `ehr_id` (or, for a party, `"ehr_id": null` and
 the party's `vo_id`), and a `versions` list of entries whose `change_type` is
-`erase`, with no `contribution_id` and no `committed_at`.
+`erase`, with no `contribution_id` and no `committed_at`. One in the clinical feed with
+`"ehr_id": null` and a `vo_id` is of that one document: its EHR stands.
 
 ### What the feed leaves out
 

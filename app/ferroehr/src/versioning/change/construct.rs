@@ -60,6 +60,21 @@ impl Change {
         }
     }
 
+    /// A [`Change::Create`] of the COMPOSITION `composition`, which a restored store
+    /// lost, under the id it had.
+    pub(crate) fn create_again(
+        lost: AllocatedVoId,
+        composition: Body,
+        envelope: WriteEnvelope,
+    ) -> Self {
+        let template_id = composition.template_id().map(str::to_owned);
+        let mut change = Self::create(Kind::Composition, composition, template_id, envelope);
+        if let Change::Create { allocated, .. } = &mut change {
+            *allocated = Some(lost);
+        }
+        change
+    }
+
     /// A [`Change::Modify`] of `vo_id` to `canonical` with the caller's
     /// envelope; `expected` is the tip the caller's `If-Match` names.
     pub(crate) fn modify(

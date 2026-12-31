@@ -109,7 +109,7 @@ async fn an_erased_record_that_was_loaded_again_is_erased_no_more() {
     for store in &stores {
         store.copy().await.expect("copied");
         let newest = crate::journal_replay::newest(&place, store.name());
-        assert_eq!(newest.state, State::Erased);
+        assert!(newest.state.is_erased(), "{}", store.name());
     }
     let loaded = svc
         .load_bringing_back(&archive, &[ehr.0, person.0])
@@ -119,7 +119,7 @@ async fn an_erased_record_that_was_loaded_again_is_erased_no_more() {
         store.copy().await.expect("copied");
         let newest = crate::journal_replay::newest(&place, store.name());
         assert_eq!(newest.object, object);
-        assert_ne!(newest.state, State::Erased, "{}: {loaded:?}", store.name());
+        assert!(!newest.state.is_erased(), "{}: {loaded:?}", store.name());
     }
 }
 
@@ -221,7 +221,7 @@ async fn an_erased_record_does_not_pass_for_the_one_made_under_its_id() {
     lost(&pool, &journal(&place, "clinical"), vec![made_again]).await;
     assert_eq!(standings(&replayed(&svc, &stores).await), [Standing::Done]);
     let now = stores[0].now(ehr.0).await.expect("it reads");
-    assert_eq!(now, State::Erased);
+    assert!(now.is_erased());
 }
 
 /// RM ehr master04 §EHR Status: the subject says whose record it is. A corrected one is

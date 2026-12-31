@@ -1,0 +1,1 @@
+- After a restore with a journal of withdrawals, the replay puts an EHR back whose flags or access settings were changed and that was then restricted after the backup. Before, that act failed in every round.

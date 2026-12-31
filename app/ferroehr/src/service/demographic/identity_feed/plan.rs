@@ -547,7 +547,8 @@ pub(super) async fn stored(
 }
 
 /// Whether the `PERSON` of one of the identities `same`, or of one that stands merged
-/// into one of them, was erased here.
+/// into one of them, was erased here. After a restore the register of erased parties may
+/// name one the feed does not know, by its digest (#8696).
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -557,7 +558,11 @@ pub(super) async fn erased(conn: &mut PgConnection, same: &[&str]) -> Result<boo
              SELECT unnest($1::text[]) \
              UNION SELECT i.pix_id FROM pmir_identity i JOIN line l ON i.merged_into = l.pix) \
          SELECT EXISTS (SELECT 1 FROM pmir_identity i JOIN line l ON i.pix_id = l.pix \
-                         WHERE i.erased_at IS NOT NULL)",
+                         WHERE i.erased_at IS NOT NULL) \
+             OR EXISTS (SELECT 1 FROM line l JOIN party_deletion d \
+                           ON d.vo_id = pmir_identity_digest(l.pix) \
+                         WHERE NOT EXISTS (SELECT 1 FROM pmir_identity i \
+                                            WHERE i.pix_id = l.pix))",
     )
     .bind(same)
     .fetch_one(&mut *conn)
