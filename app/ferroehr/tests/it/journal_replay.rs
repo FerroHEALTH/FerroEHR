@@ -385,6 +385,44 @@ async fn register(svc: &FerroEhrService, ehr: EhrId) -> Vec<(String, bool)> {
     register
 }
 
+/// An EHR under a restriction takes no new `EHR_STATUS`, so the flags are written first; the
+/// restriction is in force also where something beside it cannot be written (#8824).
+#[tokio::test]
+async fn an_ehr_that_changed_before_it_was_restricted_comes_back_whole() {
+    let (_db, pool, svc) = repository().await;
+    let place = Place::new();
+    let (whole, broken) = (create_ehr(&svc).await, create_ehr(&svc).await);
+    let stores = [begun(&pool, &place, "clinical").await];
+    let closed = |ehr: &mut EhrAccess| {
+        ehr.is_modifiable = false;
+        ehr.restrictions.push(asked(None, "gdpr-18-1-c"));
+    };
+    let unreadable = |ehr: &mut EhrAccess| {
+        ehr.settings = Some("no settings".to_owned());
+        ehr.restrictions.push(asked(None, "gdpr-18-1-c"));
+    };
+    let acts = vec![
+        after(&stores[0], whole, closed).await,
+        after(&stores[0], broken, unreadable).await,
+    ];
+    stores[0].copy().await.expect("the backup knows both");
+    lost(&pool, &journal(&place, "clinical"), acts).await;
+    assert_eq!(
+        standings(&replayed(&svc, &stores).await),
+        [Standing::Done, Standing::Failed]
+    );
+    let in_force = ("gdpr-18-1-c".to_owned(), false);
+    for ehr in [whole, broken] {
+        assert_eq!(register(&svc, ehr).await, std::slice::from_ref(&in_force));
+    }
+    let open: bool = sqlx::query_scalar("SELECT is_modifiable FROM ehr WHERE id = $1")
+        .bind(whole.0)
+        .fetch_one(&pool)
+        .await
+        .expect("the flag reads");
+    assert!(!open, "the EHR is closed again");
+}
+
 /// GDPR Art. 18(3): the lift is of the one request it was about. A request made
 /// since the restore stays in force.
 #[tokio::test]

@@ -101,6 +101,47 @@ fn held_back(error: StorageError) -> ServiceError {
     ServiceError::Conflict(Refusal::new(Clash::State, message).with_source(error))
 }
 
+/// What an erasure does with a restriction of processing that is in force.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Restrictions {
+    /// It holds the erasure back until somebody lifts it: who asked for it wants the data
+    /// kept as they stand (GDPR Art. 18(1)(b) and (c), 18(2)).
+    HoldBack,
+    /// It was weighed when the EHR was erased, which a replay does again.
+    Weighed,
+}
+
+/// The `409` of an erasure of `ehr_ids`, one of which is under a restriction of processing.
+fn held_in(ehr_ids: &[EhrId]) -> ServiceError {
+    let of = match ehr_ids {
+        [ehr] => format!("the EHR {ehr}"),
+        _ => "one of these EHRs".to_owned(),
+    };
+    ServiceError::conflict(format!(
+        "the erasure removed nothing: the processing of {of}, or of an object in it, is \
+         restricted. {LIFT}"
+    ))
+}
+
+/// `error`, which stopped an erasure of many once `deleted` EHRs were erased.
+fn stopped_after(deleted: u64, error: ServiceError) -> ServiceError {
+    match error {
+        ServiceError::Conflict(mut refusal) if deleted > 0 => {
+            let were = if deleted == 1 { "EHR was" } else { "EHRs were" };
+            refusal.message = format!(
+                "{deleted} {were} erased before one stopped the erasure. Of the batch it is in: {}",
+                refusal.message
+            );
+            ServiceError::Conflict(refusal)
+        }
+        error => error,
+    }
+}
+
+/// What the administrator does about a restriction that holds an erasure back.
+const LIFT: &str = "Decide with the person who asked for the restriction, lift it with POST \
+     admin/restriction/lift, and send the erasure again";
+
 /// The `409` of an erasure whose reach has the document `held`, which was moved from another
 /// EHR, or was to be, and is there under a restriction of processing.
 ///
@@ -109,8 +150,7 @@ fn held_back(error: StorageError) -> ServiceError {
 fn held_by_a_restriction(held: &Moved) -> ServiceError {
     ServiceError::conflict(format!(
         "the erasure removed nothing: it takes the content of the COMPOSITION {} out of the EHR \
-         {} too, {}, and its processing is restricted there. Decide with the person who asked for \
-         the restriction, lift it with POST admin/restriction/lift, and send the erasure again",
+         {} too, {}, and its processing is restricted there. {LIFT}",
         held.vo_id,
         held.ehr_id,
         if held.stands {
@@ -196,13 +236,28 @@ impl FerroEhrService {
     /// # Errors
     /// - `versioned_object_does_not_exist` (`404`) — no EHR with that id
     ///   (`ehr_id_does_not_exist`).
-    /// - `conflict` (`409`) — a document that was moved into this EHR, or was to be, is under
-    ///   a restriction of processing in the one it was moved from.
+    /// - `conflict` (`409`) — the EHR or an object in it is under a restriction of
+    ///   processing, or a document that was moved into this EHR, or was to be, is in the one
+    ///   it was moved from.
     /// - `exception` — a database fault mid-transaction (rolled back).
     pub async fn admin_ehr_delete(&self, ehr_id: EhrId) -> Result<(), ServiceError> {
+        self.erase_ehr(ehr_id, Restrictions::HoldBack).await
+    }
+
+    /// [`Self::admin_ehr_delete`] with what it does about a restriction.
+    ///
+    /// # Errors
+    /// Those of [`Self::admin_ehr_delete`], a restriction only for
+    /// [`Restrictions::HoldBack`].
+    pub(super) async fn erase_ehr(
+        &self,
+        ehr_id: EhrId,
+        restrictions: Restrictions,
+    ) -> Result<(), ServiceError> {
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await?;
-        let (removed, candidate_blobs, records) = self.erase_ehrs(&mut tx, &[ehr_id]).await?;
+        let (removed, candidate_blobs, records) =
+            self.erase_ehrs(&mut tx, &[ehr_id], restrictions).await?;
         if removed.is_empty() {
             // No such EHR → `ehr_id_does_not_exist`. Rolls back
             // (nothing was written), so the audit capture is discarded.
@@ -302,7 +357,9 @@ impl FerroEhrService {
     /// in that EHR's access log beside the operation's own record.
     ///
     /// # Errors
-    /// - `conflict` (`409`) — as [`Self::admin_ehr_delete`]; the chunks before are committed.
+    /// - `conflict` (`409`) — restrictions of processing are in force, which are counted over
+    ///   all the EHRs first; or as [`Self::admin_ehr_delete`] once it runs, and the message
+    ///   says how many EHRs were erased before.
     /// - `exception` — a database fault while deleting.
     /// - `service_overloaded` — the record of a removed EHR could not be written; its chunk is already committed.
     pub async fn admin_ehr_delete_all(
@@ -316,6 +373,18 @@ impl FerroEhrService {
             Some(named) => named.to_vec(),
             None => erasure::all_ehr_ids(&self.pool).await?,
         };
+        if let (count, Some(first)) = erasure::restrictions_over(&self.pool, &targets).await? {
+            let are = if count == 1 {
+                "restriction"
+            } else {
+                "restrictions"
+            };
+            return Err(ServiceError::conflict(format!(
+                "the erasure removed nothing: {count} {are} of processing in force on these \
+                 EHRs, on objects in them or on documents that were moved into them, one in the \
+                 EHR {first}. {LIFT}"
+            )));
+        }
         // Set statements per chunk, not a per-EHR transaction loop; a missing
         // id deletes zero rows, and `DELETE … RETURNING id` counts the EHRs
         // actually removed.
@@ -323,7 +392,11 @@ impl FerroEhrService {
         for chunk in targets.chunks(CHUNK) {
             let mut conn = self.recorded_conn(&self.pool).await?;
             let mut tx = conn.begin().await?;
-            let (removed, candidate_blobs, mut records) = self.erase_ehrs(&mut tx, chunk).await?;
+            let erased = self
+                .erase_ehrs(&mut tx, chunk, Restrictions::HoldBack)
+                .await;
+            let (removed, candidate_blobs, mut records) =
+                erased.map_err(|error| stopped_after(deleted, error))?;
             records.extend(removed.iter().map(|&ehr_id| {
                 self.mark_record(EventActionCode::Delete, ehr_id, None, "ehr-delete")
             }));
@@ -348,16 +421,19 @@ impl FerroEhrService {
     /// were moved into them from an EHR that stays.
     ///
     /// # Errors
-    /// [`ServiceError::Conflict`] naming what holds the EHR back, or for a document that
-    /// was moved into one of them and is restricted where it came from, and
+    /// [`ServiceError::Conflict`] naming what holds the EHR back, or for a restriction in
+    /// one of them or on a document that was moved into it, where it came from, and
     /// [`ServiceError::Storage`] when a statement fails.
     async fn erase_ehrs(
         &self,
         tx: &mut PgConnection,
         ehr_ids: &[EhrId],
+        restrictions: Restrictions,
     ) -> Result<(Vec<EhrId>, Vec<String>, Vec<AuditEvent>), ServiceError> {
         let moved = erasure::lock_ehrs(&mut *tx, ehr_ids).await?;
-        if let Some(held) = moved.iter().find(|document| document.restricted) {
+        if restrictions == Restrictions::HoldBack
+            && let Some(held) = moved.iter().find(|document| document.restricted)
+        {
             return Err(held_by_a_restriction(held));
         }
         let standing = moved.iter().filter(|document| document.stands);
@@ -370,11 +446,14 @@ impl FerroEhrService {
         #[cfg(not(feature = "multimedia"))]
         let blobs: Vec<String> = Vec::new();
         let origin = crate::system_log::access_context::current_origin();
-        let (removed, commit_audit_ids) =
-            erasure::delete_ehrs(&mut *tx, ehr_ids, origin.request_id.as_deref())
-                .await
-                .map_err(held_back)?;
-        erasure::delete_commit_audits(&mut *tx, &commit_audit_ids)
+        let deleted = erasure::delete_ehrs(&mut *tx, ehr_ids, origin.request_id.as_deref())
+            .await
+            .map_err(held_back)?;
+        if deleted.restricted && restrictions == Restrictions::HoldBack {
+            return Err(held_in(ehr_ids));
+        }
+        let removed = deleted.ehr_ids;
+        erasure::delete_commit_audits(&mut *tx, &deleted.commit_audits)
             .await
             .map_err(held_back)?;
         #[cfg(feature = "multimedia")]

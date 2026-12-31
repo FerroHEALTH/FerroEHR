@@ -11,18 +11,18 @@
 -- Runs with search_path = clinical, ext, public.
 
 -- The moves that brought a document into one of the EHRs, whether or not they ended, and
--- those that brought it into the record it was moved from.
+-- those that brought it into the record it was moved from. It names its table by schema
+-- and sets no search_path, so PostgreSQL inlines it into the statement that calls it.
 CREATE FUNCTION moved_into(p_ehrs uuid[])
     RETURNS TABLE (merge_id uuid, vo_id uuid, ehr_id uuid, done_at timestamptz)
     LANGUAGE sql STABLE ROWS 5
-    SET search_path = clinical, pg_catalog
     AS $$
     WITH RECURSIVE m AS (
         SELECT u.merge_id, u.vo_id, u.ehr_id, u.done_at
-          FROM undone_merge_decision u WHERE u.to_ehr_id = ANY (p_ehrs)
+          FROM clinical.undone_merge_decision u WHERE u.to_ehr_id = ANY (p_ehrs)
         UNION
         SELECT u.merge_id, u.vo_id, u.ehr_id, u.done_at
-          FROM m JOIN undone_merge_decision u ON u.to_ehr_id = m.ehr_id
+          FROM m JOIN clinical.undone_merge_decision u ON u.to_ehr_id = m.ehr_id
            AND split_part(u.moved_to, '::', 1) = m.vo_id::text)
     SELECT m.merge_id, m.vo_id, m.ehr_id, m.done_at FROM m
 $$;

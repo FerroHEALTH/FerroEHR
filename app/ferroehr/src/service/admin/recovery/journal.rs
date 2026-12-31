@@ -568,20 +568,38 @@ impl FerroEhrService {
         line: &EhrAccess,
         now: &EhrAccess,
     ) -> Result<(), ServiceError> {
-        for one in &line.restrictions {
-            if !now.restrictions.iter().any(|held| restricts_as(one, held)) {
-                let row = marks::RestrictionRow {
-                    id: one.id,
-                    ehr_id: ehr,
-                    vo_id: one.object.map(VoId),
-                    ground: one.ground.clone(),
-                    requested_at: one.requested_at,
-                    lifted_at: one.lifted_at,
-                    note: None,
-                };
-                self.put_restriction(row).await?;
-            }
+        let lost = line.restrictions.iter();
+        let lost = lost.filter(|one| !now.restrictions.iter().any(|held| restricts_as(one, held)));
+        let (lifted, asked): (Vec<_>, Vec<_>) = lost
+            .map(|one| marks::RestrictionRow {
+                id: one.id,
+                ehr_id: ehr,
+                vo_id: one.object.map(VoId),
+                ground: one.ground.clone(),
+                requested_at: one.requested_at,
+                lifted_at: one.lifted_at,
+                note: None,
+            })
+            .partition(|row| row.lifted_at.is_some());
+        for row in lifted {
+            self.put_restriction(row).await?;
         }
+        // An EHR under a restriction takes no new `EHR_STATUS` or `EHR_ACCESS`, so what is
+        // in force is set after them, also when one of them fails.
+        let written = self.put_ehr_marks(ehr, line, now).await;
+        for row in asked {
+            self.put_restriction(row).await?;
+        }
+        written
+    }
+
+    /// Puts what `line` says of `ehr` beside its restrictions in force.
+    async fn put_ehr_marks(
+        &self,
+        ehr: EhrId,
+        line: &EhrAccess,
+        now: &EhrAccess,
+    ) -> Result<(), ServiceError> {
         for one in &line.holds {
             if !now.holds.iter().any(|held| holds_as(one, held)) {
                 let row = AccessDelayRow {

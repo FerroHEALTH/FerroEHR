@@ -414,6 +414,8 @@ async fn filled(pool: &PgPool, svc: &FerroEhrService, name: &str, archived: bool
     svc.restrict_processing(ehr, None, "gdpr-18-1-c", None)
         .await
         .expect("a restriction");
+    // One in force would hold the erasure back (`restricted_erasures`).
+    svc.lift_restriction(ehr, None).await.expect("its lift");
     if archived {
         svc.archive_ehrs(&[ehr]).await.expect("archived");
     }

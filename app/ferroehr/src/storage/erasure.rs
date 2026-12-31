@@ -75,15 +75,15 @@ pub async fn lock_ehrs(
     tx: &mut PgConnection,
     ehr_ids: &[EhrId],
 ) -> Result<Vec<Moved>, StorageError> {
-    let locked: Vec<EhrId> = sqlx::query_scalar(
-        "SELECT id FROM ehr WHERE id = ANY(ARRAY(SELECT unnest($1::uuid[]) UNION \
+    let locked: Vec<Option<EhrId>> = sqlx::query_scalar(
+        "SELECT CASE WHEN id <> ALL($1) THEN id END FROM ehr WHERE id = ANY(ARRAY(SELECT unnest($1::uuid[]) UNION \
            SELECT m.ehr_id FROM moved_into($1) m)) \
          ORDER BY id FOR UPDATE",
     )
     .bind(ehr_ids)
     .fetch_all(&mut *tx)
     .await?;
-    if locked.iter().all(|ehr| ehr_ids.contains(ehr)) {
+    if locked.iter().all(Option::is_none) {
         return Ok(Vec::new());
     }
     moved_into(tx, ehr_ids).await
@@ -94,7 +94,7 @@ pub async fn lock_ehrs(
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
-pub async fn moved_into(
+async fn moved_into(
     conn: &mut PgConnection,
     ehr_ids: &[EhrId],
 ) -> Result<Vec<Moved>, StorageError> {
@@ -251,8 +251,9 @@ pub async fn lock_objects(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), 
 /// stays decided in every record its document passed, unnamed, which empties the document
 /// there (`moved_document_erased`) and names it for the journal. It records each
 /// deleted EHR in the deletion register in the same statement, whose new row is also
-/// the note for the journal of withdrawals, and reads whether that can be written. It
-/// answers the commit audits of each EHR, which name none.
+/// the note for the journal of withdrawals, and reads whether that can be written and
+/// whether a restriction of processing is in force in one of the EHRs. It answers the
+/// commit audits of each EHR, which name none.
 macro_rules! delete_ehrs {
     () => {
         // NOTE: our own design (#8670), an EHR restored and erased again has its row; ON CONFLICT
@@ -293,7 +294,9 @@ macro_rules! delete_ehrs {
                  UNION \
                  SELECT c.ehr_id, c.commit_audit_id FROM contribution c JOIN e ON c.ehr_id = e.id \
                  ) r GROUP BY r.ehr_id) \
-         SELECT x.id, h.refusing, a.ids FROM x CROSS JOIN withdrawal_head h \
+         SELECT x.id, CASE WHEN h.refusing THEN 'refusing' WHEN EXISTS (SELECT 1 \
+                 FROM restriction c WHERE c.ehr_id = ANY($1) AND c.lifted_at IS NULL) \
+                 THEN 'restricted' ELSE '' END, a.ids FROM x CROSS JOIN withdrawal_head h \
               LEFT JOIN a ON a.ehr_id = x.id"
     };
 }
@@ -301,8 +304,7 @@ macro_rules! delete_ehrs {
 /// Deletes `ehr_ids`, cascading through the foreign-key graph across both tier
 /// partitions, and records each in the deletion register under `request_id`.
 ///
-/// It answers the ids that existed, and the commit audits their versions and
-/// CONTRIBUTIONs named, for [`delete_commit_audits`].
+/// The caller drops the transaction where a restriction it has to keep to is in force.
 ///
 /// # Errors
 /// [`StorageError::JournalRefuses`] while the journal of withdrawals cannot be
@@ -312,22 +314,60 @@ pub async fn delete_ehrs(
     tx: &mut PgConnection,
     ehr_ids: &[EhrId],
     request_id: Option<&str>,
-) -> Result<(Vec<EhrId>, Vec<Uuid>), StorageError> {
+) -> Result<Deleted, StorageError> {
     let rows = sqlx::query(delete_ehrs!())
         .bind(ehr_ids)
         .bind(request_id)
         .fetch_all(tx)
         .await?;
-    let mut removed = Vec::with_capacity(rows.len());
-    let mut commit_audits = Vec::new();
+    let mut deleted = Deleted {
+        ehr_ids: Vec::with_capacity(rows.len()),
+        commit_audits: Vec::new(),
+        restricted: false,
+    };
     for row in &rows {
-        if row.try_get(1)? {
-            return Err(StorageError::JournalRefuses);
+        match row.try_get(1)? {
+            "refusing" => return Err(StorageError::JournalRefuses),
+            held => deleted.restricted |= held == "restricted",
         }
-        removed.push(row.try_get(0)?);
-        commit_audits.extend(row.try_get::<Option<Vec<Uuid>>, _>(2)?.unwrap_or_default());
+        deleted.ehr_ids.push(row.try_get(0)?);
+        let audits: Option<Vec<Uuid>> = row.try_get(2)?;
+        deleted.commit_audits.extend(audits.unwrap_or_default());
     }
-    Ok((removed, commit_audits))
+    Ok(deleted)
+}
+
+/// What [`delete_ehrs`] deleted.
+#[derive(Debug)]
+pub struct Deleted {
+    /// The EHRs that existed.
+    pub ehr_ids: Vec<EhrId>,
+    /// The commit audits their versions and CONTRIBUTIONs named, for
+    /// [`delete_commit_audits`].
+    pub commit_audits: Vec<Uuid>,
+    /// Whether a restriction of processing was in force on one of them, or on an object in
+    /// one (GDPR Art. 18).
+    pub restricted: bool,
+}
+
+/// How many restrictions of processing are in force in `ehr_ids` and on the documents that
+/// were moved into them, where they came from, and the first EHR that has one.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn restrictions_over(
+    pool: &PgPool,
+    ehr_ids: &[EhrId],
+) -> Result<(i64, Option<EhrId>), StorageError> {
+    Ok(sqlx::query_as(
+        "WITH m AS MATERIALIZED (SELECT i.ehr_id, i.vo_id FROM moved_into($1) i) \
+         SELECT count(*), (array_agg(r.ehr_id ORDER BY r.ehr_id))[1] FROM restriction r \
+          WHERE r.lifted_at IS NULL AND (r.ehr_id = ANY($1) OR EXISTS (SELECT 1 FROM m \
+                 WHERE m.ehr_id = r.ehr_id AND (r.vo_id IS NULL OR r.vo_id = m.vo_id)))",
+    )
+    .bind(ehr_ids)
+    .fetch_one(pool)
+    .await?)
 }
 
 /// One EHR id as the existence check reads it: whether an `ehr` row holds it,

@@ -17,9 +17,9 @@ How to move a running deployment to a new release, and how long a release is sup
   **The way back to v6.0.0-rc21** is the backup from before the upgrade together with that copy
   of the journal: neither works with the other's newer half. Keep the newer journal, since it alone says what
   was withdrawn after the upgrade: do each of these acts again by hand before you let people in.
-- **The erasure of an EHR can answer `409` where v6.0.0-rc21 erased:** a document was moved into it
-  after an undone merge and is under a restriction of processing in the record it came from. Decide
-  with the person who asked for the restriction, lift it, and send the erasure again
+- **The erasure of an EHR answers `409` where v6.0.0-rc21 erased:** a restriction of processing is in
+  force in it, or on a document that was moved into it, in the record it came from. Decide with the
+  person who asked for the restriction, lift it, and send the erasure again
   ([Physical deletion](operations-admin-apis.md#physical-deletion)).
 - **Upgrade in place within v6; the migrations are append-only.** A released
   migration is never edited again, so a database created by an earlier v6

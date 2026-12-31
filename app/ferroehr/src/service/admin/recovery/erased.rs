@@ -14,6 +14,7 @@ use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
+use crate::service::admin::delete::Restrictions;
 use crate::service::operator::Act;
 use crate::storage::erasure;
 use crate::system_log::event::{EventActionCode, ObjectClass};
@@ -63,16 +64,9 @@ impl FerroEhrService {
         }
     }
 
-    /// Erases `ehr` again. What was moved into it is erased where it stands first, whatever
-    /// restriction the backup has on it: that was weighed when the EHR was erased.
+    /// Erases `ehr` again, whatever restriction the backup has on it or on a document that
+    /// was moved into it: that was weighed when the EHR was erased.
     pub(super) async fn erase_ehr_again(&self, ehr: EhrId) -> Result<(), ServiceError> {
-        let moved = {
-            let mut conn = acquire(&self.pool).await?;
-            erasure::moved_into(&mut conn, &[ehr]).await?
-        };
-        for document in moved {
-            self.erase_moved_document(document.vo_id).await?;
-        }
-        self.admin_ehr_delete(ehr).await
+        self.erase_ehr(ehr, Restrictions::Weighed).await
     }
 }

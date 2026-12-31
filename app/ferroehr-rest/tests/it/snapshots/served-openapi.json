@@ -4958,7 +4958,7 @@
             }
           },
           "409": {
-            "description": "A document that was moved into one of the EHRs after an undone merge, or was to be, is under a restriction of processing in the EHR it was moved from, or a stored row still refers to one of them. The message names it. Nothing of its batch of 128 EHRs is deleted; the batches before it are. No openEHR specification governs this: our own design.",
+            "description": "A restriction of processing is in force in one of the EHRs, or on a document that was moved into one after an undone merge, in the EHR it came from: nothing is deleted, and the message says how many are in force. One that is set while the EHRs are deleted, 128 at a time, or a stored row that still refers to one of them, stops the deletion at that batch, and the message says how many EHRs were deleted before. No openEHR specification governs this: our own design.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5053,7 +5053,7 @@
             }
           },
           "409": {
-            "description": "A document that was moved into the EHR after an undone merge, or was to be, is under a restriction of processing in the EHR it was moved from, or a stored row still refers to the EHR. The message names it. Nothing is deleted. No openEHR specification governs this: our own design.",
+            "description": "A restriction of processing is in force in the EHR, or on a document that was moved into it after an undone merge, in the EHR it came from; or a stored row still refers to the EHR. The message names it. Nothing is deleted. No openEHR specification governs this: our own design.",
             "content": {
               "application/problem+json": {
                 "schema": {
