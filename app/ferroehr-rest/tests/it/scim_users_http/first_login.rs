@@ -78,6 +78,7 @@ async fn a_login_registered_after_a_deletion_opens_the_persons_own_record() {
     let (_db, pool, service, app) = Box::pin(admitting(&[of_the_idp()])).await;
     let mut claims = assured(None);
     claims["scope"] = Value::from(common::FULL_SCOPES);
+    let other = common::person_ehr(&service, uuid::Uuid::from_u128(7)).await;
     for (key, by_scim) in [
         ("6a1f6c1e-0000-4000-8000-00000000f031", true),
         ("6a1f6c1e-0000-4000-8000-00000000f032", false),
@@ -119,7 +120,6 @@ async fn a_login_registered_after_a_deletion_opens_the_persons_own_record() {
         let own = common::person_ehr(&service, person).await;
         let (status, body) = read(&app, &token, &own).await;
         assert_eq!(status, StatusCode::OK, "their own record: {body}");
-        let other = common::person_ehr(&service, uuid::Uuid::from_u128(7)).await;
         let (status, body) = read(&app, &token, &other).await;
         assert_eq!(status, StatusCode::FORBIDDEN, "another's record: {body}");
     }
