@@ -13,11 +13,13 @@
 use std::collections::BTreeMap;
 
 use openehr_its::rest::generated::query::ResultSet;
+use openehr_rm::v1_2::common::generic::party_proxy::PartyProxy;
 use uuid::Uuid;
 
 use crate::cdr::CdrError;
-use crate::cdr::compositions::{COMPOSER, MOST_VALUES, texts};
+use crate::cdr::compositions::{BY_THE_PATIENT, COMPOSER, MOST_VALUES, texts};
 use crate::cdr::lifecycle::Draft;
+use crate::cdr::record::parties;
 
 /// What a page of the list reads from.
 const FROM: &str = "FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c \
@@ -30,7 +32,7 @@ const COUNTED: &str = "FROM EHR e CONTAINS COMPOSITION c \
 /// The columns of a page: the record, the version id and its lifecycle state, the
 /// name, the composer and the start of the context.
 const COLUMNS: &str = "SELECT e/ehr_id/value, c/uid/value, \
-     v/lifecycle_state/defining_code/code_string, c/name/value, c/composer/name, \
+     v/lifecycle_state/defining_code/code_string, c/name/value, c/composer, \
      c/context/start_time/value ";
 
 /// The first composers by name, at most [`MOST_COMPOSERS`] of them.
@@ -55,6 +57,8 @@ pub struct Narrowing {
     pub patients: Vec<Uuid>,
     /// The composer names to keep, at most [`MOST_VALUES`] of them.
     pub composers: Vec<String>,
+    /// Whether to keep what the patients composed, beside those names.
+    pub patient: bool,
     /// The first instant a context starts at, RFC 3339.
     pub from: Option<String>,
 }
@@ -65,6 +69,7 @@ impl std::fmt::Debug for Narrowing {
             .field("template", &self.template)
             .field("patients", &self.patients.len())
             .field("composers", &self.composers.len())
+            .field("patient", &self.patient)
             .field("from", &self.from)
             .finish()
     }
@@ -80,7 +85,7 @@ impl Narrowing {
             ("e/ehr_id/value", "ehr", &patients),
             (COMPOSER, "composer", &self.composers),
         ] {
-            let compared: Vec<String> = values
+            let mut compared: Vec<String> = values
                 .iter()
                 .take(MOST_VALUES)
                 .enumerate()
@@ -89,6 +94,9 @@ impl Narrowing {
                     format!("{path} = ${key}{index}")
                 })
                 .collect();
+            if key == "composer" && self.patient {
+                compared.push(String::from(BY_THE_PATIENT));
+            }
             if !compared.is_empty() {
                 text.push_str(" AND (");
                 text.push_str(&compared.join(" OR "));
@@ -128,7 +136,7 @@ impl Narrowing {
 }
 
 /// One composition of the page.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq)]
 pub struct Committed {
     /// The record it is in.
     pub ehr_id: Uuid,
@@ -138,8 +146,8 @@ pub struct Committed {
     pub draft: Option<Draft>,
     /// The name.
     pub name: Option<String>,
-    /// The composer's name.
-    pub composer: Option<String>,
+    /// Who composed it.
+    pub composer: PartyProxy,
     /// When its context started.
     pub start: Option<String>,
 }
@@ -155,11 +163,13 @@ impl Committed {
     ///
     /// # Errors
     /// Returns [`CdrError::Shape`] when a row has another number of cells or
-    /// names no record or no lifecycle state.
-    pub fn of(set: ResultSet) -> Result<Vec<Self>, CdrError> {
-        texts(set, 6)?
+    /// names no record, no lifecycle state or no composer.
+    pub fn of(mut set: ResultSet) -> Result<Vec<Self>, CdrError> {
+        let composers = parties(&mut set, 4)?;
+        texts(set, 5)?
             .into_iter()
-            .map(|row| {
+            .zip(composers)
+            .map(|(row, composer)| {
                 let mut cells = row.into_iter();
                 let mut next = || cells.next().flatten();
                 Ok(Self {
@@ -169,7 +179,7 @@ impl Committed {
                     uid: next(),
                     draft: Draft::of(next().as_deref())?,
                     name: next(),
-                    composer: next(),
+                    composer,
                     start: next(),
                 })
             })
@@ -190,6 +200,7 @@ mod tests {
             template: String::from("Example vital signs.v1"),
             patients: vec![Uuid::nil(), Uuid::max()],
             composers: vec![String::from("Sam Example")],
+            patient: true,
             from: Some(String::from("2026-12-18T00:00:00Z")),
         };
         for narrowing in [Narrowing::default(), narrowed] {
@@ -210,6 +221,7 @@ mod tests {
             template: String::from("t.v1"),
             patients: vec![Uuid::nil(), Uuid::max()],
             composers: vec![String::from("City Lab")],
+            patient: false,
             from: Some(String::from("2026-12-18T00:00:00Z")),
         }
         .count();

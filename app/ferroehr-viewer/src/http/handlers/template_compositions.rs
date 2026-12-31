@@ -49,6 +49,9 @@ pub struct NarrowInput {
     /// The composer names to keep.
     #[serde(default)]
     composer: Vec<String>,
+    /// Whether to keep what the patients composed, beside those names.
+    #[serde(default)]
+    patient: bool,
     /// The zero-based page.
     page: Option<u32>,
     /// The page size.
@@ -61,6 +64,7 @@ impl std::fmt::Debug for NarrowInput {
             .field("q", &self.q.is_some())
             .field("days", &self.days)
             .field("composer", &self.composer.len())
+            .field("patient", &self.patient)
             .field("page", &self.page)
             .field("size", &self.size)
             .finish()
@@ -76,6 +80,8 @@ struct Asked {
     days: Option<u16>,
     /// The composers.
     composers: Vec<String>,
+    /// Whether what the patients composed is asked for.
+    patient: bool,
 }
 
 /// `GET /templates/{template_id}/compositions`: a page of the whole list.
@@ -117,6 +123,7 @@ pub async fn narrow(
         term: input.q.unwrap_or_default().trim().to_owned(),
         days: input.days.filter(|days| PERIODS.contains(days)),
         composers: input.composer,
+        patient: input.patient,
     };
     render(&cdr, &site, &credential, template_id, asked, window).await
 }
@@ -224,11 +231,15 @@ async fn render(
             )),
         }
     };
-    let whole = asked.term.is_empty() && asked.days.is_none() && asked.composers.is_empty();
+    let whole = asked.term.is_empty()
+        && asked.days.is_none()
+        && asked.composers.is_empty()
+        && !asked.patient;
     let rows = async {
         let mut narrowing = Narrowing {
             template: template_id.clone(),
             composers: asked.composers.clone(),
+            patient: asked.patient,
             from: asked.days.map(|days| {
                 (jiff::Timestamp::now() - jiff::SignedDuration::from_hours(i64::from(days) * 24))
                     .to_string()
@@ -280,6 +291,7 @@ async fn render(
         too_many,
         days: asked.days,
         composers: asked.composers,
+        patient: asked.patient,
         patients: named(cdr, credential, ids).await,
         listing: Part::of("template compositions", rows, |(listing, _)| listing),
         options: Part::of(

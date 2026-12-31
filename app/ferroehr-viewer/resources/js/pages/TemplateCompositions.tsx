@@ -26,6 +26,7 @@ import { compositionHref, recordHref } from '@/lib/ehr';
 import { useRecorded } from '@/lib/use-recorded';
 import { counted, fill } from '@/lib/format';
 import { templateHref } from '@/lib/template';
+import { askedOf, pickedOf, useWriter } from '@/lib/writer';
 import type { FrameProps } from '@/types/global';
 import type { CompositionRow, NamedPatient, Part, TemplateRow } from '@/types/view';
 
@@ -44,6 +45,7 @@ type Props = {
         tooMany: boolean;
         days: number | null;
         composers: string[];
+        patient: boolean;
         listing: Part<{ rows: Row[]; total: number; index: number; size: PageSize }>;
         patients: Part<Person[]>;
         options: Part<string[]>;
@@ -52,7 +54,7 @@ type Props = {
 };
 
 /** What narrows the list, as the page posts it. */
-type Narrowing = { q: string; days: number | null; composer: string[] };
+type Narrowing = { q: string; days: number | null; composer: string[]; patient: boolean };
 
 /** The periods the filter offers, in days back. */
 const PERIODS = ['all', '7', '30', '365'];
@@ -72,13 +74,19 @@ export default function TemplateCompositions({ page }: Readonly<Props>) {
     const subjects = new Map(
         patients.state === 'read' ? patients.value.map((subject) => [subject.ehrId, subject] as const) : [],
     );
-    const narrowing: Narrowing = { q: page.search, days: page.days, composer: page.composers };
-    const narrowed = page.search !== '' || page.days !== null || page.composers.length > 0;
+    const narrowing: Narrowing = {
+        q: page.search,
+        days: page.days,
+        composer: page.composers,
+        patient: page.patient,
+    };
+    const narrowed = page.search !== '' || page.days !== null || page.composers.length > 0 || page.patient;
     const { day: born } = useRecorded();
+    const { writer, choices } = useWriter();
 
     const visit = (next: Narrowing, index = 0, size?: PageSize) => {
         const href = templateHref(page.id, 'compositions');
-        if (next.q === '' && next.days === null && next.composer.length === 0)
+        if (next.q === '' && next.days === null && next.composer.length === 0 && !next.patient)
             router.get(href, size ? { page: index, size } : {});
         else router.post(href, { ...next, page: index, size });
     };
@@ -142,9 +150,9 @@ export default function TemplateCompositions({ page }: Readonly<Props>) {
         {
             id: 'composer',
             header: t.composer,
-            meta: { phone: 'hide' },
+            meta: { phone: 'under' },
             enableSorting: false,
-            cell: ({ row }) => row.original.composer ?? '',
+            cell: ({ row }) => writer(row.original.composer),
         },
         {
             id: 'version',
@@ -213,9 +221,9 @@ export default function TemplateCompositions({ page }: Readonly<Props>) {
                             {options.state === 'read' ? (
                                 <DataTableFacet
                                     title={t.composer}
-                                    options={options.value.map((value) => ({ value, label: value }))}
-                                    selected={narrowing.composer}
-                                    onChange={(composer) => visit({ ...narrowing, composer })}
+                                    options={choices(options.value)}
+                                    selected={pickedOf(narrowing)}
+                                    onChange={(picked) => visit({ ...narrowing, ...askedOf(picked) })}
                                     clearLabel={t.clear}
                                 />
                             ) : null}

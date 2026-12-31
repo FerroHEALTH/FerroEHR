@@ -18,6 +18,7 @@ use crate::cdr::record_subject::RecordSubject;
 use crate::cdr::template_compositions::Committed;
 use crate::views::compositions::version_of;
 use crate::views::part::Part;
+use crate::views::record::writer::Writer;
 use crate::views::templates::{self, Listing};
 
 /// One composition of the page.
@@ -32,8 +33,8 @@ pub struct Row {
     pub draft: Option<Draft>,
     /// The name.
     pub name: Option<String>,
-    /// The composer's name.
-    pub composer: Option<String>,
+    /// Who composed it.
+    pub composer: Writer,
     /// When its context started, an RFC 3339 instant.
     pub start: Option<String>,
     /// The version number.
@@ -56,7 +57,7 @@ impl From<Committed> for Row {
             uid: committed.uid,
             draft: committed.draft,
             name: committed.name,
-            composer: committed.composer,
+            composer: Writer::from(&committed.composer),
             start: committed.start,
         }
     }
@@ -117,6 +118,8 @@ pub struct TemplateCompositions {
     pub days: Option<u16>,
     /// The composers picked, empty for every one.
     pub composers: Vec<String>,
+    /// Whether what the patients composed is picked.
+    pub patient: bool,
     /// The page of compositions, newest first.
     pub listing: Part<Listing<Row>>,
     /// The patients of the page's records.

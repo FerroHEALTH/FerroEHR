@@ -33,6 +33,7 @@ import { useReadingWords } from '@/lib/reading';
 import { useRecorded } from '@/lib/use-recorded';
 import { readComposition, type Reading } from '@/lib/rm';
 import { useReach } from '@/lib/reach';
+import { useWriter } from '@/lib/writer';
 import type { FrameProps } from '@/types/global';
 import type { Branch, Commit, CompositionRow, Failure, Part, PatientRow, Revision, ShownVersion } from '@/types/view';
 
@@ -53,6 +54,7 @@ function Nearby({
 }: Readonly<{ ehrId: string; current: string; nearby: Part<CompositionRow[]> }>) {
     const t = useViewerMessages().composition;
     const { written, month: monthOf } = useRecorded();
+    const { writer } = useWriter();
     if (nearby.state === 'failed') return <FailureNote failure={nearby.failure} />;
     const months = new Map<string, CompositionRow[]>();
     for (const row of nearby.value) {
@@ -82,7 +84,9 @@ function Nearby({
                                     <DraftNote draft={row.draft} />
                                 </span>
                                 <span className="text-muted-foreground text-xs">
-                                    {[row.start ? written(row.start) : null, row.composer].filter(Boolean).join(' · ')}
+                                    {[row.start ? written(row.start) : null, writer(row.composer)]
+                                        .filter(Boolean)
+                                        .join(' · ')}
                                 </span>
                             </Link>
                         ) : null,

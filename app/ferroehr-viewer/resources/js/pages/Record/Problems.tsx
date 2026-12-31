@@ -26,6 +26,7 @@ import { useViewerMessages } from '@/lang';
 import { problemsIn, useEnded, type ProblemList } from '@/lib/clinical';
 import { useRecorded } from '@/lib/use-recorded';
 import { archivedSince, compositionHref, recordHref } from '@/lib/ehr';
+import { useWriter } from '@/lib/writer';
 import type { FrameProps } from '@/types/global';
 import type { Lacking, Part, PatientRow, Problem } from '@/types/view';
 
@@ -49,6 +50,7 @@ type Props = {
  */
 export default function RecordProblems({ ehrId, record, leftOut, cut, problems, now }: Readonly<Props>) {
     const t = useViewerMessages().problems;
+    const { writer } = useWriter();
     const { number } = useFormat();
     const { day } = useRecorded();
     const ended = useEnded();
@@ -110,7 +112,12 @@ export default function RecordProblems({ ehrId, record, leftOut, cut, problems, 
             meta: { oneLine: true, phone: 'hide' },
             cell: ({ row }) => row.original.severity ?? '',
         },
-        { id: 'recorder', header: t.recorder, meta: { phone: 'hide' }, cell: ({ row }) => row.original.recorder ?? '' },
+        {
+            id: 'recorder',
+            header: t.recorder,
+            meta: { phone: 'hide' },
+            cell: ({ row }) => writer(row.original.recorder),
+        },
         {
             id: 'status',
             header: t.status,
