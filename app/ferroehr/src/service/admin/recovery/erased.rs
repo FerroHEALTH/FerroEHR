@@ -37,8 +37,8 @@ use crate::withdrawals::store::Store;
 ///
 /// NOTE: GDPR Art. 5(1)(f), a replay destroys nobody's data by accident, so a person looks.
 pub(super) const HELD: &str = "this record was erased, and a document in it is another person's \
-     or may be, so the record is kept under a restriction and nobody is shown it: close this act, \
-     lift the restriction, write what is another person's into their record, and erase this one \
+     or may be, so the record is kept under a restriction and nobody is shown it: close this act \
+     of a journal, lift the restriction, write what is another person's into their record, and erase this one \
      again";
 
 /// The note on the restriction of an EHR that is [`HELD`].

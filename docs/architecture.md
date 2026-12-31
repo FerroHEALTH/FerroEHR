@@ -935,6 +935,10 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   identity feed, by a digest of the Registry's id (`pmir_identity_digest`, #8696). A replay
   takes each out of the store and holds it in `ehr_deletion` or `party_deletion` with the time
   of its line, which an import, a load and the feed ask (#8721); a document is no entry there.
+  The line of an EHR names where its documents had moved on to (`ehr_erased`), and the replay puts
+  each there first. Where it cannot, or a line of before v6.0.0-rc22 does not say it, the EHR is
+  held under a restriction and its act waits for a person (`withdrawal.held`): the server starts,
+  and a command that exports does not (`Standing::Held`).
   A journal that goes on after the store's newest line means a restored
   store, one that ends before it an older journal, another digest a second
   database, and the server and the operator's commands work on none of them. A store
