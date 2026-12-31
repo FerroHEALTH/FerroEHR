@@ -133,6 +133,10 @@ How to move a running deployment to a new release, and how long a release is sup
   record still shows one patient's results at the other.** Afterwards the list names the
   records that wait for a steward:
   [a record in doubt](installation/config-integrations.md#a-record-in-doubt).
+- **With an identity feed, a message refused as `contested` is applied by itself after the
+  upgrade.** The server asks the Registry for each of its patients first. Read
+  `ferroehr pmir list --operator <name>` afterwards: `numbers_of_two` names who still has
+  [a number of two patients](installation/config-integrations.md#a-number-of-two-patients).
 - **First in v6.0.0-rc22: look at the provisional professionals once**, if you allow
   `create_at_login`. A professional is created at the first login only by a grant that names
   who they are ([Just-in-time admission](policy-examples.md#just-in-time-admission)).

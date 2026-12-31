@@ -2650,7 +2650,9 @@ identifiers and its record subjects out of this register and marks its identitie
 registers (#8686). A pseudonym the Registry takes from a patient, or asks about, is a row
 of `pmir_question` from receipt on, and the look after each change of one writes the
 subject references it concerns into the clinical `record_doubt`, which the gate and the
-notices of a record read (#8840). A merge moves the merged `PERSON`'s
+notices of a record read (#8840). A number the Registry states for two patients stays on the
+`PERSON` that carries it, and the other one is a row of `pmir_number_claim` until the applier
+finds them left alone with it and reads them back (`identity_feed::number`, #8857). A merge moves the merged `PERSON`'s
 record subjects onto the survivor's; an unmerge, read from `active` true with
 no `replaced-by` link, moves the recorded ones back from the `PERSON` that
 holds them by then, through every merge that followed; an update makes the
@@ -2666,7 +2668,8 @@ and the sex, by the template's own term binding (#8369), written where the
 `PERSON` holds none (`identity_feed::demographics`). A message about a
 merged identity
 that states neither the merge nor its revert, a linked identifier of a domain
-with no `DV_IDENTIFIER` type, an ambiguous binding, a contested identifier, a
+with no `DV_IDENTIFIER` type, an ambiguous binding, an identifier on a `PERSON` no
+identity is bound to (what else that message says is worked in), a
 pseudonym of another `PERSON`, a record subject or identifier with no live `PERSON` to hold it or a refused
 commit refuses the message: it keeps its splits and is logged, and
 the next message applies. An operator then acts on it (#5725,

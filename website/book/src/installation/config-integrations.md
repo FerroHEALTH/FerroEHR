@@ -334,7 +334,7 @@ The Registry has to answer with each change it has sent, as FerroPIX does.
 
 **A message is refused, never guessed.** A message about a merged identity
 that states neither the merge nor its revert, an identity two `PERSON`s
-carry, an identifier another identity still holds, a linked identifier of a
+carry, an identifier on a `PERSON` of nobody the feed has tied (`contested`), a linked identifier of a
 domain with no `DV_IDENTIFIER` type (the log names the domain), a pseudonym
 another patient's `PERSON` declares (`pseudonym-held`) or the `[privacy]` rule
 refuses (`not-pseudonymous`), a `PERSON` with no mapped place for one
@@ -350,11 +350,11 @@ nobody's or their own, never to another patient's:
 
 - An identifier announced for a patient without a `PERSON` leaves the `PERSON` that
   gave it up, and does not make that `PERSON` theirs. While its patient still has the
-  identifier at the Registry, the message is refused as `contested`. The log and the
-  list do not say which patient that is: look the identifier up at the Registry.
+  identifier at the Registry, it stays there:
+  [a number of two patients](#a-number-of-two-patients).
 - An identifier announced for a patient who has a `PERSON`, while the `PERSON` of somebody
   the feed has not tied yet carries it, is refused as `contested`. From receipt on it
-  no longer opens the record it was on.
+  no longer opens the record it was on. What else the message says is applied.
 - A `PERSON` the feed has not tied to anybody is taken for the patient whose identifier it
   carries. When it carries another identifier too, which the message does not give this
   patient, FerroEHR asks the Registry whose that one is (`POST [base]/Patient/_search`,
@@ -704,6 +704,26 @@ pseudonym for a patient. FerroEHR has no command that ends it: ask the Registry 
 that patient again. The erasure of one of the two patients does not yet say in its answer
 that a record in doubt can hold documents of theirs, so read `ferroehr pmir list` first.
 Both come with [#8847](https://github.com/FerroHEALTH/FerroEHR/issues/8847).
+
+#### A number of two patients
+
+A Registry can state one number for two patients: FerroPIX does when a steward takes a
+record out of a person and both carry the number of an authoritative domain, and so does a
+typing error at one source. FerroEHR then applies the message without that number:
+
+- The number stays with the patient who has it here, and opens their record as before.
+  Whoever reads that record is told `record-in-doubt`, since the number or some documents
+  can be the other patient's.
+- The other patient gets everything else the message says, their new pseudonym and their
+  own numbers among it. The number does not open their record.
+- A number neither patient had here opens nobody's record.
+
+`ferroehr pmir list --operator <name>` shows under `numbers_of_two` the domain, the
+patient whose record the number opens (`opens_for`, `ehr_ids`) and who else it is stated
+for (`also_stated_for`), and never the number. The `pmir_numbers_of_two` gauge counts
+them, and the alert `NumberOfTwoPatients` reads it. **Have a steward correct it at the
+Registry.** There is nothing to do in FerroEHR: once the Registry states the number for one
+of the two, that one has it.
 
 #### What waits for a person
 
