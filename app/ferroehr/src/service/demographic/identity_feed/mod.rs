@@ -28,7 +28,8 @@
 //!   ones the Registry announces: an identifier the announcement no longer
 //!   lists is removed (an unlink), and one it adds is moved from the `PERSON`
 //!   whose identity gave it up, or written when no `PERSON` carries it (a
-//!   link);
+//!   link); one another patient keeps stays there, until the Registry states it
+//!   for one of the two alone ([`number`], #8857);
 //! - a **delete** removes every patient identifier of the `PERSON`.
 //!
 //! An identifier of the clinical domain, `[pixm] assigning_authority`, is no
@@ -68,6 +69,7 @@ pub mod apply;
 pub mod config;
 pub mod health;
 pub mod in_doubt;
+pub mod number;
 pub mod operator;
 pub mod read_back;
 pub mod receive;
@@ -238,9 +240,9 @@ pub enum Refusal {
     /// found carries an identifier of another patient.
     #[error("one identity has more than one PERSON, or one PERSON more than one patient")]
     Ambiguous,
-    /// An identifier the announcement adds is held by a `PERSON` whose
-    /// identity still holds it.
-    #[error("an announced identifier is still held by another identity's PERSON")]
+    /// An identifier the announcement adds is on a `PERSON` of nobody the Registry
+    /// named, which stays as it is. What else the message says is worked in.
+    #[error("an announced identifier is on a PERSON of no patient the Registry named")]
     Contested,
     /// A merge names a survivor the store holds no identity of, or that is
     /// itself merged.

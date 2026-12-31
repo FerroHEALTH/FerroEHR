@@ -207,7 +207,7 @@ fn caller_of(
                 let (roles, types) = attested(principal);
                 let facts = capabilities.facts().clone().with_attested(roles, types);
                 match principal.access.extension::<Attested>() {
-                    Some(Attested(attestation)) => facts.with_attestation(Arc::clone(attestation)),
+                    Some(attested) => facts.with_attestation(Arc::clone(&attested.attestation)),
                     None => facts,
                 }
             },

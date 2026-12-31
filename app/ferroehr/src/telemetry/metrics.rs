@@ -94,6 +94,8 @@ pub const PMIR_PERSONS_NOT_MADE: &str = "pmir_persons_not_made";
 pub const PMIR_UNDONE_MERGES_OPEN: &str = "pmir_undone_merges_open";
 /// The records whose pseudonym was in question that wait for a person (#8840).
 pub const PMIR_RECORDS_IN_DOUBT: &str = "pmir_records_in_doubt";
+/// The numbers the Registry states for more than one patient (#8857).
+pub const PMIR_NUMBERS_OF_TWO: &str = "pmir_numbers_of_two";
 /// The label of [`PMIR_RECORDS_IN_DOUBT`] that says whether the record stays open while
 /// another patient it can be of has a restriction in force.
 pub const OTHER_PATIENT_RESTRICTED: &str = "other_patient_restricted";
@@ -229,6 +231,8 @@ pub struct Metrics {
     pub pmir_undone_merges_open: Gauge<u64>,
     /// The records whose pseudonym was in question that wait for a person.
     pub pmir_records_in_doubt: Gauge<u64>,
+    /// The numbers the Registry states for more than one patient.
+    pub pmir_numbers_of_two: Gauge<u64>,
     /// For how long the PMIR feed may have missed changes, 0 while it is whole.
     pub pmir_feed_behind: Gauge<u64>,
     /// Erased EHRs a replay after a restore holds for a person to decide on.
@@ -384,6 +388,10 @@ impl Metrics {
             pmir_records_in_doubt: meter
                 .u64_gauge(PMIR_RECORDS_IN_DOUBT)
                 .with_description("Records whose pseudonym was in question that wait for a person")
+                .build(),
+            pmir_numbers_of_two: meter
+                .u64_gauge(PMIR_NUMBERS_OF_TWO)
+                .with_description("Numbers the patient index states for more than one patient")
                 .build(),
             pmir_feed_behind: meter
                 .u64_gauge(PMIR_FEED_BEHIND)

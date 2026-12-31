@@ -133,6 +133,14 @@ How to move a running deployment to a new release, and how long a release is sup
   record still shows one patient's results at the other.** Afterwards the list names the
   records that wait for a steward:
   [a record in doubt](installation/config-integrations.md#a-record-in-doubt).
+- **With an identity feed, a message refused as `contested` is applied by itself after the
+  upgrade**, unless a later message about one of its patients was applied since. The server
+  asks the Registry for each of its patients first. Read
+  `ferroehr pmir list --operator <name>` afterwards: `numbers_of_two` names who still has
+  [a number of two patients](installation/config-integrations.md#a-number-of-two-patients).
+  Have the Registry send the patients of a message still listed as `contested` again, or
+  retry it with `ferroehr pmir retry <id> --operator <name>`. A retry of one that a later
+  message overtook answers with a conflict: settle that one.
 - **With an identity feed from FerroPIX, look whether it brings pseudonyms.** FerroPIX sends them,
   and the word that one is in question, only to a client named in the domain's
   `subscriber_client_ids`, which is empty by default. Name FerroEHR's client there after this

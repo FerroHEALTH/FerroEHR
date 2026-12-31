@@ -166,12 +166,18 @@ ferroehr-notices: archived=2026-12-20T08:30:00Z, undone-merge=2026-12-21T10:15:0
   clinician who opens the record: "This record was joined with another patient's for
   a while. Documents from that time may belong to someone else. Check them with
   the patient before you rely on them."
-- `record-in-doubt`, a date: this patient and another one were held for one person, and
-  nobody knows yet whose the documents of that time are. The date is the day the question
-  was asked, or was settled for good without an answer. It is not the day of the
-  documents, which are older. Tell a clinician who opens the record: "Nobody knows yet
-  whose some documents are. Documents here can be another patient's, and documents of
-  this patient can be missing."
+- `record-in-doubt`, a date: some documents here can be another patient's, and documents of
+  this patient can be missing. There are two causes, and the header does not say which:
+  - This patient and another one were held for one person, and nobody knows yet whose the
+    documents of that time are. The date is the day the question was asked, or was settled
+    for good without an answer. The documents are older than that.
+  - The patient index states one number for this patient and another one, and the number
+    opens the record of one of the two. The date is the day FerroEHR learnt it. **New
+    documents are the likelier ones to be in the wrong record**, since whoever looks up
+    either patient by that number gets the same record, until the index is corrected.
+
+  Tell a clinician who opens the record: "Some documents here can be another patient's, new
+  ones as well as older ones, and documents of this patient can be missing."
   `GET /ehr?subject_id=…` tells it too when it answers `404` because the patient has no
   other record yet. A caller whom a justification admits, such as in an emergency, is
   not told.

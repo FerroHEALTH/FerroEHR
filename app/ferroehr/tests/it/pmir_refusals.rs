@@ -17,6 +17,7 @@ use crate::ehr_index_ihe::CLINICAL;
 use crate::fixtures::create_ehr_subject;
 use crate::patient_index::{NATIONAL, identifier, patient, replica, sorted};
 use crate::pmir_consumer::MasterIdentifier;
+use crate::pmir_one_number::both;
 use crate::policy_fixtures::{ISSUER, care_writer, create, granted};
 use ferroehr::ids::EhrId;
 use ferroehr::service::FerroEhrService;
@@ -246,11 +247,11 @@ async fn an_identity_two_persons_carry_is_refused() {
 }
 
 #[tokio::test]
-async fn an_identifier_another_identity_still_holds_is_contested() {
+async fn an_identifier_another_identity_still_holds_stays_there() {
     let db = testkit::db().await.expect("testkit database");
     let svc = consumer(&db, true).await;
     let a = patient_with_ehr(&svc, "A", &["NAT-A"]).await;
-    patient_with_ehr(&svc, "B", &["NAT-B"]).await;
+    let b = patient_with_ehr(&svc, "B", &["NAT-B"]).await;
     let (pix_a, pix_b) = (Uuid::now_v7().to_string(), Uuid::now_v7().to_string());
     receive(
         &svc,
@@ -276,13 +277,15 @@ async fn an_identifier_another_identity_still_holds_is_contested() {
     .await;
     assert_eq!(
         apply(&svc).await,
-        Some(refused("contested", Refusal::Contested))
+        Some(Applied::Applied("contested".to_owned()))
     );
     assert_eq!(
         trc(&svc, NATIONAL, "NAT-A").await,
         vec![a],
         "A keeps its identifier"
     );
+    assert_eq!(trc(&svc, NATIONAL, "NAT-B").await, vec![b]);
+    assert_eq!(both(&svc).await, [(Some(pix_a), vec![pix_b])]);
 }
 
 #[tokio::test]

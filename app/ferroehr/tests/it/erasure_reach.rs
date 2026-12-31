@@ -215,6 +215,8 @@ const OF_THE_PERSON: &[&str] = &[
          operator) \
      SELECT gen_random_uuid(), q.id, 'answer', 'theirs', 'a clinician', 'subject-of-8686 is theirs', \
          'an operator' FROM party.pmir_question q WHERE q.patients = '{theirs}' AND $1 IS NOT NULL",
+    "INSERT INTO party.pmir_number_claim (id, issuer, value, identifier_type, pix_id) \
+     SELECT gen_random_uuid(), 'urn:example', 'number-of-8686', 'number', 'theirs' WHERE $1 IS NOT NULL",
     "INSERT INTO party.pmir_message (message_id, issuer, client_id, state, reason, identities, events) \
      SELECT 'refused', 'an issuer', 'a client', 'refused', 'contested', '{theirs}', \
          jsonb_build_array(jsonb_build_object('kind', 'update', 'id', 'theirs', 'identifiers', \

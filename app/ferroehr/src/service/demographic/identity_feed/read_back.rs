@@ -157,7 +157,7 @@ impl FerroEhrService {
     /// Reads `patient` once more and stores what still differs as a message;
     /// whether the Registry answered, or `None` when a message about one of the
     /// patients concerned was received since the read began.
-    async fn make_up(
+    pub(super) async fn make_up(
         &self,
         tx: &mut PgConnection,
         registry: &Subscription,

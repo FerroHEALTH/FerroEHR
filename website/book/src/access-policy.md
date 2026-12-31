@@ -180,6 +180,9 @@ off until `attested_care` names the agreement:
   client identifiers are held under. A policy that names another issuer, or
   names under an issuer an id that is no agreement `ROLE`, is refused `422`,
   naming `/attested_care/<n>/issuer`.
+- A patient number that the patient index states for more than one patient attests no care
+  until it is one patient's again, and the refusal says so
+  ([a number of two patients](installation/config-integrations.md#a-number-of-two-patients)).
 
 Which claims carry the treatment context is your data, in the issuer's
 `[auth.issuer.<name>.federation]` table. FerroEHR reads these fields:

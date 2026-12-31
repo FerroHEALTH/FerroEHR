@@ -14721,7 +14721,7 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "OUR EXTENSION (no openEHR spec governs it): what holds of the whole record, each since when. `archived=<instant>`: it is archived, whole or in part, and AQL answers none of that. `undone-merge=<instant>`: a merge of this patient with another was undone, and nobody has decided yet whose the documents written meanwhile are. `record-in-doubt=<date>`: nobody knows yet whose some documents are, so documents here can be another patient's and documents of this patient can be missing. They are separated by `, `; absent when none holds."
+                "description": "OUR EXTENSION (no openEHR spec governs it): what holds of the whole record, each since when. `archived=<instant>`: it is archived, whole or in part, and AQL answers none of that. `undone-merge=<instant>`: a merge of this patient with another was undone, and nobody has decided yet whose the documents written meanwhile are. `record-in-doubt=<date>`: some documents here, new ones as well as older ones, can be another patient's, and documents of this patient can be missing. They are separated by `, `; absent when none holds."
               }
             },
             "content": {
@@ -15054,7 +15054,7 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "OUR EXTENSION (no openEHR spec governs it): what holds of the whole record, each since when. `archived=<instant>`: it is archived, whole or in part, and AQL answers none of that. `undone-merge=<instant>`: a merge of this patient with another was undone, and nobody has decided yet whose the documents written meanwhile are. `record-in-doubt=<date>`: nobody knows yet whose some documents are, so documents here can be another patient's and documents of this patient can be missing. They are separated by `, `; absent when none holds."
+                "description": "OUR EXTENSION (no openEHR spec governs it): what holds of the whole record, each since when. `archived=<instant>`: it is archived, whole or in part, and AQL answers none of that. `undone-merge=<instant>`: a merge of this patient with another was undone, and nobody has decided yet whose the documents written meanwhile are. `record-in-doubt=<date>`: some documents here, new ones as well as older ones, can be another patient's, and documents of this patient can be missing. They are separated by `, `; absent when none holds."
               }
             },
             "content": {
@@ -15628,7 +15628,7 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "OUR EXTENSION (no openEHR spec governs it): what the commit accepted and tells its client of, each kind with its count, such as `not-checked=2` for codes nobody could check, and `record-in-doubt=<date>` for a record of which nobody knows yet whose some documents are; absent when there is none."
+                "description": "OUR EXTENSION (no openEHR spec governs it): what the commit accepted and tells its client of, each kind with its count, such as `not-checked=2` for codes nobody could check, and `record-in-doubt=<date>` for a record in which some documents can be another patient's; absent when there is none."
               },
               "openehr-item-tag": {
                 "schema": {
@@ -16432,7 +16432,7 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "OUR EXTENSION (no openEHR spec governs it): what the commit accepted and tells its client of, each kind with its count, such as `not-checked=2` for codes nobody could check, and `record-in-doubt=<date>` for a record of which nobody knows yet whose some documents are; absent when there is none."
+                "description": "OUR EXTENSION (no openEHR spec governs it): what the commit accepted and tells its client of, each kind with its count, such as `not-checked=2` for codes nobody could check, and `record-in-doubt=<date>` for a record in which some documents can be another patient's; absent when there is none."
               },
               "openehr-item-tag": {
                 "schema": {
@@ -16636,7 +16636,7 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "OUR EXTENSION (no openEHR spec governs it): what the commit accepted and tells its client of, each kind with its count, such as `not-checked=2` for codes nobody could check, and `record-in-doubt=<date>` for a record of which nobody knows yet whose some documents are; absent when there is none."
+                "description": "OUR EXTENSION (no openEHR spec governs it): what the commit accepted and tells its client of, each kind with its count, such as `not-checked=2` for codes nobody could check, and `record-in-doubt=<date>` for a record in which some documents can be another patient's; absent when there is none."
               },
               "openehr-item-tag": {
                 "schema": {
@@ -17590,7 +17590,7 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "OUR EXTENSION (no openEHR spec governs it): what the commit accepted and tells its client of, each kind with its count, such as `not-checked=2` for codes nobody could check, and `record-in-doubt=<date>` for a record of which nobody knows yet whose some documents are; absent when there is none."
+                "description": "OUR EXTENSION (no openEHR spec governs it): what the commit accepted and tells its client of, each kind with its count, such as `not-checked=2` for codes nobody could check, and `record-in-doubt=<date>` for a record in which some documents can be another patient's; absent when there is none."
               }
             },
             "content": {
@@ -19159,7 +19159,7 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "OUR EXTENSION (no openEHR spec governs it): what holds of the whole record, each since when. `archived=<instant>`: it is archived, whole or in part, and AQL answers none of that. `undone-merge=<instant>`: a merge of this patient with another was undone, and nobody has decided yet whose the documents written meanwhile are. `record-in-doubt=<date>`: nobody knows yet whose some documents are, so documents here can be another patient's and documents of this patient can be missing. `image-missing=<count>` counts, on a read with `expand_multimedia=true`, the images the object store has lost. All are separated by `, `; absent when none holds."
+                "description": "OUR EXTENSION (no openEHR spec governs it): what holds of the whole record, each since when. `archived=<instant>`: it is archived, whole or in part, and AQL answers none of that. `undone-merge=<instant>`: a merge of this patient with another was undone, and nobody has decided yet whose the documents written meanwhile are. `record-in-doubt=<date>`: some documents here, new ones as well as older ones, can be another patient's, and documents of this patient can be missing. `image-missing=<count>` counts, on a read with `expand_multimedia=true`, the images the object store has lost. All are separated by `, `; absent when none holds."
               }
             },
             "content": {

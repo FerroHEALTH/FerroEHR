@@ -203,6 +203,14 @@ impl FerroEhrService {
             let Some(message) = self.claim(replica).await? else {
                 return Ok(None);
             };
+            // NOTE: our own design (#8840), a message the upgrade put back was read by a release that
+            // knew no pseudonym in question: what it says of one is held before it is applied.
+            if message.attempts > 0
+                && let Err(error) = self.hold_again(&message).await
+            {
+                self.release(&message.message_id).await?;
+                return Err(error);
+            }
             if let Err(error) = self.grants.confirm().await {
                 self.release(&message.message_id).await?;
                 return Err(ServiceError::exception(format!(
@@ -283,6 +291,19 @@ impl FerroEhrService {
                 at,
             },
         ))
+    }
+
+    /// Holds again what `message` splits and says of a pseudonym in question.
+    async fn hold_again(&self, message: &Claimed) -> Result<(), ServiceError> {
+        let mut conn = self.recorded_conn(&self.demographic_pool).await?;
+        let mut tx = conn.begin().await.map_err(StorageError::from)?;
+        sqlx::query("SELECT pg_advisory_xact_lock_shared($1)")
+            .bind(APPLY_LOCK)
+            .execute(&mut *tx)
+            .await
+            .map_err(StorageError::from)?;
+        Self::withhold_splits(&mut tx, &message.message_id, &message.events).await?;
+        self.commit_act_recorded(tx, Vec::new()).await
     }
 
     /// Gives up the lease on `message_id`, so any replica takes it again.
@@ -454,6 +475,7 @@ impl FerroEhrService {
         }
         let withheld = work.withheld();
         let undid = work.undid();
+        let untouched = work.untouched();
         let changes = work.changes().await?;
         if !changes.is_empty() {
             let description = message.description();
@@ -478,22 +500,21 @@ impl FerroEhrService {
             .await?;
         }
         let mut holders: Vec<Uuid> = sqlx::query_scalar(
-            "DELETE FROM pmir_suppression WHERE message_id = $1 RETURNING holder_id",
+            "DELETE FROM pmir_suppression WHERE message_id = $1 AND holder_id <> ALL ($2) \
+             RETURNING holder_id",
         )
         .bind(&message.message_id)
+        .bind(&untouched)
         .fetch_all(&mut *tx)
         .await?;
         holders.extend(withheld);
         crate::party_binding::grants::caller::store::finish(&mut tx, holders).await?;
         Self::withhold_waiting(&mut tx, message).await?;
-        sqlx::query(
-            "UPDATE pmir_message SET state = 'applied', events = NULL, settled_at = now(), \
-             attempts = attempts + 1, leased_by = NULL, leased_until = NULL \
-             WHERE message_id = $1",
-        )
-        .bind(&message.message_id)
-        .execute(&mut *tx)
-        .await?;
+        // NOTE: our own design (#8857), a number on a PERSON the feed did not make is for an
+        // operator, so the message stays with them and what else it says holds already.
+        if untouched.is_empty() {
+            Self::done(&mut tx, message).await?;
+        }
         let record = self.party_record(
             EventActionCode::Update,
             format!("{}:{}", super::operator::OBJECT, message.message_id),
@@ -502,6 +523,7 @@ impl FerroEhrService {
         self.commit_act_recorded(tx, vec![record]).await?;
         tracing::info!(
             changes = message.events.len(),
+            whole = untouched.is_empty(),
             "an ITI-93 message is applied"
         );
         drop(conn);
@@ -509,6 +531,23 @@ impl FerroEhrService {
             self.mark_undone_by(&message.message_id).await;
         }
         self.settle_doubt_after().await;
+        if untouched.is_empty() {
+            Ok(())
+        } else {
+            Err(ApplyError::Refused(Refusal::Contested))
+        }
+    }
+
+    /// Marks `message` applied, which keeps nothing of what it said.
+    async fn done(tx: &mut sqlx::PgConnection, message: &Claimed) -> Result<(), ApplyError> {
+        sqlx::query(
+            "UPDATE pmir_message SET state = 'applied', events = NULL, settled_at = now(), \
+             attempts = attempts + 1, leased_by = NULL, leased_until = NULL \
+             WHERE message_id = $1",
+        )
+        .bind(&message.message_id)
+        .execute(&mut *tx)
+        .await?;
         Ok(())
     }
 }
@@ -557,6 +596,12 @@ async fn applier(service: Arc<FerroEhrService>, replica: Uuid, registry: Subscri
                     break;
                 }
             }
+        }
+        if let Err(error) = Box::pin(service.pmir_give_numbers(&registry)).await {
+            tracing::warn!(
+                error = %crate::error::ErrorChain::new(&error),
+                "a patient left alone with a number could not be read back; it is tried again"
+            );
         }
         if let Err(error) = service.pmir_standing().await {
             tracing::warn!(

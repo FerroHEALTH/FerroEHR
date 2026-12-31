@@ -110,6 +110,17 @@ groups:
           summary: "A record that is open can hold documents of a restricted patient"
           description: "Have a steward of the patient index answer whose it is. `ferroehr pmir list` marks it with other_patient_restricted."
 
+      - alert: NumberOfTwoPatients
+        # The number opens one of the two records, whose documents can be the other
+        # patient's. It fires until the patient index states it for one of them.
+        expr: max(pmir_numbers_of_two) > 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "The patient index states one number for two patients"
+          description: "Have a steward of the patient index correct it there. `ferroehr pmir list` names both patients under numbers_of_two, and the record the number opens. Until then no contact point and no partner of an agreement opens a record by that number."
+
       - alert: ErasedRecordsHeld
         # After a restore, erased records wait for a person who decides on a
         # document in them. It fires until each is erased again.
