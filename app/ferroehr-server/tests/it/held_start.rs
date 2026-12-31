@@ -61,13 +61,13 @@ async fn a_server_starts_beside_a_held_record_and_for_no_other_act() {
     }
     let owes = "UPDATE clinical.withdrawal SET owed = true, held = $2 WHERE object_id = $1";
     let owe = async |held_back: bool| {
-        let owed = sqlx::query(owes)
+        let noted = sqlx::query(owes)
             .bind(held.0)
             .bind(held_back)
             .execute(&db.pool())
             .await
             .expect("as a replay leaves it");
-        assert_eq!(owed.rows_affected(), 1);
+        assert_eq!(noted.rows_affected(), 1);
     };
 
     owe(false).await;
