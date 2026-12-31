@@ -6,7 +6,7 @@
 //!
 //! Neither the old settings nor the new ones judge the whole request, so the answer asks
 //! for it again and says nothing of its content. Sent again it is judged by the new
-//! ones. No openEHR spec governs this: our own design.
+//! ones. An import judges its EHR a second time and needs no asking. No openEHR spec governs this: our own design.
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -91,11 +91,16 @@ impl Moving {
         *self.armed.lock().unwrap_or_else(PoisonError::into_inner) = Some(next);
     }
 
+    /// Whether a request met the restriction since [`Self::arm`].
+    fn changed(&self) -> bool {
+        let left = self.armed.lock().unwrap_or_else(PoisonError::into_inner);
+        left.is_none()
+    }
+
     /// Asserts that the settings changed during the last request and that `answer`, its
     /// status and body, asks for it again.
     fn assert_asked_again(&self, (status, body): (StatusCode, &str)) {
-        let left = self.armed.lock().unwrap_or_else(PoisonError::into_inner);
-        assert!(left.is_none(), "the settings changed during the request");
+        assert!(self.changed(), "the settings changed during the request");
         assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
         assert!(body.contains("ask again shortly"), "{body}");
     }
@@ -168,17 +173,17 @@ async fn a_query_for_a_directory_is_asked_for_again() {
     assert!(!body.contains(&moving.moved), "{body}");
 }
 
+/// An import judges its EHR again under the lock it writes under, so the new settings
+/// judge all of it: of the references that went it counts the one the caller reads.
 #[tokio::test]
-async fn an_import_of_a_directory_is_asked_for_again_and_stores_nothing() {
+async fn an_import_of_a_directory_is_judged_by_the_new_settings() {
     let moving = Moving::new().await;
     let path = format!("{EXT}/message/export/{}", moving.ehr);
     let (_, exported) = send(&moving.app, "GET", &path, "clinician", None, None).await;
-    let import = || import_directory(&moving.app, &moving.ehr, &exported, Some(&[]));
     moving.arm();
-    let (status, _, body) = import().await;
-    moving.assert_asked_again((status, &body));
-
-    let (status, headers, body) = import().await;
+    let (status, headers, body) =
+        import_directory(&moving.app, &moving.ehr, &exported, Some(&[])).await;
+    assert!(moving.changed(), "the settings changed during the import");
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
     let (notices, _) = crate::composition_notices_http::noticed(&headers);
     let notices = notices.expect("notices");

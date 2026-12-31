@@ -370,9 +370,11 @@ pub struct Unread {
 }
 
 /// The objects among `vo_ids` the running request is not served
-/// ([`served_objects`]), each under the EHDS Art. 3(3) delay where it holds on
-/// the object's EHR, and those the store does not hold; `None` where the settings of
-/// an EHR are others than those the request judged it on, so no answer holds.
+/// ([`served_objects`]), and those the store does not hold.
+///
+/// Each is judged under the EHDS Art. 3(3) delay where it holds on the object's EHR.
+/// `None` where the settings of an EHR are others than those the request judged it
+/// on, so no answer holds.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
