@@ -165,6 +165,84 @@ async fn an_expanded_read_in_xml_counts_the_lost_image_too() {
     assert!(said.contains(&STANDARD.encode(kept())), "the other image");
 }
 
+/// Each simplified format, a serialisation of its own, counts the lost image.
+#[tokio::test]
+async fn an_expanded_read_in_a_simplified_format_counts_the_lost_image_too() {
+    let (_db, app, _inline, engine, ehr) = routers().await;
+    let document = composition_with(&app, &inline(&lost())).await;
+    let (status, headers, said) = commit(&app, &ehr, &document.to_string()).await;
+    assert_eq!(status, StatusCode::CREATED, "{said}");
+    let uid = common::etag_uid(&headers);
+    let gone = BlobKey::of(&lost());
+    engine
+        .store()
+        .delete(&gone)
+        .await
+        .expect("the image is lost");
+    for format in ["flat", "structured"] {
+        let read = common::req(
+            "GET",
+            format!("{BASE}/ehr/{ehr}/composition/{uid}?expand_multimedia=true"),
+        )
+        .accept(&format!("application/openehr.wt.{format}+json"))
+        .build();
+        let (status, headers, said) = common::send(&app, read).await;
+        assert_eq!(status, StatusCode::OK, "{format}: {said}");
+        assert_eq!(
+            noticed(&headers).0.as_deref(),
+            Some("image-missing=1"),
+            "{format}"
+        );
+        assert!(said.contains(&engine.store().uri_for(&gone)), "{format}");
+    }
+}
+
+/// A client that revalidates the version it read with a lost image gets the image
+/// once the store holds it again. RFC 9110 §15.4.5 lets a server answer `304`, and
+/// a read that does not expand still does.
+#[tokio::test]
+async fn an_image_that_is_back_reaches_a_client_that_revalidates() {
+    let (_db, app, _inline, engine, ehr) = routers().await;
+    let document = losing(composition_with(&app, &inline(&kept())).await);
+    let (status, headers, said) = commit(&app, &ehr, &document.to_string()).await;
+    assert_eq!(status, StatusCode::CREATED, "{said}");
+    let read = format!(
+        "{BASE}/ehr/{ehr}/composition/{}",
+        common::etag_uid(&headers)
+    );
+    let expanded = format!("{read}?expand_multimedia=true");
+    let gone = BlobKey::of(&lost());
+    engine
+        .store()
+        .delete(&gone)
+        .await
+        .expect("the image is lost");
+    let (status, headers, said) =
+        common::send(&app, common::req("GET", expanded.clone()).build()).await;
+    assert_eq!(status, StatusCode::OK, "{said}");
+    assert_eq!(noticed(&headers).0.as_deref(), Some("image-missing=1"));
+    let tag = headers.get(header::ETAG).expect("an ETag").clone();
+
+    let again = composition_with(&app, &inline(&lost())).await.to_string();
+    let (status, _, said) = commit(&app, &ehr, &again).await;
+    assert_eq!(status, StatusCode::CREATED, "{said}");
+    let request = common::req("GET", expanded)
+        .header(header::IF_NONE_MATCH, tag.clone())
+        .build();
+    let (status, headers, said) = common::send(&app, request).await;
+    assert_eq!(status, StatusCode::OK, "{said}");
+    assert_eq!(noticed(&headers).0, None);
+    let body: Value = serde_json::from_str(&said).expect("a body");
+    let back = naming(&body, &engine.store().uri_for(&gone)).expect("the image");
+    assert_eq!(back["data"], json!(STANDARD.encode(lost())));
+
+    let request = common::req("GET", read)
+        .header(header::IF_NONE_MATCH, tag)
+        .build();
+    let (status, _, _) = common::send(&app, request).await;
+    assert_eq!(status, StatusCode::NOT_MODIFIED);
+}
+
 /// `named` with `size`.
 fn sized(uri: &str, size: usize) -> Value {
     let mut value = named(uri);

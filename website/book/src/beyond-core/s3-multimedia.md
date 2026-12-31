@@ -67,7 +67,9 @@ subsequent commit of that same body re-offloads cleanly.
 An expanded read answers `200` with every image that is there. An image the object
 store does not hold stays as it is stored: it has its `uri` and `alternate_text`, and no
 `data`. The answer counts such images in the header `ferroehr-notices: image-missing=1`,
-so do not take a document with that header for complete. The server logs a warning with the
+so do not take a document with that header for complete. A browser application sees the
+header only when `[api.cors] expose_headers` lists `ferroehr-notices`. Show an image that
+has a `uri` and no `data` as missing, whether the header is there or not. The server logs a warning with the
 `uri` for each, and adds one to the counter `multimedia_images_lost_total`.
 
 An image counts as lost only when the store answers that it does not hold it, and the

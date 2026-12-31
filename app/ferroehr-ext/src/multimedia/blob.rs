@@ -404,13 +404,38 @@ impl BlobStore {
         match self.op.stat(&key.to_string()).await {
             Ok(found) => Ok(Some(found.content_length())),
             Err(error) if error.kind() == ErrorKind::NotFound => {
-                // NOTE: our own design (#8826), a missing bucket answers the same `404` as a
-                // missing blob, on Azure to a read too; only a listing tells them apart.
-                self.op.lister_with("/").limit(1).await?.try_next().await?;
+                self.list_one().await?;
                 Ok(None)
             }
             Err(error) => Err(error),
         }
+    }
+
+    /// Asks whether the bucket is there, after a blob was not found in it.
+    ///
+    /// # Errors
+    /// [`BlobError`] when the backend does not list the bucket, a missing one included.
+    pub async fn bucket_answers(&self) -> Result<(), BlobError> {
+        let span = self.span(BlobOp::List, None);
+        let started = Instant::now();
+        let answer = self.list_one().instrument(span.clone()).await;
+        span.record("elapsed_ms", elapsed_ms(started));
+        answer.map_err(|source| {
+            self.tell_refusal(&source);
+            BlobError {
+                op: BlobOp::List,
+                key: None,
+                source: Box::new(source),
+            }
+        })
+    }
+
+    /// Lists one entry of the bucket.
+    async fn list_one(&self) -> Result<(), opendal::Error> {
+        // NOTE: our own design (#8826), a missing bucket answers the same `404` as a
+        // missing blob, on Azure to a read too; only a listing tells them apart.
+        self.op.lister_with("/").limit(1).await?.try_next().await?;
+        Ok(())
     }
 
     /// Writes the blob `key` names from `chunks` unless it already exists
