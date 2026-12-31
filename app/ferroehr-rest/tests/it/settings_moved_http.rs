@@ -22,7 +22,7 @@ use http::StatusCode;
 use serde_json::{Value, json};
 
 use crate::access_directory_http::{contribute_directory, folder, import_directory, shape, write};
-use crate::access_restriction_http::{commit as stored, ehr, mark, send};
+use crate::access_restriction_http::{self, ehr, mark, send};
 use crate::common::{self, BASE, EXT};
 use crate::ehr_access_replicas::{unnotified, wait_until, waiting_on};
 use crate::multimedia_named_http::named;
@@ -86,9 +86,9 @@ impl Moving {
         .await;
         let ehr = ehr(&app).await;
         let (read, moved, other) = (
-            stored(&app, &ehr).await,
-            stored(&app, &ehr).await,
-            stored(&app, &ehr).await,
+            access_restriction_http::commit(&app, &ehr).await,
+            access_restriction_http::commit(&app, &ehr).await,
+            access_restriction_http::commit(&app, &ehr).await,
         );
         let tree = folder("record", &[&read, &moved, &other], &[]);
         let (status, directory, body) = write(&app, &ehr, None, &tree).await;
@@ -354,7 +354,7 @@ async fn a_query_over_every_ehr_serves_the_directories_of_those_without_settings
         assert_eq!(code, StatusCode::CREATED, "{body}");
         let created: Value = serde_json::from_str(&body).expect("an EHR");
         let ehr = created["ehr_id"]["value"].as_str().expect("ehr_id");
-        let document = stored(&app, ehr).await;
+        let document = access_restriction_http::commit(&app, ehr).await;
         let tree = folder("record", &[&document], &[]);
         let (code, _, body) = write(&app, ehr, None, &tree).await;
         assert_eq!(code, StatusCode::CREATED, "{body}");
