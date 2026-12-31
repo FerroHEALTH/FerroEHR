@@ -80,8 +80,7 @@ use crate::service::message::import_containers::{clone_target, push_version};
 use crate::service::message::import_erased::id_taken;
 use crate::service::message::import_folders::Folders;
 use crate::service::message::received::Received;
-use crate::storage::ehr_repo;
-use crate::storage::record_doubt;
+use crate::storage::{ehr_repo, record_doubt::since_of};
 use crate::versioning::Kind;
 use crate::versioning::audit::{change_type, change_type_code};
 use crate::versioning::coded::{CHANGE_TYPE, Coded, LIFECYCLE_STATE, unwritable};
@@ -347,8 +346,7 @@ impl FerroEhrService {
             }
         }
         let (named, mut notices) = checking.recorded(&mut tx).await?;
-        notices.in_doubt_since =
-            doubt_told(an_ehr_id, record_doubt::since_of(&mut tx, an_ehr_id).await?);
+        notices.in_doubt_since = doubt_told(an_ehr_id, since_of(&mut tx, an_ehr_id).await?);
         let mut records = self.import_record(&mut tx, an_ehr_id, &landed, named).await;
         self.tell_dropped(&mut tx, an_ehr_id, folders, &mut notices, &mut records)
             .await?;

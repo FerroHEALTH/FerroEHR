@@ -588,7 +588,7 @@ impl FerroEhrService {
         if !keep_move(&mut tx, (one.question, object), &became, true).await? {
             return Err(gone(document));
         }
-        marks::carry_retention_hold(&mut tx, object, copied.vo_id).await?;
+        record_doubt::carry_retention_hold(&mut tx, object, copied.vo_id).await?;
         record_doubt::keep_restricted(&mut tx, (from, object), to).await?;
         if let Some((_, was)) = one.back {
             record_doubt::release(&mut tx, (to, was)).await?;

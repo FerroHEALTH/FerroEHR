@@ -294,6 +294,27 @@ pub async fn follow(tx: &mut PgConnection, one: &Follows) -> Result<(), StorageE
     refresh_restriction_marks(tx, one.ehr_id).await
 }
 
+/// Puts the retention hold of the object `from`, when it has one, on `to` as well, with its
+/// time: a copy of what is held is held.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn carry_retention_hold(
+    tx: &mut PgConnection,
+    from: VoId,
+    to: VoId,
+) -> Result<(), StorageError> {
+    sqlx::query(
+        "UPDATE vo_head c SET retention_hold_at = h.retention_hold_at FROM vo_head h \
+          WHERE c.vo_id = $2 AND h.vo_id = $1 AND h.retention_hold_at IS NOT NULL",
+    )
+    .bind(from)
+    .bind(to)
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
+}
+
 /// Restricts the document `vo_id` of `ehr_id` for as long as the EHR `to` it is moved to is
 /// restricted as a whole: its earlier versions stay where they were. The marks are the
 /// caller's to refresh.
