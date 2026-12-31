@@ -702,11 +702,14 @@ Options:
       --config <PATH>
           The TOML configuration file; unset, the product's `_CONFIG` variable names it
 
-      --operator <NAME>
-          The operator the audit record names, beside the operating-system account that ran the command
+      --marks-unknown
+          Load an archive that does not say which EHRs are under a restriction of processing, a hold on a result or an objection to research. They load open to every reader
 
       --set <KEY=VALUE>
           One configuration key set over the file and the environment, as `key=value`; repeatable
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
 
   -h, --help
           Print help

@@ -138,7 +138,7 @@ pub async fn hold(
     .fetch_optional(&mut *tx)
     .await?;
     if id.is_some() {
-        refresh_mark(tx, vo_id).await?;
+        refresh_marks(tx, &[vo_id]).await?;
     }
     Ok(id)
 }
@@ -165,7 +165,7 @@ pub async fn put(tx: &mut PgConnection, row: &AccessDelayRow) -> Result<(), Stor
     .bind(row.released_at.map(jiff_sqlx::Timestamp::from))
     .execute(&mut *tx)
     .await?;
-    refresh_mark(tx, row.vo_id).await
+    refresh_marks(tx, &[row.vo_id]).await
 }
 
 /// Release every hold of one object still in force and refresh its mark;
@@ -182,20 +182,26 @@ pub async fn release(tx: &mut PgConnection, vo_id: VoId) -> Result<u64, StorageE
     .execute(&mut *tx)
     .await?
     .rows_affected();
-    refresh_mark(tx, vo_id).await?;
+    refresh_marks(tx, &[vo_id]).await?;
     Ok(released)
 }
 
-/// Recompute the mark of one object: the latest end of its holds not
+/// Recompute the mark of each of `objects`: the latest end of its holds not
 /// released, or `NULL`.
-async fn refresh_mark(tx: &mut PgConnection, vo_id: VoId) -> Result<(), StorageError> {
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(in crate::storage) async fn refresh_marks(
+    tx: &mut PgConnection,
+    objects: &[VoId],
+) -> Result<(), StorageError> {
     sqlx::query(
         "UPDATE vo_head h SET person_withheld_until = (\
              SELECT max(d.withheld_until) FROM access_delay d \
               WHERE d.vo_id = h.vo_id AND d.released_at IS NULL) \
-         WHERE h.vo_id = $1",
+         WHERE h.vo_id = ANY($1)",
     )
-    .bind(vo_id)
+    .bind(objects.iter().map(|object| object.0).collect::<Vec<_>>())
     .execute(&mut *tx)
     .await?;
     Ok(())

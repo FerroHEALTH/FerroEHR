@@ -164,6 +164,7 @@ mod demographic_contribution_answer;
 mod directory_in_force;
 mod directory_item_refs;
 mod directory_slot_lock;
+mod dump_marks;
 mod ehr_create_race;
 mod ehr_index_ihe;
 mod episode_placement;

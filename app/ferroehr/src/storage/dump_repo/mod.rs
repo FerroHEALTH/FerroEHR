@@ -24,6 +24,7 @@ use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
 use crate::storage::version_repo::stated::Stated;
 
+pub mod marks;
 pub mod read;
 pub mod write;
 

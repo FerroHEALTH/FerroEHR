@@ -233,6 +233,27 @@ it.
 The archive holds patient data, so protect the location as you protect the
 database.
 
+**A dump takes along what binds a record.** The archive holds of each EHR its restrictions of
+processing (GDPR Art. 18), the holds that keep a result from the person (EHDS Art. 3(3)), the
+objection to research with the ground that overrides it (GDPR Art. 21(6)), what its retention
+period runs from, and the holds from disposal, of the EHR and of each document. Those that were
+lifted or released come along too. A load puts each in force again in the transaction that stores the
+EHR, with its own id and times. An EHR of which one would not be in force is reported and not
+stored. A party carries none of these marks.
+
+The dump ends with how many EHRs are under a restriction, have a result held from the person, or
+have an objection to research. Of a restricted record GDPR Art. 18(2) leaves only the storage, so
+a dump you keep is allowed. Handing it to somebody else needs the consent of the person or another
+ground of that article, and Art. 19 has you tell the recipient of the restriction.
+
+When a [replay after a restore](database-operations.md#a-record-the-replay-holds) left erased
+records to you, `dump` waits until each act is closed. A record you have not erased again by then is
+in the archive under its restriction, and the dump says how many there are. Erase them, remove the
+archive, and dump again.
+
+6.0.0-rc15 to rc21 know no marks and refuse an archive of this version as damaged (`missing field
+`segments``). Load it with this version or a later one.
+
 The location must not hold an archive yet: a dump never writes over one, and a
 second dump into a location is refused while the first runs. The
 command gives the archive its name (`manifest.json`, `archive.zip` or
@@ -252,8 +273,9 @@ contribution and its audit. The next one is read a little later. The archive's
 `manifest.json` says between which two moments that was, `read_from` and
 `read_until`, by the clock of the database. A record can therefore name a party
 that was changed or removed in between, and an EHR created after the dump
-passed its place is not in the archive. A load reports each record that names a
-party nobody holds. The archive also
+passed its place is not in the archive. Neither is a restriction, a hold or an objection
+that was set after its EHR was read: set it in the other repository too.
+A load reports each record that names a party nobody holds. The archive also
 holds no access log, no templates and no stored queries. Use it to move clinical
 content. **It is no replacement for a backup of the
 database**: to restore a server as it was, use [PostgreSQL's own backup with
@@ -307,8 +329,7 @@ ferroehr load /srv/ferroehr/dump-2026-12-23 --operator j.doe
 manifest, segment or blob entry, a record that lost one of the members a
 dump writes, a version that lost its content, or a manifest that names no known
 format stops the load. The message names the entry, and nothing is loaded. So is
-an archive with externalized multimedia this server has no store for. The
-archives of 6.0.0-rc15 hold every member and load. A second load of an archive is
+an archive with externalized multimedia this server has no store for. A second load of an archive is
 refused while the first runs.
 
 The repository being loaded into **need not be empty**. An EHR whose id is
@@ -326,6 +347,28 @@ empty array means that everything loaded:
     "dump_status": false,
     "error": "an EHR with this id already exists" } ]
 ```
+
+**An archive that does not know the marks is refused.** An archive of 6.0.0-rc21 or an earlier
+candidate does not say which EHRs are under a restriction, a hold or an objection. Dump the source
+again with this version. When the source is gone, load the archive with `--marks-unknown`. Do it
+while nobody can reach the server, since each EHR is open to every reader the moment it is stored.
+Ask whoever ran the source which records were bound, and set the marks again before you let anybody
+in. The command ends with how many EHRs it stored so. Which ones, the access log says, also when the
+load stopped before its end or ran more than once:
+
+```bash
+curl -u admin "https://cdr.example.org/ferroehr/rest/fhir/r4/AuditEvent?entity.identifier=loaded-with-unknown-marks:ehr-wide"
+```
+
+The access settings of a record, an opt-out among them, are a version of it and are in every archive.
+
+**A load mends nothing on an EHR that is there.** It leaves the EHR as it is and sets no mark on it.
+The report names each mark that the archive has and this EHR lacks. Set those by hand
+([restriction, objection and retention](compliance/retention.md),
+[delay of access](access-control.md#delayed-access-by-the-person-ehds-art-33)), or load the archive
+into an empty repository.
+
+An archive of a newer version than the server knows is refused too.
 
 **What was erased here stays erased.** A dump made before an erasure still holds the
 erased record. The load leaves out every EHR, party and relationship that was
@@ -373,8 +416,10 @@ An entry with `"dump_status": true` is a remark on a record that did load. Its
   a code may match nobody. Codes in care relationships and representations are
   restored without a remark.
 
-Both directions are lossless: a dump and a load reproduce every record,
-whichever format and container you choose.
+A dump and a load reproduce every version of every record and what binds it, whichever format
+and container you choose. One thing stays behind: that a merge of two patients was undone, and which
+documents wait for a decision after it ([#8843](https://github.com/FerroHEALTH/FerroEHR/issues/8843)).
+Look at those before you dump.
 
 > [!NOTE]
 > The openEHR *service model* defines the archive, dump and load operations, and
