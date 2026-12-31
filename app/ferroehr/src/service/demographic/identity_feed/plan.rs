@@ -22,6 +22,7 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::body::{SubjectRef, named};
+use super::question::Held;
 use super::{ChangeKind, FeedEvent, Identifier, Refusal};
 use crate::party_binding::grants::caller::patient::{self, CarriedRow};
 use crate::storage::error::StorageError;
@@ -491,6 +492,32 @@ pub(super) async fn moved_into(
         }
     }
     Ok(moved)
+}
+
+/// The `PERSON`s that declare the pseudonym `held` and are of nobody who has it: of
+/// another identity than its holder and the ones that one stands merged into.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(super) async fn declared_astray(
+    conn: &mut PgConnection,
+    held: &Held,
+) -> Result<Vec<Uuid>, StorageError> {
+    Ok(sqlx::query_scalar(
+        "WITH RECURSIVE line (pix_id, person_id, merged_into) AS ( \
+           SELECT pix_id, person_id, merged_into FROM pmir_identity WHERE pix_id = $3 \
+           UNION SELECT i.pix_id, i.person_id, i.merged_into FROM pmir_identity i \
+             JOIN line l ON i.pix_id = l.merged_into) \
+         SELECT b.holder_id FROM binding_record_subject b \
+         WHERE b.namespace = $1 AND lower(b.subject_id) = lower($2) \
+           AND NOT EXISTS (SELECT FROM line l WHERE l.person_id = b.holder_id) \
+         ORDER BY b.holder_id",
+    )
+    .bind(&held.subject.0)
+    .bind(&held.subject.1)
+    .bind(&held.holder)
+    .fetch_all(&mut *conn)
+    .await?)
 }
 
 /// The one `DV_IDENTIFIER.type` the patient `PERSON`s carry identifiers of

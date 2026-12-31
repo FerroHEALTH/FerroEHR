@@ -366,7 +366,8 @@ impl FerroEhrService {
             holders,
             ..message.clone()
         };
-        self.apply_message(&confirmed, &concerned).await
+        self.apply_message(&confirmed, &message.events, &concerned)
+            .await
     }
 
     /// Holds that every earlier message is settled, and that none about an identity of
@@ -408,11 +409,12 @@ impl FerroEhrService {
         Ok(())
     }
 
-    /// Applies `message` in one transaction, unless another one about an identity of
+    /// Applies `message`, received as `told`, in one transaction, unless another one about an identity of
     /// `concerned` was applied since it was claimed.
     async fn apply_message(
         &self,
         message: &Claimed,
+        told: &[FeedEvent],
         concerned: &[String],
     ) -> Result<(), ApplyError> {
         let mut conn = self
@@ -443,7 +445,7 @@ impl FerroEhrService {
         if message.reads_again() {
             standing::read_again(&mut tx).await?;
         } else {
-            work.work_in(&mut tx).await?;
+            work.work_in(&mut tx, told).await?;
         }
         let withheld = work.withheld();
         let undid = work.undid();

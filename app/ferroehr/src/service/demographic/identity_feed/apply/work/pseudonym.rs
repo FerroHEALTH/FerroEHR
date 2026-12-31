@@ -27,6 +27,7 @@ use uuid::Uuid;
 use super::super::super::body::{self, SubjectRef, named};
 use super::super::super::owner::{self, Announced};
 use super::super::super::plan;
+use super::super::super::question;
 use super::super::super::{ChangeKind, FeedEvent, Identifier, Refusal};
 use super::super::ApplyError;
 use super::{Base, Person, Work};
@@ -273,6 +274,56 @@ impl Work<'_> {
             body::take_record_subjects(&mut person.body, subjects);
         }
         Ok(())
+    }
+
+    /// Takes each pseudonym whose patient the Registry changed, by what `told` says or
+    /// what is held already, off every `PERSON` that is not its patient's, and out of
+    /// the merges that stand, whose undoing would give it back.
+    ///
+    /// # Errors
+    /// A failure of the reads.
+    pub(super) async fn give_up(
+        &mut self,
+        tx: &mut PgConnection,
+        told: &[FeedEvent],
+    ) -> Result<(), ApplyError> {
+        let held = question::hold(tx, told).await?;
+        for one in &held {
+            let subject = std::slice::from_ref(&one.subject);
+            for declarer in plan::declared_astray(tx, one).await? {
+                self.take_off(declarer, subject).await?;
+                if let Some(person) = self.person(declarer).await? {
+                    person.removes = true;
+                }
+                sqlx::query(
+                    "UPDATE pmir_merge m SET subjects = (SELECT COALESCE(jsonb_agg(s.subject \
+                       ORDER BY s.at), '[]') FROM jsonb_array_elements(m.subjects) \
+                       WITH ORDINALITY s (subject, at) \
+                       WHERE NOT (s.subject ->> 0 = $1 AND lower(s.subject ->> 1) = lower($2))) \
+                     WHERE m.reverted_by IS NULL AND EXISTS (SELECT FROM \
+                       jsonb_array_elements(m.subjects) s (subject) \
+                       WHERE s.subject ->> 0 = $1 AND lower(s.subject ->> 1) = lower($2))",
+                )
+                .bind(&one.subject.0)
+                .bind(&one.subject.1)
+                .execute(&mut *tx)
+                .await?;
+            }
+        }
+        self.held = held;
+        Ok(())
+    }
+
+    /// `event` with the pseudonyms its patient has: none for a delete, and those whose
+    /// patient the Registry changed as they are held.
+    pub(super) fn settled(&self, event: &FeedEvent) -> FeedEvent {
+        FeedEvent {
+            pseudonyms: match event.kind {
+                ChangeKind::Delete => Vec::new(),
+                _ => question::settled(&event.id, &event.pseudonyms, &self.held),
+            },
+            ..event.clone()
+        }
     }
 
     /// Holds that `found`, the `PERSON` of the patient `event` announces, declares

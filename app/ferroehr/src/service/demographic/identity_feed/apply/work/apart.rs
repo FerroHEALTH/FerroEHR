@@ -21,12 +21,17 @@ impl Work<'_> {
     /// Works in every change of the message: what it undoes first, and whom it deletes
     /// last, so the `PERSON` of a deleted patient is nobody's to none of the others.
     ///
+    /// `told` is the message as it was received: the Registry's present state, which takes
+    /// the place of a change, may name no pseudonym.
+    ///
     /// # Errors
     /// Those of [`Self::unmerge`] and [`Self::event`].
     pub(in super::super) async fn work_in(
         &mut self,
         tx: &mut PgConnection,
+        told: &[FeedEvent],
     ) -> Result<(), ApplyError> {
+        self.give_up(tx, told).await?;
         self.undoings(tx).await?;
         let events = &{ self.message }.events;
         let (deleted, others): (Vec<&FeedEvent>, Vec<&FeedEvent>) = events

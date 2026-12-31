@@ -81,6 +81,7 @@ pub(in crate::service) mod demographics;
 mod holders;
 mod owner;
 mod plan;
+mod question;
 
 use std::fmt;
 
@@ -169,6 +170,10 @@ pub(crate) struct FeedEvent {
     /// those of the persons merged into it.
     #[serde(default)]
     pub(crate) pseudonyms: Vec<Identifier>,
+    /// What the `Patient` says of the pseudonyms it can be of whose patient the Registry
+    /// changed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) questions: Vec<question::Question>,
     /// Who the `Patient` says the patient is, kept with a pseudonym alone and
     /// under `[pix] demographics`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -188,6 +193,7 @@ impl FeedEvent {
             id,
             identifiers: Vec::new(),
             pseudonyms: Vec::new(),
+            questions: Vec::new(),
             demographics: None,
             active: None,
             replaced_by: None,
@@ -209,6 +215,7 @@ impl fmt::Debug for FeedEvent {
             .field("kind", &self.kind)
             .field("identifiers", &self.identifiers.len())
             .field("pseudonyms", &self.pseudonyms.len())
+            .field("questions", &self.questions.len())
             .field("demographics", &self.demographics)
             .field("active", &self.active)
             .field("replaced", &self.replaced_by.is_some())
