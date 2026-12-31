@@ -1224,8 +1224,8 @@ longer on a large one. The chart's startup probe allows an hour. If you give Hel
 **From every earlier release, do these before the update:**
 
 - **Give FerroBRIDGE the right to search patients in FerroPIX.** The scope
-  `system/Patient.rs` stands in
-  `bridge.config.identity_source.endpoint.credentials.oauth.scope`, and your
+  `system/Patient.rs` stands in the `scope` under
+  `identity_source.endpoint.credentials.oauth` of `bridge.config`, and your
   authorization server allows it. `system/Patient.cruds`, which the book's HL7 v2 example
   has, holds it already. Without it 0.0.50 answers every message that names its patient
   with `AR` and stores nothing. `ferrobridge check` says when it is missing.
