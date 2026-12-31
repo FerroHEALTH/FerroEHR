@@ -60,11 +60,14 @@ pub enum Applied {
     Applied(String),
     /// The message was refused and keeps its splits.
     Refused(String, Refusal),
-    /// The message was refused whole and is worked in part by part.
-    TakenApart(String),
-    /// The upgrade put the message back, and a later one about its patients was applied: it is
-    /// refused as it was.
-    Overtaken(String),
+}
+
+/// What became of the message a turn claimed.
+enum Step {
+    /// It was applied or refused; `None` when none was due.
+    Done(Option<Applied>),
+    /// It waits in parts, or is refused as an earlier release did: the next one is due.
+    Next,
 }
 
 /// Why a message did not apply on this turn.
@@ -215,9 +218,22 @@ impl FerroEhrService {
         replica: Uuid,
         registry: &Subscription,
     ) -> Result<Option<Applied>, ServiceError> {
+        loop {
+            if let Step::Done(applied) = Box::pin(self.step(replica, registry)).await? {
+                return Ok(applied);
+            }
+        }
+    }
+
+    /// Claims the oldest message still to apply and applies or refuses it, or takes it
+    /// apart.
+    ///
+    /// # Errors
+    /// Those of [`Self::pmir_apply_next`].
+    async fn step(&self, replica: Uuid, registry: &Subscription) -> Result<Step, ServiceError> {
         self.copying_fences(async {
             let Some(message) = self.claim(replica).await? else {
-                return Ok(None);
+                return Ok(Step::Done(None));
             };
             // NOTE: our own design (#8840), a message the upgrade put back was read by a release that
             // knew no pseudonym in question: what it says of one is held before it is applied.
@@ -231,10 +247,10 @@ impl FerroEhrService {
                 && self.is_overtaken(&message).await?
             {
                 if self.take_apart(&message).await? {
-                    return Ok(Some(Applied::TakenApart(message.message_id)));
+                    return Ok(Step::Next);
                 }
                 self.refuse(&message.message_id, before).await?;
-                return Ok(Some(Applied::Overtaken(message.message_id)));
+                return Ok(Step::Next);
             }
             if let Err(error) = self.grants.confirm().await {
                 self.release(&message.message_id).await?;
@@ -273,13 +289,11 @@ impl FerroEhrService {
             ))
             .await;
             match applied {
-                Ok(()) => Ok(Some(Applied::Applied(message.message_id))),
-                Err(ApplyError::Refused(refusal)) => {
-                    self.give_way(message, refusal).await.map(Some)
-                }
+                Ok(()) => Ok(Step::Done(Some(Applied::Applied(message.message_id)))),
+                Err(ApplyError::Refused(refusal)) => self.give_way(message, refusal).await,
                 Err(ApplyError::Stopped(error, sqlstate)) => {
                     if self.count_stopped(&message.message_id, sqlstate).await? {
-                        self.give_way(message, Refusal::Commit).await.map(Some)
+                        self.give_way(message, Refusal::Commit).await
                     } else {
                         Err(*error)
                     }
@@ -294,12 +308,15 @@ impl FerroEhrService {
     }
 
     /// Takes `message` apart, which was refused for `refusal`, or else marks it refused.
-    async fn give_way(&self, message: Claimed, refusal: Refusal) -> Result<Applied, ServiceError> {
+    async fn give_way(&self, message: Claimed, refusal: Refusal) -> Result<Step, ServiceError> {
         if self.take_apart(&message).await? {
-            return Ok(Applied::TakenApart(message.message_id));
+            return Ok(Step::Next);
         }
         self.refuse(&message.message_id, refusal.code()).await?;
-        Ok(Applied::Refused(message.message_id, refusal))
+        Ok(Step::Done(Some(Applied::Refused(
+            message.message_id,
+            refusal,
+        ))))
     }
 
     /// Takes the lease on the oldest message still to apply.

@@ -53,13 +53,11 @@ async fn holder(svc: &FerroEhrService) -> Patient {
     one
 }
 
-/// Every turn of the applier until nothing waits, without the messages it took apart.
+/// Every turn of the applier until nothing waits.
 async fn turns(svc: &FerroEhrService) -> Vec<Applied> {
     let mut turns = Vec::new();
     while let Some(turn) = apply(svc).await {
-        if !matches!(turn, Applied::TakenApart(_)) {
-            turns.push(turn);
-        }
+        turns.push(turn);
     }
     turns
 }
