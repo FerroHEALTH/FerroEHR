@@ -162,13 +162,9 @@ impl Checking {
         }
     }
 
-    /// How many images the import names without bringing their bytes.
-    pub(super) const fn named_images(&self) -> usize {
-        self.named_images
-    }
-
     /// Writes the notices of every version on `tx`, the transaction that holds
-    /// those versions, once the last check has ended; the count over all.
+    /// those versions, once the last check has ended: how many images the import names
+    /// without bringing their bytes, and the count over all.
     ///
     /// # Errors
     /// [`ServiceError::Internal`] when the runtime shuts down first, and a
@@ -176,13 +172,13 @@ impl Checking {
     pub(super) async fn recorded(
         self,
         tx: &mut PgConnection,
-    ) -> Result<ImportNotices, ServiceError> {
-        let party_images = self.party_images;
+    ) -> Result<(usize, ImportNotices), ServiceError> {
+        let (party_images, named_images) = (self.party_images, self.named_images);
         let found = self.found().await?;
         crate::storage::version_notice::record_imported(tx, &found).await?;
         let mut counted = ImportNotices::of(&found);
         counted.image_missing += party_images;
-        Ok(counted)
+        Ok((named_images, counted))
     }
 
     /// Every version with a notice, once the last check has ended.

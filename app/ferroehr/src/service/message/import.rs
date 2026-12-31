@@ -208,8 +208,7 @@ impl FerroEhrService {
         if touches_ehr_access {
             crate::service::ehr::access_projection::project_current(&mut tx, ehr_id).await?;
         }
-        let named = checking.named_images();
-        let notices = checking.recorded(&mut tx).await?;
+        let (named, notices) = checking.recorded(&mut tx).await?;
         let records = self.import_record(&mut tx, ehr_id, &landed, named).await;
         self.commit_act_recorded(tx, records).await?;
         // NOTE: our own design (#5879), the connection goes back before the next read, which
@@ -280,7 +279,6 @@ impl FerroEhrService {
         self.check_imported_episodes(&containers, &parties, Some(an_ehr_id))
             .await?;
         let checking = self.check_beside(&containers, &parties).await?;
-
         let by_object = self.folders_judged(an_ehr_id, &containers).await?;
 
         let audit = self.audit(change_type::CREATION, "EHR Extract import");
@@ -346,15 +344,10 @@ impl FerroEhrService {
                 kept.unchanged_by(current.as_ref())?;
             }
         }
-        let images = checking.named_images();
-        let mut notices = checking.recorded(&mut tx).await?;
-        let mut records = self
-            .tell_dropped(&mut tx, an_ehr_id, folders, &mut notices)
+        let (named, mut notices) = checking.recorded(&mut tx).await?;
+        let mut records = self.import_record(&mut tx, an_ehr_id, &landed, named).await;
+        self.tell_dropped(&mut tx, an_ehr_id, folders, &mut notices, &mut records)
             .await?;
-        records.extend(
-            self.import_record(&mut tx, an_ehr_id, &landed, images)
-                .await,
-        );
         self.commit_act_recorded(tx, records).await?;
         // NOTE: our own design (#5879), the connection goes back before the next read, as above.
         drop(conn);

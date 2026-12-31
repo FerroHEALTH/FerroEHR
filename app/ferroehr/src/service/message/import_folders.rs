@@ -62,7 +62,7 @@ impl FerroEhrService {
     }
 
     /// Counts in `notices` the references the versions that landed on `tx` left
-    /// out of `folders`, and answers the access-log records of it.
+    /// out of `folders`, and adds the access-log records of it to `records`.
     ///
     /// # Errors
     /// The read of the trees or of the objects they name.
@@ -72,8 +72,8 @@ impl FerroEhrService {
         ehr_id: EhrId,
         folders: Folders,
         notices: &mut ImportNotices,
-    ) -> Result<Vec<AuditEvent>, ServiceError> {
-        let mut records = Vec::new();
+        records: &mut Vec<AuditEvent>,
+    ) -> Result<(), ServiceError> {
         for former in folders.former {
             // NOTE: RM common master06 §Logical Deletion: a deletion the source committed
             // takes the whole tree, and the version says so itself.
@@ -112,7 +112,7 @@ impl FerroEhrService {
                 notices.former_folders.push(former.version_uid());
             }
         }
-        Ok(records)
+        Ok(())
     }
 }
 
