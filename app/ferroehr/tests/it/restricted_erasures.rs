@@ -115,6 +115,7 @@ async fn an_erasure_of_many_stops_at_a_restriction_set_meanwhile_and_says_how_fa
          BEGIN INSERT INTO clinical.restriction (ehr_id, ground) VALUES ('{held}', '{GROUND}'); \
          RETURN NULL; END $$; \
          CREATE TRIGGER test_restrict AFTER INSERT ON clinical.ehr_deletion FOR EACH ROW \
+         WHEN (NEW.ehr_id = '{first}') \
          EXECUTE FUNCTION clinical.test_restrict()"
     )))
     .execute(&pool)
