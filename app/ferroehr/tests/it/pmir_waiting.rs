@@ -17,6 +17,7 @@ use crate::pmir_read_back::read_all;
 use crate::pmir_refusals::merged;
 use crate::pmir_registry::registry;
 use crate::pmir_signed_in::{LOGIN, carries, person, worked_in};
+use ferroehr::ids::VoId;
 use ferroehr::service::FerroEhrService;
 
 /// Why a patient is protected.
@@ -300,6 +301,21 @@ async fn a_new_pseudonym_of_a_patient_with_a_sign_in_waits() {
     );
     assert_eq!(listed, Vec::<String>::new());
     assert_eq!(waiting(&db).await, 1);
+}
+
+#[tokio::test]
+async fn an_erased_patient_waits_for_nothing() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let pair = Pair::known(&db, &svc, (Held::Nothing, Held::SignIn)).await;
+    worked_in(&svc, "merge", &pair.merge(&["NAT-EVA", "NAT-BEN"])).await;
+    assert_eq!(waiting(&db).await, 1, "before");
+
+    svc.physical_party_delete(VoId(pair.ben_person))
+        .await
+        .expect("erased");
+
+    assert_eq!(waiting(&db).await, 0);
 }
 
 #[tokio::test]

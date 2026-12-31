@@ -9,15 +9,19 @@ use ihe_iti::pmir::server::notification::Notice;
 use uuid::Uuid;
 
 use crate::ehr_index_ihe::CLINICAL;
+use crate::fixtures::{if_match, object};
 use crate::patient_index::{NATIONAL, identifier, patient};
 use crate::pmir_apart::unknown;
 use crate::pmir_operator::list;
 use crate::pmir_person::{Patient, consumer, states, versions};
-use crate::pmir_refusals::{OTHER, apply, fhir_patient, receive, trc};
-use crate::policy_fixtures::create;
+use crate::pmir_refusals::{CLIENT, OTHER, apply, fhir_patient, receive, trc};
+use crate::policy_fixtures::{as_admin, as_client, create};
+use ferroehr::error::ServiceError;
+use ferroehr::ids::VoId;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::identity_feed::apply::Applied;
 use ferroehr::service::demographic::types::PartyKind;
+use ferroehr::service::version_update::WriteRequest;
 
 /// The issuer of the sign-ins.
 pub(crate) const LOGIN: &str = "https://login.example";
@@ -240,4 +244,88 @@ async fn a_state_that_holds_already_writes_nothing() {
     );
 
     assert_eq!(versions(&db).await, before);
+}
+
+/// The next version of the `PERSON` `vo` of `one` after `uid`, with `identifiers` and in
+/// `state`.
+async fn revised(
+    svc: &FerroEhrService,
+    (vo, uid): (VoId, &str),
+    one: &Patient,
+    (identifiers, state): (&[(&str, &str, &str)], &str),
+) -> Result<(), ServiceError> {
+    let identifiers: Vec<_> = identifiers
+        .iter()
+        .map(|(issuer, id, kind)| identifier(issuer, id, kind))
+        .collect();
+    let own = identifier(CLINICAL, &one.pseudonym, "PI");
+    let body = patient("Eva", &identifiers, &[own]);
+    let mut write = WriteRequest::new(crate::typed_body::typed(&body));
+    write.lifecycle_state = Some(state.to_owned());
+    write.preceding = Some(uid.parse().expect("an OBJECT_VERSION_ID"));
+    Box::pin(svc.party_update(
+        PartyKind::Person,
+        object(vo.to_string()),
+        if_match(uid),
+        write,
+    ))
+    .await
+    .map(|_| ())
+}
+
+#[tokio::test]
+async fn the_feeds_client_writes_no_number_there_over_the_demographic_api() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let eva = Patient::registered(&svc).await;
+    let own = identifier(CLINICAL, &eva.pseudonym, "PI");
+    let login = identifier(LOGIN, "sub-1", "login");
+    let (vo, uid) = create(&svc, PartyKind::Person, &patient("Eva", &[login], &[own]))
+        .await
+        .expect("the patient commits");
+    let held = [(LOGIN, "sub-1", "login"), (NATIONAL, "NAT-1", "NI")];
+
+    let written = as_client(
+        &svc,
+        CLIENT,
+        revised(&svc, (vo, &uid), &eva, (&held, "532")),
+    )
+    .await;
+
+    assert!(
+        matches!(written, Err(ServiceError::Forbidden(_))),
+        "{written:?}"
+    );
+    assert_eq!(carries(&db, vo.0).await, ["login sub-1"]);
+}
+
+#[tokio::test]
+async fn a_deactivated_person_stays_deactivated() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let eva = Patient::registered(&svc).await;
+    let own = identifier(CLINICAL, &eva.pseudonym, "PI");
+    let login = identifier(LOGIN, "sub-1", "login");
+    let (vo, uid) = create(&svc, PartyKind::Person, &patient("Eva", &[login], &[own]))
+        .await
+        .expect("the patient commits");
+    let held = [(LOGIN, "sub-1", "login")];
+    as_admin(revised(&svc, (vo, &uid), &eva, (&held, "800")))
+        .await
+        .expect("the PERSON is deactivated");
+
+    worked_in(
+        &svc,
+        "first",
+        &[states(&eva.pix, &["NAT-1"], &[&eva.pseudonym])],
+    )
+    .await;
+
+    let state: String =
+        sqlx::query_scalar("SELECT lifecycle_state FROM party.vo_head WHERE vo_id = $1")
+            .bind(vo.0)
+            .fetch_one(&db.pool())
+            .await
+            .expect("the state reads");
+    assert_eq!(state, "800");
 }

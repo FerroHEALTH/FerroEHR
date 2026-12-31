@@ -465,6 +465,8 @@ impl Work<'_> {
                 self.withhold(tx, (declarer, holder), &subject).await?;
                 Self::remember(tx, declarer, holder, &subject).await
             }
+            // NOTE: our own design (#8867), whoever has a sign-in keeps it split, for an administrator.
+            Whose::Anothers if self.astray.contains(&declarer) => Ok(()),
             Whose::Nobodys | Whose::Own | Whose::Anothers => Err(held_at("declared-elsewhere")),
         }
     }

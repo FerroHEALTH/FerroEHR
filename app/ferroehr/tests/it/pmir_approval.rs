@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use crate::patient_index::{NATIONAL, sorted};
 use crate::pmir_apart::opens;
+use crate::pmir_doubt::{ANSWERED, in_question};
 use crate::pmir_operator::{list, operator, retry};
 use crate::pmir_person::{Patient, consumer, states};
 use crate::pmir_refusals::apply;
@@ -167,6 +168,26 @@ async fn an_approved_pseudonym_opens_the_record_it_names() {
         sorted(vec![pair.eva.ehr, other.ehr])
     );
     assert_eq!(waiting(&db).await, 0);
+}
+
+#[tokio::test]
+async fn a_pseudonym_that_is_anothers_stays_closed_on_a_patient_with_a_sign_in() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let pair = Pair::known(&db, &svc, (Held::SignIn, Held::Nothing)).await;
+    let ben = states(
+        &pair.ben.pix,
+        &["NAT-BEN"],
+        &[&pair.ben.pseudonym, &pair.eva.pseudonym],
+    );
+    let notice = in_question(ben, &pair.eva.pseudonym, ("this-patient", ANSWERED));
+
+    let listed = worked_in(&svc, "answer", &[notice]).await;
+
+    assert_eq!(listed, ["protected-person"]);
+    assert_eq!(list(&svc).await[0].left_out, ["pseudonym"]);
+    assert_eq!(opens(&svc, "NAT-EVA").await, [], "closed");
+    assert_eq!(opens(&svc, "NAT-BEN").await, [pair.ben.ehr], "their own");
 }
 
 #[tokio::test]
