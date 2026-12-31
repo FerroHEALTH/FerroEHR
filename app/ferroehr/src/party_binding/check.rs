@@ -174,6 +174,10 @@ pub struct Report {
     pub side_table: Option<SideTable>,
     /// The committer that introduced each binding key, with its judgement.
     pub provenance: Vec<Provenance>,
+    /// The provisional `PERSON`s a first login created, of an issuer whose
+    /// professionals no `create_at_login` grant in force names by an identity
+    /// provider, a group or a role, oldest first.
+    pub unnamed: Vec<ProvisionalPerson>,
     /// The expected logins with no live `PERSON`, when they were given.
     pub expected: Option<ExpectedReport>,
 }
@@ -343,7 +347,8 @@ impl Report {
 }
 
 /// Runs the pre-flight over the party versions of `pool` under `mapping`,
-/// writing nothing.
+/// writing nothing, with `named` the login issuers whose professionals a grant
+/// in force names.
 ///
 /// # Errors
 /// [`CheckError::UnknownAdministrator`] for an administrator key no live
@@ -353,10 +358,11 @@ pub async fn check(
     pool: &PgPool,
     mapping: &BindingMapping,
     input: &CheckInput,
+    named: &BTreeSet<String>,
 ) -> Result<Report, CheckError> {
     let mut conn = acquire(pool).await?;
     let mut tx = conn.begin().await?;
-    let report = run(&mut tx, mapping, input).await;
+    let report = run(&mut tx, mapping, input, named).await;
     tx.rollback().await?;
     report
 }
@@ -421,7 +427,7 @@ async fn read_candidates(
         for key in &own {
             let provenance =
                 provenance::provenance_of(tx, mapping, key, input, &admin_parties).await?;
-            passes &= provenance.is_some_and(|p| p.by.is_some());
+            passes &= provenance.is_some_and(|(p, _)| p.by.is_some());
         }
         out.push(Candidate {
             party: *party,
@@ -438,6 +444,7 @@ async fn run(
     tx: &mut PgConnection,
     mapping: &BindingMapping,
     input: &CheckInput,
+    named: &BTreeSet<String>,
 ) -> Result<Report, CheckError> {
     let held = held::held_selectors(tx, mapping).await?;
     let keys: Vec<&HeldSelector> = held.iter().filter(|h| h.selector == "key").collect();
@@ -481,10 +488,25 @@ async fn run(
     };
     let admin_parties: BTreeSet<Uuid> = administrators.iter().map(|a| a.party).collect();
     let mut provenance = Vec::with_capacity(keys.len());
+    let provisional = in_state("553");
+    let mut unnamed = Vec::new();
     for key in &keys {
-        provenance
-            .extend(provenance::provenance_of(tx, mapping, key, input, &admin_parties).await?);
+        let Some((found, login)) =
+            provenance::provenance_of(tx, mapping, key, input, &admin_parties).await?
+        else {
+            continue;
+        };
+        if login.is_some_and(|issuer| !named.contains(issuer.expose()))
+            && provisional.contains(&found.party)
+        {
+            unnamed.push(ProvisionalPerson {
+                party: found.party,
+                created: found.committed_at.clone(),
+            });
+        }
+        provenance.push(found);
     }
+    unnamed.sort_by(|a, b| (&a.created, a.party).cmp(&(&b.created, b.party)));
     let expected = input.expected.as_ref().map(|expected| ExpectedReport {
         issuer: expected.issuer.clone(),
         missing: expected
@@ -510,6 +532,7 @@ async fn run(
         abandoned: in_state("801"),
         side_table,
         provenance,
+        unnamed,
         expected,
     })
 }

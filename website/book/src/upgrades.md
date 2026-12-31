@@ -83,6 +83,19 @@ How to move a running deployment to a new release, and how long a release is sup
   a professional. A document that names its clinician as a performer is right as it is.
   The query misses a system whose identifier has no type; ask for that one by its issuer. It
   also misses a version that a later one has replaced.
+- **First in v6.0.0-rc22: look at the provisional professionals once**, if you allow
+  `create_at_login`. A professional is created at the first login only by a grant that names
+  who they are ([Just-in-time admission](policy-examples.md#just-in-time-admission)).
+  1. After the start, run `ferroehr party-binding check` and look at the `PERSON`s under
+     `unnamed`. The list goes by the issuer, so a professional can be in it, and it says nothing
+     about an issuer whose grant already names a group, a role or an identity provider. Each
+     stays bound as it is. End one who is no professional with SCIM `active = false`.
+  2. Then add to each `ROLE` that the log of the start names a group, a role or an identity
+     provider that professionals alone have. Until you do, a new professional whose token has
+     no `fhirUser` is refused at the first login with `403` and `refused-unbound`. Once the
+     grant names them, `unnamed` is empty.
+  3. Check that the group, the role or the identity provider of every `create_at_login` grant
+     holds professionals only. FerroEHR takes each login that has it for one.
 - **Before you upgrade to v6.0.0-rc21, save your ADL 1.4 sources.** From that release on
   no address answers the source of a stored ADL 1.4 archetype. While the old release still
   runs, `GET {extensions}/definition/archetype/adl1.4` lists them and `GET

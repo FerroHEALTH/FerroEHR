@@ -5,8 +5,11 @@
 //! issuer gets a provisional `PERSON` at a first login, and what it is
 //! written from.
 //!
-//! Only a user the binding looks up as a professional whose login no party
-//! carries is created, and only when the token
+//! Only a user whose login no party carries is created, and only as a
+//! professional: their `fhirUser` names a `Practitioner` or a
+//! `PractitionerRole` (SMART App Launch 2.2.0, Scopes and Launch Context), or
+//! the token has none and the grant names who they are by an identity
+//! provider, a group or a role ([`Admission::names_who`]). The token
 //! meets every condition of a `create_at_login` grant in force that names
 //! its issuer ([`ferroehr::party_binding::grants::admission`]) and carries a
 //! mapped name claim. The grants are CDR data, read through this replica's
@@ -25,6 +28,7 @@ use ferroehr::party_binding::grants::admission::Admission;
 use ferroehr::service::demographic::jit::ProvisionalPerson;
 use ferrohealth_smart::assurance::AssuranceSection;
 use ferrohealth_smart::config::Resolved;
+use ferrohealth_smart::kind::CallerKind;
 use ferrohealth_smart::resource::{Caller, Via};
 
 /// One mapped attribute just-in-time creation reads from a claim: the
@@ -73,6 +77,8 @@ pub(super) enum NotAdmitted {
     Group,
     /// The caller holds no role an admission names.
     Role,
+    /// Neither the token nor the admission names a professional.
+    Unnamed,
     /// The token's assurance level is below an admission's.
     Assurance,
     /// The token carries no mapped name claim.
@@ -87,6 +93,7 @@ impl NotAdmitted {
             Self::Idp => "idp",
             Self::Group => "group",
             Self::Role => "role",
+            Self::Unnamed => "no_professional_named",
             Self::Assurance => "assurance",
             Self::NoName => "no_name_claim",
         }
@@ -170,9 +177,18 @@ pub(super) fn tables(
 }
 
 /// Whether `caller` is one a first login may create: a user with a bearer
-/// token whom the binding looks up as a professional.
+/// token whose `fhirUser` names a professional, or who has none.
 pub(super) fn candidate(caller: &Caller) -> bool {
-    caller.via() == Via::Bearer && super::own::professional_login(caller.kind())
+    caller.via() == Via::Bearer
+        && (states_a_professional(caller) || matches!(caller.kind(), CallerKind::User))
+}
+
+/// Whether the `fhirUser` of `caller` names a professional.
+fn states_a_professional(caller: &Caller) -> bool {
+    matches!(
+        caller.kind(),
+        CallerKind::Practitioner | CallerKind::PractitionerRole
+    )
 }
 
 impl Jit {
@@ -249,8 +265,8 @@ impl Jit {
     }
 
     /// Whether `caller`, holding `roles`, meets every
-    /// condition `admission` declares; each list admits any one of its
-    /// values.
+    /// condition `admission` declares, and is named a professional by its
+    /// `fhirUser` or by `admission`; each list admits any one of its values.
     fn admits(
         &self,
         admission: &Admission,
@@ -258,6 +274,9 @@ impl Jit {
         roles: &[String],
         assurance: &AssuranceSection,
     ) -> Result<(), NotAdmitted> {
+        if !states_a_professional(caller) && !admission.names_who() {
+            return Err(NotAdmitted::Unnamed);
+        }
         let claims = caller.claims();
         if !admission.idp().is_empty() {
             let idp = ferrohealth_smart::roles::claim_text(claims, &self.idp_claim);
@@ -304,7 +323,6 @@ mod tests {
     use ferroehr::party_binding::policy_mark::TERMINOLOGY;
     use ferrohealth_smart::assurance::AssuranceLevel;
     use ferrohealth_smart::config::{AuthSection, IssuerEntry};
-    use ferrohealth_smart::kind::CallerKind;
     use ferrohealth_smart::party::config::PartySection;
     use serde_json::{Value, json};
 
@@ -466,13 +484,13 @@ mod tests {
         let person = |kind| caller(kind, &named());
         for kind in [
             CallerKind::User,
-            CallerKind::Person,
             CallerKind::Practitioner,
             CallerKind::PractitionerRole,
         ] {
             assert!(candidate(&person(kind.clone())), "{kind:?}");
         }
         for kind in [
+            CallerKind::Person,
             CallerKind::Patient,
             CallerKind::RelatedPerson,
             CallerKind::System,
@@ -543,10 +561,21 @@ mod tests {
         assert_eq!(judge(roles(), named(), &[]), Err(NotAdmitted::Role));
         assert_eq!(judge(roles(), named(), &["CLINICAL".to_owned()]), Ok(()));
         let assured = || admission(&[(ADMIT_ASSURANCE, text("substantial"))]);
-        assert_eq!(judge(assured(), named(), &[]), Err(NotAdmitted::Assurance));
+        let stated =
+            |claims: &Value| run(&[assured()], CallerKind::Practitioner, claims, &[]).map(|_| ());
+        assert_eq!(stated(&named()), Err(NotAdmitted::Assurance));
         let mut substantial = named();
         substantial["acr"] = json!("http://eidas.europa.eu/LoA/substantial");
-        assert_eq!(judge(assured(), substantial, &[]), Ok(()));
+        assert_eq!(stated(&substantial), Ok(()));
+        assert_eq!(
+            judge(assured(), substantial.clone(), &[]),
+            Err(NotAdmitted::Unnamed)
+        );
+        let of_the_idp = admission(&[
+            (ADMIT_IDP, text("https://sts.example/")),
+            (ADMIT_ASSURANCE, text("substantial")),
+        ]);
+        assert_eq!(judge(of_the_idp, substantial, &[]), Ok(()));
         let both = admission(&[
             (ADMIT_IDP, text("https://sts.example/")),
             (ADMIT_ROLE, text("clinical")),

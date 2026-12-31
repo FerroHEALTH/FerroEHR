@@ -20,7 +20,7 @@ use axum::Router;
 use ferroehr::config::binding::ProviderId;
 use ferroehr::config::binding::jit::IssuerBinding;
 use ferroehr::ids::VoId;
-use ferroehr::party_binding::grants::admission::{ADMIT_IDP, LOGIN_ISSUER};
+use ferroehr::party_binding::grants::admission::{ADMIT_ASSURANCE, ADMIT_IDP, LOGIN_ISSUER};
 use ferroehr::party_binding::grants::operation::{GrantCeiling, Operation};
 use ferroehr::party_binding::policy_mark::TERMINOLOGY;
 use ferroehr::service::FerroEhrService;
@@ -28,6 +28,7 @@ use ferroehr::service::demographic::types::PartyKind;
 use ferroehr::service::query::request::AqlQueryRequest;
 use ferroehr::service::version_update::WriteRequest;
 use ferroehr_rest::config::AppConfig;
+use ferrohealth_smart::assurance::{AssuranceLevel, AssuranceSection};
 use ferrohealth_smart::config::IssuerEntry;
 use http::StatusCode;
 use serde_json::{Value, json};
@@ -87,7 +88,7 @@ async fn jit_app(
     config: AppConfig,
 ) -> (testkit::TestDb, sqlx::PgPool, Arc<FerroEhrService>, Router) {
     let (db, pool, service, app) = Box::pin(bare_app(config)).await;
-    admit(&service, &[], None).await;
+    admit(&service, &[of_the_idp()], None).await;
     (db, pool, service, app)
 }
 
@@ -133,11 +134,15 @@ fn write<T: serde::de::DeserializeOwned>(body: &Value, preceding: Option<&str>) 
     write
 }
 
+/// The condition that names the identity provider `IDP`.
+fn of_the_idp() -> Value {
+    element(ADMIT_IDP, &text(IDP))
+}
+
 /// The admission `ROLE` the identity provider's `ORGANISATION` `performer`
-/// performs: a capability granting `create_at_login` for `PERSONS` from
-/// `IDP`, with the further credentials `extra`, valid until `until` when
-/// given.
-fn admission(performer: VoId, extra: &[Value], until: Option<&str>) -> Value {
+/// performs: a capability granting `create_at_login` for `PERSONS` under
+/// `conditions`, valid until `until` when given.
+fn admission(performer: VoId, conditions: &[Value], until: Option<&str>) -> Value {
     let archetype = "openEHR-DEMOGRAPHIC-ROLE.login_admission.v1";
     let mut items = vec![
         json!({ "_type": "ELEMENT", "archetype_node_id": "at0021", "name": text("operation"),
@@ -146,9 +151,8 @@ fn admission(performer: VoId, extra: &[Value], until: Option<&str>) -> Value {
             LOGIN_ISSUER,
             &json!({ "_type": "DV_URI", "value": PERSONS }),
         ),
-        element(ADMIT_IDP, &text(IDP)),
     ];
-    items.extend_from_slice(extra);
+    items.extend_from_slice(conditions);
     let mut role = json!({
         "_type": "ROLE", "archetype_node_id": archetype,
         "archetype_details": archetyped(archetype), "name": text("Login admission"),
@@ -171,10 +175,14 @@ fn admission(performer: VoId, extra: &[Value], until: Option<&str>) -> Value {
 }
 
 /// Commits the identity provider's `ORGANISATION` and its admission `ROLE`
-/// with the further credentials `extra` through `service`, outside a
+/// under `conditions` through `service`, outside a
 /// request, as the server's own administration does; the `ROLE`'s version
 /// uid and the `ORGANISATION`'s container.
-async fn admit(service: &FerroEhrService, extra: &[Value], until: Option<&str>) -> (String, VoId) {
+async fn admit(
+    service: &FerroEhrService,
+    conditions: &[Value],
+    until: Option<&str>,
+) -> (String, VoId) {
     let archetype = "openEHR-DEMOGRAPHIC-ORGANISATION.identity_provider.v1";
     let idp = json!({
         "_type": "ORGANISATION", "archetype_node_id": archetype,
@@ -187,7 +195,7 @@ async fn admit(service: &FerroEhrService, extra: &[Value], until: Option<&str>) 
     let performer = crate::party_binding_http::vo(&created.meta.expect("a version").uid);
     let role = Box::pin(service.party_create(
         PartyKind::Role,
-        write(&admission(performer, extra, until), None),
+        write(&admission(performer, conditions, until), None),
     ))
     .await
     .expect("the admission ROLE commits");
@@ -473,7 +481,7 @@ async fn an_admission_changed_in_the_cdr_decides_the_next_login() {
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(persons_of(&pool, before).await, NONE);
 
-    let (role_uid, performer) = admit(&service, &[], None).await;
+    let (role_uid, performer) = admit(&service, &[of_the_idp()], None).await;
     let admitted = "6a1f6c1e-0000-4000-8000-00000000b102";
     let (status, body) = request(&app, &login(admitted, &named())).await;
     assert_eq!(status, StatusCode::OK, "the next login is created: {body}");
@@ -495,7 +503,7 @@ async fn an_admission_changed_in_the_cdr_decides_the_next_login() {
             )
             .expect("an If-Match"),
             write(
-                &admission(performer, &[], Some(&yesterday)),
+                &admission(performer, &[of_the_idp()], Some(&yesterday)),
                 Some(&role_uid),
             ),
         ),
@@ -508,7 +516,7 @@ async fn an_admission_changed_in_the_cdr_decides_the_next_login() {
     assert_eq!(persons_of(&pool, after).await, NONE);
 
     let ended_uid = ended.meta.expect("a version").uid;
-    let mut elsewhere = admission(performer, &[], None);
+    let mut elsewhere = admission(performer, &[of_the_idp()], None);
     elsewhere["capabilities"][0]["credentials"]["items"][2] =
         element(ADMIT_IDP, &text("https://sts.example/elsewhere"));
     Box::pin(
@@ -743,4 +751,82 @@ async fn a_scim_user_taking_a_provisional_user_name_with_another_key_is_refused(
     assert_eq!(body["scimType"], "uniqueness", "RFC 7644 §3.12: {body}");
     assert_eq!(persons_of(&pool, other).await, NONE);
     assert_eq!(persons_of(&pool, key).await, squatter);
+}
+
+/// The level the logins of [`assured`] carry.
+const SUBSTANTIAL: &str = "loa-substantial";
+
+/// The claims of [`named`] at the level substantial, whose `fhirUser` is
+/// `fhir_user` when given.
+fn assured(fhir_user: Option<&str>) -> Value {
+    let mut claims = named();
+    claims["acr"] = json!(SUBSTANTIAL);
+    if let Some(fhir_user) = fhir_user {
+        claims["fhirUser"] = json!(fhir_user);
+    }
+    claims
+}
+
+/// [`bare_app`] that reads the level [`SUBSTANTIAL`] and whose CDR admits the
+/// logins of `PERSONS` under `conditions`.
+async fn admitting(
+    conditions: &[Value],
+) -> (testkit::TestDb, sqlx::PgPool, Arc<FerroEhrService>, Router) {
+    let mut config = jit_config();
+    config.assurance = AssuranceSection {
+        levels: [(SUBSTANTIAL.to_owned(), AssuranceLevel::Substantial)].into(),
+        ..AssuranceSection::default()
+    };
+    let (db, pool, service, app) = Box::pin(bare_app(config)).await;
+    admit(&service, conditions, None).await;
+    (db, pool, service, app)
+}
+
+/// An assurance level says how surely somebody was identified, not what they
+/// are: beside it either the token's `fhirUser` or the grant names a
+/// professional (SMART App Launch 2.2.0, Scopes and Launch Context,
+/// `fhirUser`).
+#[tokio::test]
+async fn a_grant_with_an_assurance_level_alone_admits_a_stated_professional() {
+    let (_db, pool, _service, app) =
+        Box::pin(admitting(&[element(ADMIT_ASSURANCE, &text("substantial"))])).await;
+    let unstated = "6a1f6c1e-0000-4000-8000-00000000f001";
+    let (status, body) = request(&app, &login(unstated, &assured(None))).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert!(body.contains("refused-unbound"), "{body}");
+    assert_eq!(persons_of(&pool, unstated).await, NONE);
+
+    for (key, fhir_user) in [
+        ("6a1f6c1e-0000-4000-8000-00000000f002", "Practitioner/p-2"),
+        (
+            "6a1f6c1e-0000-4000-8000-00000000f003",
+            "PractitionerRole/p-3",
+        ),
+    ] {
+        let (status, body) = request(&app, &login(key, &assured(Some(fhir_user)))).await;
+        assert_eq!(status, StatusCode::OK, "{fhir_user}: {body}");
+        assert_eq!(persons_of(&pool, key).await.len(), 1, "{fhir_user}");
+    }
+}
+
+/// A `fhirUser` that names no professional creates none under any grant.
+#[tokio::test]
+async fn a_login_that_states_another_kind_of_user_creates_no_professional() {
+    let level = element(ADMIT_ASSURANCE, &text("substantial"));
+    for conditions in [vec![of_the_idp()], vec![level]] {
+        let (_db, pool, _service, app) = Box::pin(admitting(&conditions)).await;
+        let before = person_count(&pool).await;
+        for (key, fhir_user) in [
+            ("6a1f6c1e-0000-4000-8000-00000000f011", "Person/p-1"),
+            ("6a1f6c1e-0000-4000-8000-00000000f012", "Patient/p-2"),
+            ("6a1f6c1e-0000-4000-8000-00000000f013", "RelatedPerson/p-3"),
+        ] {
+            let mut claims = assured(Some(fhir_user));
+            claims["patient"] = json!("p-2");
+            let (status, body) = request(&app, &login(key, &claims)).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{fhir_user}: {body}");
+            assert_eq!(persons_of(&pool, key).await, NONE, "{fhir_user}");
+        }
+        assert_eq!(person_count(&pool).await, before);
+    }
 }

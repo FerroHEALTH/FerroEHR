@@ -2805,7 +2805,10 @@ so it is CDR data: a `CAPABILITY` coding `create_at_login` admits the
 logins of each issuer its `login_issuer` elements name that meet every
 condition it declares (`admit_idp`, `admit_group`, `admit_role`,
 and `admit_assurance`), and any grant in force
-admits a login. The grant is read by its credentials, whoever performs its
+admits a login. An assurance level says how surely a person was identified and
+not what they are, so a login without a `fhirUser` needs a grant that names an
+identity provider, a group or a role (`Admission::names_who`), and a `fhirUser`
+that names no professional creates nobody. The grant is read by its credentials, whoever performs its
 `ROLE`, from the same `LiveGrants` copy (`LiveGrants::admissions`), which
 the login binding consults only for an unbound person or delegated caller,
 so the request path adds no transaction. A grant that names no issuer or
