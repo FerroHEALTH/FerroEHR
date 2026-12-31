@@ -93,15 +93,15 @@ async fn a_pseudonym_in_question_is_closed_beside_a_number_of_both() {
 
 /// Two patients with a record each, whom the Registry states NAT-N for, and no pseudonym
 /// in question.
-struct Shared {
+pub(crate) struct Shared {
     /// The Registry's id, the pseudonym and the record of the one who had it first.
-    first: (String, String, EhrId),
+    pub(crate) first: (String, String, EhrId),
     /// And of the other one.
-    second: (String, String, EhrId),
+    pub(crate) second: (String, String, EhrId),
 }
 
 impl Shared {
-    async fn new(svc: &FerroEhrService) -> Self {
+    pub(crate) async fn new(svc: &FerroEhrService) -> Self {
         let [of_a, of_b] = [unknown(), unknown()];
         let first = create_ehr_subject(svc, &SubjectRef::person(&of_a, CLINICAL)).await;
         let second = create_ehr_subject(svc, &SubjectRef::person(&of_b, CLINICAL)).await;
@@ -112,12 +112,12 @@ impl Shared {
     }
 
     /// The first one with `numbers`.
-    fn first(&self, numbers: &[&str]) -> [Notice; 1] {
+    pub(crate) fn first(&self, numbers: &[&str]) -> [Notice; 1] {
         [states(&self.first.0, numbers, &[&self.first.1])]
     }
 
     /// The second one with `numbers`.
-    fn second(&self, numbers: &[&str]) -> [Notice; 1] {
+    pub(crate) fn second(&self, numbers: &[&str]) -> [Notice; 1] {
         [states(&self.second.0, numbers, &[&self.second.1])]
     }
 
@@ -142,7 +142,7 @@ impl Shared {
 }
 
 /// Whether whoever reads `ehr` is told that it can hold another patient's documents.
-async fn told(svc: &FerroEhrService, ehr: EhrId) -> bool {
+pub(crate) async fn told(svc: &FerroEhrService, ehr: EhrId) -> bool {
     record_notices(svc, ehr).await.in_doubt_since.is_some()
 }
 
@@ -396,7 +396,7 @@ async fn the_upgrade_splits_no_number_the_patient_got_since() {
 }
 
 /// A patient without a `PERSON` here, whom the Registry states `numbers` for.
-fn unrecorded(pix: &str, numbers: &[&str]) -> Notice {
+pub(crate) fn unrecorded(pix: &str, numbers: &[&str]) -> Notice {
     states(pix, numbers, &[])
 }
 

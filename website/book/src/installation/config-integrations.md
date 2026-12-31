@@ -769,10 +769,19 @@ typing error at one source. FerroEHR then applies the message without that numbe
   wherever the access policy could have left something out, so a carer with a stored
   relation who also attests this number can be refused where the record is truly empty.
 - A number neither patient had here opens nobody's record while both have a `PERSON`. When
-  one of them has none, it opens the other one's record, with the notice. There is no
-  notice when the Registry stated it for the one without a `PERSON` before the other one
-  got it: FerroEHR keeps no number of a patient without a `PERSON` while nobody else has
-  it.
+  one of them has none, it opens the other one's record, with the notice.
+- FerroEHR keeps no number of a patient without a `PERSON` while nobody else has it, so
+  each time a `PERSON` gets a number it asks the Registry who else has it (ITI-78). Until
+  the answer the number opens that record without the notice. No message waits for the
+  asking, and a Registry that does not answer is asked again after a minute. The
+  `pmir_numbers_to_ask` gauge counts the patients still to ask about, and
+  `pmir_numbers_to_ask_age_seconds` says for how long the first one waits: one that only
+  grows means that the Registry does not answer. The upgrade has every patient
+  with a `PERSON` asked about once, and a first load does the same. One is asked about after
+  the other: against a stub that answers at once that took 3 ms for a patient with one
+  number, so 100,000 patients take about 5 minutes and the time the Registry needs for
+  100,000 searches.
+- FerroEHR does not ask about a number that reaches a `PERSON` over the API or SCIM.
 - When the patient who has it is merged into another one, the survivor keeps it, with the
   notice.
 

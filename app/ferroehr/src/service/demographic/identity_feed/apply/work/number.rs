@@ -272,6 +272,16 @@ impl Work<'_> {
     /// A failure of the store.
     pub(super) async fn keep_claims(&self, tx: &mut PgConnection) -> Result<(), ApplyError> {
         number::keep(tx, &self.named(), &self.claims).await?;
+        // NOTE: our own design (#8863), the Registry can have stated a number a PERSON got here for
+        // a patient without one, of whom nothing is kept.
+        let holders: Vec<Uuid> = self.added.iter().map(|(holder, ..)| *holder).collect();
+        sqlx::query(
+            "UPDATE pmir_identity SET numbers_to_ask_since = COALESCE(numbers_to_ask_since, now()) \
+              WHERE person_id = ANY ($1) AND merged_into IS NULL",
+        )
+        .bind(&holders)
+        .execute(&mut *tx)
+        .await?;
         Ok(())
     }
 

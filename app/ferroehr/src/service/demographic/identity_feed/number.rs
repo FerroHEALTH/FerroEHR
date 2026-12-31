@@ -157,14 +157,9 @@ pub(super) async fn keep(
     named: &[String],
     claims: &BTreeSet<Claim>,
 ) -> Result<(), StorageError> {
-    let ids: Vec<Uuid> = claims.iter().map(|_| Uuid::now_v7()).collect();
     let issuers: Vec<&str> = claims.iter().map(|one| one.issuer.as_str()).collect();
     let values: Vec<&str> = claims.iter().map(|one| one.value.as_str()).collect();
     let patients: Vec<&str> = claims.iter().map(|one| one.pix.as_str()).collect();
-    let types: Vec<&str> = claims
-        .iter()
-        .map(|one| one.identifier_type.as_str())
-        .collect();
     sqlx::query(
         "DELETE FROM pmir_number_claim c WHERE c.pix_id = ANY ($1) AND NOT EXISTS ( \
            SELECT FROM unnest($2::text[], $3::text[], $4::text[]) AS w (issuer, value, pix_id) \
@@ -176,6 +171,26 @@ pub(super) async fn keep(
     .bind(&patients)
     .execute(&mut *conn)
     .await?;
+    add(conn, claims).await
+}
+
+/// Adds `claims` to those that stand: one that stands already keeps its time, and an
+/// erased patient gets none.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(super) async fn add(
+    conn: &mut PgConnection,
+    claims: &BTreeSet<Claim>,
+) -> Result<(), StorageError> {
+    let ids: Vec<Uuid> = claims.iter().map(|_| Uuid::now_v7()).collect();
+    let issuers: Vec<&str> = claims.iter().map(|one| one.issuer.as_str()).collect();
+    let values: Vec<&str> = claims.iter().map(|one| one.value.as_str()).collect();
+    let patients: Vec<&str> = claims.iter().map(|one| one.pix.as_str()).collect();
+    let types: Vec<&str> = claims
+        .iter()
+        .map(|one| one.identifier_type.as_str())
+        .collect();
     sqlx::query(
         "INSERT INTO pmir_number_claim (id, issuer, value, pix_id, identifier_type) \
          SELECT w.* FROM unnest($1::uuid[], $2::text[], $3::text[], $4::text[], $5::text[]) \

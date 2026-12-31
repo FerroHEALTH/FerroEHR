@@ -98,7 +98,7 @@ impl FerroEhrService {
 
     /// The patients the Registry gives the identifier of `row`, a merged one as its
     /// last survivor; `None` when the answer does not read or is not whole.
-    async fn patients_with(
+    pub(super) async fn patients_with(
         &self,
         registry: &Subscription,
         row: &Row,
