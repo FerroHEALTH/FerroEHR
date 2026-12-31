@@ -28,7 +28,7 @@ async fn a_server_starts_beside_a_held_record_and_for_no_other_act() {
     key.write_str(KEY).expect("the key");
     let dir = place.child("journal");
     dir.create_dir_all().expect("the journal's folder");
-    let config = FerroEhrConfig {
+    let mut config = FerroEhrConfig {
         recovery: Some(RecoveryConfig {
             journal_dir: dir.path().to_path_buf(),
             key_file: key.path().to_path_buf(),
@@ -36,6 +36,10 @@ async fn a_server_starts_beside_a_held_record_and_for_no_other_act() {
         }),
         ..FerroEhrConfig::default()
     };
+    config.auth = serde_json::from_str(
+        r#"{"issuer":{"idp":{"issuer":"https://idp.example.org","audience":["ferroehr"]}}}"#,
+    )
+    .expect("an [auth] section");
     let first = admitted(&config, &pools).await.expect("it starts empty");
     drop(first);
 

@@ -24,11 +24,16 @@ tokio::task_local! {
     static PUTTING_BACK: ();
 }
 
-/// Runs `fut` as the replay after a restore: a commit inside it writes back what the lost
-/// store held, which a restriction of processing leaves as it is (GDPR Art. 18(2), "with
-/// the exception of storage"). No openEHR spec governs a restore: our own design (#8824).
+/// Runs `fut` as the replay after a restore: it reads and writes back what the lost store
+/// held, which a restriction of processing leaves as it is (GDPR Art. 18(2), "with the
+/// exception of storage"). No openEHR spec governs a restore: our own design (#8711).
 pub(crate) fn putting_back<F: Future>(fut: F) -> impl Future<Output = F::Output> {
     PUTTING_BACK.scope((), fut)
+}
+
+/// Whether the running work is that replay.
+pub(crate) fn is_put_back() -> bool {
+    PUTTING_BACK.try_with(|()| ()).is_ok()
 }
 
 /// Refuses a write that would process an object whose processing is
@@ -53,7 +58,7 @@ pub(crate) async fn ensure_not_restricted_tx(
     known: &Known,
 ) -> Result<Option<WriteGate>, ServiceError> {
     let mut seen = Revision::default();
-    let stored_again = PUTTING_BACK.try_with(|()| ()).is_ok();
+    let stored_again = is_put_back();
     if let Some(ehr_id) = ehr_id {
         let read = match known.restriction.clone() {
             Some(read) => read,

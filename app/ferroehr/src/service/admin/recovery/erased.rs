@@ -172,7 +172,9 @@ impl FerroEhrService {
 
     async fn put_in_its_record(&self, ehr: EhrId, moved: &MovedOn) -> Result<bool, ServiceError> {
         let at = VersionAt::Current(VoId(moved.document));
-        let read = crate::versioning::read::read(&self.pool, self.spec_profile, at).await?;
+        // The backup may have it under a restriction, which the erasure was weighed against.
+        let read = crate::versioning::read::read(&self.pool, self.spec_profile, at);
+        let read = putting_back(read).await?;
         let Some(read) = read.filter(|read| read.ehr_id == Some(ehr)) else {
             return Ok(true);
         };

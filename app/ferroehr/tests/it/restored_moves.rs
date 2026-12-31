@@ -135,8 +135,8 @@ async fn told(svc: &FerroEhrService, ehr: EhrId) -> usize {
         .count()
 }
 
-/// The document of `b` went to `a` before the backup and on to a third person after it, who
-/// had it restricted; then `a` is erased.
+/// The document of `b` went to `a`, which is restricted in the backup, before it and on to a
+/// third person after it, who had it restricted; then `a` is erased.
 #[tokio::test]
 async fn a_document_that_moved_on_after_the_backup_goes_to_whose_it_is() {
     let mut db = testkit::db().await.expect("testkit database");
@@ -147,10 +147,14 @@ async fn a_document_that_moved_on_after_the_backup_goes_to_whose_it_is() {
     let [a, _] = &moving.both;
     let last = known(&svc, "C", "NAT-C").await;
     moving.ends(&svc).await;
+    svc.restrict_processing(a.ehr, None, "gdpr-18-1-c", None)
+        .await
+        .expect("restricted");
     journalled(&db, &place, "clinical").await;
     drop(svc);
     let copy = db.backup().await.expect("a backup");
     let svc = consumer(&db, false).await;
+    svc.lift_restriction(a.ehr, None).await.expect("lifted");
     let [middle, became] = moved_on(&db, &svc, a.ehr, last.ehr).await;
     restrict(&svc, last.ehr, became).await;
     svc.admin_ehr_delete(a.ehr).await.expect("erased");

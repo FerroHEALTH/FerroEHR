@@ -22,6 +22,7 @@ use uuid::Uuid;
 use super::compared::{holds_as, in_force, restricts_as, same_part, status_as};
 use super::erased::held;
 use super::{Reason, Standing};
+use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
 use crate::party_binding::protect::rekey::restoring;
@@ -38,7 +39,6 @@ use crate::storage::version_repo::read::VersionAt;
 use crate::system_log::event::{EventActionCode, ObjectClass};
 use crate::versioning::Kind;
 use crate::versioning::committer::CommitterIdentity;
-use crate::versioning::restriction::putting_back;
 use crate::withdrawals::access::{EhrAccess, POLICY, PartyAccess, State};
 use crate::withdrawals::restore::{Owed, Pending, keeps, stop};
 use crate::withdrawals::store::{CopyError, Store};
@@ -387,7 +387,7 @@ impl FerroEhrService {
                 self.register_erased(operator, store, act).await?;
             }
             if standing != Standing::ByHand {
-                store.settle(act.id).await.map_err(failed(store))?;
+                self.settle(store, (act.id, act.sealed.object)).await?;
             }
             Ok::<_, ServiceError>(standing)
         };
@@ -415,25 +415,25 @@ impl FerroEhrService {
     ) -> Result<usize, ServiceError> {
         let mut owing = BTreeMap::new();
         for store in stores {
-            for (id, _) in store.owing().await.map_err(failed(store))? {
-                owing.insert(id, store);
+            for (id, object) in store.owing().await.map_err(failed(store))? {
+                owing.insert(id, (store, object));
             }
         }
         let mut named = Vec::with_capacity(ids.len());
         for (index, id) in ids.iter().enumerate() {
-            let store = *owing.get(id).ok_or_else(|| {
+            let (store, object) = *owing.get(id).ok_or_else(|| {
                 ServiceError::precondition(format!(
                     "id {} of the list names no act this database owes: nothing is closed. Apply \
                      the plan first",
                     index.saturating_add(1)
                 ))
             })?;
-            named.push((store, *id));
+            named.push((store, *id, object));
         }
-        for (store, id) in &named {
-            let object = format!("{id}:{}", reason.as_str());
-            self.note(operator, CLOSE, object).await?;
-            store.settle(*id).await.map_err(failed(store))?;
+        for (store, id, object) in &named {
+            let closed = format!("{id}:{}", reason.as_str());
+            self.note(operator, CLOSE, closed).await?;
+            self.settle(store, (*id, *object)).await?;
         }
         Ok(named.len())
     }
@@ -612,9 +612,24 @@ impl FerroEhrService {
                 self.put_restriction(row).await?;
             }
         }
-        // A restriction is in force first, also when what comes after it fails, and holds
-        // back no `EHR_STATUS` or `EHR_ACCESS` the lost server had written before it.
-        putting_back(self.put_ehr_marks(ehr, line, now)).await
+        // An EHR under a restriction takes no new `EHR_STATUS` or `EHR_ACCESS`. The register
+        // has the restriction by now, so only its marks go while they are written: nobody is
+        // served, and `settle` computes the marks again before the act is owed no more.
+        marks::set_marks_aside(&mut *acquire(&self.pool).await?, ehr).await?;
+        let written = self.put_ehr_marks(ehr, line, now).await;
+        marks::refresh_restriction_marks(&mut *acquire(&self.pool).await?, ehr).await?;
+        written
+    }
+
+    /// Notes that `store` owes the act `id` on `object` no more, once each restriction the
+    /// register has in force is marked again: a crash may have come while one was not.
+    async fn settle(&self, store: &Store, (id, object): (Uuid, Uuid)) -> Result<(), ServiceError> {
+        if store.clinical() {
+            let mut conn = acquire(&self.pool).await?;
+            marks::refresh_restriction_marks(&mut conn, EhrId(object)).await?;
+        }
+        store.settle(id).await.map_err(failed(store))?;
+        Ok(())
     }
 
     /// Puts what `line` says of `ehr` beside its restrictions in force.

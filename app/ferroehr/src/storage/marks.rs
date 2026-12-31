@@ -271,6 +271,26 @@ pub async fn refresh_restriction_marks(
     Ok(())
 }
 
+/// Takes the marks of the restrictions of `ehr_id` off the rows a write of its `EHR_STATUS`
+/// or `EHR_ACCESS` asks, for the replay after a restore. The register keeps each
+/// restriction, and [`refresh_restriction_marks`] computes the marks from it again.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn set_marks_aside(conn: &mut PgConnection, ehr_id: EhrId) -> Result<(), StorageError> {
+    // NOTE: our own design (#5762), the replay records its act around both writes.
+    sqlx::query(
+        "WITH e AS (UPDATE ehr SET restricted_at = NULL \
+                     WHERE id = $1 AND restricted_at IS NOT NULL) \
+         UPDATE vo_head SET restricted_at = NULL WHERE ehr_id = $1 \
+            AND kind IN ('EHR_STATUS', 'EHR_ACCESS') AND restricted_at IS NOT NULL",
+    )
+    .bind(ehr_id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 /// Recompute `ehr.hidden_at` from the marks of the EHR, whose row `tx` has
 /// written: since when one of them hides it, or `NULL`.
 ///
