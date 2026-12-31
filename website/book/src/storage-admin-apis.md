@@ -241,7 +241,10 @@ lifted or released come along too. A load puts each in force again in the transa
 EHR, with its own id and times. An EHR of which one would not be in force is reported and not
 stored. A party carries none of these marks. A restriction that a
 record in doubt has because of [a patient it can be of](installation/config-integrations.md#a-restriction-and-a-record-in-doubt)
-is loaded as one of the record itself, and stays until somebody lifts it.
+is loaded as one of the record itself, and stays until somebody lifts it. Neither the dump nor the
+load names these records, so read `ferroehr pmir list` at the source before the dump. Once the
+patient it followed has theirs lifted, or the index has said whose the record is, look at each in
+the register (`GET {ext}/admin/restriction`) and lift by hand what should have ended.
 
 The dump ends with how many EHRs are under a restriction, have a result held from the person, or
 have an objection to research. Of a restricted record GDPR Art. 18(2) leaves only the storage, so
