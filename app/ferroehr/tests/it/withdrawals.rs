@@ -301,7 +301,16 @@ async fn a_line_that_is_being_replaced_is_no_damage() {
     let store = begun(&pool, &place.0).await;
     erase(&pool).await.expect("erased");
     store.copy().await.expect("copied");
-    let sealed = place.0.join("clinical").join(format!("{:020}.sealed", 2));
+    let sealed = std::fs::read_dir(place.0.join("clinical"))
+        .expect("the directory reads")
+        .map(|entry| entry.expect("an entry").path())
+        .find(|path| {
+            let name = path.file_name().and_then(|name| name.to_str());
+            name.is_some_and(|name| {
+                name.starts_with(&format!("{:020}.", 2)) && name.ends_with(".sealed")
+            })
+        })
+        .expect("line 2 has its content");
     let away = place.0.join("away");
 
     let mut conn = acquire(&pool).await.expect("a connection");

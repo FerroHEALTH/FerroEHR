@@ -260,7 +260,8 @@ const CANCELLED_MESSAGE: &str = "the database cancelled the request's statement;
 /// The client-visible message of a withdrawal the journal cannot take: nothing of
 /// it was committed (#8361).
 pub(crate) const JOURNAL_MESSAGE: &str = "the journal of withdrawals cannot be written, so nothing was \
-     changed; send the request again later";
+     changed: an erasure, a restriction, a hold or an opt-out this request asks for is NOT in \
+     force. Send it again later";
 
 /// The client-visible message of a commit whose image an erasure deleted beside it:
 /// nothing of it was stored, and the content sent again is uploaded again (#8703).

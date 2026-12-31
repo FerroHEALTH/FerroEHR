@@ -5,10 +5,14 @@
 //!
 //! Line `n` is two files. `<n>.json` is open: the number, the instant, the id
 //! of the act, the digest of the file of line `n - 1` and the number of the older
-//! line of the same object. `<n>.sealed` holds what the object gives access to, sealed with
-//! AES-256-GCM (NIST SP 800-38D) under the key of the site, with the open file
+//! line of the same object. `<n>.<digest>.sealed` holds what the object gives access to,
+//! sealed with AES-256-GCM (NIST SP 800-38D) under the key of the site, with the open file
 //! as its associated data. So a line that was changed, moved or taken out is
 //! found, and one written without the key does not open.
+//!
+//! The link of the open file makes the line, and it names its sealed part by its own
+//! digest. So a call that a volume carries out late, after another process wrote that
+//! line, spoils nothing of it.
 //!
 //! The chain runs over the open files alone. A newer line of the same object
 //! names the older one it replaces, whose sealed part is removed: the
@@ -28,12 +32,17 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::access::Sealed;
+use super::disk::Disk;
 use crate::digest::sha256_hex;
 
 /// The first field of every open file.
 const FORMAT: &str = "ferroehr.withdrawal.v1";
 /// The length of an AES-GCM nonce, which stands before the sealed bytes.
 const NONCE: usize = 12;
+/// To a multiple of this many bytes a content is filled up with spaces before it is
+/// sealed. AES-GCM keeps the length (NIST SP 800-38D §5.2.1.2), so the short line of an
+/// erasure would be told from the others without the key.
+const STEP: usize = 2048;
 
 /// Why a journal is not written or not believed. No message holds an id.
 #[derive(Debug, thiserror::Error)]
@@ -50,6 +59,15 @@ pub enum JournalError {
         #[source]
         source: io::Error,
     },
+    /// The volume does not answer. What waits in the store is copied once it does.
+    #[error(
+        "the journal of withdrawals does not answer: a call on its directory did not return \
+             within five seconds"
+    )]
+    Unanswered,
+    /// The thread of the file work cannot be started.
+    #[error("the work on the journal of withdrawals cannot be started")]
+    Thread(#[source] io::Error),
     /// Another process wrote the line, or another database uses the directory.
     #[error(
         "line {0} of the journal of withdrawals is there already: another database writes into \
@@ -123,6 +141,7 @@ pub struct Journal {
     dir: PathBuf,
     store: &'static str,
     key: RandomizedNonceKey,
+    disk: Disk,
 }
 
 impl std::fmt::Debug for Journal {
@@ -154,7 +173,12 @@ impl Journal {
         let dir = root.join(store);
         fs::metadata(root).map_err(at(root))?;
         fs::create_dir_all(&dir).map_err(at(&dir))?;
-        Ok(Self { dir, store, key })
+        Ok(Self {
+            dir,
+            store,
+            key,
+            disk: Disk::default(),
+        })
     }
 
     /// The store the journal is of.
@@ -169,6 +193,11 @@ impl Journal {
         &self.dir
     }
 
+    /// Where the work on its files runs.
+    pub(super) const fn disk(&self) -> &Disk {
+        &self.disk
+    }
+
     fn damaged(&self, number: u64, what: &'static str) -> JournalError {
         JournalError::Damaged {
             dir: self.dir.clone(),
@@ -180,6 +209,22 @@ impl Journal {
     fn file(&self, number: u64, part: &str) -> PathBuf {
         // Twenty digits hold every number, so the names sort as the numbers do.
         self.dir.join(format!("{number:020}.{part}"))
+    }
+
+    /// Where the sealed part of line `number` stands, whose open file holds `open`:
+    /// under its digest, or as v6.0.0-rc21 named it.
+    fn sealed_files(&self, number: u64, open: &[u8]) -> [PathBuf; 2] {
+        let named = format!("{}.sealed", sha256_hex(&String::from_utf8_lossy(open)));
+        [self.file(number, &named), self.file(number, "sealed")]
+    }
+
+    /// Removes `path`, which may be gone.
+    fn remove(&self, path: &Path) -> Result<(), JournalError> {
+        self.disk.call()?;
+        match fs::remove_file(path) {
+            Err(gone) if gone.kind() == io::ErrorKind::NotFound => Ok(()),
+            removed => removed.map_err(at(path)),
+        }
     }
 
     /// Writes `act` as line `number` after the line whose digest is
@@ -200,14 +245,15 @@ impl Journal {
         };
         let open = serde_json::to_string(&open).map_err(|_e| JournalError::Seal)?;
         let mut sealed = serde_json::to_vec(&act.sealed).map_err(|_e| JournalError::Seal)?;
+        // JSON reads over the spaces (RFC 8259 §2).
+        sealed.resize(sealed.len().next_multiple_of(STEP), b' ');
         let nonce = self
             .key
             .seal_in_place_append_tag(Aad::from(open.as_bytes()), &mut sealed)
             .map_err(|_e| JournalError::Seal)?;
         let mut kept = nonce.as_ref().to_vec();
         kept.append(&mut sealed);
-        // The open file makes the line, so it comes last: a sealed part alone
-        // is what a crash left, and the next attempt writes over it.
+        self.disk.call()?;
         if self
             .file(number, "json")
             .try_exists()
@@ -215,10 +261,29 @@ impl Journal {
         {
             return Err(JournalError::Taken(number));
         }
-        self.write(&self.file(number, "sealed"), &kept, number, false)?;
-        self.write(&self.file(number, "json"), open.as_bytes(), number, true)?;
+        // The open file makes the line, so it comes last: a sealed part alone is what a
+        // crash left, and it goes with the lines of its number.
+        let [content, _] = self.sealed_files(number, open.as_bytes());
+        let digest = sha256_hex(&open);
+        self.write(&content, &kept, number, false)?;
+        match self.write(&self.file(number, "json"), open.as_bytes(), number, true) {
+            // A volume may say that of a link it made itself and answered late.
+            Err(JournalError::Taken(_)) if self.holds(number, &digest)? => {}
+            Err(none @ (JournalError::Taken(_) | JournalError::Unanswered)) => {
+                // NOTE: our own design, a content without its line is no line and goes with its number.
+                drop(fs::remove_file(&content));
+                return Err(none);
+            }
+            written => written?,
+        }
         self.replace(number, act.replaces)?;
-        Ok(sha256_hex(&open))
+        Ok(digest)
+    }
+
+    /// Whether line `number` is the one whose digest is `digest`.
+    fn holds(&self, number: u64, digest: &str) -> Result<bool, JournalError> {
+        let there = self.open_part(number)?;
+        Ok(there.is_some_and(|(_, held)| held == digest))
     }
 
     /// Removes the sealed part of the line `old`, which line `number` replaces.
@@ -229,11 +294,16 @@ impl Journal {
         let Some(old) = old.filter(|old| *old < number) else {
             return Ok(());
         };
-        let path = self.file(old, "sealed");
-        match fs::remove_file(&path) {
-            Err(gone) if gone.kind() == io::ErrorKind::NotFound => Ok(()),
-            removed => removed.map_err(at(&path)),
+        self.disk.call()?;
+        let path = self.file(old, "json");
+        let open = match fs::read(&path) {
+            Err(gone) if gone.kind() == io::ErrorKind::NotFound => return Ok(()),
+            read => read.map_err(at(&path))?,
+        };
+        for path in self.sealed_files(old, &open) {
+            self.remove(&path)?;
         }
+        Ok(())
     }
 
     /// Writes `bytes` whole and to the disk under a name of its own, and only
@@ -252,27 +322,34 @@ impl Journal {
             // The server alone reads its journal.
             #[cfg(unix)]
             std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-            let mut file = options.open(&draft)?;
-            file.write_all(bytes)?;
-            file.sync_all()?;
+            self.disk.call()?;
+            let mut file = options.open(&draft).map_err(at(path))?;
+            self.disk.call()?;
+            file.write_all(bytes).map_err(at(path))?;
+            self.disk.call()?;
+            file.sync_all().map_err(at(path))?;
+            self.disk.call()?;
             // A link refuses a name that is there, where a rename takes it over.
             if once {
-                fs::hard_link(&draft, path)?;
+                match fs::hard_link(&draft, path) {
+                    Err(there) if there.kind() == io::ErrorKind::AlreadyExists => {
+                        return Err(JournalError::Taken(number));
+                    }
+                    linked => linked.map_err(at(path))?,
+                }
             } else {
-                fs::rename(&draft, path)?;
+                fs::rename(&draft, path).map_err(at(path))?;
             }
-            File::open(&self.dir)?.sync_all()
+            // The name stands from here on, so nothing gives the work up before its answer.
+            File::open(&self.dir)
+                .and_then(|dir| dir.sync_all())
+                .map_err(at(path))
         })();
         if once || written.is_err() {
             // NOTE: our own design, a draft that stays behind is no line and is never read.
             drop(fs::remove_file(&draft));
         }
-        match written {
-            Err(there) if once && there.kind() == io::ErrorKind::AlreadyExists => {
-                Err(JournalError::Taken(number))
-            }
-            written => written.map_err(at(path)),
-        }
+        written
     }
 
     /// The numbers of the lines that are there, in order.
@@ -280,15 +357,30 @@ impl Journal {
     /// # Errors
     /// The directory does not read.
     pub fn numbers(&self) -> Result<BTreeSet<u64>, JournalError> {
-        let mut numbers = BTreeSet::new();
+        let files = self.files()?.into_iter();
+        Ok(files
+            .filter(|(_, open, _)| *open)
+            .map(|(number, ..)| number)
+            .collect())
+    }
+
+    /// The files of every line: its number, whether it is the open one, and its path, a
+    /// sealed part before the open file of its line. A draft is none.
+    fn files(&self) -> Result<BTreeSet<(u64, bool, PathBuf)>, JournalError> {
+        self.disk.call()?;
+        let mut files = BTreeSet::new();
         for entry in fs::read_dir(&self.dir).map_err(at(&self.dir))? {
-            let name = entry.map_err(at(&self.dir))?.file_name();
-            let number = name.to_str().and_then(|name| name.strip_suffix(".json"));
-            if let Some(number) = number.and_then(|number| number.parse().ok()) {
-                numbers.insert(number);
+            self.disk.call()?;
+            let path = entry.map_err(at(&self.dir))?.path();
+            let name = path.file_name().and_then(|name| name.to_str());
+            let parts = name.and_then(|name| name.split_once('.'));
+            let line =
+                parts.and_then(|(number, part)| Some((number.parse().ok()?, part == "json")));
+            if let Some((number, open)) = line {
+                files.insert((number, open, path));
             }
         }
-        Ok(numbers)
+        Ok(files)
     }
 
     /// The open part of line `number` and the digest of its file; `None` when
@@ -297,6 +389,7 @@ impl Journal {
     /// # Errors
     /// The file does not read, or is no line of this store at that number.
     pub fn open_part(&self, number: u64) -> Result<Option<(Open, String)>, JournalError> {
+        self.disk.call()?;
         let path = self.file(number, "json");
         let text = match fs::read_to_string(&path) {
             Err(gone) if gone.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -377,13 +470,23 @@ impl Journal {
     /// The sealed part of line `number`, opened; `None` when it is gone.
     pub(super) fn sealed_part(&self, number: u64) -> Result<Option<Sealed>, JournalError> {
         let damaged = |what| self.damaged(number, what);
-        let path = self.file(number, "sealed");
-        let mut kept = match fs::read(&path) {
-            Err(gone) if gone.kind() == io::ErrorKind::NotFound => return Ok(None),
-            read => read.map_err(at(&path))?,
-        };
+        self.disk.call()?;
         let path = self.file(number, "json");
         let open = fs::read(&path).map_err(at(&path))?;
+        let mut kept = None;
+        for path in self.sealed_files(number, &open) {
+            self.disk.call()?;
+            match fs::read(&path) {
+                Err(gone) if gone.kind() == io::ErrorKind::NotFound => {}
+                read => {
+                    kept = Some(read.map_err(at(&path))?);
+                    break;
+                }
+            }
+        }
+        let Some(mut kept) = kept else {
+            return Ok(None);
+        };
         let opened = "its sealed part does not open under the [recovery] key_file; \
                       give the key it was written with";
         let (nonce, sealed) = kept
@@ -405,14 +508,11 @@ impl Journal {
     /// # Errors
     /// A file does not go.
     pub fn forget_before(&self, first: u64) -> Result<(), JournalError> {
-        for number in self.numbers()?.range(..first) {
-            for part in ["sealed", "json"] {
-                let path = self.file(*number, part);
-                match fs::remove_file(&path) {
-                    Err(gone) if gone.kind() == io::ErrorKind::NotFound => {}
-                    removed => removed.map_err(at(&path))?,
-                }
+        for (number, _, path) in self.files()? {
+            if number >= first {
+                break;
             }
+            self.remove(&path)?;
         }
         Ok(())
     }
@@ -483,6 +583,18 @@ mod tests {
         }
     }
 
+    /// The sealed file of line `number`.
+    fn content(journal: &Journal, number: u64) -> PathBuf {
+        let open = fs::read(journal.file(number, "json")).expect("the line reads");
+        let [named, _] = journal.sealed_files(number, &open);
+        named
+    }
+
+    fn names(journal: &Journal) -> BTreeSet<PathBuf> {
+        let files = fs::read_dir(&journal.dir).expect("the directory reads");
+        files.map(|file| file.expect("a file").path()).collect()
+    }
+
     fn damage(journal: &Journal) -> u64 {
         match journal.read(1) {
             Err(JournalError::Damaged { number, .. }) => number,
@@ -519,7 +631,7 @@ mod tests {
         let place = Place::new();
         let journal = place.journal();
         three(&journal);
-        fs::remove_file(journal.file(2, "sealed")).expect("removed");
+        fs::remove_file(content(&journal, 2)).expect("removed");
         assert_eq!(damage(&journal), 2);
     }
 
@@ -569,6 +681,57 @@ mod tests {
         journal.forget_before(3).expect("they go");
         assert_eq!(journal.read(3).expect("it reads").len(), 1);
         assert_eq!(journal.numbers().expect("numbers"), BTreeSet::from([3]));
+    }
+
+    /// Work that was given up may still be under way on a volume that is back.
+    #[test]
+    fn work_that_was_given_up_leaves_the_journal_as_it_is() {
+        let place = Place::new();
+        let journal = place.journal();
+        three(&journal);
+        let before = names(&journal);
+        journal.disk.give_up();
+        for silent in [
+            journal.append(4, "", &act(9, None)).map(drop),
+            journal.replace(4, Some(3)),
+            journal.forget_before(4),
+        ] {
+            assert!(matches!(silent, Err(JournalError::Unanswered)));
+        }
+        assert_eq!(names(&journal), before);
+    }
+
+    /// What another process left beside a line is none of it, and goes with its number.
+    #[test]
+    fn a_content_without_its_line_is_not_read_and_goes_with_the_number() {
+        let place = Place::new();
+        let journal = place.journal();
+        three(&journal);
+        let late = journal.sealed_files(3, b"the line of a late call");
+        fs::write(&late[0], b"late").expect("written");
+        assert_eq!(journal.read(1).expect("it reads").len(), 3);
+        journal.forget_before(4).expect("they go");
+        assert_eq!(names(&journal), BTreeSet::new());
+    }
+
+    #[test]
+    fn a_content_named_as_rc21_did_is_read_replaced_and_removed() {
+        let place = Place::new();
+        let journal = place.journal();
+        three(&journal);
+        for number in [2, 3] {
+            let named = journal.file(number, "sealed");
+            fs::rename(content(&journal, number), named).expect("renamed");
+        }
+        let lines = journal.read(1).expect("it reads");
+        assert!(lines[1].sealed.is_some() && lines[2].sealed.is_some());
+        let newer = act(8, Some(2));
+        let newest = &lines[2].digest;
+        journal.append(4, newest, &newer).expect("written");
+        let lines = journal.read(1).expect("it reads");
+        assert!(lines[1].sealed.is_none(), "the older choice is gone");
+        journal.forget_before(4).expect("they go");
+        assert_eq!(names(&journal).len(), 2, "the newest line alone");
     }
 
     #[test]

@@ -62,6 +62,13 @@ async fn a_journal_that_does_not_answer_is_given_up_and_goes_on_by_itself() {
 
     // The head is free, so the store is told and refuses.
     store.set_refusing(true).await.expect("noted");
+    let waits = store.behind().await.expect("it answers");
+    assert_eq!(waits.acts, 1);
+    assert!(
+        waits
+            .since
+            .is_some_and(|since| since <= jiff::Timestamp::now())
+    );
     let refused = erase(&pool).await.expect_err("refused");
     assert!(matches!(refused, StorageError::JournalRefuses), "{refused}");
 
@@ -70,6 +77,8 @@ async fn a_journal_that_does_not_answer_is_given_up_and_goes_on_by_itself() {
         assert!(still.to_string().contains("does not answer"), "{still}");
     }
     assert_eq!(head(&pool).await.0, 2, "the act that waited has its line");
+    let waits = store.behind().await.expect("it answers");
+    assert_eq!((waits.acts, waits.since), (0, None));
     let lines = journal(&place.0).read(1).expect("the journal reads");
     let newest = lines.last().and_then(|line| line.sealed.as_ref());
     assert_eq!(newest.map(|sealed| sealed.state.name()), Some("erased"));

@@ -19,6 +19,8 @@ const RC16: i64 = 23;
 ///
 /// Without its door the store is the one a dump of the candidate restores.
 const ADDED_SINCE: &[&[&str]] = &[
+    // Its triggers go with the function they call, below.
+    &["ALTER TABLE clinical.withdrawal DROP COLUMN noted_at"],
     &[
         "DROP TRIGGER contribution_events_deleted ON clinical.contribution",
         "DROP FUNCTION clinical.contribution_events_deleted()",

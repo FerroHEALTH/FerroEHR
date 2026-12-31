@@ -14,6 +14,7 @@
 //! openEHR spec governs a restore: our own design (#8361).
 
 pub mod access;
+pub mod disk;
 pub mod journal;
 mod now;
 pub mod restore;

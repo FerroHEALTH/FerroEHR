@@ -14,6 +14,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use opentelemetry::KeyValue;
 use sqlx::{PgConnection, PgPool, Row as _};
 use uuid::Uuid;
 
@@ -23,6 +24,7 @@ use super::now;
 use crate::db::acquire::acquire;
 use crate::party_binding::BindingMapping;
 use crate::storage::error::StorageError;
+use crate::telemetry::metrics::metrics;
 
 /// Takes the notes of a store up in `withdrawal`, once for each object. A row that waits
 /// already keeps its name until it has its line, since a crash may have left that line,
@@ -32,7 +34,7 @@ const TAKE_UP_PARTY: &str = "WITH n AS (DELETE FROM withdrawal_note o \
             WHERE w.object_id = o.object_id AND (w.waits OR w.owed)) \
         RETURNING o.object_id) \
      INSERT INTO withdrawal (object_id) SELECT DISTINCT object_id FROM n \
-     ON CONFLICT (object_id) DO UPDATE SET id = gen_random_uuid(), waits = true";
+     ON CONFLICT (object_id) DO UPDATE SET id = gen_random_uuid(), waits = true, noted_at = now()";
 
 /// [`TAKE_UP_PARTY`] and the erased EHRs: the row a deletion leaves in `ehr_deletion` is
 /// its note.
@@ -46,7 +48,7 @@ const TAKE_UP_CLINICAL: &str = "WITH n AS (DELETE FROM withdrawal_note o \
         RETURNING d.ehr_id) \
      INSERT INTO withdrawal (object_id) \
      SELECT object_id FROM n UNION SELECT ehr_id FROM d \
-     ON CONFLICT (object_id) DO UPDATE SET id = gen_random_uuid(), waits = true";
+     ON CONFLICT (object_id) DO UPDATE SET id = gen_random_uuid(), waits = true, noted_at = now()";
 
 /// The most acts one transaction copies.
 const BATCH: i64 = 200;
@@ -62,7 +64,7 @@ pub enum CopyError {
     Journal(#[from] JournalError),
     /// The file work was cut off.
     #[error("the work on the journal of withdrawals was cut off")]
-    Cut(#[from] tokio::task::JoinError),
+    Cut(#[from] tokio::sync::oneshot::error::RecvError),
     /// A journal is begun anew in an empty directory alone.
     #[error("{0} holds a journal: move it away and keep it, then run this again")]
     Full(std::path::PathBuf),
@@ -74,6 +76,33 @@ pub enum CopyError {
 impl From<sqlx::Error> for CopyError {
     fn from(error: sqlx::Error) -> Self {
         Self::Store(error.into())
+    }
+}
+
+/// The acts that are in force and have no line yet.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Waits {
+    /// How many objects they are on.
+    pub acts: u64,
+    /// When the oldest was noted.
+    pub since: Option<jiff::Timestamp>,
+}
+
+impl Waits {
+    /// These and those of another store.
+    #[must_use]
+    pub fn and(self, other: Self) -> Self {
+        let since = self.since.into_iter().chain(other.since).min();
+        let acts = self.acts.saturating_add(other.acts);
+        Self { acts, since }
+    }
+}
+
+impl std::fmt::Display for Waits {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} acts wait for it", self.acts)?;
+        self.since
+            .map_or(Ok(()), |since| write!(f, ", the oldest since {since}"))
     }
 }
 
@@ -203,12 +232,14 @@ impl Store {
         }
     }
 
+    /// Does `work` on the files of the journal ([`Disk::run`](super::disk::Disk::run)).
     pub(super) async fn on_disk<T: Send + 'static>(
         &self,
         work: impl FnOnce(&Journal) -> Result<T, JournalError> + Send + 'static,
     ) -> Result<T, CopyError> {
         let journal = Arc::clone(&self.journal);
-        Ok(tokio::task::spawn_blocking(move || work(&journal)).await??)
+        let disk = self.journal.disk();
+        disk.run(move || work(&journal)).await
     }
 
     /// Compares the store with its journal, and changes neither.
@@ -335,6 +366,28 @@ impl Store {
             .await?)
     }
 
+    /// What is in force and waits for its line, for an operator: no id.
+    ///
+    /// # Errors
+    /// The statement fails.
+    pub async fn behind(&self) -> Result<Waits, CopyError> {
+        let (acts, since): (i64, Option<jiff_sqlx::Timestamp>) =
+            sqlx::query_as("SELECT count(*), min(noted_at) FROM withdrawal WHERE waits")
+                .fetch_one(&mut *acquire(&self.pool).await.map_err(StorageError::from)?)
+                .await?;
+        let waits = Waits {
+            acts: acts.unsigned_abs(),
+            since: since.map(jiff_sqlx::Timestamp::to_jiff),
+        };
+        self.record_waiting(waits.acts);
+        Ok(waits)
+    }
+
+    fn record_waiting(&self, acts: u64) {
+        let store = [KeyValue::new("store", self.journal.store())];
+        metrics().withdrawal_journal_waiting.record(acts, &store);
+    }
+
     /// Copies every act that waits to the journal, and returns how many lines that
     /// took.
     ///
@@ -457,6 +510,13 @@ impl Store {
     /// # Errors
     /// The statement fails.
     pub async fn set_refusing(&self, refusing: bool) -> Result<(), CopyError> {
+        let store = [KeyValue::new("store", self.journal.store())];
+        metrics()
+            .withdrawal_journal_unwritable
+            .record(u64::from(refusing), &store);
+        if !refusing {
+            self.record_waiting(0);
+        }
         sqlx::query("UPDATE withdrawal_head SET refusing = $1 WHERE refusing <> $1")
             .bind(refusing)
             .execute(&mut *acquire(&self.pool).await.map_err(StorageError::from)?)
