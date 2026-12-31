@@ -350,7 +350,13 @@ readonly LINES_BEFORE
 erase "$GONE_EHR"
 choose "$OPTED_OUT_EHR" "$OPT_OUT"
 choose "$BACK_IN_EHR" null
-journal_has "$((LINES_BEFORE + 3))"
+# A record that is made and erased after the backup, whose dump somebody kept.
+MADE_EHR="$(admit restore-2004)"
+readonly MADE_EHR
+mkdir -m 777 "$WORK/other-disk/dump"
+docker compose run --rm --no-deps -T -v "$WORK/other-disk/dump:/dump" ferroehr dump /dump --operator restore-test
+erase "$MADE_EHR"
+journal_has "$((LINES_BEFORE + 4))"
 cp -R docker-compose.yml docker-compose.override.yml .env journal-key backups "$WORK/other-disk/"
 throw_away
 
@@ -378,16 +384,20 @@ says "this database was restored" "FerroEHR does not say that its database was r
 says "ferroehr recovery replay --journal --operator NAME" "FerroEHR does not say the next command"
 
 follow "$BACKUP" restore-journal-plan
-for ehr in "$GONE_EHR" "$OPTED_OUT_EHR" "$BACK_IN_EHR"; do
+for ehr in "$GONE_EHR" "$OPTED_OUT_EHR" "$BACK_IN_EHR" "$MADE_EHR"; do
   if grep -qF "$ehr" "$ANSWER"; then fail "the plan names a record of which something was withdrawn"; fi
 done
-expect '[.stores[].acts] | add == {erased: {to_do: 1}, ehr: {to_do: 2}}' "the plan does not count the three acts"
+expect '[.stores[].acts] | add == {erased: {to_do: 1, not_in_store: 1}, ehr: {to_do: 2}}' "the plan does not count the four acts"
 # shellcheck disable=SC2034 # the block of the page reads it
 DIGEST="$(jq -er .digest "$ANSWER")"
 follow "$BACKUP" restore-journal-apply
-expect '[.stores[].acts] | add == {erased: {done: 1}, ehr: {done: 2}}' "an act of the journal is not in force again"
+expect '[.stores[].acts] | add == {erased: {done: 1, not_in_store: 1}, ehr: {done: 2}}' "an act of the journal is not in force again"
 follow "$BACKUP" restore-start
 [[ "$(answers "$GONE_EHR")" == 404 ]] || fail "the erased record is back after the replay"
+# The load exits with an error for the records that are here already.
+docker compose run --rm --no-deps -T -v "$WORK/other-disk/dump:/dump" ferroehr load /dump --operator restore-test > "$ANSWER" || true
+expect ".[] | select(.entity_id == \"$MADE_EHR\") | .error | contains(\"erased from this repository\")" "a record that was made and erased after the backup is loaded again"
+[[ "$(answers "$MADE_EHR")" == 404 ]] || fail "the load that left the record out stored it"
 [[ "$(settings_of "$OPTED_OUT_EHR" .settings)" == *opt_out* ]] || fail "the opt-out is not in force after the replay"
 [[ "$(settings_of "$BACK_IN_EHR" .settings)" == null ]] || fail "the opt-out that was taken back is in force after the replay"
 follow "$BACKUP" restore-journal-plan

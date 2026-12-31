@@ -2004,6 +2004,16 @@
               }
             }
           },
+          "409": {
+            "description": "The EHR was erased, and a replay after a restore holds it, because a document in it is another person's or may be. The restriction of the whole EHR stays until the act of the withdrawal journal is closed with `ferroehr recovery close --journal`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "415": {
             "description": "The request `Content-Type` is not `application/json`.",
             "content": {
@@ -4956,6 +4966,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "A restriction of processing is in force in one of the EHRs, or on a document that was moved into one after an undone merge, in the EHR it came from: nothing is deleted, and the message says how many are in force. One that is set while the EHRs are deleted, 128 at a time, or a stored row that still refers to one of them, stops the deletion at that batch, and the message says how many EHRs were deleted before. No openEHR specification governs this: our own design.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -5034,6 +5054,16 @@
                 "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
               }
             },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A restriction of processing is in force in the EHR, or on a document that was moved into it after an undone merge, in the EHR it came from; or a stored row still refers to the EHR. The message names it. Nothing is deleted. No openEHR specification governs this: our own design.",
             "content": {
               "application/problem+json": {
                 "schema": {

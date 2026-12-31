@@ -144,13 +144,21 @@ impl FerroEhrService {
     /// reader, once no other mark hides them.
     ///
     /// # Errors
-    /// The [`Self::restrict_processing`] rejections, minus the ground check.
+    /// The [`Self::restrict_processing`] rejections, minus the ground check, and `conflict`
+    /// (`409`) for an erased EHR that a replay after a restore holds: the act is closed first.
     pub async fn lift_restriction(
         &self,
         ehr_id: EhrId,
         vo_id: Option<VoId>,
     ) -> Result<(), ServiceError> {
         self.check_mark_target(ehr_id, vo_id).await?;
+        if vo_id.is_none() && marks::held_by_a_replay(&self.pool, ehr_id).await? {
+            return Err(ServiceError::conflict(format!(
+                "the EHR {ehr_id} was erased and is held after a restore, because a document in it \
+                 is another person's or may be: close its act first, with `ferroehr recovery \
+                 close --journal`"
+            )));
+        }
         let record = self.mark_record(EventActionCode::Delete, ehr_id, vo_id, RESTRICTION);
         self.lift(ehr_id, Mark::Restriction(vo_id), None, record)
             .await

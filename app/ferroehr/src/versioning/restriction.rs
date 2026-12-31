@@ -19,6 +19,23 @@ use crate::ids::{EhrId, VoId};
 use crate::storage::access_projection::Revision;
 use crate::storage::ehr_repo::Restriction;
 
+tokio::task_local! {
+    /// The running replay after a restore puts back what was stored under a restriction.
+    static PUTTING_BACK: ();
+}
+
+/// Runs `fut` as the replay after a restore: it reads and writes back what the lost store
+/// held, which a restriction of processing leaves as it is (GDPR Art. 18(2), "with the
+/// exception of storage"). No openEHR spec governs a restore: our own design (#8711).
+pub(crate) fn putting_back<F: Future>(fut: F) -> impl Future<Output = F::Output> {
+    PUTTING_BACK.scope((), fut)
+}
+
+/// Whether the running work is that replay.
+pub(crate) fn is_put_back() -> bool {
+    PUTTING_BACK.try_with(|()| ()).is_ok()
+}
+
 /// Refuses a write that would process an object whose processing is
 /// restricted.
 ///
@@ -26,7 +43,8 @@ use crate::storage::ehr_repo::Restriction;
 /// admits (`docs/law/eu/gdpr/text.html`), so a new version, a logical delete
 /// or an attestation is refused. The marks of the EHR and of the object are
 /// read inside the commit transaction, or taken from `known` when the caller
-/// read them on the same connection ([`Known`]). The answer carries the
+/// read them on the same connection ([`Known`]). The replay after a restore passes
+/// ([`putting_back`]). The answer carries the
 /// access evaluator's verdict of the EHR for [`WriteGate::admit_written`].
 /// No openEHR spec governs restriction of processing: our own design.
 ///
@@ -40,13 +58,14 @@ pub(crate) async fn ensure_not_restricted_tx(
     known: &Known,
 ) -> Result<Option<WriteGate>, ServiceError> {
     let mut seen = Revision::default();
+    let stored_again = is_put_back();
     if let Some(ehr_id) = ehr_id {
         let read = match known.restriction.clone() {
             Some(read) => read,
             None => crate::storage::ehr_repo::restriction_and_revision(&mut *tx, ehr_id).await?,
         };
         if let Some((restricted, revision)) = read {
-            if restricted {
+            if restricted && !stored_again {
                 return Err(ServiceError::restricted(&format!("EHR {ehr_id}")));
             }
             seen = revision;
@@ -59,6 +78,7 @@ pub(crate) async fn ensure_not_restricted_tx(
     };
     if let Some(vo_id) = vo_id
         && object_restricted
+        && !stored_again
     {
         return Err(ServiceError::restricted(&format!(
             "versioned object {vo_id}"

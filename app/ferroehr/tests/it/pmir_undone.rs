@@ -673,7 +673,7 @@ async fn a_move_stable_began_is_finished_under_development() {
 }
 
 /// Makes every deletion of a version fail.
-async fn refuse_deletions(db: &testkit::TestDb) {
+pub(crate) async fn refuse_deletions(db: &testkit::TestDb) {
     for statement in [
         "CREATE FUNCTION clinical.test_no_deletion() RETURNS trigger LANGUAGE plpgsql AS $$ \
          BEGIN RAISE EXCEPTION 'the server stops here'; END $$",
@@ -688,7 +688,7 @@ async fn refuse_deletions(db: &testkit::TestDb) {
 }
 
 /// Undoes [`refuse_deletions`].
-async fn allow_deletions(db: &testkit::TestDb) {
+pub(crate) async fn allow_deletions(db: &testkit::TestDb) {
     sqlx::query("DROP TRIGGER test_no_deletion ON clinical.version")
         .execute(&db.pool())
         .await
@@ -735,7 +735,7 @@ async fn a_move_that_stopped_half_way_is_listed_as_unfinished() {
 }
 
 /// Deletes the version `uid` in `ehr` with an audit described by `description`.
-async fn delete(svc: &FerroEhrService, ehr: EhrId, uid: &str, description: &str) {
+pub(crate) async fn delete(svc: &FerroEhrService, ehr: EhrId, uid: &str, description: &str) {
     let mut request = WriteRequest::new(());
     request.audit = Some(
         openehr_its::json::from_canonical_value(&json!({
