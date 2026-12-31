@@ -533,7 +533,8 @@ async fn an_empty_query_by_a_number_of_two_patients_is_refused_with_its_reason()
 }
 
 /// An aggregate over nothing answers one row, a 0 or a null, which says that nothing is
-/// recorded as an empty answer does (#8857).
+/// recorded as an empty answer does. The caller may read
+/// part of the record, so the query runs (#8857).
 #[tokio::test]
 async fn an_aggregate_over_nothing_by_a_number_of_two_patients_is_refused_with_its_reason() {
     let queries = [
@@ -550,7 +551,7 @@ async fn an_aggregate_over_nothing_by_a_number_of_two_patients_is_refused_with_i
             json!([[null]]),
         ),
     ];
-    Box::pin(refused_by_a_number_of_two(care_only, &queries)).await;
+    Box::pin(refused_by_a_number_of_two(care_for_summaries, &queries)).await;
 }
 
 /// A row of constants names nothing it was read from, so it can say that a record holds no
