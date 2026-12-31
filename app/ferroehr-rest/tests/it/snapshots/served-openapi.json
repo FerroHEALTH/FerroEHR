@@ -15902,7 +15902,7 @@
           {
             "name": "expand_multimedia",
             "in": "query",
-            "description": "OUR OWN EXTENSION — no openEHR spec governs this parameter. `true` transparently re-inlines DV_MULTIMEDIA content this deployment externalized to object storage, verifying its integrity, so the served body carries the original data again (the offload-added uri and integrity fields remain alongside it). A no-op when the body holds no external media; an error when the content cannot be restored, never a silent fall back to the stored reference.",
+            "description": "OUR OWN EXTENSION — no openEHR spec governs this parameter. `true` transparently re-inlines DV_MULTIMEDIA content this deployment externalized to object storage, verifying its integrity, so the served body carries the original data again (the offload-added uri and integrity fields remain alongside it). A no-op when the body holds no external media. An image the object store has lost stays as its reference, and `ferroehr-notices: image-missing=<count>` counts such images. An image whose uri names another bucket is not counted. An error when the store does not answer or an image fails its integrity check.",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -15925,6 +15925,12 @@
                   "type": "string"
                 },
                 "description": "That version's commit instant as an HTTP-date — \"derived from VERSION.commit_audit.time_committed.value\" (§\"ETag and Last-Modified\"). The bare COMPOSITION body carries no commit audit, so the instant comes from the version metadata."
+              },
+              "ferroehr-notices": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): `image-missing=<count>` counts, on a read with `expand_multimedia=true`, the images the object store has lost; absent when it counts none. An image whose `uri` names another bucket is not counted."
               }
             },
             "content": {
@@ -17962,7 +17968,7 @@
           {
             "name": "expand_multimedia",
             "in": "query",
-            "description": "OUR OWN EXTENSION — no openEHR spec governs this parameter. `true` transparently re-inlines DV_MULTIMEDIA content this deployment externalized to object storage, verifying its integrity, so the served body carries the original data again (the offload-added uri and integrity fields remain alongside it). A no-op when the body holds no external media; an error when the content cannot be restored, never a silent fall back to the stored reference.",
+            "description": "OUR OWN EXTENSION — no openEHR spec governs this parameter. `true` transparently re-inlines DV_MULTIMEDIA content this deployment externalized to object storage, verifying its integrity, so the served body carries the original data again (the offload-added uri and integrity fields remain alongside it). A no-op when the body holds no external media. An image the object store has lost stays as its reference, and `ferroehr-notices: image-missing=<count>` counts such images. An image whose uri names another bucket is not counted. An error when the store does not answer or an image fails its integrity check.",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -17985,6 +17991,12 @@
                   "type": "string"
                 },
                 "description": "That version's commit instant as an HTTP-date — \"derived from VERSION.commit_audit.time_committed.value\" (§\"ETag and Last-Modified\": both headers \"SHOULD be included in responses for VERSION, VERSIONED_OBJECT, or other resources that have versioning or unique state identifiers\")."
+              },
+              "ferroehr-notices": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): `image-missing=<count>` counts, on a read with `expand_multimedia=true`, the images the object store has lost; absent when it counts none. An image whose `uri` names another bucket is not counted."
               }
             },
             "content": {
@@ -18938,7 +18950,7 @@
           {
             "name": "expand_multimedia",
             "in": "query",
-            "description": "OUR OWN EXTENSION — no openEHR spec governs this parameter. `true` transparently re-inlines DV_MULTIMEDIA content this deployment externalized to object storage, verifying its integrity, so the served body carries the original data again (the offload-added uri and integrity fields remain alongside it). A no-op when the body holds no external media; an error when the content cannot be restored, never a silent fall back to the stored reference.",
+            "description": "OUR OWN EXTENSION — no openEHR spec governs this parameter. `true` transparently re-inlines DV_MULTIMEDIA content this deployment externalized to object storage, verifying its integrity, so the served body carries the original data again (the offload-added uri and integrity fields remain alongside it). A no-op when the body holds no external media. An image the object store has lost stays as its reference, and `ferroehr-notices: image-missing=<count>` counts such images. An image whose uri names another bucket is not counted. An error when the store does not answer or an image fails its integrity check.",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -18961,6 +18973,12 @@
                   "type": "string"
                 },
                 "description": "That version's own `commit_audit.time_committed` as an HTTP-date — \"For openEHR resources, this value should be derived from VERSION.commit_audit.time_committed.value\" (§\"ETag and Last-Modified\")."
+              },
+              "ferroehr-notices": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): `image-missing=<count>` counts, on a read with `expand_multimedia=true`, the images the object store has lost; absent when it counts none. An image whose `uri` names another bucket is not counted."
               }
             },
             "content": {
@@ -19105,7 +19123,7 @@
           {
             "name": "expand_multimedia",
             "in": "query",
-            "description": "OUR OWN EXTENSION — no openEHR spec governs this parameter. `true` transparently re-inlines DV_MULTIMEDIA content this deployment externalized to object storage, verifying its integrity, so the served body carries the original data again (the offload-added uri and integrity fields remain alongside it). A no-op when the body holds no external media; an error when the content cannot be restored, never a silent fall back to the stored reference.",
+            "description": "OUR OWN EXTENSION — no openEHR spec governs this parameter. `true` transparently re-inlines DV_MULTIMEDIA content this deployment externalized to object storage, verifying its integrity, so the served body carries the original data again (the offload-added uri and integrity fields remain alongside it). A no-op when the body holds no external media. An image the object store has lost stays as its reference, and `ferroehr-notices: image-missing=<count>` counts such images. An image whose uri names another bucket is not counted. An error when the store does not answer or an image fails its integrity check.",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -19133,7 +19151,7 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "OUR EXTENSION (no openEHR spec governs it): what holds of the whole record, each since when. `archived=<instant>`: it is archived, whole or in part, and AQL answers none of that. `undone-merge=<instant>`: a merge of this patient with another was undone, and nobody has decided yet whose the documents written meanwhile are. `record-in-doubt=<date>`: nobody knows yet whose some documents are, so documents here can be another patient's and documents of this patient can be missing. They are separated by `, `; absent when none holds."
+                "description": "OUR EXTENSION (no openEHR spec governs it): what holds of the whole record, each since when. `archived=<instant>`: it is archived, whole or in part, and AQL answers none of that. `undone-merge=<instant>`: a merge of this patient with another was undone, and nobody has decided yet whose the documents written meanwhile are. `record-in-doubt=<date>`: nobody knows yet whose some documents are, so documents here can be another patient's and documents of this patient can be missing. `image-missing=<count>` counts, on a read with `expand_multimedia=true`, the images the object store has lost. All are separated by `, `; absent when none holds."
               }
             },
             "content": {
@@ -19953,7 +19971,7 @@
           {
             "name": "expand_multimedia",
             "in": "query",
-            "description": "OUR OWN EXTENSION — no openEHR spec governs this parameter. `true` transparently re-inlines DV_MULTIMEDIA content this deployment externalized to object storage, verifying its integrity, so the served body carries the original data again (the offload-added uri and integrity fields remain alongside it). A no-op when the body holds no external media; an error when the content cannot be restored, never a silent fall back to the stored reference.",
+            "description": "OUR OWN EXTENSION — no openEHR spec governs this parameter. `true` transparently re-inlines DV_MULTIMEDIA content this deployment externalized to object storage, verifying its integrity, so the served body carries the original data again (the offload-added uri and integrity fields remain alongside it). A no-op when the body holds no external media. An image the object store has lost stays as its reference, and `ferroehr-notices: image-missing=<count>` counts such images. An image whose uri names another bucket is not counted. An error when the store does not answer or an image fails its integrity check.",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -19976,6 +19994,12 @@
                   "type": "string"
                 },
                 "description": "That version's commit instant as an HTTP-date — \"derived from VERSION.commit_audit.time_committed.value\" (§\"ETag and Last-Modified\"). The bare EHR_STATUS body carries no commit audit, so the instant comes from the version metadata."
+              },
+              "ferroehr-notices": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): `image-missing=<count>` counts, on a read with `expand_multimedia=true`, the images the object store has lost; absent when it counts none. An image whose `uri` names another bucket is not counted."
               }
             },
             "content": {
@@ -20515,7 +20539,7 @@
           {
             "name": "expand_multimedia",
             "in": "query",
-            "description": "OUR OWN EXTENSION — no openEHR spec governs this parameter. `true` transparently re-inlines DV_MULTIMEDIA content this deployment externalized to object storage, verifying its integrity, so the served body carries the original data again (the offload-added uri and integrity fields remain alongside it). A no-op when the body holds no external media; an error when the content cannot be restored, never a silent fall back to the stored reference.",
+            "description": "OUR OWN EXTENSION — no openEHR spec governs this parameter. `true` transparently re-inlines DV_MULTIMEDIA content this deployment externalized to object storage, verifying its integrity, so the served body carries the original data again (the offload-added uri and integrity fields remain alongside it). A no-op when the body holds no external media. An image the object store has lost stays as its reference, and `ferroehr-notices: image-missing=<count>` counts such images. An image whose uri names another bucket is not counted. An error when the store does not answer or an image fails its integrity check.",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -20538,6 +20562,12 @@
                   "type": "string"
                 },
                 "description": "The version's own `commit_audit.time_committed` as an HTTP-date — \"For openEHR resources, this value should be derived from VERSION.commit_audit.time_committed.value\" (§\"ETag and Last-Modified\")."
+              },
+              "ferroehr-notices": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): `image-missing=<count>` counts, on a read with `expand_multimedia=true`, the images the object store has lost; absent when it counts none. An image whose `uri` names another bucket is not counted."
               }
             },
             "content": {
@@ -20823,7 +20853,7 @@
           {
             "name": "expand_multimedia",
             "in": "query",
-            "description": "OUR OWN EXTENSION — no openEHR spec governs this parameter. `true` transparently re-inlines DV_MULTIMEDIA content this deployment externalized to object storage, verifying its integrity, so the served body carries the original data again (the offload-added uri and integrity fields remain alongside it). A no-op when the body holds no external media; an error when the content cannot be restored, never a silent fall back to the stored reference.",
+            "description": "OUR OWN EXTENSION — no openEHR spec governs this parameter. `true` transparently re-inlines DV_MULTIMEDIA content this deployment externalized to object storage, verifying its integrity, so the served body carries the original data again (the offload-added uri and integrity fields remain alongside it). A no-op when the body holds no external media. An image the object store has lost stays as its reference, and `ferroehr-notices: image-missing=<count>` counts such images. An image whose uri names another bucket is not counted. An error when the store does not answer or an image fails its integrity check.",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -20846,6 +20876,12 @@
                   "type": "string"
                 },
                 "description": "The version's own `commit_audit.time_committed` as an HTTP-date — \"For openEHR resources, this value should be derived from VERSION.commit_audit.time_committed.value\" (§\"ETag and Last-Modified\")."
+              },
+              "ferroehr-notices": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): `image-missing=<count>` counts, on a read with `expand_multimedia=true`, the images the object store has lost; absent when it counts none. An image whose `uri` names another bucket is not counted."
               }
             },
             "content": {
@@ -21371,7 +21407,7 @@
           {
             "name": "expand_multimedia",
             "in": "query",
-            "description": "OUR OWN EXTENSION — no openEHR spec governs this parameter. `true` transparently re-inlines DV_MULTIMEDIA content this deployment externalized to object storage, verifying its integrity, so the served body carries the original data again (the offload-added uri and integrity fields remain alongside it). A no-op when the body holds no external media; an error when the content cannot be restored, never a silent fall back to the stored reference.",
+            "description": "OUR OWN EXTENSION — no openEHR spec governs this parameter. `true` transparently re-inlines DV_MULTIMEDIA content this deployment externalized to object storage, verifying its integrity, so the served body carries the original data again (the offload-added uri and integrity fields remain alongside it). A no-op when the body holds no external media. An image the object store has lost stays as its reference, and `ferroehr-notices: image-missing=<count>` counts such images. An image whose uri names another bucket is not counted. An error when the store does not answer or an image fails its integrity check.",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -21394,6 +21430,12 @@
                   "type": "string"
                 },
                 "description": "The version's own `commit_audit.time_committed` as an HTTP-date — \"For openEHR resources, this value should be derived from VERSION.commit_audit.time_committed.value\" (§\"ETag and Last-Modified\")."
+              },
+              "ferroehr-notices": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): `image-missing=<count>` counts, on a read with `expand_multimedia=true`, the images the object store has lost; absent when it counts none. An image whose `uri` names another bucket is not counted."
               }
             },
             "content": {
@@ -21577,7 +21619,7 @@
           {
             "name": "expand_multimedia",
             "in": "query",
-            "description": "OUR OWN EXTENSION — no openEHR spec governs this parameter. `true` transparently re-inlines DV_MULTIMEDIA content this deployment externalized to object storage, verifying its integrity, so the served body carries the original data again (the offload-added uri and integrity fields remain alongside it). A no-op when the body holds no external media; an error when the content cannot be restored, never a silent fall back to the stored reference.",
+            "description": "OUR OWN EXTENSION — no openEHR spec governs this parameter. `true` transparently re-inlines DV_MULTIMEDIA content this deployment externalized to object storage, verifying its integrity, so the served body carries the original data again (the offload-added uri and integrity fields remain alongside it). A no-op when the body holds no external media. An image the object store has lost stays as its reference, and `ferroehr-notices: image-missing=<count>` counts such images. An image whose uri names another bucket is not counted. An error when the store does not answer or an image fails its integrity check.",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -21600,6 +21642,12 @@
                   "type": "string"
                 },
                 "description": "The version's own `commit_audit.time_committed` as an HTTP-date — \"For openEHR resources, this value should be derived from VERSION.commit_audit.time_committed.value\" (§\"ETag and Last-Modified\")."
+              },
+              "ferroehr-notices": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): `image-missing=<count>` counts, on a read with `expand_multimedia=true`, the images the object store has lost; absent when it counts none. An image whose `uri` names another bucket is not counted."
               }
             },
             "content": {

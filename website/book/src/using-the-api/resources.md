@@ -322,7 +322,8 @@ stored without asking, under either setting, and the list gives them the `reason
 The header counts other things a client is to know as well. `image-missing` counts the images
 a new version carries on that the [object store](../beyond-core/s3-multimedia.md) has lost,
 and the list names the `uri` of each. The answer of a `PUT` of an `EHR_STATUS` and of a
-directory has the header too, without a list.
+directory has the header too, without a list. A read with `expand_multimedia=true` counts the
+images of the document that the store has lost now.
 
 In an ADL 2 template a value set marked `extensible`, `preferred` or `example`
 admits any code, so nothing is refused or reported there.

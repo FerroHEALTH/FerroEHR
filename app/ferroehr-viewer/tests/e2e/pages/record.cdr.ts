@@ -279,7 +279,7 @@ export const answers: Answer[] = [
     ),
     aql(
         'of the newest compositions of a record',
-        (q) => q.startsWith(`${WITH_STATE}c/name/value, c/composer/name, c/context`),
+        (q) => q.startsWith(`${WITH_STATE}c/name/value, c/composer, c/context`),
         listed(() => fixture('record-recent.json')),
     ),
 ];

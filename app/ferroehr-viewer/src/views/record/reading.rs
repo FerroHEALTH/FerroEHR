@@ -149,6 +149,7 @@ mod tests {
             composition: None,
             draft: None,
             subject: None,
+            composer: None,
             cells: cells.iter().map(|cell| Some((*cell).to_owned())).collect(),
             headings: None,
         };

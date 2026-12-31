@@ -40,7 +40,7 @@ pub(crate) fn set_notices(resp: &mut Response, extensions_path: &str, meta: &Res
     }
     let mut told = counts(&counted);
     told.extend(in_doubt(meta.record_notices()));
-    set_told(resp, &told);
+    tell(resp, told);
     for uid in meta.noticed.iter().filter_map(|(uid, _)| uid.as_ref()) {
         let link = format!(
             "<{extensions_path}/ehr/{}/composition/{uid}/notices>; rel=\"{NOTICES_RELATION}\"",
@@ -64,7 +64,13 @@ pub(crate) fn set_import_notices(resp: &mut Response, notices: &ImportNotices) {
         ("references-dropped", notices.references_dropped),
         ("references-not-judged", notices.references_not_judged),
     ]);
-    set_told(resp, &told);
+    tell(resp, told);
+}
+
+/// Count in the [`H_NOTICES`] header of an expanded read the `missing` images of its
+/// body the object store has lost; none sets no header. Our own design (#8826).
+pub(crate) fn set_missing_images(resp: &mut Response, missing: usize) {
+    tell(resp, counts(&[("image-missing", missing)]));
 }
 
 /// Link the version before the import of each `FOLDER` of `ehr_id` that lost a
@@ -100,8 +106,11 @@ fn in_doubt(notices: RecordNotices) -> Option<String> {
     Some(since.strftime("record-in-doubt=%Y-%m-%d").to_string())
 }
 
-/// Set the [`H_NOTICES`] header to `told`; nothing told sets no header.
-fn set_told(resp: &mut Response, told: &[String]) {
+/// Put `told` into the [`H_NOTICES`] header after what it says already; nothing to
+/// tell sets no header.
+fn tell(resp: &mut Response, told: Vec<String>) {
+    let said = resp.headers().get(H_NOTICES).and_then(|v| v.to_str().ok());
+    let told: Vec<String> = said.map(str::to_owned).into_iter().chain(told).collect();
     if !told.is_empty()
         && let Ok(value) = HeaderValue::from_str(&told.join(", "))
     {
@@ -123,7 +132,7 @@ pub(crate) fn set_record_notices(resp: &mut Response, notices: RecordNotices) {
     .filter_map(|(kind, since)| Some(format!("{kind}={}", since?)))
     .chain(in_doubt(notices))
     .collect();
-    set_told(resp, &told);
+    tell(resp, told);
 }
 
 /// The header of a commit of access settings that names the directives covering

@@ -91,7 +91,9 @@ async fn the_summary_reads_the_header_and_each_list_of_the_ehr() {
         .equals("summary.recent.state", "read")
         .has_count("summary.recent.value", 4)
         .equals("summary.recent.value.0.name", "Vital signs")
-        .equals("summary.recent.value.3.composer", Option::<String>::None)
+        .equals("summary.recent.value.0.composer.name", "Sam Example")
+        .equals("summary.recent.value.0.composer.patient", false)
+        .equals("summary.recent.value.3.composer.patient", true)
         .equals(
             "summary.problems.value.0.name",
             "Community-acquired pneumonia",
@@ -320,7 +322,7 @@ async fn the_problems_page_lists_every_problem_with_its_code_and_resolution() {
         .equals("problems.value.1.name", "Type 2 diabetes mellitus")
         .equals("problems.value.1.terminology", "ICD-10")
         .equals("problems.value.1.severity", "Mild")
-        .equals("problems.value.1.recorder", "Dr Kim Example")
+        .equals("problems.value.1.recorder.name", "Dr Kim Example")
         .equals("problems.value.7.resolved", "2004");
 }
 
@@ -342,7 +344,7 @@ async fn the_medication_page_lists_every_order_with_its_period() {
         .equals("orders.value.0.directions", "500 mg, 3 times a day")
         .equals("orders.value.0.start", "2026-12-16T09:00:00Z")
         .equals("orders.value.0.stop", Option::<String>::None)
-        .equals("orders.value.4.prescriber", "Dr Pat Example");
+        .equals("orders.value.4.prescriber.name", "Dr Pat Example");
 }
 
 #[tokio::test]

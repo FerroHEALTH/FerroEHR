@@ -62,13 +62,16 @@ export type ListedPatient = PatientRow & {
 /** How far a version that is no finished one is: being written, or given up (`cdr::lifecycle::Draft`). */
 export type Draft = 'incomplete' | 'abandoned';
 
+/** Who composed a document (`views::record::writer::Writer`). */
+export type Writer = { patient: boolean; relationship: string | null; name: string | null };
+
 /** One composition of a record's list (`views::compositions::Row`). */
 export type CompositionRow = {
     uid: string | null;
     draft: Draft | null;
     name: string | null;
     template: string | null;
-    composer: string | null;
+    composer: Writer;
     start: string | null;
     version: number | null;
 };
@@ -157,7 +160,7 @@ export type Problem = {
     code: string | null;
     onset: string | null;
     severity: string | null;
-    recorder: string | null;
+    recorder: Writer | null;
     resolved: string | null;
     /** Where the record says it stands; `open` when no end is recorded and nothing says more. */
     standing: ProblemStanding;
@@ -188,7 +191,7 @@ export type Order = {
     route: string | null;
     start: string | null;
     stop: string | null;
-    prescriber: string | null;
+    prescriber: Writer | null;
     expiry: string | null;
     narrative: string | null;
     state: OrderState | null;

@@ -236,10 +236,12 @@ fn qualifies(
     Ok(length > threshold)
 }
 
-/// `found` with each named blob once, in order.
+/// `found` with each named blob once, and each of its sizes, in order.
 pub(super) fn settled(mut found: Survey) -> Survey {
     found.named.sort_unstable();
     found.named.dedup();
+    found.sizes.sort_unstable();
+    found.sizes.dedup();
     found
 }
 
@@ -257,8 +259,10 @@ pub(super) fn survey(
     visit_multimedia(root, &mut |map| match qualifies(map, threshold, store) {
         Ok(inline) => {
             found.inline = found.inline || inline;
-            if !inline {
-                found.named.extend(expandable(map, store));
+            if !inline && let Some(key) = expandable(map, store) {
+                found.named.push(key);
+                let size = map.get("size").and_then(Value::as_i64);
+                found.sizes.extend(size.map(|size| (key, size)));
             }
         }
         Err(e) => error = error.take().or(Some(e)),
@@ -401,18 +405,22 @@ fn visit_multimedia_typed(
 
 /// Puts into `found` the blob of each `DV_MULTIMEDIA` under `node` that names one of
 /// *ours* and holds no `data`.
-pub(super) fn collect_named_typed(
-    node: &dyn RmObject,
-    store: &BlobStore,
-    found: &mut Vec<BlobKey>,
-) {
-    if let Some(value) = node.as_any().downcast_ref::<DvMultimedia>()
-        && value.data.is_none()
-    {
-        found.extend(named_typed(value, store));
+pub(super) fn collect_named_typed(node: &dyn RmObject, store: &BlobStore, found: &mut Survey) {
+    if let Some(value) = node.as_any().downcast_ref::<DvMultimedia>() {
+        name_typed(value, store, found);
     }
     for (_, _, child) in node.children() {
         collect_named_typed(child, store, found);
+    }
+}
+
+/// Puts into `found` the blob `value` names without its `data`, with its size.
+fn name_typed(value: &DvMultimedia, store: &BlobStore, found: &mut Survey) {
+    if value.data.is_none()
+        && let Some(key) = named_typed(value, store)
+    {
+        found.named.push(key);
+        found.sizes.push((key, i64::from(value.size)));
     }
 }
 
@@ -466,9 +474,7 @@ pub(super) fn survey_typed(
         let spooled = value.data.as_deref().and_then(|d| spools.size_of(d));
         found.inline =
             found.inline || spooled.is_some() || qualifies_typed(value, threshold, store, spools)?;
-        if value.data.is_none() {
-            found.named.extend(named_typed(value, store));
-        }
+        name_typed(value, store, &mut found);
         Ok(())
     })?;
     Ok(settled(found))
@@ -543,21 +549,14 @@ pub(super) fn collect_expand_keys(root: &Value, store: &BlobStore) -> Vec<(BlobK
         if map.get("data").and_then(Value::as_str).is_none()
             && let Some(key) = uri_of(map).and_then(|uri| store.key_from_uri(uri))
         {
-            // NOTE: our own design (#7226), the size only sizes a buffer, and the read proves
-            // the length, so a record that declares none reserves nothing.
+            // NOTE: our own design (#7226), the size only sizes a buffer, and the key proves
+            // the bytes, so a record that declares none reserves nothing.
             out.push((key, map.get("size").and_then(Value::as_u64).unwrap_or(0)));
         }
     });
     out.sort_unstable();
     out.dedup_by_key(|(key, _)| *key);
     out
-}
-
-/// A fetched, verified blob: its base64 text and its unencoded length.
-#[derive(Debug)]
-pub(super) struct Fetched {
-    pub(super) data: String,
-    pub(super) size: u64,
 }
 
 /// The key of our blob a `DV_MULTIMEDIA` map references while it holds no
@@ -569,50 +568,27 @@ fn expandable(map: &Map<String, Value>, store: &BlobStore) -> Option<BlobKey> {
     named(map, store)
 }
 
-/// Re-inlines externalized `DV_MULTIMEDIA` values in place from the verified
-/// blobs the caller fetched. The `uri` and integrity fields are kept (both
+/// Re-inlines externalized `DV_MULTIMEDIA` values in place from the base64 texts
+/// of the verified blobs the caller fetched, and leaves a value whose blob is not
+/// among them as it is stored. The `uri` and integrity fields are kept (both
 /// `is_inline` and `is_external`, which the RM allows), so a later commit of
 /// the same body externalizes it again.
 ///
 /// Each blob's text moves into the last value that references it, and only
 /// a blob referenced more than once is copied, so a 32 MiB blob is not held
 /// twice while it is inlined (#7226).
-///
-/// # Errors
-/// [`MultimediaError::Size`] when a value's declared `size` is not the length
-/// of the blob it references (`Size_valid`); nothing is inlined then.
 pub(super) fn apply_expand(
     root: &mut Value,
-    mut fetched: BTreeMap<BlobKey, Fetched>,
+    mut fetched: BTreeMap<BlobKey, String>,
     store: &BlobStore,
-) -> Result<(), MultimediaError> {
-    let mut error: Option<MultimediaError> = None;
+) {
     let mut uses: BTreeMap<BlobKey, usize> = BTreeMap::new();
     visit_multimedia(root, &mut |map| {
-        if error.is_some() {
-            return;
-        }
-        let Some(key) = expandable(map, store) else {
-            return;
-        };
-        let Some(blob) = fetched.get(&key) else {
-            return;
-        };
-        let counted = uses.entry(key).or_insert(0);
-        *counted = counted.saturating_add(1);
-        if let Some(declared) = map.get("size").and_then(Value::as_u64)
-            && declared != blob.size
-        {
-            error = Some(MultimediaError::Size {
-                key,
-                declared,
-                actual: blob.size,
-            });
+        if let Some(key) = expandable(map, store) {
+            let counted = uses.entry(key).or_insert(0);
+            *counted = counted.saturating_add(1);
         }
     });
-    if let Some(e) = error {
-        return Err(e);
-    }
     walk_multimedia(root, &mut |map| {
         let Some(key) = expandable(map, store) else {
             return;
@@ -622,15 +598,14 @@ pub(super) fn apply_expand(
             *left == 0
         });
         let data = if last {
-            fetched.remove(&key).map(|blob| blob.data)
+            fetched.remove(&key)
         } else {
-            fetched.get(&key).map(|blob| blob.data.clone())
+            fetched.get(&key).cloned()
         };
         if let Some(data) = data {
             map.insert("data".to_owned(), Value::String(data));
         }
     });
-    Ok(())
 }
 
 #[cfg(test)]
