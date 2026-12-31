@@ -19,9 +19,10 @@ use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
 use serde_json::Value;
-use sqlx::PgPool;
+use sqlx::{Connection as _, PgPool};
 
 use ferroehr::aql::ir::{ParamValue, Params};
+use ferroehr::db::acquire::acquire;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::query::request::AqlQueryRequest;
 
@@ -160,7 +161,8 @@ async fn plans(pool: &PgPool, shape: &Shape, template: &str) -> String {
     let prepared = aql_sql_with(shape.aql, &params, Vec::new(), Some(FETCH));
     let mut told = String::new();
     for mode in MODES {
-        let mut tx = pool.begin().await.expect("begin the explain transaction");
+        let mut conn = acquire(pool).await.expect("a connection");
+        let mut tx = conn.begin().await.expect("begin the explain transaction");
         let plan = explain_prepared(&mut tx, &prepared, mode).await;
         tx.rollback().await.expect("roll the explain back");
         write!(told, "{}, {mode}:\n{plan:#}\n", shape.name).expect("a String takes the plan");
