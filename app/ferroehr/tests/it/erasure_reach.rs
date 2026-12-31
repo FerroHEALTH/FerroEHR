@@ -509,7 +509,8 @@ async fn an_imported_ehr_leaves_nothing_in_the_clinical_domain() {
     record.is_gone(&pool, "imported").await;
 }
 
-/// A document that went to an EHR after a merge was undone names it from another one.
+/// A document that went to an EHR after a merge was undone names it from another one. A move
+/// that stopped half way is settled with the erasure and names nothing (#8711).
 #[tokio::test]
 async fn a_move_into_an_erased_ehr_goes_with_it() {
     let (_db, pool, svc) = repository().await;
@@ -524,12 +525,16 @@ async fn a_move_into_an_erased_ehr_goes_with_it() {
         written.expect("a move");
     }
     svc.admin_ehr_delete(to).await.expect("erased");
-    let left: Vec<EhrId> =
-        sqlx::query_scalar("SELECT to_ehr_id FROM clinical.undone_merge_decision")
-            .fetch_all(&pool)
-            .await
-            .expect("the moves");
-    assert_eq!(left, [from], "the other move stands");
+    let left: Vec<(String, Option<EhrId>, bool)> = sqlx::query_as(
+        "SELECT decision, to_ehr_id, done_at IS NOT NULL FROM clinical.undone_merge_decision \
+         ORDER BY decision",
+    )
+    .fetch_all(&pool)
+    .await
+    .expect("the moves");
+    let settled = ("leave".to_owned(), None, true);
+    let other = ("move".to_owned(), Some(from), false);
+    assert_eq!(left, [settled, other], "the other move stands");
 }
 
 /// A CONTRIBUTION under way when the erasure begins ends first, and goes with the EHR.

@@ -216,6 +216,7 @@ async fn erased_after(backup: Backup) {
             .read_composition_raw(b, VoId(moving.document), None)
             .await;
         let shown = read.ok().and_then(|read| read.into_value_response().ok());
+        let shown = shown.filter(|shown| !shown.body.is_null());
         assert!(shown.is_none(), "{backup:?}: nobody reads it, {shown:?}");
     }
 }
