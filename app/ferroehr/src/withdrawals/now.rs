@@ -23,7 +23,8 @@ use crate::storage::error::StorageError;
 use crate::storage::stored_text::body_of;
 use crate::versioning::Kind;
 
-/// What the EHR `object` gives access to. Its subject is named where `named` says so
+/// What the EHR `object` gives access to, or that it is a document of one, which is noted
+/// for the journal once its content is erased. Its subject is named where `named` says so
 /// or a version changed it, since who an EHR is of is no access that ended (GDPR
 /// Art. 5(1)(c)).
 pub(super) async fn ehr(
@@ -45,7 +46,7 @@ pub(super) async fn ehr(
     .fetch_optional(&mut *tx)
     .await?;
     let Some(row) = row else {
-        return Ok(State::Erased);
+        return no_ehr(tx, object).await;
     };
     let restrictions = sqlx::query(
         "SELECT id, vo_id, ground, requested_at, lifted_at FROM restriction \
@@ -87,6 +88,33 @@ pub(super) async fn ehr(
         subject: subject.filter(|_| named || changed),
         settings: settings.into_iter().next_back().flatten(),
     }))
+}
+
+/// What `object`, which is no EHR here, is: a document of one, an erased EHR, or neither.
+/// An EHR whose register does not name what had moved on from it is [`State::Erased`].
+async fn no_ehr(tx: &mut PgConnection, object: Uuid) -> Result<State, StorageError> {
+    let (document, moves_named): (bool, Option<bool>) = sqlx::query_as(
+        "SELECT EXISTS (SELECT 1 FROM vo_head WHERE vo_id = $1), \
+                (SELECT d.moves_named FROM ehr_deletion d WHERE d.ehr_id = $1)",
+    )
+    .bind(object)
+    .fetch_one(&mut *tx)
+    .await?;
+    if document {
+        return Ok(State::DocumentErased);
+    }
+    if moves_named != Some(true) {
+        return Ok(State::Erased);
+    }
+    let moved_on = sqlx::query_as(
+        "SELECT vo_id AS document, to_ehr_id AS \"to\", moved_to AS became \
+           FROM undone_merge_decision \
+          WHERE ehr_id = $1 AND decision = 'move' AND moved_to IS NOT NULL ORDER BY vo_id",
+    )
+    .bind(object)
+    .fetch_all(tx)
+    .await?;
+    Ok(State::EhrErased { moved_on })
 }
 
 fn instant(row: &PgRow, column: &str) -> Result<jiff::Timestamp, sqlx::Error> {

@@ -338,6 +338,7 @@ pub mod header;
 pub mod instance_repo;
 pub mod integrity;
 pub mod marks;
+pub mod moved_documents;
 pub mod node_repo;
 pub mod node_write;
 pub mod party_heads;

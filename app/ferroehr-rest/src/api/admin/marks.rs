@@ -151,6 +151,13 @@ guarded_handler! {
             (status = 404, description = "The EHR is unknown, or the named object is \
                                           not in it.",
              body = serde_json::Value),
+            (status = 409, description = "The EHR was erased, and a replay after a \
+                                          restore holds it, because a document in it \
+                                          is another person's or may be. The \
+                                          restriction of the whole EHR stays until the \
+                                          act of the withdrawal journal is closed with \
+                                          `ferroehr recovery close --journal`.",
+             body = serde_json::Value),
             JsonBodyRequired
         )
     )]

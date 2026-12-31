@@ -266,7 +266,7 @@ in the element's `name`:
 | `admit_idp` | A text: an identity provider an admitted login comes from |
 | `admit_group` | A text: a group an admitted login holds |
 | `admit_role` | A text: a role an admitted login holds |
-| `admit_assurance` | A text, `low`, `substantial` or `high`: the lowest assurance level an admitted login carries |
+| `admit_assurance` | A text, `low`, `substantial` or `high`: the lowest assurance level an admitted login carries; alone it creates only a login whose `fhirUser` names a professional |
 | `under_care_of` | On a `PARTY_RELATIONSHIP` of its own: the source, a patient's `PERSON`, is under the care of the target, a professional's `PERSON`, a `ROLE`, a team `GROUP` or an organisational unit, with its `care_role` and `provider` |
 
 The terms of a federation agreement are named by codes of the same

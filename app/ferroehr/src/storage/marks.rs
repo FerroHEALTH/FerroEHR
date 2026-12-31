@@ -271,6 +271,27 @@ pub async fn refresh_restriction_marks(
     Ok(())
 }
 
+/// Takes the restriction marks off the rows a write of an `EHR_STATUS` or `EHR_ACCESS` asks.
+///
+/// The replay after a restore writes both. The register keeps each restriction, and
+/// [`refresh_restriction_marks`] computes the marks from it again.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn set_marks_aside(conn: &mut PgConnection, ehr_id: EhrId) -> Result<(), StorageError> {
+    // NOTE: our own design (#5762), the replay records its act around both writes.
+    sqlx::query(
+        "WITH e AS (UPDATE ehr SET restricted_at = NULL \
+                     WHERE id = $1 AND restricted_at IS NOT NULL) \
+         UPDATE vo_head SET restricted_at = NULL WHERE ehr_id = $1 \
+            AND kind IN ('EHR_STATUS', 'EHR_ACCESS') AND restricted_at IS NOT NULL",
+    )
+    .bind(ehr_id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 /// Recompute `ehr.hidden_at` from the marks of the EHR, whose row `tx` has
 /// written: since when one of them hides it, or `NULL`.
 ///
@@ -287,6 +308,20 @@ async fn refresh_hidden_at(tx: &mut PgConnection, ehr_id: EhrId) -> Result<(), S
     .execute(&mut *tx)
     .await?;
     Ok(())
+}
+
+/// Whether `ehr_id` is an erased EHR a replay after a restore holds until a person closed
+/// its act (`withdrawal.held`).
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn held_by_a_replay(pool: &PgPool, ehr_id: EhrId) -> Result<bool, StorageError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM withdrawal WHERE object_id = $1 AND held AND owed)",
+    )
+    .bind(ehr_id)
+    .fetch_one(&mut *acquire(pool).await?)
+    .await?)
 }
 
 /// The register rows of one EHR, newest request first.

@@ -363,40 +363,54 @@ async fn replay_journal(
     struct Counted<'a> {
         stores: Vec<StoreCount<'a>>,
     }
-    let plan = crate::operator::run_restored(operator, file, sets, async |session, config| {
-        let stores = journals(config, session).await?;
-        let service = &session.service;
-        let plan = match apply {
-            None => {
-                let about = format!("journal:{}", if to.is_some() { "acts" } else { "counts" });
-                let planning = service.journal_plan(&stores);
-                session
-                    .act(reading("admin_journal_plan", about), planning)
-                    .await?
+    let (plan, starts) =
+        crate::operator::run_restored(operator, file, sets, async |session, config| {
+            let stores = journals(config, session).await?;
+            let service = &session.service;
+            let plan = match apply {
+                None => {
+                    let about = format!("journal:{}", if to.is_some() { "acts" } else { "counts" });
+                    let planning = service.journal_plan(&stores);
+                    session
+                        .act(reading("admin_journal_plan", about), planning)
+                        .await?
+                }
+                Some(digest) => {
+                    // A grant is a policy party, which an administrator alone ends.
+                    let roles = vec![config.authz.rbac.admin_role.clone()];
+                    let by = session.identity();
+                    let applying = service.apply_journal(by, &stores, digest, accept_gap);
+                    with_roles(roles, Box::pin(applying)).await?
+                }
+            };
+            if let Some(to) = to {
+                listed(to, &named(plan.digest()?, &plan)?)?;
             }
-            Some(digest) => {
-                // A grant is a policy party, which an administrator alone ends.
-                let roles = vec![config.authz.rbac.admin_role.clone()];
-                let by = session.identity();
-                let applying = service.apply_journal(by, &stores, digest, accept_gap);
-                with_roles(roles, Box::pin(applying)).await?
+            if to != Some(Path::new("-")) {
+                let stores = plan.counted();
+                println!("{}", named(plan.digest()?, &Counted { stores })?);
             }
-        };
-        if let Some(to) = to {
-            listed(to, &named(plan.digest()?, &plan)?)?;
-        }
-        if to != Some(Path::new("-")) {
-            let stores = plan.counted();
-            println!("{}", named(plan.digest()?, &Counted { stores })?);
-        }
-        Ok(plan)
-    })
-    .await?;
+            let mut starts = apply.is_some();
+            for store in stores.iter().filter(|_| apply.is_some()) {
+                starts &= matches!(
+                    store.standing().await?,
+                    Standing::Even | Standing::Held { .. }
+                );
+            }
+            Ok((plan, starts))
+        })
+        .await?;
     if apply.is_none() {
         eprintln!("nothing is changed: read the plan, then run this again with --apply DIGEST");
         return Ok(());
     }
     let left = plan.left();
+    anyhow::ensure!(
+        left == 0 || !starts,
+        "the server can start, and {left} erased records are held under a restriction until a person \
+         decided on them, because a document in each is another person's or may be. The plan of \
+         `--plan FILE` names them and what to do; until then the health of the server is DEGRADED"
+    );
     anyhow::ensure!(
         left == 0,
         "the server does not serve yet: {left} acts are left. Write them to a file with `ferroehr \

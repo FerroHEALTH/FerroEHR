@@ -87,7 +87,6 @@ To go back, restore the backup.
 ### Known gaps
 
 - **5.x gets no repair.** [The 5.x line has ended](https://github.com/FerroHEALTH/FerroEHR/blob/v6.0.0-rc21/SECURITY.md#supported-versions).
-- **What was erased can come back by a restore:** a record that was erased after the backup can be imported again (#8721), and so can what the erasure of a moved document took (#8711). Keep a list of what you erased.
 - The erasure of a party still reads the whole archive of the party store, and can answer `503` on a large one (#8785).
 - An image of an erased record can stay in the object store when it cannot be deleted, and only the log says so (#8718).
 - A document that names an image the object store does not hold is stored without a word (#8712).

@@ -124,11 +124,51 @@ How to move a running deployment to a new release, and how long a release is sup
   a professional. A document that names its clinician as a performer is right as it is.
   The query misses a system whose identifier has no type; ask for that one by its issuer. It
   also misses a version that a later one has replaced.
+- **First in v6.0.0-rc22: look at the provisional professionals once**, if you allow
+  `create_at_login`. A professional is created at the first login only by a grant that names
+  who they are ([Just-in-time admission](policy-examples.md#just-in-time-admission)).
+  1. After the start, run `ferroehr party-binding check`. The entries of `provenance` with
+     `by` = `jit` are every `PERSON` that a first login created, of any age. Those under `unnamed`
+     come first: their issuer has no grant that names its professionals. Each stays bound as
+     it is. End one who is no professional with SCIM `active = false`. A site without SCIM
+     deletes the `PERSON` through the Demographic API. The login is then refused. When it is to open the person's own record, delete the `PERSON`, through SCIM or
+     the Demographic API, and register the person anew without a professional `ROLE`.
+  2. Then add to each `ROLE` that the log of the start names a group, a role or an identity
+     provider that professionals alone have. Until you do, a new professional whose token has
+     no `fhirUser` is refused at the first login with `403` and `refused-unbound`. Once the
+     grant names them, `unnamed` is empty.
+     A login whose `fhirUser` names a `Person` is refused under every grant, and the log says
+     `fhir_user_names_a_person`. Let the issuer name a `Practitioner` for your staff, or register
+     them through SCIM or the Demographic API. A `PERSON` registered so binds as before.
+  3. Check that the group, the role or the identity provider of every `create_at_login` grant
+     is one that professionals alone have. FerroEHR takes each login that has it for one.
 - **Before you upgrade to v6.0.0-rc21, save your ADL 1.4 sources.** From that release on
   no address answers the source of a stored ADL 1.4 archetype. While the old release still
   runs, `GET {extensions}/definition/archetype/adl1.4` lists them and `GET
   {extensions}/definition/archetype/adl1.4/{archetype_id}` answers one. Save each that you
   keep nowhere else. The upgrade deletes none, and compositions are not affected.
+- **With a [journal of withdrawals](database-operations.md#with-a-journal-of-withdrawals), stop
+  every server of v6.0.0-rc21 or earlier before the first newer one starts, and copy the
+  journal directory with the backup you take.** The newer release writes kinds of line the
+  older one cannot read, for every EHR that was erased and for a document that was erased with it. An
+  older server beside it would take the journal for damaged and refuse withdrawals.
+  **The way back to v6.0.0-rc21** is the backup from before the upgrade together with that copy
+  of the journal: neither works with the other's newer half. Keep the newer journal, since it alone says what
+  was withdrawn after the upgrade: do each of these acts again by hand before you let people in.
+- **The upgrade itself erases content, and only the backup brings it back.** Where a document was
+  moved twice after undone merges and the last record was erased, v6.0.0-rc21 left its content in the
+  first one. The migration empties it there, also under a restriction of processing. When you offload
+  images, run `ferroehr db sweep-blobs --apply` once after the upgrade: the migration cannot reach
+  the object store.
+- **After a restore a record can be held for you.** A journal line of v6.0.0-rc21 or earlier does not
+  say whether a document of an erased record had moved on to another patient. Where the backup shows
+  that one may have, the replay keeps the record under a restriction, the server starts, and a person
+  decides ([A record the replay holds](database-operations.md#a-record-the-replay-holds)). A restore
+  of a backup made after the upgrade has no such line for what was erased since.
+- **The erasure of an EHR answers `409` where v6.0.0-rc21 erased:** a restriction of processing is in
+  force in it, or on a document that was moved into it, in the record it came from. Decide with the
+  person who asked for the restriction, lift it, and send the erasure again
+  ([Physical deletion](operations-admin-apis.md#physical-deletion)).
 - **Upgrade in place within v6; the migrations are append-only.** A released
   migration is never edited again, so a database created by an earlier v6
   release takes the new release's migrations on top of the ones it already
@@ -1308,11 +1348,11 @@ your release runs FerroBRIDGE or FerroPIX with real data, take the order of
 | 1 | FerroEHR | 6.0.0-rc19 or later, with every FerroBRIDGE stopped |
 | 2 | FerroTERM | 0.8.6 |
 | 3 | FerroBRIDGE | 0.0.50, with every earlier one stopped |
-| 4 | FerroPIX | 0.0.78, with every earlier one stopped |
+| 4 | FerroPIX | 0.0.79, with every earlier one stopped |
 
 From 0.0.74 on, FerroPIX can answer two pseudonyms for a merged patient. FerroBRIDGE up to
 0.0.43 and FerroEHR up to 6.0.0-rc16 then do not find that patient. No FerroPIX
-of an earlier version may run once 0.0.78 has started. From 0.0.74 or earlier its first start
+of an earlier version may run once 0.0.79 has started. From 0.0.74 or earlier its first start
 rewrites the matching fields of every record, which an earlier one cannot read. A
 migration container does that before the server starts, and takes longer on a large store.
 
@@ -1331,14 +1371,36 @@ period sent before. This does not concern your own patient numbers in a `local` 
   [FerroPIX's upgrade page](https://ferropix.eu/docs/operate/upgrades.html) lists the numbers that end.
   An earlier store holds no last day, so ask the source, and run the query after the update.
 
-**FerroPIX 0.0.78 refuses more messages than 0.0.77,** all under a number of an authoritative
-domain. A message with both another given name and another birth date is refused, and so is
+**FerroPIX 0.0.79 lets a message about another person wait for a data steward.** Under your own
+numbers, those of a `local` domain, 0.0.78 wrote such a message over the patient who has the
+number. 0.0.79 keeps it until somebody answers **Same patient?** in FerroPIX's console, and
+until then the number shows the first patient. So arrange this before you update:
+
+- **Name the data steward,** and who answers at night and at the weekend. Without one, stay on
+  0.0.78 and do what [its page](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.78)
+  asks for the change of the year.
+- **Upgrade FerroPIX's console with the server.** This chart
+  leaves it off: its values are those of [FerroPIX's chart](https://ferropix.eu/docs/operate/helm-chart.html).
+- **Set an alarm** on `ferropix_questions_deaths` above 0, on `ferropix_questions_open` and on
+  `ferropix_questions_oldest_age_seconds`.
+- **Have your interface engine report an `AA` with the ERR code `207`.** Its message is kept
+  and not yet in the index. The engine does not send it again.
+- **Let one person answer in FerroPIX and in FerroBRIDGE, in FerroPIX first.** FerroBRIDGE asks
+  its own operator about such a message and does not know the answer given in FerroPIX.
+  "Same patient" there on a result that waits, before "one patient" in FerroPIX, files the result
+  in the record of the first patient, also when it is of the second (read in the code of
+  0.0.50, not tried).
+
+[FerroPIX's upgrade page](https://ferropix.eu/docs/operate/upgrades.html) has each case, and a
+query that counts how many questions to expect.
+
+**Under a number of an authoritative domain FerroPIX refuses more messages than 0.0.77.** Since
+0.0.78 a message with both another given name and another birth date is refused, and so is
 a change of a patient whose number another patient had before, or that was removed once, when it
-does not state the first day held. The source then sends two messages.
-[Its release page](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.78) has the cases, two
-queries to run before the update, and what stays open. **Under your own numbers in a `local`
-domain a message about another person is still written over the patient who has the number,**
-with a warning alone (FerroHEALTH/FerroPIX#1428): never give a used number to another person.
+does not state the first day held. The source then sends two messages. 0.0.79 also refuses a
+death with one difference, and nobody in FerroPIX is told: have somebody read the refused
+messages each day. [Its release page](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.79)
+has the cases and what stays open.
 
 FerroBRIDGE 0.0.50 does not run beside an earlier one either: the old replica
 cannot read what the new one keeps of a letter, an allergy or a laboratory result. Kubernetes starts the new pod before it stops
@@ -1438,8 +1500,9 @@ out: an interface engine that takes any `ERR` segment for a refusal has to read 
 A number that was given to another patient before 0.0.77 is not protected from a late message
 about the first one: FerroPIX's upgrade page has the queries that find such patients. The release
 pages of [0.0.76](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.76),
-[0.0.77](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.77) and
-[0.0.78](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.78) have the rest,
+[0.0.77](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.77),
+[0.0.78](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.78) and
+[0.0.79](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.79) have the rest,
 with the faults they know of.
 
 What FerroBRIDGE asks of its own configuration stands on the release pages of

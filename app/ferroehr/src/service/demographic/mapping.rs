@@ -435,6 +435,18 @@ impl FerroEhrService {
         if self.binding.is_empty() {
             return Err(CheckError::Unmapped);
         }
-        crate::party_binding::check::check(&self.demographic_pool, &self.binding, input).await
+        self.grants
+            .refresh()
+            .await
+            .map_err(|unavailable| CheckError::Storage(unavailable.into_inner()))?;
+        let now = jiff::Timestamp::now();
+        let named = input
+            .jit_issuers
+            .iter()
+            .map(|issuer| issuer.expose().to_owned())
+            .filter(|issuer| self.grants.names_professionals_of(issuer, now))
+            .collect();
+        crate::party_binding::check::check(&self.demographic_pool, &self.binding, input, &named)
+            .await
     }
 }
