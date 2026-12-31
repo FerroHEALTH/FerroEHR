@@ -654,7 +654,7 @@ another index a pseudonym counts as in doubt once it is left out of its patient'
 | The record in doubt | opens by that patient's number and takes new documents | opens by neither number, from the receipt of the message on, and takes no new document (`409`) |
 | A document that stands in it | can be changed and deleted | can be changed and deleted |
 | A restriction of processing on the whole record of the other patient | does not close it: [read what that means](#a-restriction-and-a-record-in-doubt) | holds for it too, as a row of its own in the register, and ends with the one it follows |
-| An erasure of one of them | leaves it, since it can be the other one's | leaves it too |
+| An erasure of one of the two | the other patient's leaves it; their own erases it with every document in it, also one that is the other patient's, so ask the steward first | leaves it, since it can be the other one's |
 
 Both patients' own records, and the record in doubt where it opens, say `record-in-doubt`
 with the day
@@ -664,8 +664,8 @@ documents there can be another patient's, and documents of the patient can be mi
 The answer comes from the index. When it is one patient's, the record opens by that
 patient's number. When it is nobody's, it opens for nobody and takes no new document.
 When the index deletes the patient who has the record, the question ends and the record
-stays as it is. When it deletes the other one, or either one of a record at neither, the
-question stays until somebody answers.
+stays as it is. When it deletes the other one, or either one while the record is at neither,
+the question stays until somebody answers.
 
 #### A restriction and a record in doubt
 
