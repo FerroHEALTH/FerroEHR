@@ -25,6 +25,8 @@ use serde_json::Value;
 pub(crate) struct ContentFacts<'a> {
     /// The composer's RM type (`PARTY_SELF`, `PARTY_IDENTIFIED`, …).
     pub(crate) composer_type: Option<&'a str>,
+    /// The `namespace` and the id of the composer's `external_ref`.
+    pub(crate) composer_ref: Option<(&'a str, &'a str)>,
     /// The `type` of the composer's `external_ref`.
     pub(crate) composer_ref_type: Option<&'a str>,
     /// The composer's identifiers.
@@ -94,6 +96,7 @@ impl<'a> ContentFacts<'a> {
             .collect();
         Self {
             composer_type,
+            composer_ref: reference(&composition.composer),
             composer_ref_type,
             composer_identifiers,
             feeder_system_id: origin.map(|details| details.system_id.as_str()),
@@ -121,6 +124,14 @@ impl<'a> ContentFacts<'a> {
             composer_type: composer
                 .and_then(|c| c.get("_type"))
                 .and_then(Value::as_str),
+            composer_ref: canonical
+                .pointer("/composer/external_ref")
+                .and_then(|named| {
+                    Some((
+                        named.get("namespace")?.as_str()?,
+                        named.pointer("/id/value")?.as_str()?,
+                    ))
+                }),
             composer_ref_type: canonical
                 .pointer("/composer/external_ref/type")
                 .and_then(Value::as_str),
@@ -134,6 +145,48 @@ impl<'a> ContentFacts<'a> {
             performer_identifiers,
         }
     }
+}
+
+/// The `namespace` and the id of the `external_ref` of `party`.
+fn reference(party: &PartyProxy) -> Option<(&str, &str)> {
+    let named = match party {
+        PartyProxy::PartySelf(party) => party.external_ref.as_ref(),
+        PartyProxy::PartyIdentified(PartyIdentified::PartyIdentified(party)) => {
+            party.external_ref.as_ref()
+        }
+        PartyProxy::PartyIdentified(PartyIdentified::PartyRelated(party)) => {
+            party.external_ref.as_ref()
+        }
+    }?;
+    Some((
+        named.namespace.as_str(),
+        crate::validation::versioned::object_id_value(&named.id),
+    ))
+}
+
+/// Whether `identifier` says that it is a natural person's or their
+/// representative's: it has the type `Patient` or `RelatedPerson`, the FHIR
+/// resource a `fhirUser` names them by (SMART App Launch 2.2.0, Scopes and Launch
+/// Context).
+pub(crate) fn names_person(identifier: &Identifier<'_>) -> bool {
+    matches!(identifier.kind, Some("Patient" | "RelatedPerson"))
+}
+
+/// Whether `composer` is a natural person or their representative: a `PARTY_SELF`,
+/// a `PARTY_RELATED`, or a party whose identifiers are all such a person's.
+// TODO(#8816): the last form ends with the documents 6.0.0 no longer stores.
+pub(crate) fn is_a_person(composer: &PartyProxy) -> bool {
+    let (kind, _, identifiers) = proxy(composer);
+    kind != Some("PARTY_IDENTIFIED")
+        || (!identifiers.is_empty() && identifiers.iter().all(names_person))
+}
+
+/// Whether `committer` is a system client, by the identifier the server writes for one.
+pub(crate) fn is_a_client(committer: &PartyProxy) -> bool {
+    let (_, _, identifiers) = proxy(committer);
+    identifiers
+        .iter()
+        .any(|identifier| identifier.kind == Some(crate::versioning::committer::bound::CLIENT_TYPE))
 }
 
 /// A party proxy's RM type, `external_ref` type and identifiers.

@@ -47,7 +47,7 @@ then writes the committer from the bound party:
 | The record's person, on their own record | `PARTY_SELF` with no `external_ref` (RM common master04, the first scheme of §Referring to the Patient) |
 | A verified external person of a `federation` issuer | `PARTY_IDENTIFIED` with no `external_ref`: the asserted name, the professional's `hp_identifier` under `"<country>:<issuing authority>"`, and the token's `iss` and `sub` with type `oauth2` |
 | A MyHealth@EU contact point's professional | as the external person, with the HP Identity Assertion's `NameID` under the assertion's issuer and type `hp_identifier:<NameID format>` |
-| A declared system client (`relay` or `device`) | `PARTY_IDENTIFIED` named by the client, with `{issuer = <token iss>, id = <client>, type = "client"}` and no `external_ref` |
+| A declared system client (`relay`, `device` or `person`) | `PARTY_IDENTIFIED` named by the client, with `{issuer = <token iss>, id = <client>, type = "client"}` and no `external_ref` |
 | An organisation of a `federation` issuer | none: it commits nothing |
 | An undeclared system client | none: it commits nothing into an EHR (`403`) |
 
@@ -67,7 +67,12 @@ A system client commits clinical content only as declared:
   COMPOSITION names the device in `composer`. Treating such a registration as
   outside Art. 13(4) is FerroEHR's reading of that article and of
   `COMPOSITION.composer`;
-- either one names a facility its grant covers in
+- a `person` client commits what a patient or their representative inserted. The
+  COMPOSITION names them in `composer`, as `PARTY_SELF` or as `PARTY_RELATED` with
+  the relationship, so it is told apart as theirs (EHDS Art. 5). The committer stays
+  the client. It needs no facility, and one it names is one of the grant. It
+  [changes only what a person inserted](../operational-policy.md#what-a-system-client-may-do);
+- a `relay` and a `device` client name a facility their grant covers in
   `context.health_care_facility`, or, without a context, in
   `feeder_audit.originating_system_audit.location`. The server checks the
   facility and never fills it.
@@ -145,8 +150,8 @@ the name in your token may differ from the name of your `PERSON`.
 Any other composer, on a create or a modify, is refused with `403` naming
 `COMPOSITION.composer`; the server never rewrites a composer it was sent. A
 patient and a representative keep their own rule (`PARTY_SELF` or
-`PARTY_RELATED`, EHDS Art. 5), a system client keeps the `device` and
-`relay` rules above, and a Basic user and an unbound caller keep the
+`PARTY_RELATED`, EHDS Art. 5), a system client keeps the `device`,
+`relay` and `person` rules above, and a Basic user and an unbound caller keep the
 composer they send. Holding the composer to the professional, and the
 `compose_for` grant, are FerroEHR's own design: no openEHR specification
 governs who may name whom as composer.
@@ -162,8 +167,9 @@ governs who may name whom as composer.
 | A person's committer stated by a system caller | `403` |
 | An attestation from a patient, a representative, a system caller, an external caller or an unbound caller | `403`; only a person bound to a professional `PERSON` attests (RM common master04 §Attestation, "an explicit signing by one healthcare agent"; limiting it to professionals is FerroEHR's reading) |
 | A commit by an undeclared system client | `403` |
-| A system COMPOSITION outside its `writes`, or a person act from a client that is not `relay` | `403` |
-| A system COMPOSITION without a facility of its `facilities`, a relay act naming no professional, or an organisation `composer` | `422` naming the element |
+| A system COMPOSITION outside its `writes`, a professional's act from a client that is not `relay`, or a patient's or representative's act from one that is not `person` | `403` |
+| A change by a `person` client of what a health professional inserted or changed | `403` |
+| A `relay` or `device` COMPOSITION without a facility of its grant, a `person` one that names another, a `PARTY_SELF` composer whose `external_ref` names another than the EHR's subject, a relay act naming no professional, or an organisation `composer` | `422` naming the element |
 | A patient-context token's demographic write | `403` |
 | An import of a version whose committer names a local party, from a system no `creating_system` element of the importer's import grant names | `403` |
 

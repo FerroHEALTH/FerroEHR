@@ -15,12 +15,14 @@
 
 use crate::versioning::body::Body;
 use openehr_base::prelude::ObjectVersionId;
+use openehr_rm::prelude::PartyProxy;
 use sqlx::PgConnection;
 
-use crate::error::ServiceError;
-use crate::ids::VoId;
+use crate::error::{ServiceError, Violation};
+use crate::ids::{EhrId, VoId};
 use crate::versioning::Kind;
 use crate::versioning::change::Preceding;
+use crate::versioning::content_facts::{is_a_client, is_a_person};
 use crate::versioning::object_version_id::components;
 
 /// Refuses a COMPOSITION a person commits whose composer is someone else.
@@ -95,6 +97,85 @@ pub(super) async fn refuse_altering_others(
         preceding.tree,
         kind.as_str()
     )))
+}
+
+/// Refuses a change of `vo_id` that a system client commits for a person when the
+/// version `preceding` it replaces or deletes is not theirs alone: composed by the
+/// patient or a representative, and committed by one of them or by a system client.
+///
+/// EHDS Art. 5 holds whoever carries the change (`docs/law/eu/ehds/text.html`). The
+/// client is the committer of what it relays, so the composer is the mark here: "the
+/// person primarily responsible for the content of the Composition" (RM
+/// `UML/classes/org.openehr.rm.composition.composition.adoc`). A professional who
+/// changes such a document can keep its composer and is then its committer. A representative may
+/// change what the patient composed and the patient what a representative did, as under
+/// their own tokens ([`refuse_altering_others`]). Our own design.
+///
+/// # Errors
+/// [`ServiceError::Restricted`] (`403`) for a version another composed or committed;
+/// the storage errors of the two reads.
+pub(super) async fn refuse_altering_through_a_system(
+    tx: &mut PgConnection,
+    vo_id: VoId,
+    preceding: &Preceding,
+) -> Result<(), ServiceError> {
+    let composer =
+        crate::storage::version_repo::placement::composer_of(tx, vo_id, preceding.sys_version)
+            .await?;
+    let committer = crate::storage::version_repo::placement::committer_party_of(
+        tx,
+        vo_id,
+        preceding.sys_version,
+    )
+    .await?;
+    // NOTE: a stored party that does not read as a PARTY_PROXY names no person, so the
+    // refusal stands.
+    let read = |text: Option<String>| {
+        text.and_then(|text| openehr_its::json::from_canonical_json::<PartyProxy>(&text).ok())
+    };
+    if read(composer).is_some_and(|composer| is_a_person(&composer))
+        && read(committer)
+            .is_some_and(|committer| is_a_person(&committer) || is_a_client(&committer))
+    {
+        return Ok(());
+    }
+    Err(ServiceError::not_permitted(format!(
+        "version {} of COMPOSITION {vo_id} was composed or changed by another than the \
+         patient or a representative, who may not alter data a health professional inserted \
+         (EHDS Art. 5)",
+        preceding.tree
+    )))
+}
+
+/// Refuses a `PARTY_SELF` composer whose reference `named`, its namespace and id, is
+/// not the subject of `ehr_id`.
+///
+/// "Whenever the record subject has to be referred to in the record, an instance of
+/// `PARTY_SELF` is used" (RM common master04 §Referring to Demographic Entities), so
+/// one that refers to somebody else contradicts itself.
+///
+/// # Errors
+/// [`ServiceError::Unprocessable`] (`422`) naming the composer; the storage error of
+/// the subject read.
+pub(super) async fn refuse_another_as_the_subject(
+    tx: &mut PgConnection,
+    ehr_id: Option<EhrId>,
+    (namespace, id): (&str, &str),
+) -> Result<(), ServiceError> {
+    let subject = match ehr_id {
+        Some(ehr_id) => crate::storage::ehr_repo::subject_in(tx, ehr_id).await?,
+        None => None,
+    };
+    if subject.is_some_and(|subject| subject.namespace == namespace && subject.id == id) {
+        return Ok(());
+    }
+    Err(ServiceError::content_invalid(
+        Violation::new(
+            "is a PARTY_SELF, the subject of the record, and its external_ref names another \
+             than EHR_STATUS.subject",
+        )
+        .with_path("COMPOSITION.composer.external_ref"),
+    ))
 }
 
 /// Whether a committer of the `PARTY_PROXY` class `committer` is the record's

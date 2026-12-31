@@ -186,6 +186,7 @@ mod query_refusals_http;
 mod rbac_e2e;
 mod reference_pages;
 mod release_before_render;
+mod relayed_persons_http;
 mod released_entry_http;
 mod rendered_read_http;
 mod repeated_member_names_http;

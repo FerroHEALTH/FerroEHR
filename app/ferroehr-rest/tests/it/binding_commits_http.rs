@@ -10,9 +10,6 @@
 //! attests; RM common `org.openehr.rm.common.audit_details.adoc` lets the
 //! server write who committed. Who may version a `PERSON` the login binding
 //! reads is governed by no openEHR spec: our own design.
-//!
-//! What a system client relays of a patient or a representative (EHDS Art. 5) is
-//! committed here over HTTP as well.
 
 use std::sync::Arc;
 
@@ -33,7 +30,7 @@ use crate::party_binding_http::{
 /// grant.
 const ADMIN: &str = "ADMIN";
 /// The `machines` issuer of the backend client `lab`.
-const MACHINES: &str = "https://machines.example";
+pub(crate) const MACHINES: &str = "https://machines.example";
 /// The audience of [`MACHINES`].
 const MACHINE_AUDIENCE: &str = "ferroehr-machines";
 /// The `patients` issuer where the record's persons sign in.
@@ -41,11 +38,11 @@ const PATIENTS: &str = "https://patients.example";
 /// The issuer of the facility identifiers the client `lab` commits for.
 const FACILITIES: &str = "https://facilities.example";
 /// The template the client `lab` writes.
-const IPS: &str = "International Patient Summary";
+pub(crate) const IPS: &str = "International Patient Summary";
 /// The SMART scopes of a backend client that writes EHRs.
 const SYSTEM_SCOPES: &str = "system/composition-*.cruds system/template-*.r";
 /// The binding key of the professional whose `PERSON` is protected.
-const CLINICIAN: &str = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
+pub(crate) const CLINICIAN: &str = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
 /// The binding key of another professional, holding no administrator role.
 const COLLEAGUE: &str = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e";
 /// The binding key of the administrator's own `PERSON`.
@@ -87,7 +84,7 @@ fn deployment() -> AppConfig {
 /// The platform service over a fresh database, its binding mapping naming
 /// [`ADMIN`] the administrator role, the client `lab` granted as a relay of
 /// [`IPS`] at `ward-7` in the policy parties, and the router over it.
-async fn app() -> (testkit::TestDb, Arc<FerroEhrService>, Router) {
+pub(crate) async fn app() -> (testkit::TestDb, Arc<FerroEhrService>, Router) {
     let (db, pool) = common::migrated_pool().await;
     let svc = Arc::new(
         FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool))
@@ -106,12 +103,12 @@ async fn app() -> (testkit::TestDb, Arc<FerroEhrService>, Router) {
 }
 
 /// The backend client `lab`'s app-only token.
-fn system() -> String {
+pub(crate) fn system() -> String {
     client("lab")
 }
 
 /// The app-only token of the backend client `id`.
-fn client(id: &str) -> String {
+pub(crate) fn client(id: &str) -> String {
     let exp = jiff::Timestamp::now().as_second() + 3600;
     common::bearer(&json!({
         "iss": MACHINES, "aud": MACHINE_AUDIENCE, "exp": exp,
@@ -119,32 +116,14 @@ fn client(id: &str) -> String {
     }))
 }
 
-/// The backend client `portal`, which commits what persons insert, and its token.
-async fn portal(svc: &FerroEhrService) -> String {
-    crate::system_grants::system_client(
-        svc,
-        &[(MACHINES, "portal")],
-        Some(("urn:oid:2.16.528.1.1007.3.3", "90000002")),
-        &[crate::system_grants::capability(
-            "commit_composition",
-            &[
-                crate::system_grants::named("template", &crate::system_grants::text(IPS)),
-                crate::system_grants::named("origin", &crate::system_grants::coded("person")),
-            ],
-        )],
-    )
-    .await;
-    client("portal")
-}
-
 /// The placeholder committer naming the login `subject` of `issuer`.
-fn placeholder(issuer: &str, subject: &str) -> Value {
+pub(crate) fn placeholder(issuer: &str, subject: &str) -> Value {
     json!({ "_type": "PARTY_IDENTIFIED",
             "identifiers": [{ "_type": "DV_IDENTIFIER", "issuer": issuer, "id": subject }] })
 }
 
 /// The wire `DV_CODED_TEXT` of the `openehr` code `code` with rubric `value`.
-fn coded(code: &str, value: &str) -> Value {
+pub(crate) fn coded(code: &str, value: &str) -> Value {
     json!({ "_type": "DV_CODED_TEXT", "value": value,
             "defining_code": { "_type": "CODE_PHRASE",
                 "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" },
@@ -153,7 +132,7 @@ fn coded(code: &str, value: &str) -> Value {
 
 /// The IPS composition as the client `lab` relays it: its composer named by
 /// an identifier and its facility one the client commits for.
-fn relayed() -> Value {
+pub(crate) fn relayed() -> Value {
     let mut composition = common::ips_canonical_composition();
     if let Some(object) = composition.as_object_mut() {
         object.remove("uid");
@@ -169,7 +148,7 @@ fn relayed() -> Value {
 
 /// A CONTRIBUTION creating `composition`, every committer `committer`,
 /// carrying an attestation by `committer` when `attested`.
-fn contribution(composition: &Value, committer: &Value, attested: bool) -> Value {
+pub(crate) fn contribution(composition: &Value, committer: &Value, attested: bool) -> Value {
     let audit = |code: &str, value: &str| json!({ "change_type": coded(code, value), "committer": committer });
     let mut version = json!({
         "_type": "ORIGINAL_VERSION",
@@ -577,123 +556,4 @@ async fn the_refusal_of_a_committer_names_forms_the_server_accepts() {
         &composed,
     );
     answered(&app, direct, StatusCode::CREATED, "no committer").await;
-}
-
-/// The template and an EHR the client `lab` made, with the token of a
-/// professional who reads it.
-async fn relayed_record(svc: &FerroEhrService, app: &Router) -> (String, String) {
-    professional(svc, CLINICIAN, "532").await;
-    let reader = token(CLINICIAN, &json!({}));
-    answered(
-        app,
-        request("POST", "/definition/template/adl1.4", &reader)
-            .header(http::header::CONTENT_TYPE, "application/xml")
-            .body(common::ips_opt_xml()),
-        StatusCode::CREATED,
-        "the template",
-    )
-    .await;
-    (ehr(app, &system()).await, reader)
-}
-
-/// What a natural person or their representative inserts is distinguishable as
-/// theirs (EHDS Art. 5): the RM names them as the composer.
-#[tokio::test]
-async fn a_client_commits_what_a_person_inserted_under_the_origin_person() {
-    let (_db, svc, app) = app().await;
-    let (ehr, reader) = relayed_record(&svc, &app).await;
-    let portal = portal(&svc).await;
-    let path = format!("/ehr/{ehr}/composition");
-    let mother = json!({ "_type": "PARTY_RELATED", "name": "R. Invented",
-                         "relationship": coded("10", "mother") });
-    for composer in [json!({ "_type": "PARTY_SELF" }), mother] {
-        let mut act = relayed();
-        act["composer"] = composer.clone();
-        act["context"]
-            .as_object_mut()
-            .expect("a context")
-            .remove("health_care_facility");
-
-        let (headers, _) = answered(
-            &app,
-            with_body("POST", &path, &portal, &act),
-            StatusCode::CREATED,
-            "the act of a person",
-        )
-        .await;
-        assert!(!headers.contains_key("ferroehr-notices"), "{headers:?}");
-        let uid = common::etag_uid(&headers);
-        let (_, stored) = answered(
-            &app,
-            request("GET", &format!("{path}/{uid}"), &reader),
-            StatusCode::OK,
-            "the stored act",
-        )
-        .await;
-        let stored: Value = serde_json::from_str(&stored).expect("a COMPOSITION");
-        assert_eq!(stored["composer"]["_type"], composer["_type"]);
-        assert_eq!(stored["composer"]["name"], composer["name"]);
-
-        let (_, refused) = answered(
-            &app,
-            with_body("POST", &path, &system(), &act),
-            StatusCode::FORBIDDEN,
-            "the act under the origin relay",
-        )
-        .await;
-        assert!(refused.contains("whose origin is person"), "{refused}");
-
-        for (id, expected) in [
-            ("portal", StatusCode::CREATED),
-            ("lab", StatusCode::FORBIDDEN),
-        ] {
-            let body = contribution(&act, &placeholder(MACHINES, id), false);
-            let path = format!("/ehr/{ehr}/contribution");
-            answered(
-                &app,
-                with_body("POST", &path, &client(id), &body),
-                expected,
-                id,
-            )
-            .await;
-        }
-    }
-}
-
-/// The type of an identifier says whose it is: the answer and the notices of the
-/// version say that it names no professional.
-#[tokio::test]
-async fn the_answer_tells_a_relayed_identifier_of_a_patient() {
-    let (_db, svc, app) = app().await;
-    let (ehr, reader) = relayed_record(&svc, &app).await;
-    let path = format!("/ehr/{ehr}/composition");
-    for (kind, count) in [
-        ("Patient", Some("person-named-as-professional=1")),
-        ("RelatedPerson", Some("person-named-as-professional=1")),
-        ("Practitioner", None),
-    ] {
-        let mut act = relayed();
-        act["composer"]["identifiers"][0]["type"] = json!(kind);
-        let (headers, _) = answered(
-            &app,
-            with_body("POST", &path, &system(), &act),
-            StatusCode::CREATED,
-            kind,
-        )
-        .await;
-        let told = headers
-            .get("ferroehr-notices")
-            .map(|value| value.to_str().expect("a text"));
-        assert_eq!(told, count, "{kind}");
-        let uid = common::etag_uid(&headers);
-        let list = common::req("GET", format!("{EXT}/ehr/{ehr}/composition/{uid}/notices"))
-            .auth(&reader)
-            .accept("application/json");
-        let (_, listed) = answered(&app, list, StatusCode::OK, kind).await;
-        assert_eq!(
-            listed.contains("person-named-as-professional"),
-            count.is_some(),
-            "{kind}: {listed}"
-        );
-    }
 }
