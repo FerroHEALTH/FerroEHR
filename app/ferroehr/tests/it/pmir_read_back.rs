@@ -361,7 +361,7 @@ async fn a_patient_without_an_answer_is_named_and_a_retry_reads_everybody_again(
     assert_eq!(trc(&fed.svc, NATIONAL, "NAT-B").await, [fed.b.ehr]);
 
     shows(&fed.registry, &fed.a.pix, &["NAT-A"], None).await;
-    crate::pmir_operator::retry(&fed.svc, &message)
+    retry(&fed.svc, &message)
         .await
         .expect("the operator retries");
     applied(&fed.svc).await;
@@ -402,9 +402,7 @@ async fn patients_without_an_answer_stay_one_message_however_often_they_are_read
     let mut waits = one_names_both("the first reading").await;
 
     for when in ["a retry", "a second retry"] {
-        crate::pmir_operator::retry(&fed.svc, &waits)
-            .await
-            .expect("the operator retries");
+        retry(&fed.svc, &waits).await.expect("the operator retries");
         applied(&fed.svc).await;
         check(&fed.svc, &fed.subscription).await;
         read_all(&fed.svc, &fed.subscription).await;
