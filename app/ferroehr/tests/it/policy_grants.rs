@@ -24,10 +24,13 @@ use crate::fixtures::{if_match, object, written_vo};
 use ferroehr::config::FerroEhrConfig;
 use ferroehr::error::ServiceError;
 use ferroehr::ids::VoId;
-use ferroehr::party_binding::grants::admission::{ADMIT_IDP, LOGIN_ISSUER};
+use ferroehr::party_binding::grants::admission::{
+    ADMIT_ASSURANCE, ADMIT_GROUP, ADMIT_IDP, LOGIN_ISSUER,
+};
 use ferroehr::party_binding::grants::capabilities::{
     Actor, Capabilities, ClientState, with_capabilities,
 };
+use ferroehr::party_binding::grants::live::first_logins::UnnamedAdmission;
 use ferroehr::party_binding::grants::operation::{GrantCeiling, Operation};
 use ferroehr::party_binding::policy_mark::TERMINOLOGY;
 use ferroehr::service::FerroEhrService;
@@ -717,7 +720,7 @@ async fn a_stored_operation_above_the_ceiling_is_never_honoured() {
 }
 
 /// The token issuer of the persons whose first logins an admission admits.
-const LOGIN: &str = "https://login.example.org/persons";
+pub(crate) const LOGIN: &str = "https://login.example.org/persons";
 
 /// A capability granting `create_at_login` for [`LOGIN`] with the further
 /// credentials `items`.
@@ -728,6 +731,44 @@ fn admits(items: &[Value]) -> Value {
     )];
     all.extend_from_slice(items);
     capability(&["create_at_login"], &all, None)
+}
+
+/// Commits a `ROLE` that admits the first logins of [`LOGIN`] under a level
+/// and, where `is_named`, a group; its container.
+pub(crate) async fn admit_first_logins(svc: &FerroEhrService, is_named: bool) -> VoId {
+    let provider = format!("identity-provider-{is_named}");
+    let (idp, _) = create(svc, PartyKind::Agent, &agent(&provider))
+        .await
+        .expect("the AGENT commits");
+    let mut items = vec![named(ADMIT_ASSURANCE, &text("substantial"))];
+    if is_named {
+        items.push(named(ADMIT_GROUP, &text("clinicians")));
+    }
+    let (admission, _) = create(svc, PartyKind::Role, &role(idp, None, &[admits(&items)]))
+        .await
+        .expect("the admission commits");
+    admission
+}
+
+#[tokio::test]
+async fn a_start_tells_of_a_first_login_grant_that_names_nobody() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = replica(&db.pool(), GrantCeiling::new(Operation::ALL)).await;
+    let now = jiff::Timestamp::now();
+    let level_alone = admit_first_logins(&svc, false).await;
+    svc.grants().refresh().await.expect("the grants read");
+    let told = || svc.grants().unnamed_admissions(now);
+    let expected = [UnnamedAdmission {
+        role: level_alone.0,
+        issuers: vec![LOGIN.to_owned()],
+    }];
+    assert_eq!(told(), expected);
+    assert!(!svc.grants().names_professionals_of(LOGIN, now));
+
+    admit_first_logins(&svc, true).await;
+    svc.grants().refresh().await.expect("the grants read");
+    assert_eq!(told(), expected, "a grant that names a group is not told");
+    assert!(svc.grants().names_professionals_of(LOGIN, now));
 }
 
 #[tokio::test]

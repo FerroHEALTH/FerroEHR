@@ -9,6 +9,7 @@
 use ferroehr::db::acquire::acquire;
 use ferroehr::ids::EhrId;
 use ferroehr::storage::erasure;
+use ferroehr::storage::moved_documents;
 use sqlx::{Connection as _, PgConnection, PgPool};
 
 use crate::fixtures::{create_ehr, service};
@@ -72,14 +73,17 @@ async fn read_to_erase(pool: &PgPool, ehr: EhrId, tables: &[&str]) -> (i64, i64)
     let mut conn = acquire(pool).await.expect("a connection");
     let mut tx = conn.begin().await.expect("a transaction");
     let (before, pages) = buffers_of(&mut tx, tables).await;
-    erasure::lock_ehrs(&mut tx, &[ehr]).await.expect("locked");
+    moved_documents::lock_ehrs(&mut tx, &[ehr])
+        .await
+        .expect("locked");
     erasure::ehr_blob_uris(&mut tx, &[ehr])
         .await
         .expect("its images");
-    let (removed, audits) = erasure::delete_ehrs(&mut tx, &[ehr], None)
+    let deleted = erasure::delete_ehrs(&mut tx, &[ehr], None)
         .await
         .expect("the EHR goes");
-    assert_eq!(removed, [ehr], "the EHR stood");
+    assert_eq!(deleted.ehr_ids, [ehr], "the EHR stood");
+    let audits = deleted.commit_audits;
     assert!(audits.len() > 2, "each CONTRIBUTION has one: {audits:?}");
     erasure::delete_commit_audits(&mut tx, &audits)
         .await

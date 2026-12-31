@@ -112,7 +112,7 @@ async fn the_watch_tells_an_operator_while_a_journal_does_not_answer() {
     let clinical = begun(&pool, &place.0).await;
     let party = DomainPools::from_shared(&pool).party;
     let party = journal_replay::begun(&party, &place, "party").await;
-    let mut watched = Watched::new([clinical, party], 30);
+    let mut watched = Watched::new([clinical, party], 30, 0);
     let health = watched.health();
     assert_eq!(watched.look().await, None);
     assert_eq!(

@@ -70,10 +70,22 @@ async fn an_act_the_journal_cannot_take_is_answered_503_and_not_done() {
     let body: Value = serde_json::from_str(&body).expect("JSON");
     assert_eq!(body["objected"], json!(false));
 
-    // The same requests are taken once the journal can be written again.
+    // The same requests are taken once the journal can be written again, the erasure once the
+    // restriction is lifted (GDPR Art. 18).
     refusing(&db.pool(), false).await;
-    for (path, body) in &acts {
+    let [restriction, objection, erasure] = &acts;
+    let lift = (
+        format!("{EXT}/admin/restriction/lift"),
+        Some(json!({ "ehr_id": ehr })),
+    );
+    for ((path, body), expected) in [
+        (restriction, StatusCode::NO_CONTENT),
+        (objection, StatusCode::NO_CONTENT),
+        (erasure, StatusCode::CONFLICT),
+        (&lift, StatusCode::NO_CONTENT),
+        (erasure, StatusCode::NO_CONTENT),
+    ] {
         let (status, answer) = withdraw(&app, path, body.as_ref()).await;
-        assert_eq!(status, StatusCode::NO_CONTENT, "{path}: {answer}");
+        assert_eq!(status, expected, "{path}: {answer}");
     }
 }

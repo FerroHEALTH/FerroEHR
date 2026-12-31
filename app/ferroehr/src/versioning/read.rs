@@ -196,9 +196,9 @@ fn version_read(
     // the profile gate below: every served version body passes through here.
     // GDPR Art. 18(2) leaves storage as the only processing a restricted object
     // admits (`docs/law/eu/gdpr/text.html`), so a marked object is refused
-    // rather than served. No openEHR spec governs restriction — our own
+    // rather than served, but for the replay after a restore, which stores it again. No openEHR spec governs restriction — our own
     // design/extension.
-    if stored.restricted_at.is_some() {
+    if stored.restricted_at.is_some() && !crate::versioning::restriction::is_put_back() {
         return Err(ServiceError::restricted(&format!(
             "versioned object {}",
             stored.vo_id

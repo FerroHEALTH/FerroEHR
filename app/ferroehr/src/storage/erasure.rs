@@ -33,28 +33,6 @@ pub async fn all_ehr_ids(pool: &PgPool) -> Result<Vec<EhrId>, StorageError> {
         .await?)
 }
 
-/// Locks the rows of `ehr_ids`, and of the EHRs a document was moved into them from
-/// (`moved_document_erased`, #8693), until the erasure ends, in one order.
-///
-/// Every CONTRIBUTION holds the row of its EHR until it is committed
-/// (PostgreSQL, "Row-Level Locks": a foreign key takes `FOR KEY SHARE`), so a commit
-/// under way ends first and the statements after this one see what it wrote.
-///
-/// # Errors
-/// [`StorageError::Database`] on a driver failure.
-pub async fn lock_ehrs(tx: &mut PgConnection, ehr_ids: &[EhrId]) -> Result<(), StorageError> {
-    sqlx::query(
-        "SELECT FROM ehr WHERE id = ANY(ARRAY(SELECT unnest($1::uuid[]) UNION \
-           SELECT u.ehr_id FROM undone_merge_decision u \
-            WHERE u.to_ehr_id = ANY($1) AND u.done_at IS NOT NULL)) \
-         ORDER BY id FOR UPDATE",
-    )
-    .bind(ehr_ids)
-    .execute(tx)
-    .await?;
-    Ok(())
-}
-
 /// Locks the head rows and the versions of `vo_ids` until the erasure ends, in one
 /// order, and no row of another object.
 ///
@@ -82,12 +60,12 @@ pub async fn lock_objects(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), 
 /// a feed reader by their EHR. The attestations go in it too: the cascade reaches the
 /// CONTRIBUTIONs before the versions, and an attestation holds its CONTRIBUTION. The
 /// decisions on an undone merge have no foreign key into `ehr`, whose cascade is one
-/// more statement for every EHR. A move finished into an erased EHR stays decided in the
-/// other one, unnamed, which empties its document there (`moved_document_erased`); one
-/// under way is decided on again, since its document still stands. It records each
-/// deleted EHR in the deletion register in the same statement, whose new row is also
-/// the note for the journal of withdrawals, and reads whether that can be written. It
-/// answers the commit audits of each EHR, which name none.
+/// more statement for every EHR. A move into an erased EHR, one that stopped half way too,
+/// stays decided in every record its document passed, unnamed, which empties the document
+/// there (`moved_document_erased`) and names it for the journal. The move of one that went on
+/// to an EHR that stays names that EHR from then on (`moved_through`) and has ended. The
+/// statement also writes the deletion register, reads whether the journal takes a line and
+/// whether a restriction is in force, and answers the commit audits.
 macro_rules! delete_ehrs {
     () => {
         // NOTE: our own design (#8670), an EHR restored and erased again has its row; ON CONFLICT
@@ -107,24 +85,41 @@ macro_rules! delete_ehrs {
                  WHERE h.ehr_id = e.id AND l.vo_id = h.vo_id), \
               w AS (DELETE FROM event_outbox_withheld w USING e WHERE w.ehr_id = e.id), \
               u AS (DELETE FROM undone_merge_decision u USING e \
-                 WHERE u.ehr_id = e.id OR (u.to_ehr_id = e.id AND u.done_at IS NULL)), \
+                 WHERE u.ehr_id = e.id AND NOT EXISTS (SELECT 1 FROM moved_through($1) m \
+                 WHERE m.merge_id = u.merge_id AND m.vo_id = u.vo_id)), \
+              o AS (UPDATE undone_merge_decision o SET to_ehr_id = m.to_ehr_id, \
+                 moved_to = m.moved_to, reason = '', \
+                 done_at = CASE WHEN o.ehr_id = ANY($1) THEN COALESCE(o.done_at, now()) \
+                     ELSE o.done_at END \
+                 FROM moved_through($1) m WHERE o.merge_id = m.merge_id AND o.vo_id = m.vo_id \
+                 RETURNING o.ehr_id), \
               f AS (UPDATE undone_merge_decision f \
-                 SET decision = 'leave', to_ehr_id = NULL, moved_to = NULL FROM e \
-                 WHERE f.to_ehr_id = e.id AND f.done_at IS NOT NULL AND f.ehr_id <> ALL($1)), \
+                 SET decision = 'leave', done_at = COALESCE(f.done_at, now()), reason = '', \
+                     to_ehr_id = NULL, moved_to = NULL, leased_until = NULL \
+                 FROM moved_into($1) m WHERE f.merge_id = m.merge_id AND f.vo_id = m.vo_id \
+                 AND f.ehr_id <> ALL($1) RETURNING f.vo_id, f.ehr_id), \
+              s AS (SELECT f.vo_id FROM f JOIN ehr s ON s.id = f.ehr_id), \
+              j AS (INSERT INTO withdrawal_note (object_id) \
+                 SELECT s.vo_id FROM s CROSS JOIN withdrawal_head h WHERE h.kept UNION \
+                 SELECT g.ehr_id FROM (SELECT f.ehr_id FROM f UNION SELECT o.ehr_id FROM o) g \
+                 CROSS JOIN withdrawal_head h WHERE h.kept \
+                 AND NOT EXISTS (SELECT 1 FROM ehr s WHERE s.id = g.ehr_id)), \
               x AS (DELETE FROM ehr x USING e WHERE x.id = e.id RETURNING x.id), \
               r AS (UPDATE ehr_deletion r SET deleted_at = now(), \
-                 request_id = $2::text, journaled = NOT h.kept \
+                 request_id = $2::text, journaled = NOT h.kept, moves_named = true \
                  FROM x CROSS JOIN withdrawal_head h WHERE r.ehr_id = x.id \
                  RETURNING r.ehr_id), \
-              d AS (INSERT INTO ehr_deletion (ehr_id, request_id, journaled) \
-                 SELECT x.id, $2::text, NOT h.kept FROM x CROSS JOIN withdrawal_head h \
+              d AS (INSERT INTO ehr_deletion (ehr_id, request_id, journaled, moves_named) \
+                 SELECT x.id, $2::text, NOT h.kept, true FROM x CROSS JOIN withdrawal_head h \
                  WHERE NOT EXISTS (SELECT 1 FROM r WHERE r.ehr_id = x.id)), \
               a AS (SELECT r.ehr_id, array_agg(r.commit_audit_id) AS ids FROM ( \
                  SELECT v.ehr_id, v.commit_audit_id FROM version v JOIN e ON v.ehr_id = e.id \
                  UNION \
                  SELECT c.ehr_id, c.commit_audit_id FROM contribution c JOIN e ON c.ehr_id = e.id \
                  ) r GROUP BY r.ehr_id) \
-         SELECT x.id, h.refusing, a.ids FROM x CROSS JOIN withdrawal_head h \
+         SELECT x.id, CASE WHEN h.refusing THEN 'refusing' WHEN EXISTS (SELECT 1 \
+                 FROM restriction c WHERE c.ehr_id = ANY($1) AND c.lifted_at IS NULL) \
+                 THEN 'restricted' WHEN EXISTS (SELECT 1 FROM s) THEN 'moved' ELSE '' END, a.ids FROM x CROSS JOIN withdrawal_head h \
               LEFT JOIN a ON a.ehr_id = x.id"
     };
 }
@@ -132,8 +127,7 @@ macro_rules! delete_ehrs {
 /// Deletes `ehr_ids`, cascading through the foreign-key graph across both tier
 /// partitions, and records each in the deletion register under `request_id`.
 ///
-/// It answers the ids that existed, and the commit audits their versions and
-/// CONTRIBUTIONs named, for [`delete_commit_audits`].
+/// The caller drops the transaction where a restriction it has to keep to is in force.
 ///
 /// # Errors
 /// [`StorageError::JournalRefuses`] while the journal of withdrawals cannot be
@@ -143,22 +137,64 @@ pub async fn delete_ehrs(
     tx: &mut PgConnection,
     ehr_ids: &[EhrId],
     request_id: Option<&str>,
-) -> Result<(Vec<EhrId>, Vec<Uuid>), StorageError> {
+) -> Result<Deleted, StorageError> {
     let rows = sqlx::query(delete_ehrs!())
         .bind(ehr_ids)
         .bind(request_id)
         .fetch_all(tx)
         .await?;
-    let mut removed = Vec::with_capacity(rows.len());
-    let mut commit_audits = Vec::new();
+    let mut deleted = Deleted {
+        ehr_ids: Vec::with_capacity(rows.len()),
+        commit_audits: Vec::new(),
+        restricted: false,
+        moved: false,
+    };
     for row in &rows {
-        if row.try_get(1)? {
-            return Err(StorageError::JournalRefuses);
+        match row.try_get(1)? {
+            "refusing" => return Err(StorageError::JournalRefuses),
+            "restricted" => deleted.restricted = true,
+            held => deleted.moved |= held == "moved",
         }
-        removed.push(row.try_get(0)?);
-        commit_audits.extend(row.try_get::<Option<Vec<Uuid>>, _>(2)?.unwrap_or_default());
+        deleted.ehr_ids.push(row.try_get(0)?);
+        let audits: Option<Vec<Uuid>> = row.try_get(2)?;
+        deleted.commit_audits.extend(audits.unwrap_or_default());
     }
-    Ok((removed, commit_audits))
+    Ok(deleted)
+}
+
+/// What [`delete_ehrs`] deleted.
+#[derive(Debug)]
+pub struct Deleted {
+    /// The EHRs that existed.
+    pub ehr_ids: Vec<EhrId>,
+    /// The commit audits their versions and CONTRIBUTIONs named, for
+    /// [`delete_commit_audits`].
+    pub commit_audits: Vec<Uuid>,
+    /// Whether a restriction of processing was in force on one of them, or on an object in
+    /// one (GDPR Art. 18).
+    pub restricted: bool,
+    /// Whether a move into one of them was settled, where none was `restricted`.
+    pub moved: bool,
+}
+
+/// How many restrictions of processing are in force in `ehr_ids` and on the documents that
+/// were moved into them, where they came from, and the first EHR that has one.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn restrictions_over(
+    pool: &PgPool,
+    ehr_ids: &[EhrId],
+) -> Result<(i64, Option<EhrId>), StorageError> {
+    Ok(sqlx::query_as(
+        "WITH m AS MATERIALIZED (SELECT i.ehr_id, i.vo_id FROM moved_into($1) i) \
+         SELECT count(*), (array_agg(r.ehr_id ORDER BY r.ehr_id))[1] FROM restriction r \
+          WHERE r.lifted_at IS NULL AND (r.ehr_id = ANY($1) OR EXISTS (SELECT 1 FROM m \
+                 WHERE m.ehr_id = r.ehr_id AND (r.vo_id IS NULL OR r.vo_id = m.vo_id)))",
+    )
+    .bind(ehr_ids)
+    .fetch_one(pool)
+    .await?)
 }
 
 /// One EHR id as the existence check reads it: whether an `ehr` row holds it,
@@ -302,9 +338,8 @@ pub async fn ehr_blob_uris(
              AND v.sys_version = b.sys_version \
          WHERE v.ehr_id = ANY($1) \
          UNION \
-         SELECT b.uri FROM undone_merge_decision u JOIN vo_head h ON h.vo_id = u.vo_id \
-         JOIN blob_ref b ON b.tier = h.tier AND b.vo_id = h.vo_id \
-         WHERE u.to_ehr_id = ANY($1) AND u.done_at IS NOT NULL",
+         SELECT b.uri FROM moved_into($1) m JOIN vo_head h ON h.vo_id = m.vo_id \
+         JOIN blob_ref b ON b.tier = h.tier AND b.vo_id = h.vo_id",
     )
     .bind(ehr_ids)
     .fetch_all(tx)
@@ -496,7 +531,7 @@ pub async fn delete_object_index_rows(
 /// Append one erasure tombstone to the change-event outbox, holding the outbox
 /// lock shared to the transaction's end as every outbox insert does.
 ///
-/// `ehr_id` is the erased EHR, or `None` for a party erasure.
+/// `ehr_id` is the erased EHR, or `None` for the erasure of a party or of one document.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.

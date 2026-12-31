@@ -55,6 +55,7 @@ use crate::storage::error::StorageError;
 
 mod episodic;
 mod fence;
+pub mod first_logins;
 mod held;
 pub mod relays;
 mod resolved;

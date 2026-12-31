@@ -989,6 +989,10 @@ async fn erasure_leaves_no_row_in_any_domain_and_tombstones_the_outbox() {
     svc.restrict_processing(erased, None, "gdpr-18-1-c", None)
         .await
         .expect("record the restriction");
+    // One in force would hold the erasure back (`restricted_erasures`).
+    svc.lift_restriction(erased, None)
+        .await
+        .expect("lift the restriction");
     svc.put_retention_anchor(erased, "nl", None, None)
         .await
         .expect("record the retention anchor");

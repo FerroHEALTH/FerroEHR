@@ -19,7 +19,10 @@ use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;
 
+use super::compared::{holds_as, in_force, restricts_as, same_part, status_as};
+use super::erased::held;
 use super::{Reason, Standing};
+use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
 use crate::party_binding::protect::rekey::restoring;
@@ -36,16 +39,19 @@ use crate::storage::version_repo::read::VersionAt;
 use crate::system_log::event::{EventActionCode, ObjectClass};
 use crate::versioning::Kind;
 use crate::versioning::committer::CommitterIdentity;
-use crate::withdrawals::access::{EhrAccess, Hold, POLICY, PartyAccess, Restriction, State, same};
+use crate::withdrawals::access::{EhrAccess, POLICY, PartyAccess, State};
 use crate::withdrawals::restore::{Owed, Pending, keeps, stop};
 use crate::withdrawals::store::{CopyError, Store};
 
 /// The operation that does an act of the journal again.
-const REPLAY: &str = "admin_journal_replay";
+pub(super) const REPLAY: &str = "admin_journal_replay";
 /// The operation that closes an act of the journal.
 const CLOSE: &str = "admin_journal_close";
 /// The operation that accepts what the journal cannot say.
 const ACCEPT: &str = "admin_journal_accept_gap";
+/// Said of an act that was done and does not show.
+pub(super) const NOT_IN_FORCE: &str =
+    "what the line of the journal says was written and is not in force";
 /// Said of a line that lacks what its kind needs.
 const UNSAID: &str = "the line of the journal does not say what has to be in force";
 
@@ -58,11 +64,20 @@ pub struct JournalLine {
     pub act: &'static str,
     /// When the line was written.
     pub at: String,
-    /// The EHR or the party; absent for the access policy.
+    /// The EHR, the document or the party, or the digest that stands for a patient of the
+    /// identity feed; absent for the access policy.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub object_id: Option<Uuid>,
     /// How it stands.
     pub standing: Standing,
+    /// The documents in an erased EHR that are another person's, or may be: each goes to
+    /// the record it moved on to, and where one cannot, the EHR is held (#8711). The list
+    /// is empty where one may be there and nothing names it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub documents_of_others: Option<Vec<Uuid>>,
+    /// What a person has to do.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to_do: Option<&'static str>,
 }
 
 /// What one store owes to its journal.
@@ -189,7 +204,7 @@ impl JournalPlan {
 }
 
 /// The service failure `store` and its journal answer with.
-fn failed(store: &Store) -> impl FnOnce(CopyError) -> ServiceError {
+pub(super) fn failed(store: &Store) -> impl FnOnce(CopyError) -> ServiceError {
     move |error| match error {
         CopyError::Store(error) => error.into(),
         CopyError::Apart(standing) => ServiceError::conflict(store.told(standing)),
@@ -233,12 +248,16 @@ impl FerroEhrService {
             let pending = store.pending().await.map_err(failed(store))?;
             let mut acts = Vec::with_capacity(pending.acts.len());
             for act in &pending.acts {
+                let standing = self.journal_standing(store, act).await?;
+                let others = self.documents_of_others(store, act, standing).await?;
                 acts.push(JournalLine {
                     id: act.id,
                     act: act.sealed.state.name(),
                     at: act.at.to_string(),
                     object_id: Some(act.sealed.object).filter(|id| *id != POLICY),
-                    standing: self.journal_standing(store, act).await?,
+                    standing,
+                    to_do: held(standing, others.as_ref()),
+                    documents_of_others: others,
                 });
             }
             let silent_from = match pending.silent_until {
@@ -320,6 +339,9 @@ impl FerroEhrService {
                     line.standing = self.journal_act(operator, store, act).await;
                 }
             }
+            for line in &mut part.acts {
+                line.to_do = held(line.standing, line.documents_of_others.as_ref());
+            }
             // The acts done here are lines of the journal too.
             store.copy().await.map_err(failed(store))?;
         }
@@ -356,11 +378,16 @@ impl FerroEhrService {
                     object_id: Some(act.id.to_string()),
                 };
                 let work = Box::pin(self.do_journal_act(store, act));
-                self.operate(operator.clone(), recorded, work).await?;
-                standing = Standing::Done;
+                standing = self.operate(operator.clone(), recorded, work).await?;
+                if standing == Standing::ByHand {
+                    store.hold(act.id).await.map_err(failed(store))?;
+                }
+            }
+            if act.sealed.state.is_erased() && standing != Standing::ByHand {
+                self.register_erased(operator, store, act).await?;
             }
             if standing != Standing::ByHand {
-                store.settle(act.id).await.map_err(failed(store))?;
+                self.settle(store, (act.id, act.sealed.object)).await?;
             }
             Ok::<_, ServiceError>(standing)
         };
@@ -388,25 +415,28 @@ impl FerroEhrService {
     ) -> Result<usize, ServiceError> {
         let mut owing = BTreeMap::new();
         for store in stores {
-            for (id, _) in store.owing().await.map_err(failed(store))? {
-                owing.insert(id, store);
+            for (id, object) in store.owing().await.map_err(failed(store))? {
+                owing.insert(id, (store, object));
             }
         }
         let mut named = Vec::with_capacity(ids.len());
         for (index, id) in ids.iter().enumerate() {
-            let store = *owing.get(id).ok_or_else(|| {
+            let (store, object) = *owing.get(id).ok_or_else(|| {
                 ServiceError::precondition(format!(
                     "id {} of the list names no act this database owes: nothing is closed. Apply \
                      the plan first",
                     index.saturating_add(1)
                 ))
             })?;
-            named.push((store, *id));
+            named.push((store, *id, object));
         }
-        for (store, id) in &named {
-            let object = format!("{id}:{}", reason.as_str());
-            self.note(operator, CLOSE, object).await?;
-            store.settle(*id).await.map_err(failed(store))?;
+        for (store, id, object) in &named {
+            let closed = format!("{id}:{}", reason.as_str());
+            self.note(operator, CLOSE, closed).await?;
+            if reason != Reason::ByHandNext {
+                store.let_go(*id).await.map_err(failed(store))?;
+            }
+            self.settle(store, (*id, *object)).await?;
         }
         Ok(named.len())
     }
@@ -477,7 +507,12 @@ impl FerroEhrService {
         let line = self.held_part(&act.sealed.state).await?;
         Ok(match (&line, &now) {
             (State::Policy, _) => Standing::ByHand,
-            (_, State::Erased) => Standing::NotInStore,
+            // Nothing brings the content of a document back, so whatever was noted since.
+            (
+                State::Erased | State::EhrErased { .. } | State::DocumentErased,
+                State::DocumentErased,
+            ) => self.document_standing(VoId(act.sealed.object)).await?,
+            (_, State::Erased | State::EhrErased { .. }) => Standing::NotInStore,
             _ if in_force(&line, &now) => Standing::AlreadyDone,
             _ if act.changed => Standing::ByHand,
             // It was brought back after the backup. Nobody has an access too many, and what
@@ -523,8 +558,8 @@ impl FerroEhrService {
     }
 
     /// Puts what the line of `act` says in force, and reads the store again to know that
-    /// it is.
-    async fn do_journal_act(&self, store: &Store, act: &Owed) -> Result<(), ServiceError> {
+    /// it is; [`Standing::ByHand`] for an erased EHR that is held for another person.
+    async fn do_journal_act(&self, store: &Store, act: &Owed) -> Result<Standing, ServiceError> {
         let object = act.sealed.object;
         let line = self.held_part(&act.sealed.state).await?;
         let now = store.now(object).await.map_err(failed(store))?;
@@ -535,19 +570,27 @@ impl FerroEhrService {
             (State::Party(line), State::Party(now)) if line.created == now.created => {
                 self.put_party_access(VoId(object), line).await?;
             }
+            (_, State::DocumentErased) => {
+                self.erase_document_again(VoId(object)).await?;
+                return Ok(Standing::Done);
+            }
             // The record the backup holds was erased, also where another one was made under
             // its id since.
-            (_, State::Ehr(_)) => return self.admin_ehr_delete(EhrId(object)).await,
-            (_, State::Party(_)) => return self.physical_party_delete(VoId(object)).await,
+            (State::EhrErased { moved_on }, State::Ehr(_)) => {
+                return self.erase_ehr_again(EhrId(object), Some(moved_on)).await;
+            }
+            (_, State::Ehr(_)) => return self.erase_ehr_again(EhrId(object), None).await,
+            (_, State::Party(_)) => {
+                self.physical_party_delete(VoId(object)).await?;
+                return Ok(Standing::Done);
+            }
             _ => return Err(ServiceError::exception(UNSAID)),
         }
         let now = store.now(object).await.map_err(failed(store))?;
         if in_force(&line, &now) {
-            Ok(())
+            Ok(Standing::Done)
         } else {
-            Err(ServiceError::exception(
-                "what the line of the journal says was written and is not in force",
-            ))
+            Err(ServiceError::exception(NOT_IN_FORCE))
         }
     }
 
@@ -572,6 +615,33 @@ impl FerroEhrService {
                 self.put_restriction(row).await?;
             }
         }
+        // An EHR under a restriction takes no new `EHR_STATUS` or `EHR_ACCESS`. The register
+        // has the restriction by now, so only its marks go while they are written: nobody is
+        // served, and `settle` computes the marks again before the act is owed no more.
+        marks::set_marks_aside(&mut *acquire(&self.pool).await?, ehr).await?;
+        let written = self.put_ehr_marks(ehr, line, now).await;
+        marks::refresh_restriction_marks(&mut *acquire(&self.pool).await?, ehr).await?;
+        written
+    }
+
+    /// Notes that `store` owes the act `id` on `object` no more, once each restriction the
+    /// register has in force is marked again: a crash may have come while one was not.
+    async fn settle(&self, store: &Store, (id, object): (Uuid, Uuid)) -> Result<(), ServiceError> {
+        if store.clinical() {
+            let mut conn = acquire(&self.pool).await?;
+            marks::refresh_restriction_marks(&mut conn, EhrId(object)).await?;
+        }
+        store.settle(id).await.map_err(failed(store))?;
+        Ok(())
+    }
+
+    /// Puts what `line` says of `ehr` beside its restrictions in force.
+    async fn put_ehr_marks(
+        &self,
+        ehr: EhrId,
+        line: &EhrAccess,
+        now: &EhrAccess,
+    ) -> Result<(), ServiceError> {
         for one in &line.holds {
             if !now.holds.iter().any(|held| holds_as(one, held)) {
                 let row = AccessDelayRow {
@@ -686,67 +756,6 @@ impl FerroEhrService {
             restoring(party.0, writing).await?;
         }
         Ok(())
-    }
-}
-
-/// Whether `now` gives access to nothing `line` does not.
-fn in_force(line: &State, now: &State) -> bool {
-    match (line, now) {
-        (State::Erased, State::Erased) => true,
-        (State::Ehr(line), State::Ehr(now)) => {
-            line.created == now.created
-                && line
-                    .restrictions
-                    .iter()
-                    .all(|one| now.restrictions.iter().any(|held| restricts_as(one, held)))
-                && line
-                    .holds
-                    .iter()
-                    .all(|one| now.holds.iter().any(|held| holds_as(one, held)))
-                && (line.objects, &line.overridden) == (now.objects, &now.overridden)
-                && status_as(line, now)
-                && same_part(line.settings.as_deref(), now.settings.as_deref())
-        }
-        (State::Party(line), State::Party(now)) => {
-            line.created == now.created
-                && line.lifecycle_state == now.lifecycle_state
-                && match (&line.content, &now.content) {
-                    (None, None) => true,
-                    (Some(line), Some(now)) => line.allows(now),
-                    _ => false,
-                }
-        }
-        _ => false,
-    }
-}
-
-/// Whether the register holds the request `one` as `held`: a lift that is done again
-/// has an instant of its own.
-fn restricts_as(one: &Restriction, held: &Restriction) -> bool {
-    (one.id, one.object, one.lifted_at.is_some())
-        == (held.id, held.object, held.lifted_at.is_some())
-}
-
-/// Whether the register has the hold `one` as `held`.
-fn holds_as(one: &Hold, held: &Hold) -> bool {
-    (one.id, one.object, one.released_at.is_some())
-        == (held.id, held.object, held.released_at.is_some())
-}
-
-fn status_as(line: &EhrAccess, now: &EhrAccess) -> bool {
-    (line.is_queryable, line.is_modifiable) == (now.is_queryable, now.is_modifiable)
-        && (line.subject.is_none() || same_part(line.subject.as_deref(), now.subject.as_deref()))
-}
-
-/// Whether two parts say the same; one that is `null` is none.
-fn same_part(one: Option<&str>, other: Option<&str>) -> bool {
-    match (
-        one.filter(|one| *one != "null"),
-        other.filter(|other| *other != "null"),
-    ) {
-        (None, None) => true,
-        (Some(one), Some(other)) => same(one, other),
-        _ => false,
     }
 }
 

@@ -83,11 +83,51 @@ How to move a running deployment to a new release, and how long a release is sup
   a professional. A document that names its clinician as a performer is right as it is.
   The query misses a system whose identifier has no type; ask for that one by its issuer. It
   also misses a version that a later one has replaced.
+- **First in v6.0.0-rc22: look at the provisional professionals once**, if you allow
+  `create_at_login`. A professional is created at the first login only by a grant that names
+  who they are ([Just-in-time admission](policy-examples.md#just-in-time-admission)).
+  1. After the start, run `ferroehr party-binding check`. The entries of `provenance` with
+     `by` = `jit` are every `PERSON` that a first login created, of any age. Those under `unnamed`
+     come first: their issuer has no grant that names its professionals. Each stays bound as
+     it is. End one who is no professional with SCIM `active = false`. A site without SCIM
+     deletes the `PERSON` through the Demographic API. The login is then refused. When it is to open the person's own record, delete the `PERSON`, through SCIM or
+     the Demographic API, and register the person anew without a professional `ROLE`.
+  2. Then add to each `ROLE` that the log of the start names a group, a role or an identity
+     provider that professionals alone have. Until you do, a new professional whose token has
+     no `fhirUser` is refused at the first login with `403` and `refused-unbound`. Once the
+     grant names them, `unnamed` is empty.
+     A login whose `fhirUser` names a `Person` is refused under every grant, and the log says
+     `fhir_user_names_a_person`. Let the issuer name a `Practitioner` for your staff, or register
+     them through SCIM or the Demographic API. A `PERSON` registered so binds as before.
+  3. Check that the group, the role or the identity provider of every `create_at_login` grant
+     is one that professionals alone have. FerroEHR takes each login that has it for one.
 - **Before you upgrade to v6.0.0-rc21, save your ADL 1.4 sources.** From that release on
   no address answers the source of a stored ADL 1.4 archetype. While the old release still
   runs, `GET {extensions}/definition/archetype/adl1.4` lists them and `GET
   {extensions}/definition/archetype/adl1.4/{archetype_id}` answers one. Save each that you
   keep nowhere else. The upgrade deletes none, and compositions are not affected.
+- **With a [journal of withdrawals](database-operations.md#with-a-journal-of-withdrawals), stop
+  every server of v6.0.0-rc21 or earlier before the first newer one starts, and copy the
+  journal directory with the backup you take.** The newer release writes kinds of line the
+  older one cannot read, for every EHR that was erased and for a document that was erased with it. An
+  older server beside it would take the journal for damaged and refuse withdrawals.
+  **The way back to v6.0.0-rc21** is the backup from before the upgrade together with that copy
+  of the journal: neither works with the other's newer half. Keep the newer journal, since it alone says what
+  was withdrawn after the upgrade: do each of these acts again by hand before you let people in.
+- **The upgrade itself erases content, and only the backup brings it back.** Where a document was
+  moved twice after undone merges and the last record was erased, v6.0.0-rc21 left its content in the
+  first one. The migration empties it there, also under a restriction of processing. When you offload
+  images, run `ferroehr db sweep-blobs --apply` once after the upgrade: the migration cannot reach
+  the object store.
+- **After a restore a record can be held for you.** A journal line of v6.0.0-rc21 or earlier does not
+  say whether a document of an erased record had moved on to another patient. Where the backup shows
+  that one may have, the replay keeps the record under a restriction, the server starts, and a person
+  decides ([A record the replay holds](database-operations.md#a-record-the-replay-holds)). A restore
+  of a backup made after the upgrade has no such line for what was erased since.
+- **The erasure of an EHR answers `409` where v6.0.0-rc21 erased:** a restriction of processing is in
+  force in it, or on a document that was moved into it, in the record it came from. Decide with the
+  person who asked for the restriction, lift it, and send the erasure again
+  ([Physical deletion](operations-admin-apis.md#physical-deletion)).
 - **Upgrade in place within v6; the migrations are append-only.** A released
   migration is never edited again, so a database created by an earlier v6
   release takes the new release's migrations on top of the ones it already

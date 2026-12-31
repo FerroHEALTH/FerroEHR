@@ -76,22 +76,39 @@ pub async fn even(
     config: &FerroEhrConfig,
     pools: &DomainPools,
 ) -> anyhow::Result<Option<[Store; 2]>> {
+    let compared = compared(config, pools).await?;
+    if let Some((stores, standings)) = &compared {
+        for (store, standing) in stores.iter().zip(standings) {
+            anyhow::ensure!(*standing == Standing::Even, "{}", store.told(*standing));
+        }
+    }
+    Ok(compared.map(|(stores, _)| stores))
+}
+
+/// The stores of an installation and how each stands to its journal, which begins here for
+/// an empty one; `None` without `[recovery]` and without a journal.
+async fn compared(
+    config: &FerroEhrConfig,
+    pools: &DomainPools,
+) -> anyhow::Result<Option<([Store; 2], [Standing; 2])>> {
     let Some(stores) = stores(config, pools).await? else {
         for pool in [&pools.clinical, &pools.party] {
             anyhow::ensure!(keeps(pool).await?.is_none(), NOT_NAMED);
         }
         return Ok(None);
     };
-    for store in &stores {
+    let mut standings = [Standing::Even; 2];
+    for (store, standing) in stores.iter().zip(&mut standings) {
         store.begin().await?;
-        let standing = store.standing().await?;
-        anyhow::ensure!(standing == Standing::Even, "{}", store.told(standing));
+        *standing = store.standing().await?;
     }
-    Ok(Some(stores))
+    Ok(Some((stores, standings)))
 }
 
-/// The watch over the stores of a server that starts ([`even`]); `None` without
-/// `[recovery]`.
+/// The watch over the stores of a server that starts; `None` without `[recovery]`.
+///
+/// It starts as [`even`] says, and also where all a replay left are erased EHRs that are
+/// held for a person: nobody is shown one, and every other patient is served.
 ///
 /// # Errors
 /// Those of [`even`], and a journal that does not take what waits.
@@ -99,10 +116,20 @@ pub async fn admitted(
     config: &FerroEhrConfig,
     pools: &DomainPools,
 ) -> anyhow::Result<Option<Watched>> {
-    let (Some(recovery), Some(stores)) = (&config.recovery, even(config, pools).await?) else {
+    let compared = compared(config, pools).await?;
+    let (Some(recovery), Some((stores, standings))) = (&config.recovery, compared) else {
         return Ok(None);
     };
-    for store in &stores {
+    let mut held = 0_u64;
+    for (store, standing) in stores.iter().zip(standings) {
+        match standing {
+            Standing::Even => {}
+            Standing::Held { ehrs } => {
+                tracing::warn!(held = ehrs, "{}", store.told(standing));
+            }
+            apart => anyhow::bail!("{}", store.told(apart)),
+        }
+        held = held.saturating_add(store.still_held().await?);
         store.copy().await?;
         let until = store.verify().await?;
         tracing::info!(
@@ -112,7 +139,7 @@ pub async fn admitted(
              one night, nothing here says what was withdrawn since"
         );
     }
-    Ok(Some(Watched::new(stores, recovery.keep_days.get())))
+    Ok(Some(Watched::new(stores, recovery.keep_days.get(), held)))
 }
 
 /// Copies what an operator's command withdrew, which no server may be there to do, to

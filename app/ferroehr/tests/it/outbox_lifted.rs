@@ -16,6 +16,7 @@ use ferroehr::extensions::outbox::{After, OutboxDomain, prune};
 use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
 use ferroehr::storage::erasure;
+use ferroehr::storage::moved_documents;
 use openehr_rm::draft::access_control::terminology::CallerKind;
 use serde_json::Value;
 use sqlx::Connection as _;
@@ -322,7 +323,9 @@ async fn a_lift_beside_an_erasure_leaves_no_event() {
     let erase = async {
         let mut conn = acquire(&pool).await.expect("a connection");
         let mut tx = conn.begin().await.expect("begin");
-        erasure::lock_ehrs(&mut tx, &[ehr]).await.expect("locked");
+        moved_documents::lock_ehrs(&mut tx, &[ehr])
+            .await
+            .expect("locked");
         erasure::delete_ehrs(&mut tx, &[ehr], None)
             .await
             .expect("the EHR goes");
