@@ -741,8 +741,7 @@ or, with none, for the deployment's `[authz.party_binding] provider`. A `COMPOSI
   `COMPOSITION` records a person's act, needs the origin `relay`, and names
   the professional by an identifier, in the composer or in a performer
   participation (EHDS Art. 13(4)). The identifier is of an issuer the grant
-  lists as a `professional_identifier_issuer`. An issuer that a grant of the
-  client lists as a `device_identifier_issuer` never names a professional. The
+  lists as a `professional_identifier_issuer`, and its type is not `device`. The
   wrong origin is `403`, a person act naming nobody `422`;
 - covers the facility the `COMPOSITION` names, in
   `EVENT_CONTEXT.health_care_facility` or, with no context, in
@@ -754,9 +753,15 @@ their numbers. A system that also sends what no person did, such as a result tha
 names no clinician, needs a second capability with the origin `device` and the issuer
 it names itself under.
 
+One issuer can number both, and then both capabilities list it. Only the type tells
+the two apart, so the identifier of a system needs the type `device`. Under an issuer
+that a grant of the client also lists as a `device_identifier_issuer`, an identifier
+without a type is stored with the notice below. Under any other listed issuer it counts
+as a professional's.
+
 A `relay` grant that an earlier release candidate stored has no
 `professional_identifier_issuer`. In this candidate it goes on: any identifier
-counts, except one of a `device_identifier_issuer`. Each such commit answers
+with an issuer counts, except one of the type `device`. Each such commit answers
 `ferroehr-notices: professional-not-judged=1` and the version keeps the notice, the
 log of each start names the `ROLE`, and the health indicator `relay_grants` reads
 `DEGRADED`. FerroEHR 6.0.0 refuses those commits with `403`
@@ -815,7 +820,7 @@ the deployment's provider when it names none (EHDS Annex II 3.2(a)).
 checked by is refused with `422`, naming the capability: a
 `commit_composition` grant without an `origin` coding `relay` or `device`, a
 `device` grant without a `device_identifier_issuer`, a `relay` grant without a
-`professional_identifier_issuer`, a grant that names one issuer as both, a `facility` `CLUSTER`
+`professional_identifier_issuer`, a blank issuer of either, a `facility` `CLUSTER`
 without one `issuer` and exactly one of `identifier` and `identifier_prefix`,
 and an import or export grant without a `subject_namespace`.
 

@@ -20,7 +20,9 @@ use crate::party_binding::grants::operation::{
 /// What an operator does about a grant that lists no issuer.
 const STEP: &str = "add to the relay capability of that ROLE one element named \
                     openehr_access::professional_identifier_issuer for each issuer of the \
-                    identifiers of the professionals it relays";
+                    identifiers of the professionals it relays, and to the ROLE a \
+                    commit_composition capability of the origin device where the system also \
+                    sends what names no clinician";
 
 /// One `commit_composition` grant of the origin `relay` that lists no
 /// `professional_identifier_issuer`.

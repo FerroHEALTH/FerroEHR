@@ -117,9 +117,9 @@ pub(crate) async fn check_role(
 /// Refuses the committed body `facts` of a `ROLE` when a grant it carries
 /// lacks the terms its operation is checked by: a `commit_composition` grant
 /// without an origin, a `device` grant without a device identifier issuer, a
-/// `relay` grant without an issuer of the professionals it may name, a facility
-/// without its issuer and exactly one of its identifier and prefix, and an import or
-/// export grant without a subject namespace.
+/// `relay` grant without an issuer of the professionals it may name, a blank issuer
+/// of either, a facility without its issuer and exactly one of its identifier and
+/// prefix, and an import or export grant without a subject namespace.
 ///
 /// # Errors
 /// [`ServiceError::Unprocessable`] (`422`) naming the first such capability.
@@ -273,20 +273,21 @@ fn commit_terms(credentials: Credentials<'_>) -> Option<&'static str> {
         return Some("has the origin device and needs a device_identifier_issuer");
     }
     let people = credentials.texts(PROFESSIONAL_IDENTIFIER_ISSUER);
-    if origins.contains(&RELAY) && people.iter().all(|issuer| issuer.trim().is_empty()) {
+    if origins.contains(&RELAY) && people.is_empty() {
         return Some(
             "has the origin relay and needs a professional_identifier_issuer: each issuer of \
              the identifiers of the professionals it relays",
         );
     }
-    if credentials
-        .texts(DEVICE_IDENTIFIER_ISSUER)
+    let devices = credentials.texts(DEVICE_IDENTIFIER_ISSUER);
+    if people
         .iter()
-        .any(|issuer| people.contains(issuer))
+        .chain(&devices)
+        .any(|issuer| issuer.trim().is_empty())
     {
         return Some(
-            "names one issuer as a device_identifier_issuer and as a \
-             professional_identifier_issuer, and an identifier of a device names no professional",
+            "has a blank professional_identifier_issuer or device_identifier_issuer, and an \
+             issuer is compared exactly",
         );
     }
     let malformed = credentials.clusters(FACILITY).into_iter().any(|facility| {

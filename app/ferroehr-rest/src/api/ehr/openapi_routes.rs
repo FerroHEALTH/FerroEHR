@@ -3518,8 +3518,10 @@ guarded_handler! {
                                           template for, and `template-refused`, with the \
                                           `violations` a commit would refuse it for. \
                                           `professional-not-judged` marks an act that a \
-                                          system relayed under a grant that lists no \
-                                          issuer of the professionals it may name.",
+                                          system relayed where nobody judged whether it \
+                                          names a professional: its grant lists no issuer \
+                                          of them, or the issuer numbers devices too and \
+                                          the identifier has no type.",
              body = super::composition_notices::Notices,
              example = json!({
                  "version_uid": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1",

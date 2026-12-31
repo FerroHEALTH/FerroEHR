@@ -31,7 +31,8 @@
 )]
 
 use crate::versioning::body::Body;
-use crate::versioning::content_facts::ContentFacts;
+use crate::versioning::content_facts::{ContentFacts, Identifier};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -128,9 +129,10 @@ fn judge(
 /// Judges a person's act against the `commit_composition` grants `grants`.
 ///
 /// A professional is named by an identifier of an issuer the grant lists as a
-/// `professional_identifier_issuer`. An issuer any of `grants` lists as a
-/// `device_identifier_issuer` never names one. A grant without a list admits any
-/// other issuer, and the act then carries a notice.
+/// `professional_identifier_issuer`, and never by one of the type `device`. A
+/// grant without a list admits any issuer. The act carries a notice where nobody
+/// judged whether it names a professional: under a grant without a list, and
+/// where the issuer numbers devices too and the identifier has no type.
 fn judge_relayed(
     grants: &[Credentials<'_>],
     facts: &ContentFacts<'_>,
@@ -143,15 +145,11 @@ fn judge_relayed(
              person who acted commits under a token of their own",
         ));
     }
-    let named = named_issuers(facts);
-    let machines: Vec<&str> = grants
+    let acting = acting(facts);
+    let people: Vec<(&str, bool)> = acting
         .iter()
-        .flat_map(|grant| grant.texts(DEVICE_IDENTIFIER_ISSUER))
-        .collect();
-    let people: Vec<&str> = named
-        .iter()
-        .copied()
-        .filter(|issuer| !machines.contains(issuer))
+        .filter(|identifier| !names_device(identifier))
+        .filter_map(|identifier| Some((issuer_of(identifier)?, is_typed(identifier))))
         .collect();
     // TODO(#8816): a grant without a list names nobody in 6.0.0, so `unlisted` goes.
     let (unlisted, listing): (Vec<_>, Vec<_>) = relays.into_iter().partition(|grant| {
@@ -159,52 +157,102 @@ fn judge_relayed(
     });
     let naming: Vec<Credentials<'_>> = listing
         .into_iter()
-        .filter(|grant| {
-            grant
-                .texts(PROFESSIONAL_IDENTIFIER_ISSUER)
-                .iter()
-                .any(|issuer| people.contains(issuer))
-        })
+        .filter(|grant| people.iter().any(|(issuer, _)| lists(*grant, issuer)))
         .collect();
     if naming.is_empty() && unlisted.is_empty() {
-        return Err(names_nobody(&named));
+        return Err(names_nobody(&acting));
     }
     if unlisted.is_empty() || covered(&naming, facts).is_some() {
-        return admit_facility(&naming, facts).map(|()| None);
+        admit_facility(&naming, facts)?;
+        let numbers_devices = |issuer: &str| {
+            grants
+                .iter()
+                .any(|grant| grant.texts(DEVICE_IDENTIFIER_ISSUER).contains(&issuer))
+        };
+        let is_judged = people.iter().any(|(issuer, typed)| {
+            (*typed || !numbers_devices(issuer)) && naming.iter().any(|grant| lists(*grant, issuer))
+        });
+        return Ok((!is_judged).then_some(Notice::ProfessionalNotJudged { counted: true }));
     }
     admit_facility(&unlisted, facts)?;
     Ok(Some(Notice::ProfessionalNotJudged { counted: true }))
 }
 
-/// The refusal of a relayed person act that names no professional, with the
-/// issuers `named` its composer and performers carry.
-fn names_nobody(named: &[&str]) -> ServiceError {
-    let mut detail = "a relayed person act names the professional by an identifier, in the \
-                      composer or in the performer of a participation (EHDS Art. 13(4))"
+/// Whether `grant` lists `issuer` as a `professional_identifier_issuer`.
+fn lists(grant: Credentials<'_>, issuer: &str) -> bool {
+    grant
+        .texts(PROFESSIONAL_IDENTIFIER_ISSUER)
+        .contains(&issuer)
+}
+
+/// Whether `identifier` says that it is a device's: it has the type `device`.
+fn names_device(identifier: &Identifier<'_>) -> bool {
+    identifier.kind == Some(DEVICE)
+}
+
+/// Whether `identifier` says what it identifies.
+fn is_typed(identifier: &Identifier<'_>) -> bool {
+    identifier.kind.is_some_and(|kind| !kind.trim().is_empty())
+}
+
+/// The issuer of `identifier`, unless it is blank.
+fn issuer_of<'a>(identifier: &Identifier<'a>) -> Option<&'a str> {
+    identifier.issuer.filter(|issuer| !issuer.trim().is_empty())
+}
+
+/// How many issuers a refusal repeats.
+const ISSUERS_TOLD: usize = 3;
+
+/// How many characters of an issuer a refusal repeats.
+const ISSUER_CHARS: usize = 100;
+
+/// The refusal of a relayed person act whose composer and performers carry the
+/// identifiers `acting` and name no professional, with why each does not count.
+fn names_nobody(acting: &[Identifier<'_>]) -> ServiceError {
+    let mut detail = "a relayed person act names the professional by an identifier with its \
+                      issuer, in the composer or in the performer of a participation (EHDS \
+                      Art. 13(4))"
         .to_owned();
-    if !named.is_empty() {
-        detail.push_str("; no commit_composition grant of the client lists the issuer ");
-        detail.push_str(&named.join(", "));
+    if acting.iter().any(names_device) {
+        detail.push_str("; an identifier of the type device names a system");
+    }
+    let mut people = acting.iter().filter(|identifier| !names_device(identifier));
+    if people.any(|identifier| issuer_of(identifier).is_none()) {
+        detail.push_str("; an identifier without an issuer names nobody");
+    }
+    let unlisted: BTreeSet<&str> = acting
+        .iter()
+        .filter(|identifier| !names_device(identifier))
+        .filter_map(issuer_of)
+        .collect();
+    if !unlisted.is_empty() {
+        let told: Vec<String> = unlisted
+            .iter()
+            .take(ISSUERS_TOLD)
+            .map(|issuer| issuer.chars().take(ISSUER_CHARS).collect())
+            .collect();
+        detail.push_str("; no relay grant of the client lists the issuer ");
+        detail.push_str(&told.join(", "));
+        if unlisted.len() > ISSUERS_TOLD {
+            detail.push_str(" or another it names");
+        }
         detail.push_str(" as a professional_identifier_issuer");
     }
     ServiceError::content_invalid(Violation::new(detail).with_path("COMPOSITION.composer"))
 }
 
-/// The issuers of the identifiers by which `facts` names who acted, each once:
-/// those of its composer and of the performers of its context's participations,
-/// where each is a `PARTY_IDENTIFIED`.
-fn named_issuers<'a>(facts: &ContentFacts<'a>) -> Vec<&'a str> {
+/// The identifiers by which `facts` names who acted: those of its composer and of
+/// the performers of its context's participations, where each is a
+/// `PARTY_IDENTIFIED`.
+fn acting<'a>(facts: &ContentFacts<'a>) -> Vec<Identifier<'a>> {
     let composer = (facts.composer_type == Some("PARTY_IDENTIFIED"))
         .then_some(&facts.composer_identifiers)
         .into_iter()
         .flatten();
-    let mut issuers: Vec<&str> = composer
+    composer
         .chain(&facts.performer_identifiers)
-        .map(|(issuer, _)| *issuer)
-        .collect();
-    issuers.sort_unstable();
-    issuers.dedup();
-    issuers
+        .copied()
+        .collect()
 }
 
 /// The grants of `grants` whose `origin` elements code `origin`.
@@ -310,10 +358,9 @@ fn device_act(grant: Credentials<'_>, facts: &ContentFacts<'_>) -> bool {
         return false;
     };
     let issuers = grant.texts(DEVICE_IDENTIFIER_ISSUER);
-    facts
-        .composer_identifiers
-        .iter()
-        .any(|(issuer, id)| *id == system && issuers.contains(issuer))
+    facts.composer_identifiers.iter().any(|named| {
+        named.id == system && named.issuer.is_some_and(|issuer| issuers.contains(&issuer))
+    })
 }
 
 #[cfg(test)]
@@ -495,6 +542,9 @@ mod tests {
         ));
     }
 
+    /// The notice of an act nobody judged.
+    const NOT_JUDGED: Option<Notice> = Some(Notice::ProfessionalNotJudged { counted: true });
+
     /// `composer`'s act at ward 7.
     fn at_ward(composer: &Value) -> Value {
         json!({ "composer": composer,
@@ -526,25 +576,53 @@ mod tests {
             json!([{ "performer": party("urn:oid:2.999.5", "hp-1") }]);
         assert_eq!(judge(&relay, &performed).ok(), Some(None));
         for nobody in [nameless, json!({ "_type": "PARTY_SELF" })] {
-            assert!(!refusal(judge(&relay, &at_ward(&nobody))).contains("issuer"));
+            assert!(!refusal(judge(&relay, &at_ward(&nobody))).contains("; "));
         }
     }
 
+    /// The text of the refusal says of each identifier why it does not count, and
+    /// repeats a bounded part of what was sent.
     #[test]
-    fn a_relay_grant_names_the_professionals_of_its_issuers_alone() {
+    fn a_refusal_says_why_each_identifier_does_not_count() {
         let relay = grant(&[RELAY]);
-        let other = at_ward(&party("urn:example:devices", "LAB"));
-        assert!(refusal(judge(&[relay.credentials()], &other)).contains("urn:example:devices"));
+        let said = |identifiers: Value| {
+            let composer = json!({ "_type": "PARTY_IDENTIFIED", "identifiers": identifiers });
+            refusal(judge(&[relay.credentials()], &at_ward(&composer)))
+        };
+        let lists = "no relay grant of the client lists the issuer";
+        let one = said(json!([{ "issuer": "urn:example:devices", "id": "LAB" }]));
+        assert!(
+            one.contains(&format!("{lists} urn:example:devices as")),
+            "{one}"
+        );
+        assert!(!one.contains("LAB"), "{one}");
+        for unissued in [
+            json!([{ "id": "LAB" }]),
+            json!([{ "issuer": " ", "id": "LAB" }]),
+        ] {
+            let said = said(unissued);
+            assert!(said.contains("without an issuer names nobody"), "{said}");
+            assert!(!said.contains(lists), "{said}");
+        }
+        let device = said(json!([{ "issuer": "urn:oid:2.999.5", "id": "LAB", "type": "device" }]));
+        assert!(
+            device.contains("of the type device names a system"),
+            "{device}"
+        );
+        assert!(!device.contains(lists), "{device}");
+        let many: Vec<Value> = (0..50)
+            .map(|n| json!({ "issuer": format!("{n:02}{}", "x".repeat(5000)), "id": "LAB" }))
+            .collect();
+        let many = said(json!(many));
+        assert!(many.contains("or another it names"), "{many}");
+        assert!(many.chars().count() < 1000, "{many}");
     }
 
     #[test]
     fn a_grant_without_a_list_stores_the_act_with_a_notice() {
         let open = listing(&[RELAY], &[]);
         let act = at_ward(&party("urn:example:devices", "LAB"));
-        assert_eq!(
-            judge(&[open.credentials()], &act).ok(),
-            Some(Some(Notice::ProfessionalNotJudged { counted: true }))
-        );
+        assert_eq!(judge(&[open.credentials()], &act).ok(), Some(NOT_JUDGED));
         // A grant beside it that lists the issuer judges the act.
         let listed = listing(&[RELAY], &["urn:example:devices"]);
         assert_eq!(
@@ -553,19 +631,38 @@ mod tests {
         );
     }
 
+    /// One issuer can number people and devices, as the issuer of a token does.
     #[test]
-    fn a_device_issuer_names_no_professional_under_any_grant() {
-        // The feeder audit names no system, so this is no device act.
-        let act = at_ward(&party("urn:oid:2.999.9", "pump-1"));
+    fn the_type_tells_a_device_from_a_professional_of_one_issuer() {
+        let both = "urn:oid:2.999.9";
         let device = grant(&[DEVICE]);
-        for relay in [
-            listing(&[RELAY], &[]),
-            listing(&[RELAY], &["urn:oid:2.999.9"]),
-        ] {
-            assert!(
-                refusal(judge(&[relay.credentials(), device.credentials()], &act))
-                    .contains("urn:oid:2.999.9")
-            );
+        let of = |kind: Option<&str>| {
+            // The feeder audit names no system, so this is no device act.
+            let mut composer = party(both, "one");
+            if let Some(kind) = kind {
+                composer["identifiers"][0]["type"] = json!(kind);
+            }
+            at_ward(&composer)
+        };
+        let listed = listing(&[RELAY], &[both]);
+        let open = listing(&[RELAY], &[]);
+        let under =
+            |relay: &Grant, kind| judge(&[relay.credentials(), device.credentials()], &of(kind));
+        for relay in [&listed, &open] {
+            assert!(refusal(under(relay, Some("device"))).contains("names a system"));
         }
+        assert_eq!(under(&listed, Some("practitioner")).ok(), Some(None));
+        assert_eq!(under(&open, Some("practitioner")).ok(), Some(NOT_JUDGED));
+        // Without a type nothing tells the two apart.
+        for unsaid in [None, Some(" ")] {
+            assert_eq!(under(&listed, unsaid).ok(), Some(NOT_JUDGED));
+        }
+    }
+
+    /// A blank issuer in a grant names nobody.
+    #[test]
+    fn a_blank_issuer_names_no_professional() {
+        let relay = listing(&[RELAY], &["", "urn:oid:2.999.5"]);
+        assert!(refusal(judge(&[relay.credentials()], &at_ward(&party("", "LAB")))).contains("; "));
     }
 }

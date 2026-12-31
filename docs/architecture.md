@@ -2852,7 +2852,7 @@ the act needs (a device's registration under `device`, recognised by a
 composer identifier of a `device_identifier_issuer` equal to
 `feeder_audit.originating_system_audit.system_id`; any other act under
 `relay`, naming the professional by an identifier of a
-`professional_identifier_issuer`, #8589) and covers the facility it names (EHDS
+`professional_identifier_issuer` and not of the type `device`, #8589) and covers the facility it names (EHDS
 Art. 13(4)). Which templates it commits is a controller rule (#5624). A `ROLE` whose grant lacks the terms its operation is checked by
 is `422` at its commit (`party_binding::grants::check_role`), the boot
 refusals the table had. The import grant of #5438 is held to its scope:

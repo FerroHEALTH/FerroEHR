@@ -74,9 +74,10 @@ Its grant is a `ROLE` it performs, `POST /demographic/role`, with the
 `performer`. Its capability grants `commit_composition` with the origin
 `relay`, the issuer of the numbers of the professionals whose acts it relays,
 the template it writes and the facility it writes at, each element
-named by its `openehr_access` code. A system that also registers
-device measurements holds a second capability with the origin `device` and
-its `device_identifier_issuer`.
+named by its `openehr_access` code. A system that also sends what no
+clinician did, such as a device measurement or a result that names nobody, holds a
+second capability with the origin `device`, its `device_identifier_issuer` and the same
+facility.
 
 <!-- policy-example: system-client-role -->
 ```json

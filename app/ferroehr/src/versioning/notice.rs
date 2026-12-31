@@ -53,9 +53,10 @@ pub enum Notice {
         /// What the validation found.
         violations: Vec<Violation>,
     },
-    /// A relayed person act stored under a `relay` grant that names no
-    /// `professional_identifier_issuer`, so nobody judged whether its identifier
-    /// is a professional's (EHDS Art. 13(4)).
+    /// A relayed person act of which nobody judged whether its identifier is a
+    /// professional's (EHDS Art. 13(4)): its `relay` grant lists no
+    /// `professional_identifier_issuer`, or the issuer numbers devices too and the
+    /// identifier has no type.
     ProfessionalNotJudged {
         /// Whether the count of the commit's answer holds it.
         counted: bool,
