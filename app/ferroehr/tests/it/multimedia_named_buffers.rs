@@ -90,5 +90,6 @@ async fn the_look_for_a_named_image_reads_one_ehr() {
         writeln!(report, "{image}: {buffers} buffers, {rows} rows").expect("a line");
         over |= buffers > CEILING || rows != expected.to_string();
     }
-    assert!(!over, "{report}");
+    eprintln!("{report}");
+    assert!(!over, "the look for an image reads past its ceiling:\n{report}");
 }
