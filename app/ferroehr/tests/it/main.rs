@@ -274,6 +274,7 @@ mod relationship_commit_parity;
 mod relocated_domain_preparation;
 mod replica_chains;
 mod report;
+mod restored_erasures;
 mod restored_store;
 mod schema_preparation_concurrency;
 mod schema_preparation_credential;
