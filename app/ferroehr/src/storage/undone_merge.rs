@@ -197,11 +197,11 @@ pub async fn leave(
 }
 
 /// Begins on `conn` to move the object `vo_id` of `ehr_id` for the merge `merge`,
-/// or takes up a move another request left half way; `None` when it is decided on
-/// otherwise, is moved, or is being moved, and when the EHR it goes to is gone.
+/// or takes up a move another request left half way.
 ///
-/// The row of that EHR is held, so an erasure of it sees the move or the move sees the
-/// erasure (#8711).
+/// It answers `None` when the object is decided on otherwise, is moved, or is being moved,
+/// and when the EHR it goes to is gone. The row of that EHR is held, so an erasure of it
+/// sees the move or the move sees the erasure (#8711).
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
