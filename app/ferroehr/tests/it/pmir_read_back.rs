@@ -29,6 +29,7 @@ use wiremock::{Mock, MockGuard, ResponseTemplate};
 
 use crate::patient_index::{NATIONAL, sorted};
 use crate::pmir_no_holder::{Known, applied, known};
+use crate::pmir_operator::read_back;
 use crate::pmir_refusals::{FEED, consumer, national, receive, trc};
 use crate::pmir_subscription::{created, subscription};
 
@@ -345,6 +346,50 @@ async fn a_patient_without_an_answer_is_named_and_a_retry_reads_everybody_again(
     read_all(&fed.svc, &fed.subscription).await;
     assert_eq!(fed.apply().await, None);
     assert_eq!(standing(&fed.svc).await.behind_since(), None);
+}
+
+/// One message names everybody without an answer, however often they are read.
+#[tokio::test]
+async fn patients_without_an_answer_stay_one_message_however_often_they_are_read() {
+    let fed = fed().await;
+    for pix in [&fed.a.pix, &fed.b.pix] {
+        Mock::given(method("GET"))
+            .and(path(format!("/fhir/Patient/{pix}")))
+            .respond_with(
+                ResponseTemplate::new(404)
+                    .insert_header("content-type", JSON)
+                    .set_body_json(json!({ "resourceType": "OperationOutcome",
+                        "issue": [{ "severity": "error", "code": "not-found" }] })),
+            )
+            .mount(&fed.registry)
+            .await;
+    }
+    let mut both = vec![fed.a.pix.clone(), fed.b.pix.clone()];
+    both.sort();
+    let one_names_both = async |when: &str| {
+        while fed.apply().await.is_some() {}
+        let listed = crate::pmir_operator::list(&fed.svc).await;
+        let named: Vec<Vec<String>> = listed.iter().map(|m| m.identities.clone()).collect();
+        assert_eq!(named, std::slice::from_ref(&both), "{when}");
+        listed[0].message_id.clone()
+    };
+    let _active = fed.stopped_and_active().await;
+    read_all(&fed.svc, &fed.subscription).await;
+    let mut waits = one_names_both("the first reading").await;
+
+    for when in ["a retry", "a second retry"] {
+        crate::pmir_operator::retry(&fed.svc, &waits)
+            .await
+            .expect("the operator retries");
+        applied(&fed.svc).await;
+        check(&fed.svc, &fed.subscription).await;
+        read_all(&fed.svc, &fed.subscription).await;
+        waits = one_names_both(when).await;
+    }
+    read_back(&fed.svc).await;
+    check(&fed.svc, &fed.subscription).await;
+    read_all(&fed.svc, &fed.subscription).await;
+    one_names_both("a reading an operator asks for").await;
 }
 
 #[tokio::test]
