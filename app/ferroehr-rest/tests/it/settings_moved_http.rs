@@ -338,7 +338,7 @@ async fn an_import_that_meets_the_first_restriction_is_judged_by_it() {
 /// over every EHR and the judgement of the objects its directory names.
 #[tokio::test]
 async fn a_query_over_every_ehr_serves_the_directories_of_those_without_settings() {
-    let (_db, _pool, app) = Box::pin(crate::access_restriction_http::app()).await;
+    let (_db, _pool, app) = Box::pin(access_restriction_http::app()).await;
     let mut documents = Vec::new();
     for subject in ["first-subject", "second-subject"] {
         let status = Some(("application/json", common::subject_status(subject)));
