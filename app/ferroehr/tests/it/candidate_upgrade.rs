@@ -20,6 +20,10 @@ const RC16: i64 = 23;
 /// Without its door the store is the one a dump of the candidate restores.
 const ADDED_SINCE: &[&[&str]] = &[
     &[
+        "ALTER TABLE clinical.restriction DROP COLUMN follows",
+        "DROP TABLE clinical.record_doubt",
+    ],
+    &[
         "ALTER TABLE clinical.ehr_deletion DROP COLUMN moves_named",
         "DROP FUNCTION clinical.moved_document_erased_head() CASCADE",
         "DROP FUNCTION clinical.moved_into(uuid[])",
