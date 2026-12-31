@@ -3,9 +3,9 @@
 
 //! A commit of the identity feed that a concurrent one stopped (#8866).
 //!
-//! A client registers a patient while the feed announces them, and both write the
-//! `PERSON` of one pseudonym. The database lets one through. The message is worked in
-//! again and finds that `PERSON`, at most [`LIMIT`] times, so one that never commits is
+//! A client and the feed can write the `PERSON` of one pseudonym at the same moment, and
+//! the database lets one through. The message is worked in again and finds that
+//! `PERSON`, at most [`LIMIT`] times, so one that never commits is
 //! refused and the feed goes on. The class of the error stays in the row. No
 //! specification governs this: our own design.
 

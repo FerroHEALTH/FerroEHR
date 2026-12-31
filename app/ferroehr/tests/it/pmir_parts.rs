@@ -11,7 +11,7 @@ use sqlx::Connection as _;
 use uuid::Uuid;
 
 use crate::ehr_index_ihe::CLINICAL;
-use crate::patient_index::NATIONAL;
+use crate::patient_index::{NATIONAL, identifier, patient};
 use crate::pmir_apart::{merges, unknown};
 use crate::pmir_doubt::{ASKED, in_question};
 use crate::pmir_no_holder::applied;
@@ -19,10 +19,12 @@ use crate::pmir_operator::{list, retry};
 use crate::pmir_person::{Patient, consumer, declared, states, versions};
 use crate::pmir_refusals::{apply, receive, refused, trc};
 use crate::pmir_registry::apply_next;
+use crate::policy_fixtures::create;
 use ferroehr::db::acquire::acquire;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::identity_feed::Refusal;
 use ferroehr::service::demographic::identity_feed::apply::Applied;
+use ferroehr::service::demographic::types::PartyKind;
 
 /// How many patients `FerroPIX` names in one message of a load at most.
 const LOAD: usize = 50;
@@ -227,6 +229,38 @@ async fn what_a_refused_part_splits_stays_closed() {
     assert_refused(&svc, &[&[&known.pix]]).await;
     assert_eq!(trc(&svc, NATIONAL, "NAT-LEFT").await, [], "still closed");
     assert_worked_in(&db, &others).await;
+}
+
+/// The commit checks keep the feed off the `PERSON` of a patient who can sign in (#8867).
+#[tokio::test]
+async fn a_patient_with_a_sign_in_stops_nobody_else_of_the_load() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let pseudonym = unknown();
+    let sign_in = identifier("https://login.example", "sub-1", "login");
+    let own = identifier(CLINICAL, &pseudonym, "PI");
+    let body = patient("Eva", &[sign_in], &[own]);
+    create(&svc, PartyKind::Person, &body)
+        .await
+        .expect("the patient commits");
+    let others = alone(LOAD - 1);
+    let eva = unknown();
+    let mut load = told(&others);
+    load.insert(20, states(&eva, &["NAT-EVA"], &[&pseudonym]));
+    receive(&svc, "load", &load).await;
+
+    turns(&svc).await;
+
+    assert_refused(&svc, &[&[&eva]]).await;
+    assert_eq!(list(&svc).await[0].reason, "commit", "by the checks");
+    assert_worked_in(&db, &others).await;
+    let keys: Vec<String> = sqlx::query_scalar(
+        "SELECT value FROM party.binding_patient_identifier WHERE issuer = 'https://login.example'",
+    )
+    .fetch_all(&db.pool())
+    .await
+    .expect("the sign-ins read");
+    assert_eq!(keys, ["sub-1"], "the sign-in stays");
 }
 
 /// Runs what the migration does with the messages an earlier release refused.
