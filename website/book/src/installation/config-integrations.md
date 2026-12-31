@@ -715,10 +715,11 @@ operator carries it out and names them:
    does a document that comes back.
 
 A move writes the latest version into the patient's record as a new composition and deletes
-the one here, both or neither. Content, composer, times and `FEEDER_AUDIT` stay as they
-were. The commit is the operator's, now. Each audit names the other version, who decided and
-why, and the access log of both records names the operator. The change feed has one creation
-and one deletion, and none for a record under a restriction.
+the one here, both or neither. Content, composer, times, `FEEDER_AUDIT` and the origin the
+version was stored with stay as they were. An image kept inline, from before there was an
+object store, goes into the store. The commit is the operator's, now. Each audit names the
+other version, who decided and why, and the access log of both records names the operator.
+The change feed has one creation and one deletion, and none for a record under a restriction.
 
 | Goes along | Stays with the deleted document |
 |---|---|
