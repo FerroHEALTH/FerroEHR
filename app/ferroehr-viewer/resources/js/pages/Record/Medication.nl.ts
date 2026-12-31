@@ -35,7 +35,7 @@ export const medication: typeof en.medication = {
     until: 'Tot {stop}',
     none: 'Het CDR gaf geen medicatieopdracht terug.',
     unnamed: 'Zonder naam',
-    source: 'Gelezen uit openEHR-EHR-INSTRUCTION.medication_order.v3, en uit elke actie die een opdracht beëindigde of onderbrak. Een gestopte opdracht houdt haar rij.',
+    source: 'Gelezen uit versie 0 tot en met 3 van openEHR-EHR-INSTRUCTION.medication_order, en uit elke actie die een opdracht beëindigde of onderbrak. Een gestopte opdracht houdt haar rij.',
 };
 
 /** The page's name in the sidebar and the breadcrumbs. */

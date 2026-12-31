@@ -105,9 +105,8 @@ pub struct Committed {
     /// Whether an `EHR_STATUS` commit moved the EHR's subject, which the EHR's
     /// access copy is revised by; `false` for every other write.
     pub subject_moved: bool,
-    /// How many codes of the version nobody could check
-    /// ([`crate::versioning::notice`]).
-    pub not_checked: usize,
+    /// What the commit's answer counts over the version's notices.
+    pub notices: crate::versioning::notice::CommitNotices,
 }
 
 /// The outcome of one CONTRIBUTION commit.

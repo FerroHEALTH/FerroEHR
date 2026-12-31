@@ -49,18 +49,22 @@ pub(crate) fn capability(operation: &str, items: &[Value]) -> Value {
 }
 
 /// The grant to commit relayed COMPOSITIONs of `template` at the facility
-/// `id` of `issuer`.
+/// `id` of `issuer`, for the professionals of [`PROFESSIONALS`].
 pub(crate) fn relays(template: &str, (issuer, id): (&str, &str)) -> Value {
     capability(
         "commit_composition",
         &[
             named("template", &text(template)),
             named("origin", &coded("relay")),
+            named("professional_identifier_issuer", &text(PROFESSIONALS)),
             json!({ "_type": "CLUSTER", "archetype_node_id": "at0031", "name": coded("facility"),
                     "items": [named("issuer", &text(issuer)), named("identifier", &text(id))] }),
         ],
     )
 }
+
+/// The issuer of the professionals' identifiers a relayed record names.
+pub(crate) const PROFESSIONALS: &str = "https://professionals.example";
 
 /// The `ARCHETYPED` of the deployment's own `archetype`, with no template.
 fn archetyped(archetype: &str) -> Value {

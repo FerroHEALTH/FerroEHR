@@ -120,7 +120,7 @@ pub(super) fn prepare(
         content_digest: r.content_digest,
         deleted: None,
         subject_moved: false,
-        not_checked: notice::not_checked(&r.notices),
+        notices: notice::CommitNotices::of(&r.notices),
     };
     Ok(Prepared {
         r,

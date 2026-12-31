@@ -33,7 +33,7 @@ export const medication = {
     until: 'Until {stop}',
     none: 'The CDR returned no medication order.',
     unnamed: 'Unnamed',
-    source: 'Read from openEHR-EHR-INSTRUCTION.medication_order.v3, and from every action that ended or halted an order. A stopped order keeps its row.',
+    source: 'Read from versions 0 to 3 of openEHR-EHR-INSTRUCTION.medication_order, and from every action that ended or halted an order. A stopped order keeps its row.',
 };
 
 /** The page's name in the sidebar and the breadcrumbs. */

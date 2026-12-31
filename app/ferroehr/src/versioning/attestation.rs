@@ -167,7 +167,7 @@ pub(crate) async fn attest(
         content_digest: None,
         deleted: None,
         subject_moved: false,
-        not_checked: 0,
+        notices: crate::versioning::notice::CommitNotices::default(),
     })
 }
 

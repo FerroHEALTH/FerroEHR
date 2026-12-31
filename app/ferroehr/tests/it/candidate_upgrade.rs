@@ -24,6 +24,11 @@ const ADDED_SINCE: &[&[&str]] = &[
         "DROP FUNCTION clinical.moved_into(uuid[])",
         "DROP FUNCTION clinical.moved_through(uuid[])",
     ],
+    // Its triggers go with the function they call, below.
+    &[
+        "ALTER TABLE clinical.withdrawal_note DROP COLUMN noted_at",
+        "ALTER TABLE clinical.withdrawal DROP COLUMN noted_at",
+    ],
     &[
         "DROP TRIGGER contribution_events_deleted ON clinical.contribution",
         "DROP FUNCTION clinical.contribution_events_deleted()",

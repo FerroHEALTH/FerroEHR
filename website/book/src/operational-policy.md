@@ -246,6 +246,7 @@ in the element's `name`:
 | `relay` | As an `origin`: the grant commits relayed records of a person's act, such as HL7 v2 |
 | `device` | As an `origin`: the grant commits a device's registrations, which no person made |
 | `device_identifier_issuer` | The issuer of a device identifier a `device` grant may name as its composer |
+| `professional_identifier_issuer` | An issuer of the identifiers of the professionals a `relay` grant may name, one element per issuer |
 | `subject_namespace` | The `EHR_STATUS.subject.external_ref.namespace` of the EHRs it touches, as a `DV_TEXT`; or the `DV_CODED_TEXT` `no_subject_namespace` of this terminology for the EHRs whose subject has no `external_ref` |
 | `no_subject_namespace` | As a `subject_namespace` value: the EHRs whose `EHR_STATUS.subject` carries no `external_ref` namespace, such as an anonymous record's `PARTY_SELF`, and no other EHR |
 | `creating_system` | On an import grant: a `creating_system_id` whose wrapped committers the import may carry |
@@ -739,12 +740,32 @@ or, with none, for the deployment's `[authz.party_binding] provider`. A `COMPOSI
   is a device's registration and needs the origin `device`. Any other
   `COMPOSITION` records a person's act, needs the origin `relay`, and names
   the professional by an identifier, in the composer or in a performer
-  participation (EHDS Art. 13(4)). The wrong origin is `403`, a person act
-  naming nobody `422`;
+  participation (EHDS Art. 13(4)). The identifier is of an issuer the grant
+  lists as a `professional_identifier_issuer`, and its type is not `device`. The
+  wrong origin is `403`, a person act naming nobody `422`;
 - covers the facility the `COMPOSITION` names, in
   `EVENT_CONTEXT.health_care_facility` or, with no context, in
   `feeder_audit.originating_system_audit.location`; otherwise `422`. The
   server never writes the facility.
+
+A system that relays what people did needs the origin `relay` with the issuers of
+their numbers. A system that also sends what no person did, such as a result that
+names no clinician, needs a second capability with the origin `device` and the issuer
+it names itself under.
+
+One issuer can number both, and then both capabilities list it. Only the type tells
+the two apart, so the identifier of a system needs the type `device`. Under an issuer
+that a grant of the client also lists as a `device_identifier_issuer`, an identifier
+without a type is stored with the notice below. Under any other listed issuer it counts
+as a professional's.
+
+A `relay` grant that an earlier release candidate stored has no
+`professional_identifier_issuer`. In this candidate it goes on: any identifier
+with an issuer counts, one of the type `device` too. Each such commit answers
+`ferroehr-notices: professional-not-judged=1` and the version keeps the notice, the
+log of each start names the `ROLE`, and the health indicator `relay_grants` reads
+`DEGRADED`. FerroEHR 6.0.0 refuses those commits with `403`
+([the step](upgrades.md)).
 
 A composer that names an `ORGANISATION` is `422`: the composer is a person.
 Which templates a client commits is a [controller rule](access-policy.md#controller-rules),
@@ -798,7 +819,8 @@ the deployment's provider when it names none (EHDS Annex II 3.2(a)).
 **Checked at commit.** A `ROLE` whose grant lacks the terms its operation is
 checked by is refused with `422`, naming the capability: a
 `commit_composition` grant without an `origin` coding `relay` or `device`, a
-`device` grant without a `device_identifier_issuer`, a `facility` `CLUSTER`
+`device` grant without a `device_identifier_issuer`, a `relay` grant without a
+`professional_identifier_issuer`, a blank issuer of either, a `facility` `CLUSTER`
 without one `issuer` and exactly one of `identifier` and `identifier_prefix`,
 and an import or export grant without a `subject_namespace`.
 
@@ -862,6 +884,7 @@ credentials at `/capabilities[id6]/credentials[id8]`, and its `time_validity` th
 | `ROLE.system_client` | Template written, named `template` | `/capabilities[id6]/credentials[id8]/items[id9]` | `DV_TEXT` |
 | `ROLE.system_client` | Facility, named `facility`: issuer, identifier, identifier prefix, named `issuer`, `identifier`, `identifier_prefix` | `/capabilities[id6]/credentials[id8]/items[id10]/items[id11]`, `[id12]`, `[id13]` | `DV_TEXT` |
 | `ROLE.system_client` | Device identifier issuer, named `device_identifier_issuer` | `/capabilities[id6]/credentials[id8]/items[id14]` | `DV_TEXT` |
+| `ROLE.system_client` | Professional identifier issuer, named `professional_identifier_issuer` | `/capabilities[id6]/credentials[id8]/items[id20]` | `DV_TEXT` |
 | `ROLE.system_client` | Not before, not after, authorisation reference | `/capabilities[id6]/credentials[id8]/items[id15]`, `[id16]`, `[id17]` | `DV_DATE_TIME`, `DV_DATE_TIME`, `DV_TEXT` |
 | `ROLE.system_client` | Origin, named `origin`: `relay` or `device` | `/capabilities[id6]/credentials[id8]/items[id18]` | `DV_CODED_TEXT` |
 | `ROLE.system_client` | Subject namespace, named `subject_namespace` | `/capabilities[id6]/credentials[id8]/items[id19]` | `DV_TEXT` |

@@ -1105,12 +1105,14 @@ guarded_handler! {
                                     `W/` weakness indicator is required since Release \
                                     1.1.0)."),
                     ("ferroehr-notices" = String,
-                     description = "OUR EXTENSION (no openEHR spec governs it): how many \
-                                    codes of the commit nobody could check, as \
-                                    `not-checked=<count>`; absent when there is none."),
+                     description = "OUR EXTENSION (no openEHR spec governs it): what the \
+                                    commit accepted and tells its client of, each kind \
+                                    with its count, such as `not-checked=2` for \
+                                    codes nobody could check; absent when there is \
+                                    none."),
                     ("Link" = String,
-                     description = "OUR EXTENSION: one link per version with such \
-                                    codes, to their list, with \
+                     description = "OUR EXTENSION: one link per version with \
+                                    notices, to their list, with \
                                     `rel=\"https://ferroehr.eu/rel/notices\"`; absent \
                                     when there is none."),
                     ("Location" = String,
@@ -1519,12 +1521,14 @@ guarded_handler! {
                                     usually taken from e.g. … VERSION.uid.value\" and \
                                     \"changes as soon as the resource changes\")."),
                     ("ferroehr-notices" = String,
-                     description = "OUR EXTENSION (no openEHR spec governs it): how many \
-                                    codes of the commit nobody could check, as \
-                                    `not-checked=<count>`; absent when there is none."),
+                     description = "OUR EXTENSION (no openEHR spec governs it): what the \
+                                    commit accepted and tells its client of, each kind \
+                                    with its count, such as `not-checked=2` for \
+                                    codes nobody could check; absent when there is \
+                                    none."),
                     ("Link" = String,
-                     description = "OUR EXTENSION: one link per version with such \
-                                    codes, to their list, with \
+                     description = "OUR EXTENSION: one link per version with \
+                                    notices, to their list, with \
                                     `rel=\"https://ferroehr.eu/rel/notices\"`; absent \
                                     when there is none."),
                     ("Location" = String,
@@ -1585,12 +1589,14 @@ guarded_handler! {
                   description = "The weak entity tag `W/\"<new version uid>\"` \
                                  (§\"ETag and Last-Modified\")."),
                  ("ferroehr-notices" = String,
-                  description = "OUR EXTENSION (no openEHR spec governs it): how many \
-                                 codes of the commit nobody could check, as \
-                                 `not-checked=<count>`; absent when there is none."),
+                  description = "OUR EXTENSION (no openEHR spec governs it): what the \
+                                 commit accepted and tells its client of, each kind \
+                                 with its count, such as `not-checked=2` for \
+                                 codes nobody could check; absent when there is \
+                                 none."),
                  ("Link" = String,
-                  description = "OUR EXTENSION: one link per version with such \
-                                 codes, to their list, with \
+                  description = "OUR EXTENSION: one link per version with \
+                                 notices, to their list, with \
                                  `rel=\"https://ferroehr.eu/rel/notices\"`; absent \
                                  when there is none."),
                  ("Location" = String,
@@ -3210,9 +3216,11 @@ guarded_handler! {
                                     Last-Modified\"). It is NOT a version uid: a \
                                     CONTRIBUTION may have minted several."),
                     ("ferroehr-notices" = String,
-                     description = "OUR EXTENSION (no openEHR spec governs it): how many \
-                                    codes of the commit nobody could check, as \
-                                    `not-checked=<count>`; absent when there is none."),
+                     description = "OUR EXTENSION (no openEHR spec governs it): what the \
+                                    commit accepted and tells its client of, each kind \
+                                    with its count, such as `not-checked=2` for \
+                                    codes nobody could check; absent when there is \
+                                    none."),
                     ("covers-nothing" = String,
                      description = "OUR EXTENSION: the directives of the EHR_ACCESS \
                                     this CONTRIBUTION commits that name a category of \
@@ -3221,8 +3229,8 @@ guarded_handler! {
                                     as `directives[0], directives[2]`; absent when \
                                     there is none."),
                     ("Link" = String,
-                     description = "OUR EXTENSION: one link per version with such \
-                                    codes, to their list, with \
+                     description = "OUR EXTENSION: one link per version with \
+                                    notices, to their list, with \
                                     `rel=\"https://ferroehr.eu/rel/notices\"`; absent \
                                     when there is none."),
                     ("Location" = String,
@@ -3508,7 +3516,12 @@ guarded_handler! {
                                           beside it, and nothing says which. An imported version can also carry `template-missing`, with the \
                                           `template_id` this server holds no operational \
                                           template for, and `template-refused`, with the \
-                                          `violations` a commit would refuse it for.",
+                                          `violations` a commit would refuse it for. \
+                                          `professional-not-judged` marks an act that a \
+                                          system relayed where nobody judged whether it \
+                                          names a professional: its grant lists no issuer \
+                                          of them, or the issuer numbers devices too and \
+                                          the identifier has no type.",
              body = super::composition_notices::Notices,
              example = json!({
                  "version_uid": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1",

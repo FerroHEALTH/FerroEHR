@@ -1,0 +1,1 @@
+- **A hold on a result can be released, and a restriction lifted, while the journal of withdrawals cannot be written.** Both were answered `503`. They are now done at once, and their line in the journal follows (#8664).
