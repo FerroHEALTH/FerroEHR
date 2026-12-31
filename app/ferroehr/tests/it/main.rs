@@ -276,6 +276,7 @@ mod replica_chains;
 mod report;
 mod restored_erasures;
 mod restored_store;
+mod restricted_erasures;
 mod schema_preparation_concurrency;
 mod schema_preparation_credential;
 mod scim_users;

@@ -42,18 +42,18 @@ use crate::withdrawals::Place;
 const THEIRS: &str = "Written For The Other";
 
 /// A server over `db` without an identity feed, as the one that replays.
-fn plain(db: &testkit::TestDb) -> FerroEhrService {
+pub(crate) fn plain(db: &testkit::TestDb) -> FerroEhrService {
     FerroEhrService::new(&DomainPools::from_shared(&db.pool()))
         .with_ehr_index(EhrIndexProvider::Local)
 }
 
 /// Copies what the lost server did last to the journal in `place`.
-async fn journalled(db: &testkit::TestDb, place: &Place, name: &'static str) {
+pub(crate) async fn journalled(db: &testkit::TestDb, place: &Place, name: &'static str) {
     let pool = pool_of(db, name);
     opened(&pool, place, name).copy().await.expect("copied");
 }
 
-fn pool_of(db: &testkit::TestDb, name: &str) -> PgPool {
+pub(crate) fn pool_of(db: &testkit::TestDb, name: &str) -> PgPool {
     let pools = DomainPools::from_shared(&db.pool());
     if name == "party" {
         pools.party
@@ -63,7 +63,11 @@ fn pool_of(db: &testkit::TestDb, name: &str) -> PgPool {
 }
 
 /// Replays the journal of `name` on the backup `db`; how each act stands then.
-async fn restored(db: &testkit::TestDb, place: &Place, name: &'static str) -> Vec<Standing> {
+pub(crate) async fn restored(
+    db: &testkit::TestDb,
+    place: &Place,
+    name: &'static str,
+) -> Vec<Standing> {
     let stores: [Store; 1] = [opened(&pool_of(db, name), place, name)];
     let standing = stores[0].standing().await.expect("the two compare");
     assert!(
