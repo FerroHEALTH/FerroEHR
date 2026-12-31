@@ -10,14 +10,20 @@
 //! number is invented.
 
 use ferroehr::party_binding::grants::live::relays::{RelayGrantsHealth, UnlistedRelay};
+use ferroehr::service::FerroEhrService;
+use ferroehr::service::demographic::types::PartyKind;
 use ferroehr::service::query::request::AqlQueryRequest;
+use ferroehr::service::version_update::WriteRequest;
 use ferroehr::versioning::notice::Notice;
 use ferrohealth_health::registry::HealthIndicator as _;
 use serde_json::{Value, json};
 
 use crate::committer_binding::service;
+use crate::fixtures::{if_match, object};
 use crate::system_callers::{commit, example, granted, party, unprocessable, vital_signs};
-use crate::system_grants::{PROFESSIONALS, system};
+use crate::system_grants::{
+    DEVICES, PROFESSIONALS, create, role_of, system, system_client, writes,
+};
 
 /// The issuer under which a sender names itself.
 const SENDERS: &str = "urn:example:devices";
@@ -25,13 +31,59 @@ const SENDERS: &str = "urn:example:devices";
 /// The page that gives an operator the query for the issuers.
 const UPGRADES: &str = include_str!("../../../../website/book/src/upgrades.md");
 
-/// The queries the page marks as `relay-issuers`.
-fn issuer_queries() -> Vec<&'static str> {
+/// The queries the page marks as `marker`.
+fn queries(marker: &str) -> Vec<&'static str> {
     UPGRADES
-        .split("<!-- relay-issuers -->")
+        .split(&format!("<!-- {marker} -->"))
         .skip(1)
         .filter_map(|rest| rest.split("```").nth(1)?.trim().strip_prefix("text"))
         .collect()
+}
+
+/// The rows `svc` answers `aql` with.
+async fn rows(svc: &FerroEhrService, aql: &str) -> Vec<Value> {
+    assert!(aql.contains("'lab-relay'"), "{aql}");
+    let answer = svc
+        .execute_aql(aql, None, &AqlQueryRequest::default())
+        .await
+        .unwrap_or_else(|e| panic!("{aql}: {e:?}"))
+        .result_set
+        .to_value()
+        .expect("a result set");
+    answer["rows"].as_array().expect("the rows").clone()
+}
+
+/// Takes the list out of the stored relay grant, as a release before it stored
+/// one; the `ROLE` that holds the grant.
+async fn without_list(db: &testkit::TestDb) -> uuid::Uuid {
+    sqlx::query_scalar(
+        "UPDATE party.binding_capability SET credentials = jsonb_set(credentials, '{items}', \
+             (SELECT jsonb_agg(i) FROM jsonb_array_elements(credentials->'items') AS i \
+              WHERE i->'name'->'defining_code'->>'code_string' \
+                    IS DISTINCT FROM 'professional_identifier_issuer')) \
+         WHERE operation = 'commit_composition' \
+             AND credentials::text LIKE '%professional_identifier_issuer%' RETURNING role_id",
+    )
+    .fetch_one(&db.pool())
+    .await
+    .expect("one grant")
+}
+
+/// `act` with the type `kind` on the identifier of its composer.
+fn typed(mut act: Value, kind: &str) -> Value {
+    act["composer"]["identifiers"][0]["type"] = json!(kind);
+    act
+}
+
+/// The act of the system `LAB` that names no clinician, as FerroBRIDGE writes one.
+fn of_the_system(example: &Value) -> Value {
+    let mut act = typed(
+        vital_signs(example, party("LAB", DEVICES, "LAB"), "ward-7"),
+        "device",
+    );
+    act["feeder_audit"] = json!({ "_type": "FEEDER_AUDIT",
+        "originating_system_audit": { "_type": "FEEDER_AUDIT_DETAILS", "system_id": "LAB" } });
+    act
 }
 
 #[tokio::test]
@@ -49,6 +101,14 @@ async fn a_sender_is_no_professional_under_a_relay_grant_alone() {
             .expect("the versions")
     };
     let before = stored().await;
+    unprocessable(
+        commit(&svc, ehr, Some(&lab), &act).await,
+        "COMPOSITION.composer",
+    );
+    assert_eq!(stored().await, before, "nothing is stored");
+    // The type tells, also where the grant lists the issuer.
+    act["composer"] = party("LAB", PROFESSIONALS, "LAB");
+    act["composer"]["identifiers"][0]["type"] = json!("device");
     unprocessable(
         commit(&svc, ehr, Some(&lab), &act).await,
         "COMPOSITION.composer",
@@ -73,17 +133,7 @@ async fn a_grant_from_before_the_list_goes_on_and_says_so() {
     assert_eq!(svc.grants().unlisted_relays(jiff::Timestamp::now()), []);
     assert!(!format!("{:?}", health.check().await).contains("relay grants that list"));
 
-    // The grant as a release before the list stored it.
-    let role: uuid::Uuid = sqlx::query_scalar(
-        "UPDATE party.binding_capability SET credentials = jsonb_set(credentials, '{items}', \
-             (SELECT jsonb_agg(i) FROM jsonb_array_elements(credentials->'items') AS i \
-              WHERE i->'name'->'defining_code'->>'code_string' \
-                    IS DISTINCT FROM 'professional_identifier_issuer')) \
-         WHERE operation = 'commit_composition' RETURNING role_id",
-    )
-    .fetch_one(&db.pool())
-    .await
-    .expect("one grant");
+    let role = without_list(&db).await;
     // A server that starts on that store.
     let svc = crate::fixtures::service_on(&db);
     let lab = system(&svc, "lab").await;
@@ -125,6 +175,7 @@ async fn the_page_finds_the_issuers_a_relay_stored() {
     let composed = vital_signs(&example, party("Dr A", PROFESSIONALS, "hp-1"), "ward-7");
     let mut performed = composed.clone();
     performed["composer"] = party("LAB", SENDERS, "LAB");
+    let mut performed = typed(performed, "device");
     performed["context"]["participations"] = json!([{ "_type": "PARTICIPATION",
         "function": { "_type": "DV_TEXT", "value": "performer" },
         "performer": party("Dr B", PROFESSIONALS, "hp-2") }]);
@@ -133,32 +184,147 @@ async fn the_page_finds_the_issuers_a_relay_stored() {
             .await
             .expect("a relayed act");
     }
-    let queries = issuer_queries();
     let mut found = Vec::new();
-    for aql in &queries {
-        assert!(aql.contains("'lab-relay'"), "{aql}");
-        let answer = svc
-            .execute_aql(aql, None, &AqlQueryRequest::default())
-            .await
-            .unwrap_or_else(|e| panic!("{aql}: {e:?}"))
-            .result_set
-            .to_value()
-            .expect("a result set");
-        let mut rows: Vec<String> = answer["rows"]
-            .as_array()
-            .expect("the rows")
-            .iter()
-            .filter_map(|row| row.get(0).and_then(Value::as_str))
-            .map(str::to_owned)
-            .collect();
-        rows.sort();
+    for aql in queries("relay-issuers") {
+        let mut rows = rows(&svc, aql).await;
+        rows.sort_by_key(ToString::to_string);
         found.push(rows);
     }
     assert_eq!(
         found,
         [
-            vec![SENDERS.to_owned(), PROFESSIONALS.to_owned()],
-            vec![PROFESSIONALS.to_owned()]
+            vec![json!([SENDERS, "device"]), json!([PROFESSIONALS, null])],
+            vec![json!([PROFESSIONALS, null])]
         ]
+    );
+}
+
+/// The steps of the page, in its order: the origin `device` before the upgrade,
+/// and the list after the first start.
+#[tokio::test]
+async fn the_steps_of_the_page_lose_no_act() {
+    let (db, svc, ehr) = service().await;
+    let (example, template) = example(&svc).await;
+    let clinicians = typed(
+        vital_signs(&example, party("Dr A", PROFESSIONALS, "hp-1"), "ward-7"),
+        "practitioner",
+    );
+    let systems = of_the_system(&example);
+    // A relay grant as a site has it, with no word of a device.
+    let mut relay = writes(&template, &["relay"]);
+    relay["credentials"]["items"]
+        .as_array_mut()
+        .expect("the terms")
+        .retain(|item| {
+            item.pointer("/name/defining_code/code_string")
+                != Some(&json!("device_identifier_issuer"))
+        });
+    let device = writes(&template, &["device"]);
+    let agent = system_client(&svc, "lab-relay", true, &[]).await;
+    let (role, uid) = create(
+        &svc,
+        PartyKind::Role,
+        &role_of(agent, std::slice::from_ref(&relay)),
+    )
+    .await;
+    without_list(&db).await;
+
+    // Without the first step the act of the system is refused from the first start.
+    let started = crate::fixtures::service_on(&db);
+    let lab = system(&started, "lab-relay").await;
+    unprocessable(
+        commit(&started, ehr, Some(&lab), &systems).await,
+        "COMPOSITION.composer",
+    );
+
+    let put = async |uid: &str, capabilities: &[Value]| {
+        let mut write = WriteRequest::new(crate::typed_body::typed(&role_of(agent, capabilities)));
+        write.lifecycle_state = Some("532".to_owned());
+        write.preceding = Some(uid.parse().expect("an OBJECT_VERSION_ID"));
+        let stored = Box::pin(svc.party_update(
+            PartyKind::Role,
+            object(role.to_string()),
+            if_match(uid),
+            write,
+        ))
+        .await
+        .expect("the ROLE commits");
+        stored.meta.as_ref().expect("a version").uid.clone()
+    };
+    // The first step, taken before the upgrade: the relay grant has no list yet.
+    let uid = put(&uid, &[relay.clone(), device.clone()]).await;
+    without_list(&db).await;
+    let started = crate::fixtures::service_on(&db);
+    let lab = system(&started, "lab-relay").await;
+    for (act, notices) in [(&systems, 0), (&clinicians, 1)] {
+        let committed = commit(&started, ehr, Some(&lab), act)
+            .await
+            .expect("nothing is lost at the first start");
+        assert_eq!(committed.notices.professional_not_judged, notices);
+    }
+
+    // The last step, after it.
+    put(&uid, &[relay, device]).await;
+    let started = crate::fixtures::service_on(&db);
+    assert_eq!(started.grants().unlisted_relays(jiff::Timestamp::now()), []);
+    let lab = system(&started, "lab-relay").await;
+    for act in [&systems, &clinicians] {
+        let committed = commit(&started, ehr, Some(&lab), act)
+            .await
+            .expect("nothing is lost after the list");
+        assert_eq!(committed.notices.professional_not_judged, 0);
+    }
+}
+
+#[tokio::test]
+async fn the_page_finds_what_stands_under_a_system() {
+    let (_db, svc, ehr) = service().await;
+    let (example, template) = example(&svc).await;
+    let lab = granted(&svc, "lab-relay", &template, &["device", "relay"]).await;
+    let clinicians = vital_signs(&example, party("Dr A", PROFESSIONALS, "hp-1"), "ward-7");
+    commit(&svc, ehr, Some(&lab), &clinicians)
+        .await
+        .expect("a clinician's act");
+    let systems = commit(&svc, ehr, Some(&lab), &of_the_system(&example))
+        .await
+        .expect("an act of the system");
+    let mut found = Vec::new();
+    for aql in queries("relay-devices") {
+        found.extend(rows(&svc, aql).await);
+    }
+    let [row] = found.as_slice() else {
+        panic!("one document: {found:?}");
+    };
+    assert_eq!(row[0], json!(ehr.to_string()));
+    assert_eq!(row[1], json!(systems.version_uid()));
+    assert!(row[2].is_string(), "when it was stored: {row}");
+}
+
+/// One issuer can number people and devices; without a type nothing tells them
+/// apart, so the version says that nobody judged it.
+#[tokio::test]
+async fn an_issuer_of_both_names_a_professional_by_the_type() {
+    let (_db, svc, ehr) = service().await;
+    let (example, template) = example(&svc).await;
+    let mut both = writes(&template, &["device", "relay"]);
+    both["credentials"]["items"]
+        .as_array_mut()
+        .expect("the terms")
+        .push(crate::system_grants::named(
+            "professional_identifier_issuer",
+            &crate::system_grants::text(DEVICES),
+        ));
+    system_client(&svc, "lab", true, &[both]).await;
+    let lab = system(&svc, "lab").await;
+    let act = vital_signs(&example, party("One", DEVICES, "one"), "ward-7");
+    for (act, notices) in [(typed(act.clone(), "practitioner"), 0), (act.clone(), 1)] {
+        let committed = commit(&svc, ehr, Some(&lab), &act)
+            .await
+            .expect("an act of a professional");
+        assert_eq!(committed.notices.professional_not_judged, notices);
+    }
+    unprocessable(
+        commit(&svc, ehr, Some(&lab), &typed(act, "device")).await,
+        "COMPOSITION.composer",
     );
 }

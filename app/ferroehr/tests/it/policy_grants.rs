@@ -589,9 +589,16 @@ async fn a_grant_without_the_terms_of_its_operation_is_refused_at_commit() {
             vec![
                 origin("relay"),
                 people.clone(),
-                named("device_identifier_issuer", &text("urn:oid:2.999.5")),
+                named("professional_identifier_issuer", &text(" ")),
             ],
-            "names one issuer as a device_identifier_issuer and as a",
+            "has a blank professional_identifier_issuer",
+        ),
+        (
+            vec![
+                origin("device"),
+                named("device_identifier_issuer", &text("")),
+            ],
+            "has a blank professional_identifier_issuer or device_identifier_issuer",
         ),
         (
             vec![
@@ -653,6 +660,8 @@ async fn a_grant_without_the_terms_of_its_operation_is_refused_at_commit() {
             origin("relay"),
             origin("device"),
             named("professional_identifier_issuer", &text("urn:oid:2.999.5")),
+            // One issuer can number people and devices.
+            named("device_identifier_issuer", &text("urn:oid:2.999.5")),
             named("device_identifier_issuer", &text("urn:oid:2.999.9")),
             facility(vec![issuer, named("identifier_prefix", &text("ward-"))]),
         ],

@@ -122,7 +122,7 @@ pub(crate) fn writes(template: &str, origins: &[&str]) -> Value {
 
 /// Creates `body` as a party of `kind`, as the server; its container and
 /// version uid.
-async fn create(svc: &FerroEhrService, kind: PartyKind, body: &Value) -> (VoId, String) {
+pub(crate) async fn create(svc: &FerroEhrService, kind: PartyKind, body: &Value) -> (VoId, String) {
     let mut write = WriteRequest::new(crate::typed_body::typed(body));
     write.lifecycle_state = Some("532".to_owned());
     let created = Box::pin(svc.party_create(kind, write))
@@ -186,18 +186,22 @@ pub(crate) async fn system_client(
         .await
         .expect("the AGENT acts for the provider");
     }
+    if !capabilities.is_empty() {
+        create(svc, PartyKind::Role, &role_of(vo, capabilities)).await;
+    }
+    vo
+}
+
+/// The `ROLE` the `AGENT` `vo` performs, holding `capabilities`.
+pub(crate) fn role_of(vo: VoId, capabilities: &[Value]) -> Value {
     let archetype = "openEHR-DEMOGRAPHIC-ROLE.integration.v1";
-    let role = json!({
+    json!({
         "_type": "ROLE", "archetype_node_id": archetype,
         "archetype_details": archetyped(archetype), "name": text("Integration"),
         "identities": identities("integration"),
         "performer": reference("AGENT", vo),
         "capabilities": capabilities
-    });
-    if !capabilities.is_empty() {
-        create(svc, PartyKind::Role, &role).await;
-    }
-    vo
+    })
 }
 
 /// A system caller: the identity of its token and the capabilities its
