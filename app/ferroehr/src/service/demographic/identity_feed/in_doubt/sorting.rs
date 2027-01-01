@@ -27,6 +27,7 @@ use super::super::undone::{Decided, Written};
 use super::ToDo;
 use super::asked::{Asked, listed, what_to_do};
 use super::decision::{Decision, Said, Taken};
+use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
 use crate::origins::DirectOrigin;
@@ -259,7 +260,7 @@ impl FerroEhrService {
         let objects: BTreeSet<Uuid> = objects.iter().copied().collect();
         let question = self.question_about(ehr_id).await?.id;
         // Held until the last document is back, so nobody ends the doubt beside it.
-        let mut conn = self.recorded_conn(&self.demographic_pool).await?;
+        let mut conn = acquire(&self.demographic_pool).await?;
         let mut alone = conn.begin().await.map_err(StorageError::from)?;
         decides_alone(&mut alone, question).await?;
         let asked = self.asked_about(ehr_id, Some(&objects)).await?;
