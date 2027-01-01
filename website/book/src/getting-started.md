@@ -96,10 +96,14 @@ three demo logins, each with the password `ferroehr`:
 
 The dataset holds:
 
-- **24 EHRs**, each with a mixed record and its own patient. The sandbox
+- **25 EHRs**, each with its own patient. Patients 01 to 24 have an invented
+  record that fits together: vital signs over some months, problems, allergies,
+  medicines with a dose and a route, laboratory reports and letters. Patient 25,
+  "Template Examples (generated values)", holds the generated example of every
+  template. The sandbox
   resolves patients through FerroPIX, the FerroHEALTH patient identity
   source, as the compose quickstart does: the patients are
-  `sandbox-patient-01` … `-24` in the synthetic hospital domain
+  `sandbox-patient-01` … `-25` in the synthetic hospital domain
   `urn:oid:2.999.1.1`, and each `EHR_STATUS` names its patient by the
   pseudonym FerroPIX minted in the clinical domain `urn:oid:2.999.7.1`.
   `POST /query/cohort` with `subjects` named in the hospital domain finds
@@ -153,7 +157,7 @@ The dataset holds:
   person, and retention periods, two of whose EHRs are past their period,
   with a whole-record hold and an object hold.
 - **Logs**: an access-log entry for every request the seed made, across all
-  24 EHRs, the system records ITI-81 reads, and the access log's sealed
+  25 EHRs, the system records ITI-81 reads, and the access log's sealed
   windows.
 - A **FOLDER directory** in every EHR whose items reference real compositions.
 - **6 stored AQL queries** under `eu.ferroehr.sandbox`, all of which return

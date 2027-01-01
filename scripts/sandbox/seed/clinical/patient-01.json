@@ -1,0 +1,290 @@
+{
+  "kept": {
+    "day": -21,
+    "time": "10:20",
+    "by": "Alice Bloom"
+  },
+  "problems": [
+    {
+      "name": "Essential hypertension",
+      "onset": "2023-10-16",
+      "severity": "Moderate"
+    },
+    {
+      "name": "Paroxysmal supraventricular tachycardia",
+      "onset": "2025-11-03",
+      "severity": "Mild"
+    },
+    {
+      "name": "Iron deficiency anaemia",
+      "onset": "2021-02-08",
+      "severity": "Mild",
+      "resolved": "2021-09-20"
+    }
+  ],
+  "allergy": {
+    "substance": "Penicillin",
+    "reaction": "Itching rash",
+    "severity": "Moderate",
+    "status": "Confirmed",
+    "criticality": "Low"
+  },
+  "medicines": [
+    {
+      "name": "Metoprolol succinate 50 mg prolonged-release tablet",
+      "dose": "1 tablet once daily in the morning",
+      "route": "Oral",
+      "for": "Paroxysmal supraventricular tachycardia",
+      "since": -246
+    },
+    {
+      "name": "Lisinopril 10 mg tablet",
+      "dose": "1 tablet once daily",
+      "route": "Oral",
+      "for": "Essential hypertension",
+      "since": "2023-11-06"
+    }
+  ],
+  "result": {
+    "test": "Creatinine",
+    "value": 68,
+    "units": "umol/L",
+    "low": 45,
+    "high": 90,
+    "day": -24
+  },
+  "vital_signs": [
+    {
+      "day": -270,
+      "time": "08:40",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 158,
+      "diastolic": 98,
+      "pulse": 92,
+      "temperature": 36.7,
+      "respiration": 16,
+      "oxygen": 98,
+      "weight": 74.2,
+      "height": 169
+    },
+    {
+      "day": -252,
+      "time": "14:40",
+      "by": "Alice Bloom",
+      "setting": "primary medical care",
+      "systolic": 158,
+      "diastolic": 97,
+      "pulse": 90,
+      "temperature": 36.7,
+      "respiration": 16,
+      "oxygen": 98,
+      "weight": 74.1
+    },
+    {
+      "day": -246,
+      "time": "13:30",
+      "by": "Chen Wei",
+      "setting": "secondary medical care",
+      "systolic": 154,
+      "diastolic": 96,
+      "pulse": 96,
+      "temperature": 36.7,
+      "respiration": 16,
+      "oxygen": 98
+    },
+    {
+      "day": -242,
+      "time": "08:55",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 152,
+      "diastolic": 95,
+      "pulse": 84,
+      "temperature": 36.6,
+      "respiration": 15,
+      "oxygen": 98,
+      "weight": 74
+    },
+    {
+      "day": -214,
+      "time": "09:05",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 147,
+      "diastolic": 92,
+      "pulse": 78,
+      "temperature": 36.8,
+      "respiration": 16,
+      "oxygen": 99,
+      "weight": 73.6
+    },
+    {
+      "day": -186,
+      "time": "08:35",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 143,
+      "diastolic": 90,
+      "pulse": 74,
+      "temperature": 36.5,
+      "respiration": 14,
+      "oxygen": 98,
+      "weight": 73.1
+    },
+    {
+      "day": -158,
+      "time": "08:50",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 140,
+      "diastolic": 88,
+      "pulse": 72,
+      "temperature": 36.6,
+      "respiration": 15,
+      "oxygen": 98,
+      "weight": 72.8
+    },
+    {
+      "day": -130,
+      "time": "09:10",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 138,
+      "diastolic": 87,
+      "pulse": 70,
+      "temperature": 36.9,
+      "respiration": 16,
+      "oxygen": 97,
+      "weight": 72.3
+    },
+    {
+      "day": -102,
+      "time": "08:45",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 136,
+      "diastolic": 84,
+      "pulse": 71,
+      "temperature": 36.6,
+      "respiration": 14,
+      "oxygen": 98,
+      "weight": 72
+    },
+    {
+      "day": -74,
+      "time": "08:40",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 133,
+      "diastolic": 84,
+      "pulse": 69,
+      "temperature": 36.7,
+      "respiration": 15,
+      "oxygen": 99,
+      "weight": 71.7
+    },
+    {
+      "day": -46,
+      "time": "09:00",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 131,
+      "diastolic": 82,
+      "pulse": 68,
+      "temperature": 36.5,
+      "respiration": 14,
+      "oxygen": 98,
+      "weight": 71.4
+    },
+    {
+      "day": -21,
+      "time": "08:50",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 128,
+      "diastolic": 80,
+      "pulse": 66,
+      "temperature": 36.6,
+      "respiration": 14,
+      "oxygen": 98,
+      "weight": 71.2
+    },
+    {
+      "day": -9,
+      "time": "14:10",
+      "by": "Chen Wei",
+      "setting": "secondary medical care",
+      "systolic": 129,
+      "diastolic": 81,
+      "pulse": 67,
+      "temperature": 36.7,
+      "respiration": 14,
+      "oxygen": 98,
+      "weight": 71.1
+    },
+    {
+      "day": -3,
+      "time": "10:30",
+      "by": "Alice Bloom",
+      "setting": "primary medical care",
+      "systolic": 127,
+      "diastolic": 79,
+      "pulse": 66,
+      "temperature": 36.6,
+      "respiration": 14,
+      "oxygen": 98,
+      "weight": 71
+    }
+  ],
+  "laboratory": [
+    {
+      "day": -2,
+      "time": "07:45",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 24,
+        "AST": 22,
+        "GGT": 27,
+        "ALP": 71,
+        "TBIL": 9,
+        "ALB": 43
+      }
+    },
+    {
+      "day": -98,
+      "time": "07:50",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 29,
+        "AST": 25,
+        "GGT": 31,
+        "ALP": 74,
+        "TBIL": 10,
+        "ALB": 42
+      }
+    },
+    {
+      "day": -248,
+      "time": "07:40",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 33,
+        "AST": 28,
+        "GGT": 36,
+        "ALP": 76,
+        "TBIL": 8,
+        "ALB": 42
+      }
+    }
+  ],
+  "letters": [
+    {
+      "day": -252,
+      "time": "15:05",
+      "by": "Alice Bloom",
+      "title": "Referral letter to cardiology",
+      "text": "Please see this woman with attacks of fast, regular palpitations lasting up to twenty minutes, without fainting. She is treated for hypertension with lisinopril 10 mg once daily; her blood pressure was 158/98 mmHg at the last visit. She has a penicillin allergy (rash). Is there a supraventricular tachycardia, and do you advise a beta blocker?"
+    }
+  ]
+}
