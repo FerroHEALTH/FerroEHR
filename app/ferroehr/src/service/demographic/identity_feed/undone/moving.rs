@@ -37,7 +37,9 @@ use crate::service::version_update::{WriteRequest, change_type_coded, plain_text
 use crate::storage::error::StorageError;
 use crate::storage::left_behind::stays_behind;
 use crate::storage::record_doubt::carry_retention_hold;
-use crate::storage::undone_merge::{Move, begin_move, described_version, keep_move, release_move};
+use crate::storage::undone_merge::{
+    Move, begin_move, described_version, keep_move, release_move, take_back_move,
+};
 use crate::system_log::event::EventActionCode;
 use crate::versioning::Kind;
 use crate::versioning::audit::change_type;
@@ -297,9 +299,14 @@ impl FerroEhrService {
                 document.object
             )));
         };
-        let carried = self.carry_out(merge, document, begun).await;
+        let carried = self.carry_out(merge, document, &begun).await;
         if carried.is_err() {
+            let made = described_version(&self.pool, begun.to_ehr_id, &description_of_copy(&begun))
+                .await?;
             let mut conn = acquire(&self.pool).await?;
+            if made.is_none() {
+                take_back_move(&mut conn, (merge, document.object)).await?;
+            }
             release_move(&mut conn, (merge, document.object)).await?;
         }
         carried
@@ -310,11 +317,11 @@ impl FerroEhrService {
         &self,
         merge: Uuid,
         document: &Checked,
-        begun: Move,
+        begun: &Move,
     ) -> Result<(), ServiceError> {
         let copied = match begun.to.clone() {
             Some(copied) => copied,
-            None => self.copy(merge, document, &begun).await?,
+            None => self.copy(merge, document, begun).await?,
         };
         let deleted = format!("{MOVED_TO}{copied}.");
         if described_version(&self.pool, document.from, &deleted)
@@ -364,7 +371,7 @@ impl FerroEhrService {
         begun: &Move,
     ) -> Result<String, ServiceError> {
         let (from, to, object) = (document.from, begun.to_ehr_id, document.object);
-        let described = format!("Moved after an undone merge from {}.", begun.from);
+        let described = description_of_copy(begun);
         // A move that stopped may have deleted the document already.
         let (made, leaving) = match described_version(&self.pool, to, &described).await? {
             Some(made) => (Some(made), None),
@@ -487,6 +494,11 @@ impl FerroEhrService {
             additional_properties: BTreeMap::new(),
         })
     }
+}
+
+/// What the commit audit of the copy `begun` makes begins with, which finds it again.
+fn description_of_copy(begun: &Move) -> String {
+    format!("Moved after an undone merge from {}.", begun.from)
 }
 
 /// The refusal of a move whose target was erased while it was under way (#8711).

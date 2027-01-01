@@ -127,7 +127,12 @@ impl FerroEhrService {
                 policy.hours()
             )));
         }
-        let copied = marked(&mut tx, vo_id, DocumentMark::AccessDelay).await?;
+        let copied = marked(
+            &mut tx,
+            vo_id,
+            DocumentMark::AccessDelay(Some(policy.hours())),
+        )
+        .await?;
         let records = self.hold_entries(EventActionCode::Create, (ehr_id, vo_id), copied.as_ref());
         self.commit_act_recorded(tx, records).await?;
         Ok(copied)
@@ -178,7 +183,10 @@ impl FerroEhrService {
             .await
             .map_err(ServiceError::Storage)?;
         let copied = match row.released_at {
-            None => marked(&mut tx, row.vo_id, DocumentMark::AccessDelay).await?,
+            None => {
+                let hours = self.access_delay_policy().map(|policy| policy.hours());
+                marked(&mut tx, row.vo_id, DocumentMark::AccessDelay(hours)).await?
+            }
             Some(_) => None,
         };
         let action = if row.released_at.is_some() {

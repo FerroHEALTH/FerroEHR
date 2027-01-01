@@ -27,8 +27,9 @@ pub enum DocumentMark {
     Restriction,
     /// A hold from disposal (EPDV Art. 10).
     RetentionHold,
-    /// A professional's hold on the patient's own access (EHDS Art. 3(3)).
-    AccessDelay,
+    /// A professional's hold on the patient's own access (EHDS Art. 3(3)), and the hours the
+    /// register lets one last; `None` where it is off.
+    AccessDelay(Option<i32>),
 }
 
 impl DocumentMark {
@@ -37,7 +38,7 @@ impl DocumentMark {
         match self {
             Self::Restriction => "restriction",
             Self::RetentionHold => "retention-hold",
-            Self::AccessDelay => "access-delay",
+            Self::AccessDelay(_) => "access-delay",
         }
     }
 }
@@ -100,8 +101,9 @@ async fn copy_of(tx: &mut PgConnection, vo_id: VoId) -> Result<Option<Copied>, S
 ///
 /// It answers where the copy is, and `None` for a document that was not moved. A `mark` on
 /// the copy itself ends what was noted for the documents it was before. A hold on the
-/// patient's own access is placed on the copy here, until the same time: it closes nothing
-/// to care, and once the patient has read the copy nobody can undo that.
+/// patient's own access is placed on the copy here, until the same time or the copy's own
+/// limit, unless it was explained there: it closes nothing to care, and once the patient has
+/// read the copy nobody can undo that.
 ///
 /// The mark is written first: it waits for a move under way, which this read then sees.
 ///
@@ -134,8 +136,8 @@ pub async fn marked(
         .await?;
         return Ok(None);
     };
-    if mark == DocumentMark::AccessDelay {
-        let until = hold_alike(&mut *tx, vo_id, (copied.ehr_id, copied.vo_id)).await?;
+    if let DocumentMark::AccessDelay(hours) = mark {
+        let until = hold_alike(&mut *tx, vo_id, (copied.ehr_id, copied.vo_id), hours).await?;
         if until.is_some() {
             sqlx::query(
                 "UPDATE undone_merge_decision SET copy_held_until = $2 \

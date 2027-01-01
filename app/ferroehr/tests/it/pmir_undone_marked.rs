@@ -22,7 +22,7 @@ use crate::pmir_doubt_marked::{MARKS, delays, sets};
 use crate::pmir_no_holder::{Known, announced};
 use crate::pmir_operator::operator;
 use crate::pmir_refusals::consumer;
-use crate::pmir_undone::{document, merge, relocate, review, undo, write};
+use crate::pmir_undone::{document, merge, relocate, review, revise, undo, write};
 
 /// The lock a move waits for before it keeps where the copy is.
 const STOPS: i64 = 8907;
@@ -169,6 +169,31 @@ async fn a_document_a_professional_holds_back_is_not_moved() {
     relocate(&svc, &review(&svc).await, &[object], false)
         .await
         .expect("it goes once it is released");
+    assert_eq!(documents_in(&db, a.ehr).await, 1, "one copy");
+}
+
+#[tokio::test]
+async fn a_document_corrected_since_its_move_was_refused_is_moved_as_it_is() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db, true).await;
+    delays(&svc).await;
+    let ([a, b], object, open) = misplaced(&svc).await;
+    sets(&svc, "access-delay", (b.ehr, object)).await;
+    let refused = relocate(&svc, &open, &[object], false).await;
+    assert!(refused.is_err(), "a professional holds it back");
+    let listed = review(&svc).await;
+    let undecided = listed.documents[0].decided.as_ref();
+    assert!(undecided.is_none(), "nothing was moved: {undecided:?}");
+
+    let latest = listed.documents[0].version_uid.clone();
+    revise(&svc, b.ehr, &latest).await;
+    svc.release_person_access(b.ehr, VoId(object))
+        .await
+        .expect("it is explained");
+
+    relocate(&svc, &review(&svc).await, &[object], false)
+        .await
+        .expect("the corrected one goes");
     assert_eq!(documents_in(&db, a.ehr).await, 1, "one copy");
 }
 

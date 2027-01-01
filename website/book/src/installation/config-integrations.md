@@ -841,8 +841,12 @@ hold has ended or is released. A hold by category is no obstacle, since the copy
 
 **A restriction or a retention hold set after the move does not reach the copy.** It stays on
 the document here, for its earlier versions. A hold on the patient's own access is placed on the
-copy as well, until the same time, since a patient who has read a result cannot unread it; the
-register there says that it came with the move. Whoever sets a restriction, a retention hold or a
+copy as well, until the same time and never past the copy's own limit, since a patient who has
+read a result cannot unread it; the register there says that it came with the move. A copy that a
+professional has released since is not held again. A release here leaves the copy held, since
+explaining the document to one patient explains nothing to the other: whoever explains it there
+releases it with `POST {ext}/admin/access-delay/release` and the `ehr_id` and `vo_id` of the copy
+([the admin APIs](../operations-admin-apis.md)). Whoever sets a restriction, a retention hold or a
 hold on the patient's own access on a document that was moved is told `document-moved` in the
 header `ferroehr-notices` of the `204`, also when they had to wait for the move. With
 `document-moved=<version_uid>` it names the copy, for a caller whose role, scopes and access
@@ -872,7 +876,8 @@ who decided it, when and why.
 
 `undone-merges` and `undone-merge` say the same of the documents moved there, and the decision
 `dismiss` takes `objects`, `marks` and `reason`. Such a move takes a retention hold along and
-refuses a document that a professional holds back.
+refuses a document that a professional holds back; that document stays undecided, so it can be
+corrected, and moved once the hold has ended or is released.
 
 Tell the restricted patient which document was moved and that their restriction stands
 (GDPR Art. 18(2)), and tell whoever had received the document from the wrong record

@@ -347,6 +347,54 @@ async fn a_hold_of_a_professional_is_on_the_copy_at_once_and_ends_with_it() {
 
 /// Somebody sets a mark between the reading of the list and the dismissal.
 #[tokio::test]
+async fn a_hold_that_is_repeated_does_not_close_a_copy_that_was_explained() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    delays(&svc).await;
+    let (two, document, own) = nobodys(&svc).await;
+    let record = moves(&svc, two.ehr, &[document], Some(own))
+        .await
+        .expect("it goes");
+    let copy = VoId(copy_in(&record));
+    sets(&svc, "access-delay", (two.ehr, document)).await;
+    svc.release_person_access(own, copy)
+        .await
+        .expect("it is explained there");
+
+    let told = sets(&svc, "access-delay", (two.ehr, document)).await;
+
+    assert!(told.is_some(), "told of the move as before");
+    let withheld = svc.is_object_withheld(copy).await;
+    assert!(!withheld.expect("the mark reads"), "its patient reads it");
+    let held = svc.access_delay_register(own).await.expect("the register");
+    assert_eq!(held.len(), 1, "the one that was released");
+}
+
+#[tokio::test]
+async fn a_hold_on_the_copy_ends_at_the_limit_of_the_copy() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    delays(&svc).await;
+    let (two, document, own) = nobodys(&svc).await;
+    let record = moves(&svc, two.ehr, &[document], Some(own))
+        .await
+        .expect("it goes");
+    let copy = copy_in(&record);
+    sets(&svc, "access-delay", (own, copy)).await;
+
+    svc.delay_person_access(two.ehr, VoId(document), None, Some("to explain first"))
+        .await
+        .expect("held for as long as the register lets it");
+
+    let held = svc.access_delay_register(own).await.expect("the register");
+    let [placed, first] = held.as_slice() else {
+        panic!("two holds: {}", held.len())
+    };
+    let longest = jiff::SignedDuration::from_hours(72);
+    assert_eq!(placed.withheld_until, first.withheld_at + longest);
+}
+
+#[tokio::test]
 async fn a_mark_nobody_read_is_not_dismissed() {
     let db = testkit::db().await.expect("testkit database");
     let svc = consumer(&db).await;

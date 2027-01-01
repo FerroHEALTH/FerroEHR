@@ -93,6 +93,25 @@ pub async fn hold_new_composition(
     Ok(held.is_some())
 }
 
+/// The end of the delay of the latest version of the COMPOSITION `$2` of the EHR `$1`, `$4` hours
+/// after its first hold, and whether a professional has released one since (`explained`).
+// NOTE: EHDS Art. 3(3), a delay is "for a limited period of time", so a repeated hold
+// counts from the first; a new version is new data to explain. Our own design.
+macro_rules! own_limit {
+    () => {
+        "(SELECT coalesce(min(greatest(d.withheld_at, v.committed_at)), now()) \
+                 + make_interval(hours => $4) AS ends, \
+                 bool_or(d.released_at IS NOT NULL) AS explained \
+            FROM vo_head h \
+            JOIN version v ON v.tier = h.tier AND v.vo_id = h.vo_id \
+             AND v.sys_version = h.trunk_head_sys_version \
+            LEFT JOIN access_delay d ON d.ehr_id = $1 AND d.vo_id = h.vo_id \
+             AND coalesce(d.released_at, d.withheld_until) > v.committed_at \
+           WHERE h.vo_id = $2 AND h.kind = 'COMPOSITION' \
+           GROUP BY h.vo_id)"
+    };
+}
+
 /// Hold one COMPOSITION on a professional's act and refresh its mark.
 ///
 /// Every hold of the latest version ends within `hours` of the first one: a hold that
@@ -111,25 +130,17 @@ pub async fn hold(
     note: Option<&str>,
 ) -> Result<Option<Uuid>, StorageError> {
     let (ehr_id, vo_id) = target;
-    let id: Option<Uuid> = sqlx::query_scalar(
-        // NOTE: EHDS Art. 3(3), a delay is "for a limited period of time", so a repeated hold
-        // counts from the first; a new version is new data to explain. Our own design.
+    let id: Option<Uuid> = sqlx::query_scalar(concat!(
         "INSERT INTO access_delay (ehr_id, vo_id, basis, withheld_until, note) \
          SELECT $1, $2, 'professional', coalesce($3::timestamptz, longest.ends), $5 \
-           FROM (SELECT coalesce(min(greatest(d.withheld_at, v.committed_at)), now()) \
-                        + make_interval(hours => $4) AS ends \
-                   FROM vo_head h \
-                   JOIN version v ON v.tier = h.tier AND v.vo_id = h.vo_id \
-                    AND v.sys_version = h.trunk_head_sys_version \
-                   LEFT JOIN access_delay d ON d.ehr_id = $1 AND d.vo_id = h.vo_id \
-                    AND coalesce(d.released_at, d.withheld_until) > v.committed_at \
-                  WHERE h.vo_id = $2 AND h.kind = 'COMPOSITION' \
-                  GROUP BY h.vo_id) longest \
+           FROM ",
+        own_limit!(),
+        " longest \
           WHERE longest.ends > now() \
             AND ($3::timestamptz IS NULL OR ($3::timestamptz > now() \
                  AND $3::timestamptz <= longest.ends)) \
-         RETURNING id",
-    )
+         RETURNING id"
+    ))
     .bind(ehr_id)
     .bind(vo_id)
     .bind(until.map(jiff_sqlx::Timestamp::from))
@@ -145,7 +156,10 @@ pub async fn hold(
 
 /// Holds the copy from its patient for as long as a professional holds `from` back.
 ///
-/// It answers until when; `None` when `from` is not held, or the copy is held that long already.
+/// The hold ends no later than the copy's own limit, `hours` after the first hold of its latest
+/// version; `None` where the register is off and states no limit. It answers until when, and
+/// `None` when nothing is placed: `from` is not held, the copy is held that long already, its
+/// limit has passed, or a professional has released its latest version since.
 ///
 /// The register says why, and nothing of what was said about `from`: that record is another
 /// patient's. No openEHR spec governs it: our own design (#8907).
@@ -156,23 +170,28 @@ pub async fn hold_alike(
     tx: &mut PgConnection,
     from: VoId,
     (ehr_id, copy): (EhrId, VoId),
+    hours: Option<i32>,
 ) -> Result<Option<jiff_sqlx::Timestamp>, StorageError> {
-    let until = sqlx::query_scalar(
+    let until = sqlx::query_scalar(concat!(
         "INSERT INTO access_delay (ehr_id, vo_id, basis, withheld_until, note) \
-         SELECT $2, $3, 'professional', d.withheld_until, \
+         SELECT $1, $2, 'professional', least(d.withheld_until, own.ends), \
                 'placed with the hold on the document this one was moved from' \
-           FROM access_delay d \
-          WHERE d.vo_id = $1 AND d.basis = 'professional' AND d.released_at IS NULL \
-            AND d.withheld_until > now() \
+           FROM access_delay d CROSS JOIN ",
+        own_limit!(),
+        " own \
+          WHERE d.vo_id = $3 AND d.basis = 'professional' AND d.released_at IS NULL \
+            AND least(d.withheld_until, own.ends) > now() \
+            AND own.explained IS NOT TRUE \
             AND NOT EXISTS (SELECT FROM access_delay o \
-                  WHERE o.vo_id = $3 AND o.basis = 'professional' AND o.released_at IS NULL \
-                    AND o.withheld_until >= d.withheld_until) \
+                  WHERE o.vo_id = $2 AND o.basis = 'professional' AND o.released_at IS NULL \
+                    AND o.withheld_until >= least(d.withheld_until, own.ends)) \
           ORDER BY d.withheld_until DESC LIMIT 1 \
-         RETURNING withheld_until",
-    )
-    .bind(from)
+         RETURNING withheld_until"
+    ))
     .bind(ehr_id)
     .bind(copy)
+    .bind(from)
+    .bind(hours)
     .fetch_optional(&mut *tx)
     .await?;
     if until.is_some() {
