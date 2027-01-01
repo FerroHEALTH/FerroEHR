@@ -6,11 +6,16 @@
     {"name":"#1","path":"a/data[at0001]/items[at0002]/value/value"},
     {"name":"#2","path":"a/data[at0001]/items[at0009]/items[at0011]/value/value"},
     {"name":"#3","path":"a/data[at0001]/items[at0063]/value/defining_code/code_string"},
-    {"name":"#4","path":"a/data[at0001]/items[at0063]/value/value"}
+    {"name":"#4","path":"a/data[at0001]/items[at0063]/value/value"},
+    {"name":"#5","path":"a/data[at0001]/items[openEHR-EHR-CLUSTER.adverse_reaction_event.v1]/items[at0006]/value/value"},
+    {"name":"#6","path":"a/archetype_node_id"},
+    {"name":"#7","path":"a/data[at0001]/items[at0130]/value/defining_code/code_string"},
+    {"name":"#8","path":"c/context/start_time/value"},
+    {"name":"#9","path":"v/commit_audit/time_committed/value"}
   ],
   "rows": [
-    ["0d1e2f3a-9b0c-4d1e-9f5a-7b8c9d0e1f2a::example.cdr::1","532",{"_type":"PARTY_SELF"},"Penicillin G (benzylpenicillin)","Rash","at0065","Confirmed"],
-    ["2f3a4b5c-1d2e-4f3a-8b7c-9d0e1f2a3b4c::example.cdr::1","532",{"_type":"PARTY_SELF"},"Amoxicillin",null,"at0066","Refuted"],
-    ["1e2f3a4b-0c1d-4e2f-8a6b-8c9d0e1f2a3b::example.cdr::1","532",{"_type":"PARTY_SELF"},"Latex","Contact dermatitis",null,null]
+    ["0d1e2f3a-9b0c-4d1e-9f5a-7b8c9d0e1f2a::example.cdr::1","532",{"_type":"PARTY_SELF"},"Penicillin G (benzylpenicillin)","Rash","at0065","Confirmed",null,"openEHR-EHR-EVALUATION.adverse_reaction_risk.v1",null,"2026-11-02T09:15:00+01:00","2026-11-02T08:20:00Z"],
+    ["2f3a4b5c-1d2e-4f3a-8b7c-9d0e1f2a3b4c::example.cdr::1","532",{"_type":"PARTY_SELF"},"Amoxicillin",null,"at0066","Refuted",null,"openEHR-EHR-EVALUATION.adverse_reaction_risk.v1",null,"2026-08-20T14:00:00+02:00","2026-08-20T12:05:00Z"],
+    ["1e2f3a4b-0c1d-4e2f-8a6b-8c9d0e1f2a3b::example.cdr::1","532",{"_type":"PARTY_SELF"},"Latex","Contact dermatitis",null,null,null,"openEHR-EHR-EVALUATION.adverse_reaction_risk.v1",null,null,"2025-03-12T10:30:00Z"]
   ]
 }

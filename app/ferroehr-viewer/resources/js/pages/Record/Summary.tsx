@@ -31,6 +31,7 @@ import { useFiledUnder } from '@/components/FiledUnder';
 import { OverFinished, type Unfinished } from '@/components/OverFinished';
 import { ListLacks } from '@/components/LeftOutNote';
 import { RecordHeader } from '@/components/RecordHeader';
+import { StatedList } from '@/components/StatedList';
 import { ComposedTime } from '@/components/ComposedTime';
 import { VitalSigns } from '@/components/VitalSigns';
 import { useViewerMessages } from '@/lang';
@@ -40,7 +41,7 @@ import { archivedSince, compositionHref, recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import { useWriter } from '@/lib/writer';
 import type { FrameProps } from '@/types/global';
-import type { About, Draft, Lacking, Order, Part, PatientRow, Problem, Reading, Sections, Writer } from '@/types/view';
+import type { About, Draft, Lacking, Order, Part, PatientRow, Problem, Reading, Sections, Statement, Writer } from '@/types/view';
 
 /** A composition of the recent list (`views::record::Recent`). */
 type Recent = {
@@ -59,10 +60,15 @@ type Item = {
     draft: Draft | null;
     title: string | null;
     details: string[];
+    /** When its composition started and was committed, for a card that dates its entries. */
+    dated?: Dated;
 };
 
+/** When the context of an entry's composition started, and when its version was committed. */
+type Dated = { start: string | null; committed: string | null };
+
 /** An allergy or intolerance (`views::record::Item`). */
-type Allergy = Item & { certainty: Certainty | null; sections: Sections };
+type Allergy = Item & Dated & { certainty: Certainty | null; sections: Sections };
 
 /** What the status of an allergy says (`views::record::Certainty`). */
 type Certainty = 'unconfirmed' | 'suspected' | 'likely' | 'confirmed' | 'resolved' | 'refuted';
@@ -83,8 +89,9 @@ type Summary = {
     medication: Part<Order[]>;
     unnamedSteps: number;
     allergies: Part<Allergy[]>;
+    stated: Part<{ allergies: Statement[]; unavailable: Statement[] }>;
     vitals: Part<Reading[]>;
-    cut: { problems: boolean; medication: boolean; allergies: boolean };
+    cut: { problems: boolean; medication: boolean; allergies: boolean; stated: boolean };
 };
 
 /** The most entries a rail card shows; the rest are a click on its All link away. */
@@ -127,6 +134,11 @@ function Rail({
                         <AboutNote about={item.about} />
                         {item.details.length > 0 ? (
                             <span className="text-muted-foreground text-sm">{item.details.join(' · ')}</span>
+                        ) : null}
+                        {item.dated ? (
+                            <span className="text-muted-foreground text-sm">
+                                <ComposedTime start={item.dated.start} committed={item.dated.committed} />
+                            </span>
                         ) : null}
                     </li>
                 ))}
@@ -181,9 +193,45 @@ function PastAllergies({ rows }: Readonly<{ rows: PastAllergy[] }>) {
                     </span>
                     <DraftNote draft={row.draft} />
                     <AboutNote about={row.about} />
+                    <span>
+                        <ComposedTime start={row.start} committed={row.committed} />
+                    </span>
                 </li>
             ))}
         </ul>
+    );
+}
+
+/**
+ * What the record states about allergies as a whole, under the allergies it holds: both are shown, and
+ * neither is judged by the other. A read that failed says so, since the record can state something.
+ */
+function StatedAllergies({ stated, cut }: Readonly<{ stated: Summary['stated']; cut: boolean }>) {
+    const t = useViewerMessages().summary;
+    const { number } = useFormat();
+    if (stated.state === 'failed')
+        return (
+            <div className="flex flex-col gap-2 border-t pt-3">
+                <p className="text-sm">{t.statedUnread}</p>
+                <FailureNote failure={stated.failure} />
+            </div>
+        );
+    const { allergies, unavailable } = stated.value;
+    if (allergies.length === 0 && !cut) return null;
+    return (
+        <div className="flex flex-col gap-2 border-t pt-3">
+            {allergies.length > 0 ? (
+                <>
+                    <p className="text-muted-foreground text-sm">{t.stated}</p>
+                    <StatedList rows={allergies} label={t.stated} />
+                </>
+            ) : null}
+            {cut ? (
+                <p role="note" className="text-sm font-medium">
+                    {fill(t.statedCut, { count: number(allergies.length + unavailable.length) })}
+                </p>
+            ) : null}
+        </div>
     );
 }
 
@@ -305,8 +353,13 @@ export default function RecordSummary({
                     ...row.details,
                     filedUnder(row.sections),
                 ),
+                dated: { start: row.start, committed: row.committed },
             })),
     );
+    const stated = summary.stated.state === 'read' ? summary.stated.value : null;
+    // Only a whole read of the statements that held none can say that the record states none.
+    const noAllergies =
+        stated !== null && stated.allergies.length === 0 && !summary.cut.stated ? t.nothingStated : t.noAllergies;
     return (
         <>
             <Head title={title} />
@@ -316,15 +369,30 @@ export default function RecordSummary({
                 <OverFinished ehrId={ehrId} drafts={summary.drafts} more={summary.moreDrafts} />
                 {/* The allergies come first in the page, as on a phone, and head the rail beside the rest on a wide screen. */}
                 <div className="grid gap-6 lg:grid-cols-3 lg:grid-rows-[auto_1fr]">
-                    <div className="min-w-0 lg:col-start-3">
+                    <div className="flex min-w-0 flex-col gap-6 lg:col-start-3">
                         <Rail
                             title={t.allergies}
                             record={record}
                             part={allergies}
-                            none={pastAllergies.length > 0 ? t.noActiveAllergies : t.noAllergies}
-                            past={<PastAllergies rows={pastAllergies} />}
+                            none={pastAllergies.length > 0 ? t.noActiveAllergies : noAllergies}
+                            past={
+                                <>
+                                    <StatedAllergies stated={summary.stated} cut={summary.cut.stated} />
+                                    <PastAllergies rows={pastAllergies} />
+                                </>
+                            }
                             cut={summary.cut.allergies ? summary.allergies : null}
                         />
+                        {stated !== null && stated.unavailable.length > 0 ? (
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle>{t.unavailable}</CardTitle>
+                                </CardHeader>
+                                <CardContent className="flex flex-col gap-3">
+                                    <StatedList rows={stated.unavailable} label={t.unavailable} />
+                                </CardContent>
+                            </Card>
+                        ) : null}
                     </div>
                     <div className="flex min-w-0 flex-col gap-6 lg:col-span-2 lg:col-start-1 lg:row-span-2 lg:row-start-1">
                         <VitalSigns ehrId={ehrId} record={record} vitals={summary.vitals} />

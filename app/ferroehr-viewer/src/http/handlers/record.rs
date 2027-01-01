@@ -19,6 +19,7 @@ use uuid::Uuid;
 use crate::cdr::compositions::Narrowing;
 use crate::cdr::filed::{
     ALLERGIES, ALLERGY_SECTIONS, MEDICATION, MEDICATION_SECTIONS, PROBLEM_SECTIONS, PROBLEMS,
+    STATED, STATED_SECTIONS,
 };
 use crate::cdr::query::Scope;
 use crate::cdr::record::{Entries, MOST_RECENT, MOST_RESULTS, MOST_STEPS, RECENT, RESULTS, STEPS};
@@ -32,6 +33,7 @@ use crate::views::record::order::{Order, Steps};
 use crate::views::record::problem::Problem;
 use crate::views::record::reading::Reading;
 use crate::views::record::result::Analyte;
+use crate::views::record::stated::Stated;
 use crate::views::record::{Cut, Item, Recent, Summary, Unfinished};
 use crate::views::user::Signed;
 
@@ -54,7 +56,7 @@ pub async fn summary(
     Path(ehr_id): Path<Uuid>,
 ) -> laravel::Result<Response> {
     let (count, count_parameters) = Narrowing::default().count();
-    let (head, total, drafts, recent, problems, medication, allergies, vitals, left_out) = futures::join!(
+    let (head, total, drafts, recent, problems, medication, allergies, stated, vitals, left_out) = futures::join!(
         cdr.record(&credential, ehr_id),
         cdr.count(
             &credential,
@@ -67,6 +69,7 @@ pub async fn summary(
         cdr.filed(&credential, (PROBLEMS, PROBLEM_SECTIONS), ehr_id),
         orders(&cdr, &credential, ehr_id),
         cdr.filed(&credential, (ALLERGIES, ALLERGY_SECTIONS), ehr_id),
+        cdr.filed(&credential, (STATED, STATED_SECTIONS), ehr_id),
         cdr.vitals(&credential, ehr_id),
         cdr.left_out(&credential, ehr_id),
     );
@@ -79,6 +82,7 @@ pub async fn summary(
             problems: cut(&problems),
             medication: medication_cut,
             allergies: cut(&allergies),
+            stated: cut(&stated),
         },
         more_drafts: drafts.as_ref().is_ok_and(|drafts| drafts.more),
         total: Part::of("count of the compositions", total, std::convert::identity),
@@ -92,6 +96,7 @@ pub async fn summary(
         medication: Part::of("medication", medication, std::convert::identity),
         unnamed_steps,
         allergies: Part::of("allergies", allergies, items),
+        stated: Part::of("statements of absence", stated, Stated::from),
         vitals: Part::of("vital signs", vitals, |list| {
             list.into_iter()
                 .filter_map(|(vital, entries)| Reading::latest(vital, entries))

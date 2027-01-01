@@ -31,7 +31,7 @@ test('the summary of a record', async ({ page }) => {
     await expect(page.getByText('Ibuprofen 400 mg')).toBeVisible();
     await expect(
         page.getByRole('listitem').filter({ hasText: /Penicillin G|Latex|Rhesus D antigen|Ruled out/ }),
-    ).toHaveText([/^Penicillin G/, /^Latex/, /^Rhesus D antigen/, /^Ruled out: Amoxicillin$/]);
+    ).toHaveText([/^Penicillin G/, /^Latex/, /^Rhesus D antigen/, /^Ruled out: Amoxicillin.*20 Aug 2026$/]);
     await expect(page.getByText('Amoxicillin', { exact: true })).toHaveCount(0);
     await expect(page.getByText('A person without a name').filter({ visible: true }).first()).toBeVisible();
     await expect(
@@ -41,6 +41,65 @@ test('the summary of a record', async ({ page }) => {
             .first(),
     ).toBeVisible();
     await capture(page, 'record-summary');
+});
+
+/** The invented records of `record.cdr.ts` by what they hold of allergies. */
+const STATED = '/patients/5a0c7d1e-3b42-4f6a-9d85-1c2e3f4a5b01';
+const BESIDE = '/patients/5a0c7d1e-3b42-4f6a-9d85-1c2e3f4a5b02';
+const SILENT = '/patients/5a0c7d1e-3b42-4f6a-9d85-1c2e3f4a5b03';
+
+/** The card of `page` with the title `title`. */
+const cardOf = (page: Page, title: string) =>
+    page.locator('[data-slot="card"]').filter({ has: page.locator('[data-slot="card-title"]', { hasText: title }) });
+
+test('what a record states about allergies, and that it states nothing', async ({ page }) => {
+    const card = cardOf(page, 'Allergies and intolerances');
+    const unavailable = cardOf(page, 'Stated as not available');
+    const nothing = card.getByText('no statement that the patient has none', { exact: false });
+    await page.goto(STATED);
+    const said = card.getByRole('list', { name: 'Stated in the record' }).getByRole('listitem');
+    await expect(said).toHaveCount(1);
+    await expect(said).toContainText('not asked about insect venom');
+    await expect(said).toContainText('1 Feb 2024');
+    await expect(nothing).toHaveCount(0);
+    await expect(page.getByText('No known medications')).toHaveCount(0);
+    await expect(unavailable.getByRole('listitem')).toHaveCount(5);
+    await expect(unavailable.getByRole('listitem').first()).toContainText('brought in unconscious');
+    await unavailable.getByRole('button', { name: 'Show all 6' }).click();
+    await expect(unavailable.getByRole('listitem')).toHaveCount(6);
+    await capture(page, 'record-summary-stated');
+
+    await page.goto(BESIDE);
+    await expect(card.getByRole('listitem')).toHaveText([
+        /^Penicillin G.*2 Nov 2026/,
+        /^Latex.*12 Mar 2025/,
+        /^Rhesus D antigen/,
+        /No known allergy to medication.*1 Feb 2024/,
+        /^Ruled out: Amoxicillin/,
+    ]);
+    await expect(unavailable).toHaveCount(0);
+    await capture(page, 'record-summary-stated-beside');
+
+    await page.goto(SILENT);
+    await expect(nothing).toBeVisible();
+    await expect(unavailable).toHaveCount(0);
+    await capture(page, 'record-summary-stated-nothing');
+});
+
+test.describe('what a record states about allergies, in Dutch', () => {
+    test.use({ locale: 'nl-NL' });
+
+    test('each of the three records', async ({ page }) => {
+        await page.goto(STATED);
+        await expect(page.getByText('Vermeld als niet beschikbaar')).toBeVisible();
+        await capture(page, 'record-summary-stated-nl');
+        await page.goto(BESIDE);
+        await expect(page.getByText('Vermeld in het dossier')).toBeVisible();
+        await capture(page, 'record-summary-stated-beside-nl');
+        await page.goto(SILENT);
+        await expect(page.getByText('geen vermelding dat de patiënt er geen heeft', { exact: false })).toBeVisible();
+        await capture(page, 'record-summary-stated-nothing-nl');
+    });
 });
 
 test('the problems of a record', async ({ page }) => {
