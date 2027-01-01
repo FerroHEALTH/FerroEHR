@@ -276,17 +276,20 @@ impl FerroEhrService {
         Ok(Whose::Answered(claims))
     }
 
-    /// Counts the patients still to ask about, and for how long the first one waits.
+    /// Counts the patients still to ask about, one with a left out number (#8878) among them,
+    /// and for how long the first one waits.
     ///
     /// # Errors
     /// [`ServiceError`] when the store does not answer.
     pub async fn pmir_to_ask_count(&self) -> Result<(), ServiceError> {
         let mut conn = acquire(&self.demographic_pool).await?;
         let (waiting, seconds): (i64, i64) = sqlx::query_as(
-            "SELECT count(*), COALESCE(EXTRACT(EPOCH FROM now() - min(numbers_to_ask_since)), 0) \
-                    ::bigint \
-               FROM pmir_identity WHERE numbers_to_ask_since IS NOT NULL \
-                AND person_id IS NOT NULL AND merged_into IS NULL",
+            "SELECT count(DISTINCT person_id), \
+                    COALESCE(EXTRACT(EPOCH FROM now() - min(since)), 0)::bigint \
+               FROM (SELECT person_id, numbers_to_ask_since AS since FROM pmir_identity \
+                      WHERE numbers_to_ask_since IS NOT NULL \
+                        AND person_id IS NOT NULL AND merged_into IS NULL \
+                     UNION ALL SELECT person_id, since FROM pmir_left_out_number) still",
         )
         .fetch_one(&mut *conn)
         .await

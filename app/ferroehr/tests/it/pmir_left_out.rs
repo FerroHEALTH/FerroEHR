@@ -9,15 +9,19 @@
 use ferroehr::ids::EhrId;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::identity_feed::approval::Waiting;
+use ferroehr::service::demographic::identity_feed::ask::Round;
 use ferroehr::service::ehr_index::IndexError;
 use ferroehr::service::ehr_index::types::SubjectRef;
+use ferroehr::telemetry::metrics::PMIR_NUMBERS_TO_ASK;
 use ferroehr::versioning::committer::with_committer;
 use ihe_iti::pmir::server::notification::Notice;
 use wiremock::ResponseTemplate;
 
+use crate::access_path_metrics::{recorder, sample};
 use crate::fixtures::record_notices;
 use crate::patient_index::NATIONAL;
 use crate::pmir_apart::opens;
+use crate::pmir_ask::asked;
 use crate::pmir_operator::operator;
 use crate::pmir_person::{Patient, consumer, states};
 use crate::pmir_read_back::read_all;
@@ -202,6 +206,32 @@ async fn without_an_answer_the_number_stays_closed_and_the_list_says_since_when(
     assert_eq!(held.asks().await, 1);
     held.assert_withdrawn().await;
     assert_eq!(held.listed().await[0].number_unsure_since, None);
+}
+
+/// The gauge counts the patient until the Registry says whose the left out number is.
+#[tokio::test]
+async fn the_gauge_counts_a_left_out_number_until_the_answer() {
+    let telemetry = recorder();
+    let held = Waits::new().await;
+    let counted = async || {
+        let count = held.svc.pmir_to_ask_count().await;
+        count.expect("the store answers");
+        let rendered = telemetry.render_prometheus().expect("the metrics render");
+        sample(&rendered, PMIR_NUMBERS_TO_ASK)
+    };
+    asked(&held.svc, &mut Round::default()).await;
+    assert_eq!(counted().await, 0, "everybody was asked about");
+    receive(&held.svc, "withdrawn", &[held.eva(&["NAT-EVA"])]).await;
+    while apply(&held.svc).await.is_some() {}
+    searched(Some(ResponseTemplate::new(503)));
+
+    assert_eq!(held.asks().await, 1);
+    assert_eq!(counted().await, 1, "without an answer");
+
+    searched(None);
+    held.later().await;
+    assert_eq!(held.asks().await, 1);
+    assert_eq!(counted().await, 0, "with one");
 }
 
 /// The feed was stopped when the Registry withdrew the number.

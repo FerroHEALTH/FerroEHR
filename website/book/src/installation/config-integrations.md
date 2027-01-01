@@ -963,7 +963,8 @@ typing error at one source. FerroEHR then applies the message without that numbe
   the answer the number opens that record without the notice. No message waits for the
   asking. After three patients in a row without an answer the Registry is left alone for a
   minute. One patient it has no answer for is asked about again in the next round. The
-  `pmir_numbers_to_ask` gauge counts the patients still to ask about, and
+  `pmir_numbers_to_ask` gauge counts the patients still to ask about, one whose number the
+  index left out while a merge waits among them, and
   `pmir_numbers_to_ask_age_seconds` says for how long the first one waits. Both are written
   every minute while the asking goes on. The count falls as the Registry answers, and one that
   stays the same means that it does not. The age says less after an upgrade, since everybody
