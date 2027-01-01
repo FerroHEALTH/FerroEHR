@@ -55,6 +55,7 @@ mod instants;
 pub(crate) mod jsonpath;
 mod late;
 mod listed;
+mod literal;
 mod newest;
 pub(crate) mod one_ehr;
 mod or_exists;
@@ -278,6 +279,10 @@ pub struct PreparedQuery {
     /// bounded set a repeated request binds, rather than built for this
     /// request alone.
     pub shaped: bool,
+    /// Whether the text names one template or one page size, so the same query has
+    /// others, of which a bounded number runs by name
+    /// ([`ArchetypeLineage::admits_text`]).
+    pub one_of_many: bool,
 }
 
 /// How the executor reads the rows of a statement back: the `RESULT_SET`
@@ -454,6 +459,7 @@ impl std::fmt::Debug for PreparedQuery {
             .field("value_count", &self.values.0.0.len())
             .field("layout", &self.layout)
             .field("shaped", &self.shaped)
+            .field("one_of_many", &self.one_of_many)
             .finish()
     }
 }
@@ -521,6 +527,8 @@ struct Builder<'a> {
     joined_heads: BTreeSet<String>,
     /// The page that walks the start times ([`newest`]), when the statement is one.
     newest: Option<newest::Walk>,
+    /// Whether a condition states a template id ([`literal::template`]).
+    states_template: bool,
     /// Node aliases that root a VO group (targets of the REST `ehr_id` filter).
     group_roots: Vec<String>,
     /// The subset of `group_roots` whose rows are join-linked to a bound EHR
@@ -599,6 +607,7 @@ impl<'a> Builder<'a> {
             version_vo: BTreeMap::new(),
             joined_heads: BTreeSet::new(),
             newest: None,
+            states_template: false,
             group_roots: Vec::new(),
             roots_linked_to_ehr: BTreeMap::new(),
             group_vos: Vec::new(),
@@ -760,13 +769,25 @@ impl Builder<'_> {
             visible: visible.as_deref(),
             held,
         };
-        let numbers = own_numbers::Numbered::of(b.newest.as_ref(), ir, ctx);
-        let (mut sql, values) = served::render(ctes, statement, (served, &reads), numbers)?;
+        let walk = b.newest.as_ref();
+        let size = own_numbers::page(ctx).filter(|_| walk.is_none());
+        let again = size.map(|size| (size, ctes.clone(), statement.clone()));
+        let numbers = own_numbers::Numbered::of(walk, ctx);
+        let (mut sql, mut values) = served::render(ctes, statement, (served, &reads), numbers)?;
+        let mut sized = false;
+        if let Some((size, ctes, statement)) = again
+            && own_numbers::names_all(&values.0)
+        {
+            let numbers = Some(own_numbers::Numbered::sized(size));
+            (sql, values) = served::render(ctes, statement, (served, &reads), numbers)?;
+            sized = true;
+        }
         sql.insert_str(0, super::exec::READ_MARK);
         Ok(PreparedQuery {
             sql: sql.into(),
             values,
             shaped: false,
+            one_of_many: b.states_template || sized,
             layout: Arc::new(Layout {
                 columns,
                 node_groups: b.node_groups.into_iter().map(|(_, group)| group).collect(),

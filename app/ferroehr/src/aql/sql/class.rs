@@ -322,16 +322,16 @@ impl Stored {
 }
 
 /// The SQL list of `types`, each a quoted literal of the model's own names.
-fn type_list(types: &[&str]) -> String {
+fn type_list(types: &[&'static str]) -> String {
     types
         .iter()
-        .map(|t| format!("'{t}'"))
+        .map(|t| super::literal::own_text(t))
         .collect::<Vec<_>>()
         .join(", ")
 }
 
 /// The arm that answers `then` for a whole value of one of `types`.
-fn whole_arm(types: &[&str], then: &str) -> String {
+fn whole_arm(types: &[&'static str], then: &str) -> String {
     format!(
         "WHEN ($1 ->> '_type') IN ({}) THEN {then}",
         type_list(types)
@@ -428,19 +428,22 @@ pub(crate) fn text_member(types: &[String]) -> Option<&'static str> {
 /// A leaf that may be a primitive string has none: it is the `value` of a data
 /// value, where the one whole value is the coded text of a `DV_STATE`, which
 /// compares by its own `value` (RM `data_types` §`DV_STATE`).
-fn string_arms(valued: &[&str], types: &[String]) -> Vec<String> {
+fn string_arms(valued: &[&'static str], types: &[String]) -> Vec<String> {
     let of = |t: &str| types.iter().any(|candidate| candidate == t);
     if of("String") {
         return Vec::new();
     }
-    let valued: Vec<&str> = valued.iter().copied().filter(|t| of(t)).collect();
+    let valued: Vec<&'static str> = valued.iter().copied().filter(|t| of(t)).collect();
     let mut arms = Vec::with_capacity(3);
     if !valued.is_empty() {
         arms.push(whole_arm(&valued, "$1 ->> 'value'"));
     }
     for (class, member) in [("CODE_PHRASE", "code_string"), ("DV_IDENTIFIER", "id")] {
         if of(class) {
-            arms.push(whole_arm(&[class], &format!("$1 ->> '{member}'")));
+            arms.push(whole_arm(
+                &[class],
+                &["$1 ->> ", &super::literal::own_text(member)].concat(),
+            ));
         }
     }
     arms

@@ -138,7 +138,7 @@ impl CompositionReads {
         };
         Some(
             col(h, VoHead::Kind)
-                .eq(Expr::val("COMPOSITION"))
+                .eq(super::literal::own("COMPOSITION"))
                 .and(Expr::cust_with_exprs("COALESCE($1, false)", [matched])),
         )
     }

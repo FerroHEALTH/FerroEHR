@@ -260,7 +260,7 @@ impl<'a> Gates<'a> {
         }
         // NOTE: EHDS Art. 8, an EHR_ACCESS whose settings the caller may not read
         // contributes no row, so a restriction stays invisible (our own design).
-        let other_kind = || col(h, VoHead::Kind).ne(Expr::val("EHR_ACCESS"));
+        let other_kind = || col(h, VoHead::Kind).ne(super::literal::own("EHR_ACCESS"));
         match self.access_settings {
             Some(EhrAccessReaders::Only(keepers)) => {
                 predicates.push(if keepers.groups.is_empty() {
@@ -301,7 +301,7 @@ impl<'a> Gates<'a> {
             .expr(Expr::val(1))
             .from_as(VoHead::Table, super::expr::iden(STATUS))
             .and_where(col(STATUS, VoHead::EhrId).eq(target.clone()))
-            .and_where(col(STATUS, VoHead::Kind).eq(Expr::val("EHR_STATUS")))
+            .and_where(col(STATUS, VoHead::Kind).eq(super::literal::own("EHR_STATUS")))
             .and_where(col(STATUS, VoHead::RestrictedAt).is_null());
         for predicate in self.on_head(STATUS, &Read::Latest) {
             probe.and_where(predicate);
@@ -351,7 +351,7 @@ const NEVER_CARE: &str = "NOT EXISTS (SELECT FROM version care_v WHERE care_v.vo
 /// a `PARTY_RELATIONSHIP` as `care` decides. A version that names the code
 /// outside a care relationship is left out as one, never served.
 fn care_readable(care: &CareRelationships, h: &str) -> Expr {
-    let other = col(h, VoHead::Kind).ne(Expr::val("PARTY_RELATIONSHIP"));
+    let other = col(h, VoHead::Kind).ne(super::literal::own("PARTY_RELATIONSHIP"));
     let vo = col(h, VoHead::VoId);
     let never = || Expr::cust_with_exprs(NEVER_CARE, [vo.clone()]);
     let refused = |refused: &[uuid::Uuid]| {

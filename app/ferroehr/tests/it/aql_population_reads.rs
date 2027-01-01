@@ -98,40 +98,48 @@ const WARM: usize = 8;
 /// The executions whose buffers are counted.
 const RUNS: usize = 8;
 
-/// The shared buffers one execution of `shape` reads in its AQL statement:
-/// the median of [`RUNS`] executions, each counted alone.
+/// The shared buffers one execution of `shape` reads in its AQL statement.
+async fn counted(
+    svc: &FerroEhrService,
+    pool: &PgPool,
+    shape: &Shape,
+    request: &AqlQueryRequest,
+) -> u64 {
+    sqlx::query(
+        "SELECT pg_stat_statements_reset(0, (SELECT oid FROM pg_database \
+         WHERE datname = current_database()), 0)",
+    )
+    .execute(pool)
+    .await
+    .expect("the statement statistics reset");
+    svc.execute_aql(shape.aql, None, request)
+        .await
+        .unwrap_or_else(|e| panic!("{}: {e:?}", shape.name));
+    let (read, calls): (i64, i64) = sqlx::query_as(
+        "SELECT COALESCE(sum(shared_blks_hit + shared_blks_read), 0)::bigint, \
+             COALESCE(sum(calls), 0)::bigint \
+         FROM pg_stat_statements \
+         WHERE toplevel AND query LIKE 'WITH \"q\" AS MATERIALIZED%' \
+           AND dbid = (SELECT oid FROM pg_database WHERE datname = current_database())",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("the statement statistics read");
+    assert_eq!(calls, 1, "{}: one AQL statement an execution", shape.name);
+    u64::try_from(read).unwrap_or_default()
+}
+
+/// The median of what [`RUNS`] executions of `shape` read, past [`WARM`] of them.
 async fn buffers(svc: &FerroEhrService, pool: &PgPool, shape: &Shape, template: &str) -> u64 {
     let request = request(Some(FETCH), template);
-    let run = async || {
+    for _ in 0..WARM {
         svc.execute_aql(shape.aql, None, &request)
             .await
             .unwrap_or_else(|e| panic!("{}: {e:?}", shape.name));
-    };
-    for _ in 0..WARM {
-        run().await;
     }
     let mut each = Vec::with_capacity(RUNS);
     for _ in 0..RUNS {
-        sqlx::query(
-            "SELECT pg_stat_statements_reset(0, (SELECT oid FROM pg_database \
-             WHERE datname = current_database()), 0)",
-        )
-        .execute(pool)
-        .await
-        .expect("the statement statistics reset");
-        run().await;
-        let (read, calls): (i64, i64) = sqlx::query_as(
-            "SELECT COALESCE(sum(shared_blks_hit + shared_blks_read), 0)::bigint, \
-                 COALESCE(sum(calls), 0)::bigint \
-             FROM pg_stat_statements \
-             WHERE toplevel AND query LIKE 'WITH \"q\" AS MATERIALIZED%' \
-               AND dbid = (SELECT oid FROM pg_database WHERE datname = current_database())",
-        )
-        .fetch_one(pool)
-        .await
-        .expect("the statement statistics read");
-        assert_eq!(calls, 1, "{}: one AQL statement an execution", shape.name);
-        each.push(u64::try_from(read).unwrap_or_default());
+        each.push(counted(svc, pool, shape, &request).await);
     }
     each.sort_unstable();
     each.get(RUNS.div_euclid(2)).copied().unwrap_or_default()
@@ -173,6 +181,49 @@ async fn a_population_query_of_the_benchmarks_shape_stays_within_its_buffers() {
     assert!(
         !over,
         "a population query reads past its ceiling:\n{report}"
+    );
+}
+
+/// The runs of one search on one connection: past the two sightings that make
+/// its text a shape and the five executions after which PostgreSQL may keep a
+/// plan that knows no value.
+const REPEATED: usize = 20;
+
+/// A population query repeated on one connection reads in its last run what its
+/// first may read, so the connection keeps no plan made without the values
+/// (#8870).
+#[tokio::test]
+async fn a_population_query_repeated_on_one_connection_stays_within_its_buffers() {
+    let (db, _, template) = store().await;
+    let pool = db.pool();
+    let request = request(Some(FETCH), &template);
+    let mut report = String::new();
+    let mut over = false;
+    for shape in &SHAPES {
+        let one = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(1)
+            .connect_with(sqlx::postgres::PgConnectOptions::clone(
+                &pool.connect_options(),
+            ))
+            .await
+            .expect("one connection");
+        let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&one));
+        let mut each = Vec::with_capacity(REPEATED);
+        for _ in 0..REPEATED {
+            each.push(counted(&svc, &pool, shape, &request).await);
+        }
+        over |= each.last().is_none_or(|last| *last > shape.ceiling);
+        writeln!(
+            report,
+            "{}: {each:?} buffers, ceiling {}",
+            shape.name, shape.ceiling
+        )
+        .expect("a String takes the report");
+    }
+    eprintln!("{report}");
+    assert!(
+        !over,
+        "a repeated population query reads past its ceiling:\n{report}"
     );
 }
 
@@ -292,5 +343,93 @@ fn a_population_statement_reads_each_version_once() {
     assert!(
         !named.contains(held),
         "named EHRs keep their reads: {named}"
+    );
+}
+
+/// The templates a store of many holds, each searched by a request of its own.
+const TEMPLATES: usize = 400;
+
+/// Searches by 400 templates on one connection leave the statement of one patient
+/// prepared, and at most the bounded number of their texts run by name (#8870).
+#[tokio::test]
+async fn searches_by_many_templates_close_no_statement_of_a_patient() {
+    let (db, _, _) = store().await;
+    let pool = db.pool();
+    sqlx::query(
+        "INSERT INTO clinical.template_ref (template_id, provisioned) \
+         SELECT 'Searched ' || n, true FROM generate_series(1, $1) AS n",
+    )
+    .bind(i32::try_from(TEMPLATES).expect("a small number"))
+    .execute(&pool)
+    .await
+    .expect("the template ids");
+    let ehr: uuid::Uuid = sqlx::query_scalar(
+        "SELECT ehr_id FROM clinical.vo_head WHERE kind = 'COMPOSITION' LIMIT 1",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("an EHR with a composition");
+    let one = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .connect_with(
+            sqlx::postgres::PgConnectOptions::clone(&pool.connect_options())
+                .statement_cache_capacity(ferroehr::db::pool::STATEMENT_CACHE),
+        )
+        .await
+        .expect("one connection");
+    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&one));
+    let patient = async || {
+        let request = AqlQueryRequest {
+            parameters: [("ehr".to_owned(), Value::String(ehr.to_string()))].into(),
+            ..AqlQueryRequest::default()
+        };
+        svc.execute_aql(
+            "SELECT c/uid/value FROM EHR e[ehr_id/value=$ehr] CONTAINS COMPOSITION c",
+            None,
+            &request,
+        )
+        .await
+        .expect("the patient's query");
+    };
+    let prepared = async |like: &str| -> Vec<String> {
+        sqlx::query_scalar(
+            "SELECT name || ' ' || prepare_time FROM pg_prepared_statements \
+             WHERE statement LIKE $1 AND statement NOT LIKE '%pg_prepared_statements%' ORDER BY 1",
+        )
+        .bind(like)
+        .fetch_all(&one)
+        .await
+        .expect("the connection's statements")
+    };
+    for _ in 0..3 {
+        patient().await;
+    }
+    let before = prepared("%vo_head%").await;
+    assert!(!before.is_empty(), "the patient's statement runs by name");
+    let template = SHAPES.first().expect("the shape by template");
+    for n in 1..=TEMPLATES {
+        for _ in 0..3 {
+            svc.execute_aql(
+                template.aql,
+                None,
+                &request(Some(FETCH), &format!("Searched {n}")),
+            )
+            .await
+            .expect("the search by template");
+        }
+    }
+    let named = prepared("%'Searched %").await.len();
+    let after = prepared("%vo_head%").await;
+    eprintln!(
+        "{TEMPLATES} templates: {named} texts run by name, {} held",
+        after.len()
+    );
+    assert!(
+        named > 0 && named <= ferroehr::aql::lineage::stated::MOST,
+        "{named} texts run by name"
+    );
+    assert!(
+        before.iter().all(|statement| after.contains(statement)),
+        "a statement of the patient was closed: {before:?} of {after:?}"
     );
 }

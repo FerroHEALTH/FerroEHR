@@ -19,6 +19,7 @@
 //! reads a newer definition revision, so an AQL execution does not pay the
 //! read per query and never widens a predicate with a superseded graph.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use ferrohealth_health::registry::{Check, HealthIndicator, Outcome};
@@ -96,10 +97,18 @@ impl FerroEhrService {
         }
     }
 
-    /// Read every stored `specialize` edge and resolve it into the index.
+    /// Read every stored `specialize` edge and resolve it into the index, with the
+    /// ids templates are stored under.
     async fn load_archetype_lineage(&self) -> Result<Arc<ArchetypeLineage>, StorageError> {
-        let edges = adl2_repo::parent_edges(&self.pool).await?;
-        Ok(Arc::new(ArchetypeLineage::from_parent_edges(edges)))
+        let (mut edges, mut templates) = (Vec::new(), BTreeSet::new());
+        for (id, parent) in adl2_repo::edges_and_templates(&self.pool).await? {
+            match parent {
+                Some(parent) => edges.push((id, parent)),
+                None => drop(templates.insert(id)),
+            }
+        }
+        let lineage = ArchetypeLineage::from_parent_edges(edges).with_templates(templates);
+        Ok(Arc::new(lineage))
     }
 }
 

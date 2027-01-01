@@ -10,7 +10,7 @@
 //! `function` module, the WHERE clause's boolean structure and its step
 //! bindings the `condition` module.
 
-use sea_query::{Expr, ExprTrait};
+use sea_query::{Expr, ExprTrait, Value};
 
 use crate::aql::compared::Compared;
 use crate::aql::error::{AqlError, ExecError, SqlError};
@@ -136,8 +136,46 @@ impl Builder<'_> {
             });
         }
         let l = self.operand_value(lhs, coercion)?;
-        let r = self.operand_value(rhs, coercion)?;
+        let r = match self.stated_template(lhs, op, rhs, coercion)? {
+            Some(template) => template,
+            None => self.operand_value(rhs, coercion)?,
+        };
         Ok(l.binary(binoper(op), r))
+    }
+
+    /// The template id `rhs` gives, for a comparison of a `COMPOSITION` root's
+    /// template id for equality with one the store holds a template under, which the
+    /// text then states ([`super::literal::template`]); `None` for any other.
+    ///
+    /// # Errors
+    /// [`SqlError::UnboundParameter`] for an unbound parameter.
+    fn stated_template(
+        &mut self,
+        lhs: &Operand,
+        op: CompOp,
+        rhs: &Operand,
+        coercion: Coercion,
+    ) -> Result<Option<Expr>, AqlError> {
+        let Operand::Path(PathTarget::Data(leaf)) = lhs else {
+            return Ok(None);
+        };
+        if op != CompOp::Eq
+            || coercion != Coercion::Text
+            || !super::value::version_template_leaf(self.ir, leaf)
+        {
+            return Ok(None);
+        }
+        let given = match rhs {
+            Operand::Param(name) => self.param_value(name)?,
+            Operand::Literal(literal) => super::expr::literal_value(literal),
+            Operand::Path(_) | Operand::Function { .. } => return Ok(None),
+        };
+        let stated = match given {
+            Value::String(Some(id)) => super::literal::template(&id, &self.ctx.archetype_lineage),
+            _ => None,
+        };
+        self.states_template |= stated.is_some();
+        Ok(stated)
     }
 
     /// The path, what it is compared with by class ([`Partner`]) and whether

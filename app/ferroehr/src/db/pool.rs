@@ -51,9 +51,10 @@ pub const LISTENING: [Domain; 2] = [Domain::Clinical, Domain::Party];
 ///
 /// The crate's own statement texts, which sqlx's default of 100 holds, plus
 /// one AQL statement shape for each plan the default `[record.query]
-/// plan_cache_capacity` keeps (`aql::sql::shape`). Past it sqlx closes the
-/// least recently used. No openEHR spec governs this: our own design (#5884).
-pub const STATEMENT_CACHE: usize = 100 + 256;
+/// plan_cache_capacity` keeps (`aql::sql::shape`), plus the texts that name one
+/// template or page size (`aql::lineage::stated`). Past it sqlx closes the least
+/// recently used. No openEHR spec governs this: our own design (#5884).
+pub const STATEMENT_CACHE: usize = 100 + 256 + crate::aql::lineage::stated::MOST;
 
 /// The cores this process may run on.
 fn cores() -> u32 {

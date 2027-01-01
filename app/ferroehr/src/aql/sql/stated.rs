@@ -117,7 +117,7 @@ fn content_alias(h: &str) -> Cow<'static, str> {
 
 /// Whether the object of the head row `h` is not logically deleted.
 fn live(h: &str) -> Expr {
-    col(h, VoHead::LifecycleState).ne(Expr::val(DELETED))
+    col(h, VoHead::LifecycleState).ne(super::literal::own(DELETED))
 }
 
 /// The content of the version of `h`'s object at the ordinal `sys_version`, or the

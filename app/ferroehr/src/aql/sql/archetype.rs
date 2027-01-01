@@ -11,6 +11,7 @@ use sea_query::extension::postgres::PgFunc;
 use sea_query::{BinOper, Expr, ExprTrait as _};
 
 use super::expr::{call, cast, col};
+use super::literal::{self, archetype_part, archetype_parts};
 use crate::aql::lineage::{
     AdmittedReleases, ArchetypeKey, ArchetypeLineage, ReferenceForm, decompose_hrid,
 };
@@ -56,7 +57,7 @@ pub(super) fn archetype_predicate(node: &str, value: &str, lineage: &ArchetypeLi
     };
     let key = &queried.key;
 
-    let mut own = col(node, Node::ArchConcept).eq(Expr::val(key.concept.clone()));
+    let mut own = col(node, Node::ArchConcept).eq(archetype_part(&key.concept));
     if let Some(release) = release_at_or_after(node, queried.form) {
         own = own.and(release);
     }
@@ -80,8 +81,7 @@ pub(super) fn archetype_predicate(node: &str, value: &str, lineage: &ArchetypeLi
                 groups.entry(boundary).or_default().insert(concept);
             }
             AdmittedReleases::Only(releases) => {
-                let concept =
-                    col(node, Node::ArchConcept).eq(Expr::val(descendant.concept.clone()));
+                let concept = col(node, Node::ArchConcept).eq(archetype_part(&descendant.concept));
                 cond = cond.or(interface(node, &descendant)
                     .and(concept)
                     .and(release_in(node, &releases)));
@@ -105,8 +105,14 @@ pub(super) fn archetype_predicate(node: &str, value: &str, lineage: &ArchetypeLi
 pub(super) fn legacy_children(node: &str, concept: &str) -> Expr {
     let column = || col(node, Node::ArchConcept);
     column()
-        .binary(BinOper::Custom("~>=~"), Expr::val(format!("{concept}-")))
-        .and(column().binary(BinOper::Custom("~<~"), Expr::val(format!("{concept}."))))
+        .binary(
+            BinOper::Custom("~>=~"),
+            archetype_part(&format!("{concept}-")),
+        )
+        .and(column().binary(
+            BinOper::Custom("~<~"),
+            archetype_part(&format!("{concept}.")),
+        ))
 }
 
 /// The stored release is one of `releases`, each a `(minor, patch)` within
@@ -129,16 +135,19 @@ fn release_in(node: &str, releases: &BTreeSet<(i64, i64)>) -> Expr {
 /// The interface boundary of `key`: its namespace, its entity and its major.
 fn interface(node: &str, key: &ArchetypeKey) -> Expr {
     namespace_match(node, key.namespace.as_deref())
-        .and(col(node, Node::ArchEntity).eq(Expr::val(key.entity.clone())))
-        .and(col(node, Node::ArchMajor).eq(Expr::val(key.major)))
+        .and(col(node, Node::ArchEntity).eq(archetype_part(&key.entity)))
+        .and(col(node, Node::ArchMajor).eq(literal::major(key.major)))
 }
 
 /// The stored `archetype` id carries exactly `namespace`, or none when it is
 /// `None`. The column is lowercased at write, like the key.
 fn namespace_match(node: &str, namespace: Option<&str>) -> Expr {
     match namespace {
-        Some(ns) => col(node, Node::Archetype).like(format!("{}::%", like_escape(ns))),
-        None => col(node, Node::Archetype).not_like("%::%"),
+        Some(ns) => col(node, Node::Archetype).binary(
+            BinOper::Like,
+            archetype_part(&format!("{}::%", like_escape(ns))),
+        ),
+        None => col(node, Node::Archetype).binary(BinOper::NotLike, literal::own("%::%")),
     }
 }
 
@@ -169,7 +178,10 @@ fn stored_part(node: &str, pattern: &'static str) -> Expr {
     cast(
         call(
             "substring",
-            vec![col(node, Node::Archetype), Expr::val(pattern)],
+            vec![
+                col(node, Node::Archetype),
+                cast(literal::own(pattern), "text"),
+            ],
         ),
         "numeric",
     )
@@ -183,8 +195,8 @@ fn stored_part(node: &str, pattern: &'static str) -> Expr {
 fn concept_match(node: &str, concepts: &BTreeSet<String>) -> Expr {
     let members: Vec<String> = concepts.iter().cloned().collect();
     match members.as_slice() {
-        [only] => col(node, Node::ArchConcept).eq(Expr::val(only.clone())),
-        _ => col(node, Node::ArchConcept).eq(Expr::from(PgFunc::any(Expr::val(members)))),
+        [only] => col(node, Node::ArchConcept).eq(archetype_part(only)),
+        _ => col(node, Node::ArchConcept).eq(Expr::from(PgFunc::any(archetype_parts(&members)))),
     }
 }
 

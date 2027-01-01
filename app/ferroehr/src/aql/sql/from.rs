@@ -126,7 +126,7 @@ pub(super) fn folder_items_exists(parent_node: &str, child_node: &str) -> Expr {
     sub.and_where(
         col(&sf, Node::Num).between(col(parent_node, Node::Num), col(parent_node, Node::NumCap)),
     );
-    sub.and_where(col(&sf, Node::RmType).eq(Expr::val("FOLDER")));
+    sub.and_where(col(&sf, Node::RmType).eq(super::literal::own("FOLDER")));
     sub.and_where(Expr::cust_with_exprs(
         "EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE($1 -> 'items', '[]'::jsonb)) AS item \
          WHERE split_part(item.value #>> '{id,value}', '::', 1) = ($2)::text)",
@@ -830,7 +830,11 @@ impl Builder<'_> {
             if named || is_root_only(&r.rm_type) {
                 self.q.and_where(col(&node, Node::Num).eq(0));
                 // NOTE: our own design (#5782), a uid-ordered walk skips other classes first.
-                let kinds = r.rm_type.names().iter().cloned();
+                let kinds = r
+                    .rm_type
+                    .names()
+                    .iter()
+                    .map(|name| super::literal::class_or_bound(name));
                 self.q.and_where(col(&voa, VersionRow::Kind).is_in(kinds));
             }
             // The audit join is summoned lazily (`ensure_audit`) by the
@@ -1100,7 +1104,7 @@ impl Builder<'_> {
         self.q.and_where(hot(&vo, VersionRow::Tier));
         self.q.and_where(hot(&node, Node::Tier));
         self.q
-            .and_where(col(&vo, VersionRow::Kind).eq(Expr::val("EHR_STATUS")));
+            .and_where(col(&vo, VersionRow::Kind).eq(super::literal::own("EHR_STATUS")));
         self.q.and_where(col(&node, Node::Num).eq(Expr::val(0)));
         self.ehr_status_node.insert(ehr_sid, node.clone());
         self.ehr_status_vo.insert(ehr_sid, vo);

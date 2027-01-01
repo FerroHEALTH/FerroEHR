@@ -20,8 +20,10 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use openehr_adl::hrid::{parse_hrid, raw_id_version};
 
+use self::stated::StatedTexts;
 use self::unplaced::Unplaced;
 
+pub mod stated;
 pub mod unplaced;
 
 /// The **interface identity** of an archetype: the namespace, the qualified RM
@@ -207,6 +209,10 @@ pub struct ArchetypeLineage {
     releases: BTreeMap<ArchetypeKey, BTreeSet<Release>>,
     /// The artefacts whose place in the graph is unknown.
     unplaced: Vec<Unplaced>,
+    /// The ids the store holds a template under, as it spells them.
+    templates: BTreeSet<String>,
+    /// The statement texts that name one of them and run by name.
+    texts: StatedTexts,
 }
 
 impl crate::memory::Weigh for ArchetypeKey {
@@ -230,10 +236,31 @@ impl crate::memory::Weigh for ArchetypeLineage {
             .heap()
             .saturating_add(self.releases.heap())
             .saturating_add(self.unplaced.heap())
+            .saturating_add(self.templates.heap())
     }
 }
 
 impl ArchetypeLineage {
+    /// This index of a store that holds a template under each of `templates`.
+    #[must_use]
+    pub fn with_templates(mut self, templates: BTreeSet<String>) -> Self {
+        self.templates = templates;
+        self
+    }
+
+    /// Whether the store holds a template under exactly this id.
+    #[must_use]
+    pub fn holds_template(&self, id: &str) -> bool {
+        self.templates.contains(id)
+    }
+
+    /// Whether the statement `text`, which names one template or one page size,
+    /// runs by name ([`stated`]).
+    #[must_use]
+    pub fn admits_text(&self, text: &std::sync::Arc<str>) -> bool {
+        self.texts.admits(text)
+    }
+
     /// Builds the index from `(artefact HRID, declared parent HRID)` pairs, one
     /// pair per stored artefact that carries a `specialize` clause.
     ///

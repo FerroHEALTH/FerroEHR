@@ -456,18 +456,15 @@ pub(super) fn type_cond(node: &str, types: &TypeSet) -> Result<Option<Expr>, Aql
 /// # Errors
 /// As [`type_cond`].
 pub(super) fn type_literals(types: &TypeSet) -> Result<Vec<Expr>, AqlError> {
-    let mut members = Vec::with_capacity(types.names().len());
-    for name in types.names() {
-        let spelled = !name.is_empty()
-            && name
-                .bytes()
-                .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_');
-        if !spelled || openehr_rm::v1_2::model::class(name).is_none() {
-            return Err(SqlError::Unsupported(format!("a class condition on `{name}`")).into());
-        }
-        members.push(Expr::cust(format!("'{name}'")));
-    }
-    Ok(members)
+    types
+        .names()
+        .iter()
+        .map(|name| {
+            super::literal::class(name).ok_or_else(|| {
+                SqlError::Unsupported(format!("a class condition on `{name}`")).into()
+            })
+        })
+        .collect()
 }
 
 /// A best-effort AQL path string for a `RESULT_SET` column's `path`

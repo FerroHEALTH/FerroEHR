@@ -410,7 +410,11 @@ impl Builder<'_> {
             self.q.and_where(hot(&v, VersionRow::Tier));
         }
         if self.newest.is_none() {
-            let kinds: Vec<String> = root.rm_type.names().to_vec();
+            let kinds = root
+                .rm_type
+                .names()
+                .iter()
+                .map(|name| super::literal::class_or_bound(name));
             self.q.and_where(col(&v, VersionRow::Kind).is_in(kinds));
         }
         self.push_scope(&v, &root.scope, false)?;
@@ -694,10 +698,10 @@ impl Builder<'_> {
             || root.constraint.asks_beyond_archetype()
             || root_node_referenced(self.ir, plan.root, !self.named.spine);
         if !root_node_needed {
-            self.q.and_where(
-                col(v, VersionRow::LifecycleState)
-                    .ne(Expr::val(crate::versioning::lifecycle::state::DELETED)),
-            );
+            self.q
+                .and_where(col(v, VersionRow::LifecycleState).ne(super::literal::own(
+                    crate::versioning::lifecycle::state::DELETED,
+                )));
             return Ok(v.to_owned());
         }
         if let Some(Walk {

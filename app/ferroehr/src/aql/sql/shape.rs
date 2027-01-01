@@ -83,6 +83,10 @@ struct Shape {
     sql: Arc<str>,
     slots: Vec<Slot>,
     layout: Arc<Layout>,
+    /// Whether the text runs by name.
+    named: bool,
+    /// [`PreparedQuery::one_of_many`].
+    one_of_many: bool,
 }
 
 /// Where a bound value of a shape comes from.
@@ -227,7 +231,7 @@ impl Shapes {
         let (one, two) = (Sentinels::draw(1), Sentinels::draw(2));
         let (params_one, mut ctx_one) = one.mask(&self.live_params, params, ctx);
         let (params_two, mut ctx_two) = two.mask(&self.live_params, params, ctx);
-        if own_numbers::page(ir, ctx).is_some() {
+        if own_numbers::page(ctx).is_some() {
             // The key holds the number, which is part of the text.
             (ctx_one.limit, ctx_two.limit) = (ctx.limit, ctx.limit);
         }
@@ -260,6 +264,8 @@ impl Shapes {
             sql: Arc::clone(&prepared.sql),
             slots,
             layout: Arc::clone(&prepared.layout),
+            named: !prepared.one_of_many || ctx.archetype_lineage.admits_text(&prepared.sql),
+            one_of_many: prepared.one_of_many,
         };
         // NOTE: our own design (#5783), a shape is kept only when it binds what the build bound.
         let refilled = shape.fill(&self.live_params, params, ctx)?;
@@ -338,7 +344,8 @@ impl Shape {
             sql: Arc::clone(&self.sql),
             values: SqlxValues(Values(values)),
             layout: Arc::clone(&self.layout),
-            shaped: true,
+            shaped: self.named,
+            one_of_many: self.one_of_many,
         })
     }
 }
