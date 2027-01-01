@@ -55,7 +55,7 @@ pub(crate) async fn reopened(db: &testkit::TestDb) -> FerroEhrService {
 pub(crate) struct Patient {
     pub(crate) pix: String,
     pub(crate) pseudonym: String,
-    ehr: EhrId,
+    pub(crate) ehr: EhrId,
 }
 
 impl Patient {

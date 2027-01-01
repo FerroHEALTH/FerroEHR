@@ -13,7 +13,7 @@ use sqlx::PgConnection;
 
 use super::super::super::body::{SubjectRef, declares, named};
 use super::super::super::{ChangeKind, FeedEvent, Refusal, owner};
-use super::super::super::{plan, question};
+use super::super::super::{plan, question, waiting};
 use super::super::ApplyError;
 use super::Work;
 
@@ -31,6 +31,12 @@ impl Work<'_> {
         tx: &mut PgConnection,
         told: &[FeedEvent],
     ) -> Result<(), ApplyError> {
+        if let Some((id, digest)) = &self.message.approves
+            && let Some(wait) = waiting::by_id(tx, *id).await?
+        {
+            self.outdated = self.service.pmir_shown(tx, &wait).await?.digest != *digest;
+            self.approved = (!self.outdated).then_some(wait);
+        }
         self.held = question::hold(tx, told).await?;
         self.give_up(tx).await?;
         self.undoings(tx).await?;
@@ -67,6 +73,14 @@ impl Work<'_> {
                     .is_some_and(|known| known.merged_into.is_some())
             {
                 self.unmerge(tx, &event.id).await?;
+            }
+            // NOTE: our own design (#8867), a merge that waits moved nothing, so its undoing takes it
+            // off the list and no more.
+            let survivor = waiting::survivor_of(tx, &event.id).await?;
+            let elsewhere =
+                event.kind == ChangeKind::Merge && event.replaced_by.as_ref() != survivor.as_ref();
+            if survivor.is_some() && (undoes || elsewhere || event.kind == ChangeKind::Delete) {
+                waiting::end_merge(tx, &event.id).await?;
             }
         }
         Ok(())
@@ -140,6 +154,7 @@ impl Work<'_> {
                     .filter(|s| named(&brought.standing, s) || !named(&brought.reverted, s))
                     .cloned()
                     .collect();
+                self.may_move([from, to], &subjects);
                 self.rehome(from, to, &subjects, &needed).await?;
                 let theirs: Vec<SubjectRef> = subjects
                     .into_iter()
@@ -189,6 +204,7 @@ impl Work<'_> {
     ) -> Result<(), ApplyError> {
         let trail = plan::trail(tx, merge).await?;
         for (from, subjects) in &trail.homes {
+            self.may_move([*from, *from], subjects);
             self.take_off(*from, subjects).await?;
         }
         for moved in std::iter::once(merge).chain(&trail.onward) {

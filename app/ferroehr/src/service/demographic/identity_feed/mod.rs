@@ -66,6 +66,7 @@
 //! here is our own design.
 
 pub mod apply;
+pub mod approval;
 pub mod ask;
 pub mod config;
 pub mod health;
@@ -75,17 +76,19 @@ pub mod operator;
 pub mod read_back;
 pub mod receive;
 pub mod shared;
+pub mod shown;
 pub mod standing;
 pub mod subscribe;
 pub mod undone;
 
-mod body;
+pub(crate) mod body;
 mod confirm;
 pub(in crate::service) mod demographics;
 mod holders;
 mod owner;
 mod plan;
 mod question;
+mod waiting;
 
 use std::fmt;
 
@@ -109,6 +112,18 @@ impl crate::service::FerroEhrService {
                 .collect(),
         );
         self
+    }
+
+    /// The domains whose configured `DV_IDENTIFIER` type is that of a sign-in at the
+    /// patient identifier path, sorted: the feed writes no number of theirs.
+    #[must_use]
+    pub fn pmir_sign_in_domains(&self) -> std::collections::BTreeSet<&str> {
+        let types = self.binding.sign_in_types();
+        self.pmir_domains
+            .iter()
+            .filter(|(_, kind)| types.contains(kind))
+            .map(|(domain, _)| domain.as_str())
+            .collect()
     }
 }
 
@@ -136,6 +151,9 @@ pub(crate) enum ChangeKind {
     Merge,
     /// No change: the Registry had no answer when it was read back (ITI-78).
     Unanswered,
+    /// No change: an administrator approved what waits for the patient, and the Registry
+    /// is asked what it states of them.
+    Approved,
 }
 
 /// One business identifier: its assigning authority and its value.
@@ -245,6 +263,10 @@ pub enum Refusal {
     /// named, which stays as it is. What else the message says is worked in.
     #[error("an announced identifier is on a PERSON of no patient the Registry named")]
     Contested,
+    /// Something the message says is not for the feed to write ([`LeftOut`]). What else
+    /// it says is worked in.
+    #[error("the message says something the feed may not write")]
+    ProtectedPerson,
     /// A merge names a survivor the store holds no identity of, or that is
     /// itself merged.
     #[error("a merge names a survivor that is unknown or itself merged")]
@@ -275,9 +297,36 @@ pub enum Refusal {
     /// were read back, which proves neither a merge nor a removal.
     #[error("the Patient Identity Registry had no answer for a tied patient")]
     Unanswered,
+    /// What an administrator approved is no longer what they were shown: a record, a number
+    /// or somebody who reaches the records came or went since. It waits on.
+    #[error("what was approved has changed since it was shown")]
+    ApprovalOutdated,
     /// The contribution the message makes does not commit.
     #[error("the contribution the message makes is refused by the commit checks")]
     Commit,
+}
+
+/// What the feed leaves out of a `PERSON` it may not write whole (#8867).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum LeftOut {
+    /// A number whose domain has the `DV_IDENTIFIER` type of a sign-in.
+    SignIn,
+    /// Everything said of a policy party.
+    PolicyParty,
+    /// A pseudonym the Registry says is another patient's.
+    Pseudonym,
+}
+
+impl LeftOut {
+    /// The code stored on the message row.
+    #[must_use]
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::SignIn => "sign-in",
+            Self::PolicyParty => "policy-party",
+            Self::Pseudonym => "pseudonym",
+        }
+    }
 }
 
 impl Refusal {
@@ -288,6 +337,7 @@ impl Refusal {
             Self::MergedStateMissing => "merged-state-missing",
             Self::Ambiguous => "ambiguous",
             Self::Contested => "contested",
+            Self::ProtectedPerson => "protected-person",
             Self::Survivor => "survivor",
             Self::NoHolder => "no-holder",
             Self::UnknownDomainType => "unknown-domain-type",
@@ -295,6 +345,7 @@ impl Refusal {
             Self::PseudonymHeld => "pseudonym-held",
             Self::Unmapped => "unmapped",
             Self::Unanswered => "unanswered",
+            Self::ApprovalOutdated => "approval-outdated",
             Self::Commit => "commit",
         }
     }

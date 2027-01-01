@@ -35,6 +35,7 @@ use super::{ChangeKind, FeedEvent, FeedSender, Refusal, standing};
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::party_binding::grants::capabilities::{Actor, with_capabilities};
+use crate::party_binding::protect::fed::{Fed, feeding};
 use crate::policy_register::listen::Listened;
 use crate::service::FerroEhrService;
 use crate::storage::error::StorageError;
@@ -150,6 +151,8 @@ type ClaimRow = (
     sqlx::types::Json<Vec<FeedEvent>>,
     jiff_sqlx::Timestamp,
     Option<String>,
+    Option<Uuid>,
+    Option<String>,
 );
 
 /// A message claimed for apply.
@@ -164,6 +167,9 @@ pub(super) struct Claimed {
     before: Option<String>,
     /// Whether it was found by reading back.
     read_back: bool,
+    /// The [`super::waiting::Wait`] an administrator approved with it, and the digest of
+    /// what they were shown.
+    pub(super) approves: Option<(Uuid, String)>,
     sender: FeedSender,
     /// Its changes, in history order.
     pub(super) events: Vec<FeedEvent>,
@@ -176,7 +182,12 @@ pub(super) struct Claimed {
 impl Claimed {
     /// What the contribution it makes is described as.
     fn description(&self) -> String {
-        if self.read_back {
+        if self.approves.is_some() {
+            format!(
+                "An administrator's approval of what the Patient Identity Registry said: {}",
+                self.message_id
+            )
+        } else if self.read_back {
             format!(
                 "Found by reading back from the Patient Identity Registry (ITI-78): {}",
                 self.message_id
@@ -274,6 +285,13 @@ impl FerroEhrService {
                     "the policy grants could not be read: {error}"
                 )));
             }
+            // An approval is compared with who reaches the records under the policy in force.
+            if message.approves.is_some()
+                && let Err(error) = self.confirm_policy(false, true).await
+            {
+                self.release(&message.message_id).await?;
+                return Err(error);
+            }
             let sender = &message.sender;
             let capabilities = Arc::new(self.grants.capabilities(
                 Actor::Client {
@@ -344,7 +362,7 @@ impl FerroEhrService {
                      WHERE state = 'received' ORDER BY sequence, part LIMIT 1) \
                    AND (m.leased_until IS NULL OR m.leased_until < now() OR m.leased_by = $1) \
                  RETURNING m.message_id, m.sequence, m.attempts, m.origin, m.issuer, m.client_id, m.events, \
-                   now(), m.reason",
+                   now(), m.reason, m.approves, m.approved_digest",
         )
         .bind(replica)
         .bind(LEASE_SECONDS)
@@ -352,8 +370,21 @@ impl FerroEhrService {
         .await
         .map_err(StorageError::from)?;
         Ok(row.map(
-            |(message_id, sequence, attempts, origin, issuer, client_id, events, at, before)| {
+            |(
+                message_id,
+                sequence,
+                attempts,
+                origin,
+                issuer,
+                client_id,
+                events,
+                at,
+                before,
+                approves,
+                digest,
+            )| {
                 Claimed {
+                    approves: approves.zip(digest),
                     message_id,
                     sequence,
                     attempts,
@@ -452,7 +483,11 @@ impl FerroEhrService {
         message: &Claimed,
         registry: &Subscription,
     ) -> Result<(), ApplyError> {
-        let Some((events, holders)) = self.pmir_confirmed(registry, &message.events).await? else {
+        let confirmed = match message.approves {
+            Some(_) => self.pmir_approval_states(registry, &message.events).await?,
+            None => self.pmir_confirmed(registry, &message.events).await?,
+        };
+        let Some((events, holders)) = confirmed else {
             return Err(ApplyError::Refused(Refusal::Unanswered));
         };
         let mut concerned = identities(&message.events);
@@ -551,28 +586,12 @@ impl FerroEhrService {
         let withheld = work.withheld();
         let undid = work.undid();
         let untouched = work.untouched();
+        let left_out = work.left_out();
+        let fed = work.fed();
         let changes = work.changes().await?;
         if !changes.is_empty() {
-            let description = message.description();
-            let audit = self.audit_composed(change_type::MODIFICATION, &description);
-            let creation = self.audit_composed(change_type::CREATION, &description);
-            let changes = changes
-                .into_iter()
-                .map(|change| match change {
-                    Change::Create { .. } => (creation.clone(), change),
-                    _ => (audit.clone(), change),
-                })
-                .collect();
-            change::commit_contribution(
-                &mut tx,
-                None,
-                None,
-                &audit,
-                (changes, &change::set::Listed::default()),
-                (Vec::new(), None),
-                &self.signing_ctx(),
-            )
-            .await?;
+            self.commit_changes(&mut tx, message, (changes, fed))
+                .await?;
         }
         let mut holders: Vec<Uuid> = sqlx::query_scalar(
             "DELETE FROM pmir_suppression WHERE message_id = $1 AND holder_id <> ALL ($2) \
@@ -587,8 +606,11 @@ impl FerroEhrService {
         Self::withhold_waiting(&mut tx, message).await?;
         // NOTE: our own design (#8857), a number on a PERSON the feed did not make is for an
         // operator, so the message stays with them and what else it says holds already.
-        if untouched.is_empty() {
+        let whole = untouched.is_empty() && left_out.is_empty();
+        if whole {
             Self::done(&mut tx, message).await?;
+        } else {
+            Self::leave_out(&mut tx, message, &left_out).await?;
         }
         let record = self.party_record(
             EventActionCode::Update,
@@ -598,7 +620,7 @@ impl FerroEhrService {
         self.commit_act_recorded(tx, vec![record]).await?;
         tracing::info!(
             changes = message.events.len(),
-            whole = untouched.is_empty(),
+            whole,
             "an ITI-93 message is applied"
         );
         drop(conn);
@@ -606,11 +628,60 @@ impl FerroEhrService {
             self.mark_undone_by(&message.message_id).await;
         }
         self.settle_doubt_after().await;
-        if untouched.is_empty() {
-            Ok(())
-        } else {
-            Err(ApplyError::Refused(Refusal::Contested))
+        match (whole, left_out.is_empty()) {
+            (true, _) => Ok(()),
+            (false, false) => Err(ApplyError::Refused(Refusal::ProtectedPerson)),
+            (false, true) => Err(ApplyError::Refused(Refusal::Contested)),
         }
+    }
+
+    /// Commits `changes` as the contribution `message` makes, which may write `fed` on a
+    /// protected `PERSON`.
+    async fn commit_changes(
+        &self,
+        tx: &mut sqlx::PgConnection,
+        message: &Claimed,
+        (changes, fed): (Vec<Change>, Fed),
+    ) -> Result<(), ApplyError> {
+        let description = message.description();
+        let audit = self.audit_composed(change_type::MODIFICATION, &description);
+        let creation = self.audit_composed(change_type::CREATION, &description);
+        let changes = changes
+            .into_iter()
+            .map(|change| match change {
+                Change::Create { .. } => (creation.clone(), change),
+                _ => (audit.clone(), change),
+            })
+            .collect();
+        feeding(
+            fed,
+            change::commit_contribution(
+                &mut *tx,
+                None,
+                None,
+                &audit,
+                (changes, &change::set::Listed::default()),
+                (Vec::new(), None),
+                &self.signing_ctx(),
+            ),
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Notes on `message`, which stays with an operator, the kinds `left_out` of what it
+    /// says.
+    async fn leave_out(
+        tx: &mut sqlx::PgConnection,
+        message: &Claimed,
+        left_out: &[&str],
+    ) -> Result<(), ApplyError> {
+        sqlx::query("UPDATE pmir_message SET left_out = $2 WHERE message_id = $1")
+            .bind(&message.message_id)
+            .bind(left_out)
+            .execute(&mut *tx)
+            .await?;
+        Ok(())
     }
 
     /// Marks `message` applied, which keeps nothing of what it said.
@@ -701,6 +772,12 @@ async fn applier(service: Arc<FerroEhrService>, replica: Uuid, registry: Subscri
             tracing::warn!(
                 error = %crate::error::ErrorChain::new(&error),
                 "the refused ITI-93 messages could not be counted"
+            );
+        }
+        if let Err(error) = service.pmir_waiting_count().await {
+            tracing::warn!(
+                error = %crate::error::ErrorChain::new(&error),
+                "what waits for an administrator could not be counted"
             );
         }
         let _woken = listened.notified_after(seen, IDLE).await;

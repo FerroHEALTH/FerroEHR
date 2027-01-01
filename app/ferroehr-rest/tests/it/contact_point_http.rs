@@ -163,7 +163,7 @@ async fn patient_ehr(svc: &FerroEhrService, id: &str) -> String {
 }
 
 /// Creates the EHR whose `EHR_STATUS` names `id` under `namespace`.
-async fn ehr_naming(svc: &FerroEhrService, namespace: &str, id: &str) -> String {
+pub(crate) async fn ehr_naming(svc: &FerroEhrService, namespace: &str, id: &str) -> String {
     let status = json!({
         "_type": "EHR_STATUS",
         "archetype_node_id": "openEHR-EHR-EHR_STATUS.generic.v1",

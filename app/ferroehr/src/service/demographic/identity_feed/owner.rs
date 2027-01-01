@@ -111,18 +111,21 @@ impl<'a> Announced<'a> {
 
 /// The identity that stands for `pix` once the merges of `events` are made.
 pub(super) fn stands_for<'a>(events: &'a [FeedEvent], pix: &'a str) -> &'a str {
-    let mut stands = pix;
-    for _ in events {
-        let Some(next) = events
+    line(events, pix).last().unwrap_or(pix)
+}
+
+/// The patients `events` merge `pix` into, one after the other.
+pub(super) fn line<'a>(
+    events: &'a [FeedEvent],
+    pix: &'a str,
+) -> impl Iterator<Item = &'a str> + use<'a> {
+    let into = move |pix: &str| -> Option<&'a str> {
+        events
             .iter()
-            .find(|event| event.kind == ChangeKind::Merge && event.id == stands)
+            .find(|event| event.kind == ChangeKind::Merge && event.id == pix)
             .and_then(|event| event.replaced_by.as_deref())
-        else {
-            break;
-        };
-        stands = next;
-    }
-    stands
+    };
+    std::iter::successors(into(pix), move |next| into(next)).take(events.len())
 }
 
 /// The `PERSON`s that carry an identifier of an identity bound to none.

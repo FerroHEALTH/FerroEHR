@@ -25,6 +25,7 @@ use uuid::Uuid;
 
 use super::apply::APPLY_LOCK;
 use super::apply::parts::overtaking;
+use super::approval::Waiting;
 use super::in_doubt::RecordInDoubt;
 use super::number::NumberOfTwo;
 use super::receive::CHANNEL;
@@ -48,6 +49,9 @@ pub struct RefusedMessage {
     pub message_id: String,
     /// The refusal's code ([`super::Refusal::code`]).
     pub reason: String,
+    /// The kinds of what it says that the feed may not write, while the rest of it is
+    /// applied ([`super::LeftOut::code`]).
+    pub left_out: Vec<String>,
     /// When it was received.
     pub received_at: jiff::Timestamp,
     /// When its newest attempt refused it.
@@ -108,6 +112,8 @@ impl Decision {
 pub struct RefusedList {
     /// The refused messages still to settle, oldest first.
     pub messages: Vec<RefusedMessage>,
+    /// The merges and pseudonyms that wait for an administrator, oldest first.
+    pub waiting: Vec<Waiting>,
     /// The records whose pseudonym was in question and that wait for a person.
     pub records_in_doubt: Vec<RecordInDoubt>,
     /// The numbers the Registry states for more than one patient.
@@ -141,6 +147,7 @@ pub struct Settled {
 type RefusedRow = (
     String,
     Option<String>,
+    Vec<String>,
     jiff_sqlx::Timestamp,
     Option<jiff_sqlx::Timestamp>,
     i32,
@@ -166,7 +173,7 @@ impl FerroEhrService {
     pub async fn pmir_refused(&self) -> Result<RefusedList, ServiceError> {
         let mut conn = acquire(&self.demographic_pool).await?;
         let rows: Vec<RefusedRow> = sqlx::query_as(
-            "SELECT message_id, reason, received_at, refused_at, attempts, identities \
+            "SELECT message_id, reason, left_out, received_at, refused_at, attempts, identities \
              FROM pmir_message WHERE state = 'refused' ORDER BY sequence, part",
         )
         .fetch_all(&mut *conn)
@@ -184,7 +191,7 @@ impl FerroEhrService {
         .await
         .map_err(StorageError::from)?;
         let mut listed = Vec::with_capacity(rows.len());
-        for (message_id, reason, received_at, refused_at, attempts, identities) in rows {
+        for (message_id, reason, left_out, received_at, refused_at, attempts, identities) in rows {
             let splits = held
                 .iter()
                 .filter(|(id, ..)| *id == message_id)
@@ -203,6 +210,7 @@ impl FerroEhrService {
             listed.push(RefusedMessage {
                 message_id,
                 reason: reason.unwrap_or_default(),
+                left_out,
                 received_at: received_at.to_jiff(),
                 refused_at: refused_at.map(jiff_sqlx::Timestamp::to_jiff),
                 attempts,
@@ -213,6 +221,7 @@ impl FerroEhrService {
         drop(conn);
         Ok(RefusedList {
             messages: listed,
+            waiting: self.waiting_rows(None).await?,
             records_in_doubt: self.records_in_doubt().await?,
             numbers_of_two: self.numbers_of_two().await?,
             feed: self.pmir_standing().await?,
@@ -290,7 +299,7 @@ impl FerroEhrService {
             Self::withhold_splits(&mut tx, message_id, &events.0).await?;
         }
         sqlx::query(
-            "UPDATE pmir_message SET state = 'received', reason = NULL, stopped = 0, \
+            "UPDATE pmir_message SET state = 'received', reason = NULL, stopped = 0, left_out = '{}', \
              leased_by = NULL, leased_until = NULL WHERE message_id = $1",
         )
         .bind(message_id)

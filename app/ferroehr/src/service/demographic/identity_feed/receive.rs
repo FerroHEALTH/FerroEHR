@@ -29,7 +29,7 @@ use super::holders::Holders;
 use super::owner::{self, Announced};
 use super::plan::{self, Identity};
 use super::read_back::RECEIPT_LOCK;
-use super::{ChangeKind, FeedEvent, FeedSender, Identifier, question};
+use super::{ChangeKind, FeedEvent, FeedSender, Identifier, question, waiting};
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
 use crate::storage::error::StorageError;
@@ -200,6 +200,8 @@ pub(super) enum Origin {
     Feed,
     /// A state read back from the Registry (ITI-78) that differed.
     ReadBack,
+    /// What an administrator approved of what waits.
+    Approval,
 }
 
 impl Origin {
@@ -208,6 +210,7 @@ impl Origin {
         match self {
             Self::Feed => "feed",
             Self::ReadBack => "read-back",
+            Self::Approval => "approval",
         }
     }
 }
@@ -424,8 +427,12 @@ impl FerroEhrService {
         let unasked = Holders::default();
         let changes = events
             .iter()
-            .filter(|event| event.kind != ChangeKind::Unanswered);
+            .filter(|event| !matches!(event.kind, ChangeKind::Unanswered | ChangeKind::Approved));
         for event in changes {
+            // NOTE: our own design (#8867), a merge that waits is stated again and changes nothing.
+            if waiting::is_restated(tx, event).await? {
+                continue;
+            }
             let known = plan::identity(tx, &event.id).await?;
             let merged_into = known
                 .as_ref()

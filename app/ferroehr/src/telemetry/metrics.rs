@@ -100,6 +100,8 @@ pub const PMIR_NUMBERS_OF_TWO: &str = "pmir_numbers_of_two";
 pub const PMIR_NUMBERS_TO_ASK: &str = "pmir_numbers_to_ask";
 /// For how long the first of [`PMIR_NUMBERS_TO_ASK`] waits, 0 without one.
 pub const PMIR_NUMBERS_TO_ASK_AGE: &str = "pmir_numbers_to_ask_age";
+/// The merges and pseudonyms that wait for an administrator (#8867).
+pub const PMIR_WAITING: &str = "pmir_waiting";
 /// The label of [`PMIR_RECORDS_IN_DOUBT`] that says whether the record stays open while
 /// another patient it can be of has a restriction in force.
 pub const OTHER_PATIENT_RESTRICTED: &str = "other_patient_restricted";
@@ -241,6 +243,8 @@ pub struct Metrics {
     pub pmir_numbers_to_ask: Gauge<u64>,
     /// For how long the first of them waits, 0 without one.
     pub pmir_numbers_to_ask_age: Gauge<u64>,
+    /// The merges and pseudonyms that wait for an administrator.
+    pub pmir_waiting: Gauge<u64>,
     /// For how long the PMIR feed may have missed changes, 0 while it is whole.
     pub pmir_feed_behind: Gauge<u64>,
     /// Erased EHRs a replay after a restore holds for a person to decide on.
@@ -411,6 +415,10 @@ impl Metrics {
                 .with_description(
                     "Seconds the longest waiting patient the patient index is asked about waits",
                 )
+                .build(),
+            pmir_waiting: meter
+                .u64_gauge(PMIR_WAITING)
+                .with_description("Merges and pseudonyms of the feed that wait for approval")
                 .build(),
             pmir_feed_behind: meter
                 .u64_gauge(PMIR_FEED_BEHIND)
