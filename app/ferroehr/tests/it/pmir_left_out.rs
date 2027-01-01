@@ -501,7 +501,7 @@ async fn a_number_taken_by_a_third_patient_and_corrected_finds_the_one_who_waits
 #[tokio::test]
 async fn a_number_that_came_off_while_the_registry_was_asked_is_still_kept_for_him() {
     let held = Waits::new().await;
-    worked_in(&held.svc, "left out", &[held.eva(&["NAT-EVA"])]).await;
+    worked_in(&held.svc, "left-out", &[held.eva(&["NAT-EVA"])]).await;
     let cara = Patient::registered(&held.svc).await;
     person(&held.svc, &cara, &[(NATIONAL, "NAT-CARA", "NI")]).await;
     let third = states(&cara.pix, &["NAT-CARA", "NAT-BEN"], &[&cara.pseudonym]);
