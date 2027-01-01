@@ -193,10 +193,12 @@ configured [party mapping](config-authz.md#the-party-mapping) and stores the
 mapping's digest. Run it with every replica stopped after a change to the
 templates, selectors, role, group or membership: it refuses while a replica
 holds a live lease, and refuses a store in which two parties carry one
-selector value, naming both. Run it after a change to `[authz.party_binding.patient]` too:
-no start refuses that change, and the numbers of a patient stay as the old mapping
-chose them until the refill or the next commit of their `PERSON`. A key issuer added or removed needs no refill:
-the running replicas fill and retire its keys themselves
+selector value, naming both. Run it after a change to `[authz.party_binding.patient]` too.
+No start refuses that change, and a patient keeps the numbers the old mapping chose until the
+refill or the next commit of their `PERSON`. A start does see a patient who has a number under
+the new mapping and none stored: `patient_numbers` in the health then asks for the refill.
+
+A key issuer added or removed needs no refill: the running replicas fill and retire its keys themselves
 ([Changing the mapping](config-authz.md#changing-the-mapping)).
 
 ### `ferroehr party-binding check`
