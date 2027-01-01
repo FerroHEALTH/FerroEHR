@@ -12,12 +12,13 @@ use serde_json::json;
 
 use crate::basic_person_scopes_http::RECORDS;
 use crate::contact_point_http::{PROVIDER, eprescription, send, serve_over, token_for};
-use crate::pmir_signed_in_http::{NATIONAL, Reader, Somebody, World, service};
+use crate::pmir_signed_in_http::{NATIONAL, Reader, Somebody, World, indexed};
+use crate::policy_fixture::shipped_mapping;
 
 /// A server over the store of `w` that trusts a contact point.
 async fn contact_point(w: &World) -> Router {
     let pool = w.pool();
-    let svc = Box::pin(service(&pool)).await;
+    let svc = indexed(&pool).with_binding_mapping(shipped_mapping());
     Box::pin(serve_over(eprescription(24), &pool, svc)).await.1
 }
 

@@ -76,7 +76,7 @@ async fn the_log_says_which_check_refused_a_message_and_no_value_of_a_patient() 
         checks.contains("EHR_ACCESS") || checks.contains("grant"),
         "{checks}"
     );
-    let of_the_message = line(&log, "an ITI-93 message is refused");
+    let of_the_message = line(&log, "an ITI-93 message is refused: what it splits");
     for said in ["message_id=\"ungranted\"", "reason=\"commit\""] {
         assert!(of_the_message.contains(said), "{of_the_message}");
     }

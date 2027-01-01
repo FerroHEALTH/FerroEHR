@@ -89,7 +89,7 @@ async fn a_patient_without_a_record_is_told_of_the_merge_that_waits() {
     let w = World::known(Reader::Nobody, Reader::Themself).await;
     let ehr = w.ben.ehr.parse().expect("the EHR's id");
     w.svc.admin_ehr_delete(ehr).await.expect("erased");
-    let credential = token_with_role(Some(w.ben.user), &w.ben.ehr);
+    let credential = common::basic_credential(w.ben.user);
     let uri = format!(
         "{BASE}/ehr?subject_id={}&subject_namespace={CLINICAL}",
         w.ben.pseudonym

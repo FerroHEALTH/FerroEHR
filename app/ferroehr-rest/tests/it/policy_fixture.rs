@@ -30,6 +30,16 @@ pub(crate) async fn granting_service() -> (testkit::TestDb, Arc<FerroEhrService>
     (db, Arc::new(granting(svc).await))
 }
 
+/// The shipped party mapping, with the professionals of the suites.
+pub(crate) fn shipped_mapping() -> ferroehr::party_binding::BindingMapping {
+    let config = ferroehr::config::FerroEhrConfig::default();
+    let sections = config.authz.party_binding.sections();
+    let mapping = sections
+        .binding_mapping(&[], ADMIN)
+        .expect("the mapping compiles");
+    crate::party_binding_http::professionals(mapping)
+}
+
 /// `svc` holding the policy definitions under an empty party mapping, as the
 /// server installs it, honouring every operation.
 pub(crate) async fn granting(svc: FerroEhrService) -> FerroEhrService {
@@ -38,11 +48,8 @@ pub(crate) async fn granting(svc: FerroEhrService) -> FerroEhrService {
         .expect("the policy definitions are seeded");
     let config = ferroehr::config::FerroEhrConfig::default();
     let sections = config.authz.party_binding.sections();
-    let mapping = sections
-        .binding_mapping(&[], ADMIN)
-        .expect("the mapping compiles");
     svc.with_mapped_party_templates(sections.mapped_templates())
-        .with_binding_mapping(crate::party_binding_http::professionals(mapping))
+        .with_binding_mapping(shipped_mapping())
         .with_grant_ceiling(GrantCeiling::new(Operation::ALL))
 }
 

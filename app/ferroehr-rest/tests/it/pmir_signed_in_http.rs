@@ -261,8 +261,8 @@ async fn registry(stated: &Arc<Mutex<BTreeMap<String, Patient>>>) -> stub_server
     server
 }
 
-/// The service with the feed, the clinical domain's pseudonyms and the shipped mapping.
-pub(crate) async fn service(pool: &sqlx::PgPool) -> FerroEhrService {
+/// A service over `pool` with the pseudonyms of the clinical domain.
+pub(crate) fn indexed(pool: &sqlx::PgPool) -> FerroEhrService {
     let index = IheIdentitySource::new(&PixmConfig {
         endpoint: EndpointSection {
             url: SecretUrl::new("https://pix.example/fhir"),
@@ -276,10 +276,14 @@ pub(crate) async fn service(pool: &sqlx::PgPool) -> FerroEhrService {
         subject_namespaces: vec![CLINICAL.to_owned()],
         ..PrivacyConfig::default()
     });
-    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(pool))
+    FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(pool))
         .with_privacy(Arc::new(policy))
-        .with_ehr_index(EhrIndexProvider::Ihe(Arc::new(index)));
-    granting(svc)
+        .with_ehr_index(EhrIndexProvider::Ihe(Arc::new(index)))
+}
+
+/// [`indexed`] with the feed and the shipped mapping.
+async fn service(pool: &sqlx::PgPool) -> FerroEhrService {
+    granting(indexed(pool))
         .await
         .with_pmir_identifier_domains(&[IdentifierDomain {
             system: NATIONAL.to_owned(),
