@@ -44,7 +44,7 @@ const ACCESSED: [number, string, string, string, string, string, string, string]
     [70, 'self', 'datasubject', '', 'R', 'ACCESS_LOG_RECORD', 'granted', ''],
 ];
 
-/** The accessors the log holds by reference alone, as FerroEHR records a bound one; the last is no party the CDR gives. */
+/** The accessors the log holds by reference alone, the last to a party the CDR does not give. */
 const REFERRED: Record<string, string> = {
     'Dr Pat Example': '3d00dd00-0000-4000-8000-000000000002',
     'Dr Alex Mock': '3d00dd00-0000-4000-8000-000000000005',

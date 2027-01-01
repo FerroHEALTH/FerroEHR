@@ -4,7 +4,7 @@
 import { RecordedTime } from '@/components/RecordedTime';
 import { useViewerMessages } from '@/lang';
 
-/** When a document's context started, else when it was committed, said as such (RM 1.2.0 `COMPOSITION.context` is 0..1). */
+/** When a document's context started, else when it was committed (RM 1.2.0 `COMPOSITION.context` is 0..1). */
 export function ComposedTime({ start, committed }: Readonly<{ start: string | null; committed: string | null }>) {
     const t = useViewerMessages().composed;
     if (start) return <RecordedTime at={start} />;
