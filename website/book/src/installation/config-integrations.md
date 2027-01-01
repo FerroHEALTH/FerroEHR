@@ -1226,7 +1226,8 @@ looks at it. So the survivor's `PERSON`, which holds the records of both by then
 new: **a sign-in or a representative newly given to it is refused with `409` until an administrator
 confirms the merge.** Nothing is written then, and care goes on as before. The same holds for a
 `PERSON` that took over the record of a merged patient, and for each merge of a chain. An approval of a
-merge that waited confirms it.
+merge that waited confirms it, and no other merge that the Registry states with it: that one stays
+unconfirmed, and `unconfirmed_merges` counts it.
 
 What is refused:
 
@@ -1276,7 +1277,9 @@ What this rule does not cover:
   merge here. `several_pseudonyms` lists it once it has a sign-in or a representative.
 - **A dump and a load.** The dump holds the joined `PERSON` and not the merge, so nothing is asked
   after the load. Confirm the merges, or have them undone, before the dump. A restore of the database
-  keeps them; one from before a confirmation asks for it again.
+  keeps them; one from before a confirmation asks for it again. What the journal replays after a
+  restore is not asked about: a sign-in or a representation can come back as the journal says it
+  stood, and `standing_merges` lists its merge without `approved_by`.
 
 The commit-event outbox and its cursor feed. Off until a reader is granted:
 a reader is the `reader` element of a `read_change_feed` grant in the CDR, not
