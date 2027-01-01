@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use super::access_judge::unwritten;
 use crate::access_eval::condition::current;
-use crate::access_eval::procedure::{Grounds, Outcome};
+use crate::access_eval::procedure::Outcome;
 use crate::access_eval::scope::Item;
 use crate::error::ServiceError;
 use crate::ids::EhrId;
@@ -24,12 +24,13 @@ use crate::versioning::contribution::PlannedVersion;
 
 /// `notices` of `ehr_id` as the running request that reads it is told them.
 ///
-/// Of a doubt learns who may read the EHR, and not by a justification, an emergency among
-/// them (#8840): a look-up by the subject also names an EHR to who may not read it. No
-/// openEHR spec governs it: our own design.
+/// Of a doubt learns whoever may read the EHR, on any ground, an emergency among them: a
+/// document that is missing or is another patient's does most harm there (#8877). A look-up by
+/// the subject also names an EHR to who may not read it, and they learn nothing. No openEHR
+/// spec governs it: our own design.
 pub(super) fn told(ehr_id: EhrId, notices: RecordNotices) -> RecordNotices {
     RecordNotices {
-        in_doubt_since: doubt_told(ehr_id, notices.in_doubt_since).filter(|_| {
+        in_doubt_since: notices.in_doubt_since.filter(|_| {
             current().is_none_or(|access| {
                 access
                     .verdict(ehr_id)
@@ -40,26 +41,8 @@ pub(super) fn told(ehr_id: EhrId, notices: RecordNotices) -> RecordNotices {
     }
 }
 
-/// Whether a caller admitted on `grounds` is told of a doubt: not by a justification, an
-/// emergency among them. Every answer that tells one asks here.
-const fn is_told(grounds: &Grounds) -> bool {
-    grounds.justification.is_none()
-}
-
-/// `since` as the running request that writes into `ehr_id` is told of the doubt.
-pub(in crate::service) fn doubt_told(
-    ehr_id: EhrId,
-    since: Option<jiff::Timestamp>,
-) -> Option<jiff::Timestamp> {
-    let since = since?;
-    let told = current()
-        .and_then(|access| access.verdict(ehr_id))
-        .is_none_or(|verdict| is_told(&verdict.grounds));
-    told.then_some(since)
-}
-
 /// Refuses the new documents of `plan` in the EHR `gate` read when it opens for nobody,
-/// and answers since when the running request is told of the doubt.
+/// and answers since when the record is in doubt.
 ///
 /// # Errors
 /// `409` for a new document in a record that is in doubt or of nobody.
@@ -75,14 +58,14 @@ pub(in crate::service) fn admits(
     let new = members.any(|member| member.target.is_none() && member.data.is_some());
     match gate.closed.filter(|_| new) {
         Some(closed) => Err(closed_error(ehr_id, closed)),
-        None => Ok(doubt_told(ehr_id, gate.in_doubt_since)),
+        None => Ok(gate.in_doubt_since),
     }
 }
 
 impl FerroEhrService {
     /// Since when a record that can be the subject's is in doubt, for a request that asks
     /// for the EHR of `subject`, which has none (#8840). `None` for a caller who could not
-    /// read that EHR, or only by a justification.
+    /// read that EHR.
     ///
     /// # Errors
     /// `service_overloaded` (`503`) when a store cannot be read.
@@ -108,8 +91,7 @@ impl FerroEhrService {
                 &Arc::new(unwritten(Some(subject))),
             )
             .await?;
-        let reads = verdict.outcome(&Item::Ehr) == Outcome::Admit && is_told(&verdict.grounds);
-        Ok(reads.then_some(since))
+        Ok((verdict.outcome(&Item::Ehr) == Outcome::Admit).then_some(since))
     }
 }
 

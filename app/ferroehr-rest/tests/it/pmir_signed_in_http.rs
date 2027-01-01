@@ -49,7 +49,7 @@ use crate::portal_representatives_http::{
 };
 
 /// The pseudonyms' domain.
-const CLINICAL: &str = "urn:oid:2.999.7.1";
+pub(crate) const CLINICAL: &str = "urn:oid:2.999.7.1";
 /// The patient numbers' domain.
 pub(crate) const NATIONAL: &str = "urn:oid:2.999.4.1";
 /// The Registry's own domain, which it repeats in every `Patient` (PMIR 1.6.0 §2:3.93.4.1.3).

@@ -911,7 +911,7 @@ an `answer` and a `nobody` alike. The record is in doubt again and takes no new 
 then on, and each of its `patients` has the notice again. **From that moment on it opens by
 nobody's number, also while the Registry does not answer**: a look-up of the patient the
 answer named gives their own record alone. Whoever kept its `ehr_id` and may read it is told
-`record-in-doubt`; a caller in an emergency is not told. The right answer can follow at once.
+`record-in-doubt`, a caller in an emergency too. The right answer can follow at once.
 Then look for documents written meanwhile: they went to the record of the wrong patient.
 
 FerroEHR does not check `decided_by`: it is what the operator typed. Keep the decision in
@@ -922,6 +922,8 @@ writing, and name that ticket or letter in `reason`, without an identifier of th
 The erasure of the EHR of one of the two patients answers `record-in-doubt` with the day in
 `ferroehr-notices`, and the erasure of their `PERSON` prints a line: documents of theirs can
 stand in the other record, which stays. Look at it with `ferroehr pmir record-in-doubt`.
+While a merge of the two waits for an administrator, the erasure of the `PERSON` names the EHRs of
+the other patient, which stay. Write them down: nothing here names the two together afterwards.
 
 That answer comes when the erasure is done, so **look, and move first**. The erasure of the
 record in doubt erases the documents of the other patient in it too. After an answer the
@@ -940,8 +942,8 @@ typing error at one source. FerroEHR then applies the message without that numbe
 - An application that opens the record of either one is told `record-in-doubt`
   ([what holds of the whole record](../using-the-api/resources.md#what-holds-of-the-whole-record)):
   whoever looks the other patient up by the number gets the first one's record, so new
-  documents there can be the other one's and be missing in their own. A query, a read of one
-  document and a caller in an emergency are not told.
+  documents there can be the other one's and be missing in their own. A query and a read of one
+  document do not tell it.
 - **A caller who has the number and nothing else gets no record by it**: a MyHealth@EU
   [contact point](../identity-providers.md#the-myhealtheu-contact-point-route) and a
   credential that attests care under an agreement of `attested_care`. They cannot check
@@ -1018,9 +1020,10 @@ Whoever opens the record of either patient, or the one under a pseudonym that wa
 It does not say why, and names nobody. Both records take new documents, and a restriction of one
 of them does not close the other.
 
-- **Who is not told:** a caller in an emergency or admitted by another justification.
-- **Which answers do not tell it:** a query, a read of one document and a write. An application has
-  to open the record (`GET /ehr/{ehr_id}`) before it relies on a query.
+- **Who is told:** everybody who may read the record, a caller in an emergency too.
+- **Which answers do not tell it:** a query, a read of one document, and the write of a
+  `COMPOSITION` or a `CONTRIBUTION`. An import and the erasure of the EHR do tell it. An
+  application has to open the record (`GET /ehr/{ehr_id}`) before it relies on a query.
 - **When:** the notice comes and goes right after the message is worked in. When a store does not
   answer at that moment, it follows within some ten seconds of its answering again.
 

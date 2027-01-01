@@ -185,11 +185,15 @@ ferroehr-notices: archived=2026-12-20T08:30:00Z, undone-merge=2026-12-21T10:15:0
   Tell a clinician who opens the record: "Documents of this patient can be missing here, and
   some documents here, new ones as well as older ones, can be another patient's."
   `GET /ehr?subject_id=…` tells it too when it answers `404` because the patient has no
-  other record yet. A caller whom a justification admits, such as in an emergency, is
-  not told.
+  other record yet. Whoever may read the record is told, a caller in an emergency too.
+
+  What to do: keep to an allergy or a medicine recorded here until it is checked, and ask who
+  administers the patient index for the other record. Tell a patient in a portal: "Some of your
+  documents may be missing here. Ask your care provider."
 
 The header is absent when none holds. Whoever may read the answer gets it, and it
-names nobody.
+names nobody. An application in a browser on another origin sees it only when `expose_headers` of
+[`[api.cors]`](../installation/config-server.md) lists `ferroehr-notices`.
 
 The record nobody can place either stays with the patient who has it, or opens by neither
 one's number until the patient index says whose it is. The one that stays takes new

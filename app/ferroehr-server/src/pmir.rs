@@ -390,14 +390,11 @@ mod tests {
     #[tokio::test]
     async fn a_start_warns_of_a_patient_domain_with_the_type_of_a_sign_in() {
         let db = testkit::db().await.expect("testkit database");
-        let config: FerroEhrConfig = serde_json::from_value(serde_json::json!({
-            "server": { "public_base_url": "https://cdr.example" },
-            "pix": {
-                "endpoint": { "url": "https://pix.example/fhir" },
-                "feed_issuer": "https://as.example",
-                "feed_client_id": "ferropix"
-            }
-        }))
+        let config: FerroEhrConfig = serde_json::from_str(
+            r#"{"server": {"public_base_url": "https://cdr.example"},
+                "pix": {"endpoint": {"url": "https://pix.example/fhir"},
+                        "feed_issuer": "https://as.example", "feed_client_id": "ferropix"}}"#,
+        )
         .expect("a configuration");
         let mapping = config
             .authz

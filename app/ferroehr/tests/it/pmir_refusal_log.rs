@@ -11,8 +11,7 @@ use uuid::Uuid;
 
 use crate::pmir_parts::{alone, holder, stopped_turn, told};
 use crate::pmir_person::consumer;
-use crate::pmir_refusals::{apply, consumer as granted_or_not, merged, national, refused};
-use crate::pmir_refusals::{patient_with_ehr, receive};
+use crate::pmir_refusals::{self, apply, merged, national, patient_with_ehr, receive, refused};
 use crate::privacy_leak::CapturedTraces;
 use ferroehr::service::demographic::identity_feed::Refusal;
 
@@ -51,7 +50,7 @@ fn assert_names_none(log: &str, values: &[&str]) {
 #[tokio::test]
 async fn the_log_says_which_check_refused_a_message_and_no_value_of_a_patient() {
     let db = testkit::db().await.expect("testkit database");
-    let svc = granted_or_not(&db, false).await;
+    let svc = pmir_refusals::consumer(&db, false).await;
     let ehrs = [
         patient_with_ehr(&svc, "A", &["NAT-A"]).await,
         patient_with_ehr(&svc, "B", &["NAT-B"]).await,

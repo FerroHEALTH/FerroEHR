@@ -5,7 +5,9 @@
 //! merge or a pseudonym of theirs waits for an administrator (#8877). PMIR 1.6.0
 //! §2:3.93.4.1.3 leaves the Consumer's handling to its capabilities: our own design.
 
-use ferroehr::ids::EhrId;
+use std::collections::BTreeSet;
+
+use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
 
 use crate::fixtures::record_notices;
@@ -51,7 +53,7 @@ async fn tells_both(held: (Held, Held)) {
     worked_in(&svc, "merge", &pair.merge(&["NAT-EVA", "NAT-BEN"])).await;
 
     let since = since(&db).await;
-    assert_eq!(told(&svc, ehrs).await, [since, since, None]);
+    assert_eq!(told(&svc, ehrs).await, [since, since, None], "it waits");
 }
 
 #[tokio::test]
@@ -130,6 +132,11 @@ async fn a_pseudonym_that_waits_is_told_in_the_record_it_names_too() {
     worked_in(&svc, "second", &[states(&pair.eva.pix, &["NAT-EVA"], &own)]).await;
     let since = since(&db).await;
     assert_eq!(told(&svc, ehrs).await, [since, since, None], "it waits");
+    let beside = svc.records_beside(VoId(pair.eva_person)).await;
+    assert_eq!(
+        beside.expect("the stores answer"),
+        BTreeSet::from([other.ehr])
+    );
 
     approved(&svc).await;
     apply(&svc).await.expect("it is applied");
@@ -163,11 +170,14 @@ async fn an_erased_patient_who_waited_leaves_nothing_to_tell() {
     worked_in(&svc, "merge", &pair.merge(&["NAT-EVA", "NAT-BEN"])).await;
     let ehrs = [pair.eva.ehr];
     assert_eq!(told(&svc, ehrs).await, [since(&db).await], "before");
+    let ben = VoId(pair.ben_person);
+    let beside = svc.records_beside(ben).await.expect("the stores answer");
+    assert_eq!(beside, BTreeSet::from(ehrs), "the record that stays");
 
-    svc.physical_party_delete(ferroehr::ids::VoId(pair.ben_person))
-        .await
-        .expect("erased");
+    svc.physical_party_delete(ben).await.expect("erased");
 
     assert_eq!(waiting(&db).await, 0);
     assert_eq!(told(&svc, ehrs).await, [None]);
+    let beside = svc.records_beside(VoId(pair.eva_person)).await;
+    assert_eq!(beside.expect("the stores answer"), BTreeSet::new());
 }

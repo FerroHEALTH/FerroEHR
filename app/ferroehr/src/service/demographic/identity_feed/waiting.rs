@@ -14,6 +14,7 @@ use uuid::Uuid;
 
 use super::body::{SubjectRef, named};
 use super::{ChangeKind, FeedEvent};
+use crate::storage::access_projection::EhrSubject;
 use crate::storage::error::StorageError;
 
 /// One thing that waits.
@@ -116,11 +117,19 @@ pub(super) struct KeptApart {
     /// Since when it waits.
     pub(super) since: jiff_sqlx::Timestamp,
     /// The namespace of the pseudonym that waits; `None` for a merge.
-    pub(super) namespace: Option<String>,
+    namespace: Option<String>,
     /// Its value.
-    pub(super) value: Option<String>,
+    value: Option<String>,
     /// The `PERSON`s of the patients. One the survivor is merged into since is among them.
     pub(super) persons: Vec<Uuid>,
+}
+
+impl KeptApart {
+    /// The pseudonym that waits; `None` for a merge.
+    pub(super) fn pseudonym(&self) -> Option<EhrSubject> {
+        let (namespace, value) = (self.namespace.as_deref()?, self.value.as_deref()?);
+        Some(EhrSubject::new(namespace, value))
+    }
 }
 
 /// Everything that waits, by id.

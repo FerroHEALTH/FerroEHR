@@ -10,7 +10,7 @@ use http::StatusCode;
 use crate::access_log_reads_http::token_with_role;
 use crate::common::{self, BASE};
 use crate::pmir_approved_http::approved;
-use crate::pmir_signed_in_http::{Reader, Somebody, World};
+use crate::pmir_signed_in_http::{CLINICAL, Reader, Somebody, World};
 
 /// Holds that each answer that opens the record of `one` to whoever signs in for them says
 /// `expected` of it, and nothing of `other`.
@@ -80,4 +80,33 @@ async fn an_approved_merge_leaves_no_notice_in_the_survivors_record() {
     approved(&w).await;
 
     assert_told(&w, &w.eva, &w.ben, None).await;
+}
+
+/// A patient whose record is gone is told of the merge in the `404`, since documents of theirs
+/// can stand under the other number.
+#[tokio::test]
+async fn a_patient_without_a_record_is_told_of_the_merge_that_waits() {
+    let w = World::known(Reader::Nobody, Reader::Themself).await;
+    let ehr = w.ben.ehr.parse().expect("the EHR's id");
+    w.svc.admin_ehr_delete(ehr).await.expect("erased");
+    let credential = token_with_role(Some(w.ben.user), &w.ben.ehr);
+    let uri = format!(
+        "{BASE}/ehr?subject_id={}&subject_namespace={CLINICAL}",
+        w.ben.pseudonym
+    );
+    let asked = async || {
+        let request = common::req("GET", &uri)
+            .auth(&credential)
+            .accept("application/json")
+            .build();
+        let (status, headers, body) = common::send(&w.app, request).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+        let notices = headers.get("ferroehr-notices");
+        notices.map(|value| value.to_str().expect("text").to_owned())
+    };
+    assert_eq!(asked().await, None, "before");
+
+    w.merges().await;
+
+    assert_eq!(asked().await, Some(notice(&w).await));
 }

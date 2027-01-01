@@ -55,9 +55,10 @@ pub async fn run(
         object: ObjectClass::Demographic,
         object_id: Some(party.to_string()),
     };
-    let in_doubt = crate::operator::run(operator, file, sets, async |session, _| {
+    let (in_doubt, beside) = crate::operator::run(operator, file, sets, async |session, _| {
+        let beside = session.service.records_beside(party).await?;
         let work = session.service.physical_party_delete(party);
-        Ok(session.act(act, work).await?)
+        Ok((session.act(act, work).await?, beside))
     })
     .await?;
     eprintln!("deleted the party {party} and the relationships that name it");
@@ -65,6 +66,13 @@ pub async fn run(
         eprintln!(
             "a record in doubt can still hold documents of this person: `ferroehr pmir list` \
              names it"
+        );
+    }
+    for ehr in beside {
+        eprintln!(
+            "the patient index held this person and the patient of the EHR {ehr} for one, which \
+             no administrator had approved: that record stays, and can hold documents of this \
+             person"
         );
     }
     Ok(())
