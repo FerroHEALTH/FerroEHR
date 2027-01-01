@@ -4,17 +4,22 @@
 //! A number of a patient whose merge waits that the Registry states the survivor without
 //! (#8878).
 //!
-//! A Registry may leave out the numbers of the merged patient (PMIR 1.6.0
-//! §2:3.93.4.1.2.4), and it may withdraw one: the survivor is stated without it either way.
-//! So the Registry is asked who has the number (ITI-78, PDQm 3.2.0 §2:3.78.4.1), and until
-//! it answers the number finds nobody. One it gives to the patient or the survivor stays.
-//! One it gives to nobody or to somebody else comes off the `PERSON` by the one apply
-//! path. What else reaches the record stays, and so does the wait. A task of its own asks,
-//! ever less often without an answer, so no message waits for it. No specification governs
-//! this: our own design.
+//! PMIR 1.6.0 §2:3.93.4.1.2.4 and its Merged Patient Profile say nothing of the numbers of
+//! either patient of a merge. A Registry may leave out those of the merged one, and it may
+//! withdraw one: the survivor is stated without it either way. So the Registry is asked who
+//! has the number (ITI-78, PDQm 3.2.0 §2:3.78.4.1), and until it answers the number finds
+//! nobody. One it gives to the patient or the survivor stays. One it gives to nobody or to
+//! somebody else comes off the `PERSON` by the one apply path, unless the Registry still
+//! states it for one of the two or does not know its domain. What else reaches the record
+//! stays, and so does the wait. A number that came off and is stated again before the merge
+//! is decided goes back to the patient, never to the survivor.
+//!
+//! A task of its own asks, ever less often without an answer, so no message waits for it. No
+//! specification governs this: our own design.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+use std::time::Duration;
 
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -24,7 +29,8 @@ use super::plan::{self, Row};
 use super::read_back::{RECEIPT_LOCK, ReadBackError};
 use super::receive::Answer;
 use super::subscribe::Subscription;
-use super::{FeedEvent, waiting};
+use super::{FeedEvent, Identifier, waiting};
+use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
 use crate::storage::error::StorageError;
@@ -34,6 +40,9 @@ const LOCK: i64 = 0x706d_696c;
 
 /// How many numbers the Registry is asked about at the same time.
 const AT_ONCE: i64 = 8;
+
+/// How long nobody is asked about after the Registry was silent.
+const PAUSE: Duration = Duration::from_secs(60);
 
 /// Closes each number of a patient who waits to be merged into one of `events` that this
 /// one is stated without, until the Registry says whose it is.
@@ -45,15 +54,19 @@ pub(super) async fn put_in_question(
     events: &[FeedEvent],
 ) -> Result<(), StorageError> {
     for event in events.iter().filter(|event| event.stands_alone()) {
-        for person in waiting::waiting_into(conn, &event.id).await? {
+        for (waiting, person) in waiting::waiting_into(conn, &event.id).await? {
             for row in plan::unannounced(conn, person, &event.identifiers).await? {
+                // The lock has an erasure or a decision under way go first: without the merge
+                // nothing is written.
                 sqlx::query(
-                    "INSERT INTO pmir_left_out_number (person_id, issuer, value) \
-                     VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+                    "INSERT INTO pmir_left_out_number (waiting_id, issuer, value, identifier_type) \
+                     SELECT w.id, $2, $3, $4 FROM pmir_waiting w WHERE w.id = $1 FOR KEY SHARE \
+                     ON CONFLICT DO NOTHING",
                 )
-                .bind(person)
+                .bind(waiting)
                 .bind(&row.issuer)
                 .bind(&row.value)
+                .bind(&row.identifier_type)
                 .execute(&mut *conn)
                 .await?;
             }
@@ -62,8 +75,30 @@ pub(super) async fn put_in_question(
     Ok(())
 }
 
-/// Takes the withdrawn numbers of the patients who wait to be merged into the one `event`
-/// states out of the question: what is to come off each `PERSON`.
+/// Whether [`put_in_question`] has a number to close for `event`.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(super) async fn leaves_out(
+    conn: &mut PgConnection,
+    event: &FeedEvent,
+) -> Result<bool, StorageError> {
+    if !event.stands_alone() {
+        return Ok(false);
+    }
+    for (_, person) in waiting::waiting_into(conn, &event.id).await? {
+        if !plan::unannounced(conn, person, &event.identifiers)
+            .await?
+            .is_empty()
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// The withdrawn numbers of the patients who wait to be merged into the one `event` states:
+/// what is to come off each `PERSON`. Each keeps its row until the merge is decided.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -72,13 +107,13 @@ pub(super) async fn take_withdrawn(
     event: &FeedEvent,
 ) -> Result<Vec<(Uuid, Row)>, StorageError> {
     let mut taken = Vec::new();
-    for person in waiting::waiting_into(conn, &event.id).await? {
+    for (waiting, person) in waiting::waiting_into(conn, &event.id).await? {
         for row in plan::unannounced(conn, person, &event.identifiers).await? {
             let withdrawn = sqlx::query(
-                "DELETE FROM pmir_left_out_number \
-                 WHERE person_id = $1 AND issuer = $2 AND value = $3 AND withdrawn",
+                "UPDATE pmir_left_out_number SET withdrawn = false, asked = 0, ask_at = now() \
+                 WHERE waiting_id = $1 AND issuer = $2 AND value = $3 AND withdrawn",
             )
-            .bind(person)
+            .bind(waiting)
             .bind(&row.issuer)
             .bind(&row.value)
             .execute(&mut *conn)
@@ -92,10 +127,126 @@ pub(super) async fn take_withdrawn(
     Ok(taken)
 }
 
+/// Whose a number is that the merge of its patient leaves out.
+#[derive(sqlx::FromRow)]
+pub(super) struct Kept {
+    /// The `PERSON` of the patient who waits.
+    pub(super) person_id: Uuid,
+    /// The `DV_IDENTIFIER` type it has there.
+    pub(super) identifier_type: String,
+}
+
+/// The patient who waits to be merged into `pix`, or `pix` as the one who waits, whose
+/// number `identifier` the merge leaves out.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(super) async fn kept(
+    conn: &mut PgConnection,
+    pix: &str,
+    identifier: &Identifier,
+) -> Result<Option<Kept>, StorageError> {
+    let into: Vec<Uuid> = waiting::waiting_into(conn, pix)
+        .await?
+        .into_iter()
+        .map(|(waiting, _)| waiting)
+        .collect();
+    Ok(sqlx::query_as(
+        "SELECT w.person_id, n.identifier_type FROM pmir_left_out_number n \
+           JOIN pmir_waiting w ON w.id = n.waiting_id \
+          WHERE n.issuer = $1 AND n.value = $2 AND (w.id = ANY ($3) OR w.pix_id = $4) \
+          ORDER BY n.since, w.id LIMIT 1",
+    )
+    .bind(&identifier.system)
+    .bind(&identifier.value)
+    .bind(&into)
+    .bind(pix)
+    .fetch_optional(&mut *conn)
+    .await?)
+}
+
+/// Whether `stated`, the merge that waits, has a number of its patient that came off their
+/// `PERSON` and that nobody has here.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(super) async fn comes_back(
+    conn: &mut PgConnection,
+    stated: &FeedEvent,
+) -> Result<bool, StorageError> {
+    for identifier in &stated.identifiers {
+        if kept(conn, &stated.id, identifier).await?.is_some()
+            && plan::carried(conn, identifier).await?.is_empty()
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Forgets that the merge leaves out the number `value` of `issuer`, which `person` has again.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(super) async fn given_back(
+    conn: &mut PgConnection,
+    person: Uuid,
+    (issuer, value): (&str, &str),
+) -> Result<(), StorageError> {
+    sqlx::query(
+        "DELETE FROM pmir_left_out_number n USING pmir_waiting w \
+          WHERE w.id = n.waiting_id AND w.person_id = $1 AND n.issuer = $2 AND n.value = $3",
+    )
+    .bind(person)
+    .bind(issuer)
+    .bind(value)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Has the Registry asked anew about each number of `waiting`, a merge into another survivor
+/// by now.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(super) async fn ask_anew(conn: &mut PgConnection, waiting: Uuid) -> Result<(), StorageError> {
+    sqlx::query(
+        "UPDATE pmir_left_out_number SET withdrawn = false, asked = 0, ask_at = now() \
+          WHERE waiting_id = $1",
+    )
+    .bind(waiting)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Has each number the Registry was silent about be due now.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(super) async fn ask_silent(conn: &mut PgConnection) -> Result<(), StorageError> {
+    sqlx::query(
+        "UPDATE pmir_left_out_number SET silent = false, asked = 0, ask_at = now() WHERE silent",
+    )
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// What one asking came to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AskedNext {
+    /// How many numbers the Registry was asked about.
+    pub asked: usize,
+    /// Whether it answered about any.
+    pub answered: bool,
+}
+
 /// A number to ask about, and the merge that waits.
 #[derive(sqlx::FromRow)]
 struct Due {
-    person_id: Uuid,
+    waiting_id: Uuid,
     issuer: String,
     value: String,
     pix_id: String,
@@ -110,18 +261,23 @@ enum Said {
     Withdrawn(Box<FeedEvent>),
     /// Nothing that settles it.
     Nothing,
+    /// Nothing at all: the Registry did not answer.
+    Silent,
 }
 
 impl FerroEhrService {
-    /// Asks `registry` who has the next left out numbers, a few at the same time; how many
-    /// it was asked about. One without an answer stays closed and is asked about later.
+    /// Asks `registry` who has the next left out numbers, a few at the same time. One without an answer stays closed and is asked about later.
     ///
     /// # Errors
     /// A [`ReadBackError`] when the store does not answer.
     pub async fn pmir_ask_left_out_next(
         &self,
         registry: &Subscription,
-    ) -> Result<usize, ReadBackError> {
+    ) -> Result<AskedNext, ReadBackError> {
+        let nobody = AskedNext {
+            asked: 0,
+            answered: true,
+        };
         let mut conn = self
             .recorded_conn(&self.demographic_pool)
             .await
@@ -133,23 +289,25 @@ impl FerroEhrService {
             .await?;
         if !locked {
             tx.rollback().await?;
-            return Ok(0);
+            return Ok(nobody);
         }
         let newest: Option<i64> = sqlx::query_scalar("SELECT max(sequence) FROM pmir_message")
             .fetch_one(&mut *tx)
             .await?;
         let due: Vec<Due> = sqlx::query_as(
-            "SELECT n.person_id, n.issuer, n.value, w.pix_id, w.survivor_pix \
-               FROM pmir_left_out_number n \
-               JOIN pmir_waiting w ON w.person_id = n.person_id AND w.survivor_pix IS NOT NULL \
-              WHERE n.ask_at <= now() ORDER BY n.ask_at, n.person_id, n.issuer, n.value LIMIT $1",
+            "SELECT n.waiting_id, n.issuer, n.value, w.pix_id, w.survivor_pix \
+               FROM pmir_left_out_number n JOIN pmir_waiting w ON w.id = n.waiting_id \
+              WHERE n.ask_at <= now() AND EXISTS ( \
+                SELECT FROM binding_patient_identifier b WHERE b.holder_id = w.person_id \
+                   AND b.issuer = n.issuer AND b.value = n.value AND b.sign_in IS NOT TRUE) \
+              ORDER BY n.ask_at, n.waiting_id, n.issuer, n.value LIMIT $1",
         )
         .bind(AT_ONCE)
         .fetch_all(&mut *tx)
         .await?;
         if due.is_empty() {
             tx.rollback().await?;
-            return Ok(0);
+            return Ok(nobody);
         }
         let mut survivors = Vec::with_capacity(due.len());
         for one in &due {
@@ -166,6 +324,10 @@ impl FerroEhrService {
             (APPLY_LOCK, "SELECT pg_advisory_xact_lock($1)"),
         ] {
             sqlx::query(statement).bind(lock).execute(&mut *tx).await?;
+        }
+        let answered = !said.iter().all(|said| matches!(said, Ok(Said::Silent)));
+        if answered {
+            ask_silent(&mut tx).await?;
         }
         let mut stated = BTreeMap::new();
         for ((one, survivor), said) in due.iter().zip(&survivors).zip(said) {
@@ -185,21 +347,25 @@ impl FerroEhrService {
             match said? {
                 Said::Theirs => settle(&mut tx, one).await?,
                 Said::Withdrawn(event) => {
-                    ask_later(&mut tx, one, true).await?;
+                    ask_later(&mut tx, one, (true, false)).await?;
                     stated.insert(survivor, *event);
                 }
-                Said::Nothing => ask_later(&mut tx, one, false).await?,
+                Said::Nothing => ask_later(&mut tx, one, (false, false)).await?,
+                Said::Silent => ask_later(&mut tx, one, (false, true)).await?,
             }
         }
         for event in stated.into_values() {
             self.store_read(&mut tx, registry, &[event]).await?;
         }
         self.commit_act_recorded(tx, Vec::new()).await?;
-        Ok(due.len())
+        Ok(AskedNext {
+            asked: due.len(),
+            answered,
+        })
     }
 
     /// Who has the number of `one` at `registry`, whose survivor the store holds as
-    /// `survivor`. A Registry that does not answer says nothing.
+    /// `survivor`. A Registry that does not answer is silent.
     async fn whose_left_out(
         &self,
         registry: &Subscription,
@@ -213,7 +379,7 @@ impl FerroEhrService {
                     "the Registry did not answer who has a number of a patient whose merge waits; \
                      it finds nobody until then"
                 );
-                Ok(Said::Nothing)
+                Ok(Said::Silent)
             }
             said => said,
         }
@@ -231,13 +397,27 @@ impl FerroEhrService {
             value: one.value.clone(),
             identifier_type: String::new(),
         };
-        let Some(holders) = self.patients_with(registry, &row).await? else {
+        let Some(holding) = self.patients_with(registry, &row).await? else {
             return Ok(Said::Nothing);
         };
         let mut theirs = BTreeSet::new();
+        let mut states = false;
         for patient in [&one.pix_id, &one.survivor_pix] {
-            let mut line = Vec::new();
-            if self.follow(registry, patient.clone(), &mut line).await? {
+            let mut line = match self.read_patient(registry, patient).await? {
+                Answer::Stands(own) => vec![own],
+                Answer::NotInUse => continue,
+                Answer::Unreadable => return Ok(Said::Nothing),
+            };
+            let survivor = line.iter().find_map(|own| own.replaced_by.clone());
+            let whole = match survivor {
+                Some(survivor) => self.follow(registry, survivor, &mut line).await?,
+                None => true,
+            };
+            states |= line.iter().any(|event| {
+                let mut numbers = event.identifiers.iter();
+                numbers.any(|own| own.system == one.issuer && own.value == one.value)
+            });
+            if whole {
                 theirs.extend(line.pop().map(|last| last.id));
             }
         }
@@ -245,8 +425,13 @@ impl FerroEhrService {
             return Ok(Said::Nothing);
         }
         theirs.insert(one.pix_id.clone());
-        if !holders.is_disjoint(&theirs) {
+        if !holding.patients.is_disjoint(&theirs) {
             return Ok(Said::Theirs);
+        }
+        // NOTE: PMIR 1.6.0 §2:3.93.4.1.3.1, a search may leave out a merged Patient, so one that
+        // names neither says nothing against what their own Patients state.
+        if states || !holding.domain_known {
+            return Ok(Said::Nothing);
         }
         // Without the survivor nothing tells an absent patient from a withdrawn number.
         Ok(match self.read_patient(registry, survivor).await? {
@@ -254,14 +439,30 @@ impl FerroEhrService {
             Answer::Stands(_) | Answer::NotInUse | Answer::Unreadable => Said::Nothing,
         })
     }
+
+    /// How many patients whose merge waits are not found by a number it leaves out.
+    ///
+    /// # Errors
+    /// [`StorageError::Database`] when the store does not answer.
+    pub async fn pmir_left_out_count(&self) -> Result<i64, StorageError> {
+        let mut conn = acquire(&self.demographic_pool).await?;
+        Ok(sqlx::query_scalar(
+            "SELECT count(DISTINCT w.id) FROM pmir_left_out_number n \
+               JOIN pmir_waiting w ON w.id = n.waiting_id \
+               JOIN binding_patient_identifier b ON b.holder_id = w.person_id \
+                AND b.issuer = n.issuer AND b.value = n.value AND b.sign_in IS NOT TRUE",
+        )
+        .fetch_one(&mut *conn)
+        .await?)
+    }
 }
 
 /// Opens the number of `one` again.
 async fn settle(tx: &mut PgConnection, one: &Due) -> Result<(), StorageError> {
     sqlx::query(
-        "DELETE FROM pmir_left_out_number WHERE person_id = $1 AND issuer = $2 AND value = $3",
+        "DELETE FROM pmir_left_out_number WHERE waiting_id = $1 AND issuer = $2 AND value = $3",
     )
-    .bind(one.person_id)
+    .bind(one.waiting_id)
     .bind(&one.issuer)
     .bind(&one.value)
     .execute(&mut *tx)
@@ -270,18 +471,23 @@ async fn settle(tx: &mut PgConnection, one: &Due) -> Result<(), StorageError> {
 }
 
 /// Leaves the number of `one` closed and asks again after a minute, each time twice as long
-/// up to an hour.
-async fn ask_later(tx: &mut PgConnection, one: &Due, withdrawn: bool) -> Result<(), StorageError> {
+/// up to an hour; whether it is withdrawn, and whether the Registry was silent about it.
+async fn ask_later(
+    tx: &mut PgConnection,
+    one: &Due,
+    (withdrawn, silent): (bool, bool),
+) -> Result<(), StorageError> {
     sqlx::query(
-        "UPDATE pmir_left_out_number SET withdrawn = $4, asked = asked + 1, \
+        "UPDATE pmir_left_out_number SET withdrawn = $4, silent = $5, asked = asked + 1, \
                 ask_at = now() + least(interval '1 hour', \
                                        interval '1 minute' * power(2, least(asked, 6))) \
-          WHERE person_id = $1 AND issuer = $2 AND value = $3",
+          WHERE waiting_id = $1 AND issuer = $2 AND value = $3",
     )
-    .bind(one.person_id)
+    .bind(one.waiting_id)
     .bind(&one.issuer)
     .bind(&one.value)
     .bind(withdrawn)
+    .bind(silent)
     .execute(&mut *tx)
     .await?;
     Ok(())
@@ -296,7 +502,8 @@ async fn ask_later(tx: &mut PgConnection, one: &Due, withdrawn: bool) -> Result<
 pub(super) async fn asker(service: Arc<FerroEhrService>, registry: Subscription) {
     loop {
         match Box::pin(service.pmir_ask_left_out_next(&registry)).await {
-            Ok(0) => tokio::time::sleep(IDLE).await,
+            Ok(next) if next.asked == 0 => tokio::time::sleep(IDLE).await,
+            Ok(next) if !next.answered => tokio::time::sleep(PAUSE).await,
             Ok(_) => {}
             Err(error) => {
                 tracing::warn!(

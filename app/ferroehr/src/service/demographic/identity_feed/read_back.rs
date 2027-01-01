@@ -85,6 +85,9 @@ enum Stated {
     Same,
     /// Something else: the changes that make up for it, in order.
     Differs(Vec<FeedEvent>),
+    /// What the store holds, without a number of a patient who waits to be merged into this
+    /// one (#8878).
+    LeavesOut(Box<FeedEvent>),
     /// Nothing that can be read, for the patient or for one it leads to.
     Unanswered,
 }
@@ -136,12 +139,14 @@ impl FerroEhrService {
         let answered = match self.stated(&mut tx, registry, &patient).await? {
             Stated::Same => true,
             Stated::Unanswered => false,
-            Stated::Differs(_) => match self.make_up(&mut tx, registry, &patient).await? {
-                Some(answered) => answered,
-                // NOTE: our own design, a message about the patient came in meanwhile, so the state
-                // read may be the older one: the step is dropped and the patient is read again.
-                None => return Ok(ReadBack::Read),
-            },
+            Stated::LeavesOut(_) | Stated::Differs(_) => {
+                match self.make_up(&mut tx, registry, &patient).await? {
+                    Some(answered) => answered,
+                    // NOTE: our own design, a message about the patient came in meanwhile, so the state
+                    // read may be the older one: the step is dropped and the patient is read again.
+                    None => return Ok(ReadBack::Read),
+                }
+            }
         };
         sqlx::query(
             "UPDATE pmir_feed SET read_through = $1, patients_read = patients_read + 1, \
@@ -175,10 +180,11 @@ impl FerroEhrService {
             .fetch_one(&mut *held)
             .await?;
         held.rollback().await?;
-        let events = match self.stated(&mut *tx, registry, patient).await? {
+        let (events, differs) = match self.stated(&mut *tx, registry, patient).await? {
             Stated::Same => return Ok(Some(true)),
             Stated::Unanswered => return Ok(Some(false)),
-            Stated::Differs(events) => events,
+            Stated::LeavesOut(own) => (vec![*own], false),
+            Stated::Differs(events) => (events, true),
         };
         sqlx::query("SELECT pg_advisory_xact_lock($1)")
             .bind(RECEIPT_LOCK)
@@ -195,7 +201,11 @@ impl FerroEhrService {
         if overtaken {
             return Ok(None);
         }
-        self.store_read(tx, registry, &events).await?;
+        if differs {
+            self.store_read(tx, registry, &events).await?;
+        } else {
+            left_out::put_in_question(tx, &events).await?;
+        }
         Ok(Some(true))
     }
 
@@ -265,12 +275,16 @@ impl FerroEhrService {
         let Answer::Stands(own) = self.read_patient(registry, patient).await? else {
             return Ok(Stated::Unanswered);
         };
-        left_out::put_in_question(tx, std::slice::from_ref(&own)).await?;
         let known = plan::identity(tx, patient).await?.unwrap_or_default();
         if !plan::differs(tx, &known, &own).await?
             && !self.fills(tx, &known, &own).await?
             && !waits_for(tx, patient).await?
         {
+            // NOTE: our own design (#8878), nothing is written here, since the Registry may be asked
+            // again and a receipt would wait for the row.
+            if left_out::leaves_out(tx, &own).await? {
+                return Ok(Stated::LeavesOut(Box::new(own)));
+            }
             return Ok(Stated::Same);
         }
         Ok(match self.concerned(tx, registry, &known, own).await? {

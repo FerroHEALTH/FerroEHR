@@ -1107,18 +1107,25 @@ moment the merge is made is not compared: it counts as one written just after it
 When the Registry undoes a merge that waits, it leaves the list. When it undoes an approved one,
 each record goes back to its patient without an administrator.
 
-**A number the Registry states the survivor without.** A Registry may leave the numbers of the
-merged patient out at a merge, and it may withdraw one later: the message reads the same. So
+**A number the Registry states the survivor without.** PMIR does not say whether the survivor of a
+merge is stated with the numbers of the merged patient. A Registry may leave them out at the
+merge, and it may withdraw one later: the message reads the same. So
 while the merge waits, FerroEHR closes each such number and asks the Registry who has it (ITI-78):
 
 | The Registry names | The number of the patient who waits |
 |---|---|
 | the patient or the survivor | finds their record again |
 | nobody, or a third patient | comes off their `PERSON`, without an administrator |
-| no answer | stays closed; FerroEHR asks again after a minute, then each time twice as long, up to an hour |
+| nobody, while it still states the number for the patient or the survivor, or does not know its domain | stays closed, and FerroEHR asks again |
+| no answer | stays closed; FerroEHR asks again after a minute, then each time twice as long, up to an hour, and at once when the Registry answers the check of the subscription or a question about another number |
+
+When the Registry states a number that came off again before the merge is decided, for either of the
+two, it goes back to the patient who waits. It never goes to the survivor, whose record it would open.
 
 A closed number answers that the store cannot say now whose it is, never that it is nobody's.
-`number_unsure_since` in the list says since when. Nothing else changes: the record stays the
+`number_unsure_since` in the list says since when, and the health page reads `DEGRADED` under
+`patient_numbers` until the answer. When that is long ago, check that the Registry answers a search
+by identifier. Nothing else changes: the record stays the
 patient's and opens by its pseudonym, for their sign-in and for their care, the merge goes on
 waiting and both records go on saying `record-in-doubt`. The `digest` is another one once a
 number went, so an approval of the list as it was moves nothing.

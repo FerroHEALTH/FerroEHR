@@ -421,8 +421,8 @@ impl Work<'_> {
                     .await?
             }
         };
-        // NOTE: PMIR 1.6.0 §2:3.93.4.1.2.4, the deprecated Patient may carry none of its former
-        // identifiers; the survivor's announcement does, on a PERSON other than the survivor's.
+        // NOTE: PMIR 1.6.0 §2:3.93.4.1.2.4 says nothing of the identifiers of either Patient, so one
+        // without its former ones is known by the survivor's, on a PERSON other than theirs.
         let merged = match (identified, survivor_person) {
             (None, Some(person)) => {
                 let merged = Announced {
@@ -439,7 +439,7 @@ impl Work<'_> {
         {
             let pair = [(event.id.as_str(), from), (survivor.as_str(), to)];
             if self.merge_waits(tx, pair).await? {
-                return Ok(());
+                return self.come_back(tx, (from, event)).await;
             }
             let Some(moved) = self.bring(tx, from, to).await? else {
                 return Ok(());

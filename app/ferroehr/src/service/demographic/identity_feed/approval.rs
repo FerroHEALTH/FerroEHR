@@ -108,8 +108,9 @@ struct Row {
 const WAITING: &str = "SELECT id, pix_id, person_id, survivor_pix, survivor_person, namespace, \
        value, seal, message_id, since, \
        (SELECT min(n.since) FROM pmir_left_out_number n \
-         WHERE n.person_id = pmir_waiting.person_id AND survivor_pix IS NOT NULL) \
-         AS number_unsure_since \
+           JOIN binding_patient_identifier b ON b.issuer = n.issuer AND b.value = n.value \
+            AND b.holder_id = pmir_waiting.person_id AND b.sign_in IS NOT TRUE \
+         WHERE n.waiting_id = pmir_waiting.id) AS number_unsure_since \
      FROM pmir_waiting WHERE $1::uuid IS NULL OR id = $1 ORDER BY since, id";
 
 /// Refuses the approval of a merge whose survivor is merged into another patient by now: the

@@ -16,7 +16,7 @@ use super::super::super::number::{self, Claim};
 use super::super::super::owner::{line, stands_for};
 use super::super::super::plan::Row;
 use super::super::super::{
-    ChangeKind, FeedEvent, Identifier, LeftOut, Refusal, body, owner, plan, waiting,
+    ChangeKind, FeedEvent, Identifier, LeftOut, Refusal, body, left_out, owner, plan, waiting,
 };
 use super::super::ApplyError;
 use super::Work;
@@ -60,7 +60,8 @@ fn named(row: &CarriedRow) -> Row {
 impl Work<'_> {
     /// Makes `holder`, the `PERSON` of the patient `pix`, carry `identifier`: moved from
     /// the `PERSON` whose identity gave it up, or written when no `PERSON` carries it.
-    /// One of another patient stays there, and `pix` waits for it.
+    /// One of another patient stays there, and `pix` waits for it. One that came off the
+    /// `PERSON` of a patient whose merge waits goes back there (#8878).
     ///
     /// # Errors
     /// [`Refusal::NoHolder`] when `holder` is deleted and
@@ -86,7 +87,12 @@ impl Work<'_> {
         if matches!(whose, Whose::Nobodys | Whose::Waits) {
             return Ok(());
         }
-        let Some(identifier_type) = self.type_of(tx, &rows, identifier).await? else {
+        let kept = left_out::kept(tx, pix, identifier).await?;
+        let identifier_type = match &kept {
+            Some(kept) => Some(kept.identifier_type.clone()),
+            None => self.type_of(tx, &rows, identifier).await?,
+        };
+        let Some(identifier_type) = identifier_type else {
             tracing::error!(
                 issuer = %identifier.system,
                 "an ITI-93 message links an identifier of a domain with no DV_IDENTIFIER type: \
@@ -108,6 +114,22 @@ impl Work<'_> {
             self.wait(pix, identifier, identifier_type);
             return Ok(());
         }
+        // NOTE: our own design (#8878), until the merge is decided its number finds the record of the
+        // merged patient alone, so it is never written on the survivor's PERSON.
+        let key = match kept {
+            Some(kept) => {
+                let key = (kept.person_id, key.1, key.2);
+                if self.added.contains(&key) || self.is_policy_party(tx, kept.person_id).await? {
+                    return Ok(());
+                }
+                if self.person(kept.person_id).await?.is_none() {
+                    return Err(ApplyError::Refused(Refusal::NoHolder));
+                }
+                key
+            }
+            None => key,
+        };
+        let holder = key.0;
         let value = openehr_its::json::to_canonical_value(&DvIdentifier {
             issuer: Some(identifier.system.clone()),
             assigner: None,
@@ -124,6 +146,24 @@ impl Work<'_> {
                 .await?;
         }
         self.added.insert(key);
+        Ok(())
+    }
+
+    /// Gives the `PERSON` `waits` of a patient whose merge waits back each number that came
+    /// off it and that `event`, which states that merge, states for them (#8878).
+    ///
+    /// # Errors
+    /// What [`Self::gain`] returns.
+    pub(super) async fn come_back(
+        &mut self,
+        tx: &mut PgConnection,
+        (waits, event): (Uuid, &FeedEvent),
+    ) -> Result<(), ApplyError> {
+        for identifier in &event.identifiers {
+            if left_out::kept(tx, &event.id, identifier).await?.is_some() {
+                self.gain(tx, (waits, &event.id), identifier).await?;
+            }
+        }
         Ok(())
     }
 
@@ -301,6 +341,9 @@ impl Work<'_> {
         // NOTE: our own design (#8863), the Registry can have stated a number a PERSON got here for
         // a patient without one, of whom nothing is kept.
         let holders: Vec<Uuid> = self.added.iter().map(|(holder, ..)| *holder).collect();
+        for (holder, issuer, value) in &self.added {
+            left_out::given_back(tx, *holder, (issuer, value)).await?;
+        }
         sqlx::query(
             "UPDATE pmir_identity SET numbers_to_ask_since = COALESCE(numbers_to_ask_since, now()) \
               WHERE person_id = ANY ($1) AND merged_into IS NULL",

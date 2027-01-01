@@ -210,7 +210,6 @@ const OF_THE_PERSON: &[&str] = &[
     "INSERT INTO party.pmir_identity (pix_id, person_id, announced) \
      VALUES ('theirs', $1, '[[\"patients\", \"subject-of-8686\"]]'), ('another', NULL, '[]')",
     "INSERT INTO party.pmir_closed_number (person_id) VALUES ($1)",
-    "INSERT INTO party.pmir_left_out_number (person_id, issuer, value) VALUES ($1, 'urn:x', '1')",
     "INSERT INTO party.pmir_question (id, namespace, value, state, patients, without, since, stated) \
      SELECT gen_random_uuid(), 'patients', b.subject_id, 'open', '{theirs}', '{}', now(), true \
      FROM party.binding_record_subject b WHERE b.holder_id = $1 AND b.ordinal = 900",
@@ -235,6 +234,9 @@ const OF_THE_PERSON: &[&str] = &[
          value, message_id) \
      VALUES (gen_random_uuid(), 'theirs', $1, 'another', gen_random_uuid(), NULL, NULL, 'refused'), \
          (gen_random_uuid(), 'theirs', $1, NULL, NULL, 'patients', 'subject-of-8686', 'refused')",
+    "INSERT INTO party.pmir_left_out_number (waiting_id, issuer, value, identifier_type) \
+     SELECT id, 'urn:example', 'number-of-8686', 'number' FROM party.pmir_waiting \
+     WHERE person_id = $1 AND survivor_pix IS NOT NULL",
     "INSERT INTO party.access_fence_party (party_id, revision, xact) \
      VALUES ($1, 1, pg_current_xact_id()) ON CONFLICT DO NOTHING",
 ];
