@@ -3164,10 +3164,10 @@ fn a_root_only_class_binds_the_root_row() {
         "SELECT s/uid/value FROM EHR e CONTAINS EHR_STATUS s",
     ] {
         let sql = build_sql(q);
-        assert!(sql.contains(r#""n1"."num" = $"#), "{q}");
+        assert!(sql.contains(r#""n1"."num" = 0"#), "{q}");
     }
     let sql = build_sql("SELECT f/uid/value FROM EHR e CONTAINS FOLDER f");
-    assert!(!sql.contains(r#""n1"."num" = $"#));
+    assert!(!sql.contains(r#""n1"."num" = 0"#));
 }
 
 /// A party named by its id is read by its root row, found by the version's
@@ -3180,7 +3180,7 @@ fn a_party_named_by_its_id_binds_the_root_row() {
     const ID: &str = "11111111-2222-4333-8444-555555555555";
     let by_root = |class: &str, test: &str| {
         let sql = build_sql(&format!("SELECT p FROM {class} p WHERE {test}"));
-        let root = sql.contains(r#""n0"."num" = $"#);
+        let root = sql.contains(r#""n0"."num" = 0"#);
         assert_eq!(root, sql.contains(r#""v0"."kind" IN"#), "{sql}");
         assert_ne!(root, sql.contains(r#""n0"."rm_type" IN"#), "{sql}");
         root

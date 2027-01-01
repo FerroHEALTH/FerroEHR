@@ -6,11 +6,10 @@
 //!
 //! A generic plan does not know a bound `LIMIT` and is costed for a tenth of the
 //! rows below it (PostgreSQL, `preprocess_limit`). The text therefore states the
-//! `OFFSET 0` of each fence, the number 0 of a root node, and the `LIMIT` when it is one of `PAGES`, each of
-//! which is a statement of its own on a connection. Two kinds of statement state a
-//! `LIMIT`: the page [`super::newest`] walks, and one that binds no value that
-//! decides its plan (`names_all`), which then has the plan for its values. Beside
-//! a bound value the guess for the `LIMIT` is what keeps PostgreSQL from a plan that
+//! `OFFSET 0` of each fence, the number 0 of a root node, and the `LIMIT` when it is
+//! one of `PAGES`, each of which is a statement of its own on a connection. Two kinds
+//! of statement state a `LIMIT`: the page [`super::newest`] walks, and one that binds
+//! nothing else, which then has the plan for its values. Beside a bound value the guess for the `LIMIT` is what keeps PostgreSQL from a plan that
 //! walks the store for a rare one, so the `LIMIT` stays bound there (#8870).
 //!
 //! Any other `LIMIT`, and a page behind an `OFFSET`, binds its numbers, so what a
@@ -18,8 +17,10 @@
 //! spec governs the planning of a statement: our own design.
 
 use std::fmt::{Display, Formatter, Result, Write};
+use std::ops::Range;
 
-use sea_query::{QueryBuilder, SqlWriter, SqlWriterValues, Value, Values};
+use sea_query::{QueryBuilder, SqlWriter, Value, Values};
+use sea_query_sqlx::SqlxValues;
 
 use super::SqlCtx;
 use super::newest::Walk;
@@ -41,80 +42,103 @@ pub(super) fn page(ctx: &SqlCtx) -> Option<u64> {
     PAGES.into_iter().find(|size| *size == limit)
 }
 
-/// Whether a statement that binds `values` states all that decides its plan: it
-/// binds nothing but its paging.
-pub(super) fn names_all(values: &Values) -> bool {
-    values
-        .0
-        .iter()
-        .all(|value| matches!(value, Value::BigUnsigned(_)))
-}
-
 /// The writer of a statement that states its [`page`] and every `OFFSET 0`, and
 /// binds each other value.
 #[derive(Debug)]
 pub(super) struct Numbered {
-    bound: SqlWriterValues,
+    sql: String,
+    values: Vec<Value>,
     page: Option<u64>,
+    /// Whether the page walks the start times, and states its size whatever it binds.
+    walks: bool,
     /// Whether the next value is that of a `LIMIT`.
     limits: bool,
+    /// Where the text binds the size of the page.
+    sizes: Vec<Range<usize>>,
+}
+
+/// A statement as it is rendered.
+pub(super) struct Written {
+    pub(super) sql: String,
+    pub(super) values: SqlxValues,
+    /// Whether the text states the size of a page that walks no start times.
+    pub(super) sized: bool,
+}
+
+impl Written {
+    /// A statement that binds every number.
+    pub(super) fn bound((sql, values): (String, SqlxValues)) -> Self {
+        Self {
+            sql,
+            values,
+            sized: false,
+        }
+    }
 }
 
 impl Numbered {
-    /// Nothing written yet of a statement over the population, which states its page
-    /// when it walks `walk`; `None` for one of named EHRs, which binds every number.
+    /// Nothing written yet of a statement over the population, whose page walks
+    /// `walk`; `None` for one of named EHRs, which binds every number.
     pub(super) fn of(walk: Option<&Walk>, ctx: &SqlCtx) -> Option<Self> {
-        ctx.ehr_ids
-            .is_empty()
-            .then(|| Self::stating(walk.and_then(|_| page(ctx))))
-    }
-
-    /// Nothing written yet of a statement that states the page size `size`.
-    pub(super) fn sized(size: u64) -> Self {
-        Self::stating(Some(size))
-    }
-
-    fn stating(page: Option<u64>) -> Self {
-        Self {
-            bound: SqlWriterValues::new("$", true),
-            page,
+        ctx.ehr_ids.is_empty().then(|| Self {
+            sql: String::with_capacity(256),
+            values: Vec::new(),
+            page: page(ctx),
+            walks: walk.is_some(),
             limits: false,
-        }
+            sizes: Vec::new(),
+        })
     }
 
-    /// The text and the bound values.
-    pub(super) fn into_parts(self) -> (String, Values) {
-        self.bound.into_parts()
+    /// The statement, which states the size of its page when it binds nothing else.
+    pub(super) fn finish(mut self) -> Written {
+        let page = self
+            .page
+            .filter(|_| !self.sizes.is_empty() && self.sizes.len() == self.values.len());
+        if let Some(size) = page {
+            let size = size.to_string();
+            for place in self.sizes.into_iter().rev() {
+                self.sql.replace_range(place, &size);
+            }
+            self.values.clear();
+        }
+        Written {
+            sql: self.sql,
+            values: SqlxValues(Values(self.values)),
+            sized: page.is_some(),
+        }
     }
 }
 
 impl Write for Numbered {
     fn write_str(&mut self, piece: &str) -> Result {
         self.limits = piece == LIMIT;
-        self.bound.write_str(piece)
+        self.sql.write_str(piece)
     }
 }
 
 impl Display for Numbered {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        self.bound.fmt(f)
+        f.write_str(&self.sql)
     }
 }
 
 impl SqlWriter for Numbered {
     fn push_param<T: QueryBuilder>(&mut self, value: Value, query_builder: &T) {
-        let ours = match value {
-            Value::BigUnsigned(Some(number)) if self.limits => self.page == Some(number),
-            // The number of a root node, which is an `i32` of ours; AQL binds its own as `i64`.
-            Value::BigUnsigned(Some(0)) | Value::Int(Some(0)) => true,
-            _ => false,
-        };
+        let sizes = self.limits && self.page.is_some_and(|size| value == size.into());
+        // The number of a root node is an `i32` of ours; AQL binds its own as `i64`.
+        let zero = matches!(value, Value::BigUnsigned(Some(0)) | Value::Int(Some(0)));
         self.limits = false;
-        if ours {
-            // NOTE: Rust std `impl Write for String`, writing to a `String` never fails.
-            let _ = query_builder.write_value(&mut self.bound, &value);
-        } else {
-            self.bound.push_param(value, query_builder);
+        // NOTE: Rust std `impl Write for String`, writing to a `String` never fails.
+        if zero || (sizes && self.walks) {
+            let _ = query_builder.write_value(&mut self.sql, &value);
+            return;
+        }
+        let from = self.sql.len();
+        self.values.push(value);
+        let _ = write!(self.sql, "${}", self.values.len());
+        if sizes {
+            self.sizes.push(from..self.sql.len());
         }
     }
 

@@ -22,7 +22,7 @@ use sea_query_sqlx::{SqlxBinder as _, SqlxValues};
 use super::POLICY_REVISION_COL;
 use super::expr::{call, col, derived_col, iden};
 use super::head::head_alias;
-use super::own_numbers::Numbered;
+use super::own_numbers::{Numbered, Written};
 use super::{Builder, CellKind, ColumnSpec, DEFINITION_REVISION_COL, PARTY_REVISIONS_COL};
 use crate::aql::error::SqlError;
 use crate::db::iden::{VersionRow, VoHead};
@@ -348,22 +348,27 @@ pub(super) fn render(
     statement: sea_query::SelectStatement,
     (served, reads): (Option<Served<'_>>, &Reads<'_>),
     numbers: Option<Numbered>,
-) -> Result<(String, SqlxValues), SqlError> {
+) -> Result<Written, SqlError> {
     let Some(Served { locators, keys }) = served else {
         return Ok(with(ctes, statement, numbers));
     };
     if reads.versions.is_some() {
         let (sql, values) = hoisted(ctes, statement);
-        return wrap(&sql, values, locators, keys, reads);
+        return wrap(&sql, values, locators, keys, reads).map(Written::bound);
     }
-    let (sql, values) = with(ctes, statement, numbers);
+    let inner = with(ctes, statement, numbers);
     let unread = Reads {
         versions: None,
         roots: None,
         visible: reads.visible,
         held: reads.held,
     };
-    wrap(&sql, values, locators, keys, &unread)
+    let (sql, values) = wrap(&inner.sql, inner.values, locators, keys, &unread)?;
+    Ok(Written {
+        sql,
+        values,
+        sized: inner.sized,
+    })
 }
 
 /// `statement` after `ctes`, rendered through `numbers` when it states numbers of
@@ -372,20 +377,19 @@ fn with(
     ctes: Vec<sea_query::CommonTableExpression>,
     statement: sea_query::SelectStatement,
     numbers: Option<Numbered>,
-) -> (String, SqlxValues) {
+) -> Written {
     if let Some(mut written) = numbers {
         if ctes.is_empty() {
             statement.build_collect_into(PostgresQueryBuilder, &mut written);
         } else {
             after(ctes, statement).build_collect_into(PostgresQueryBuilder, &mut written);
         }
-        let (sql, values) = written.into_parts();
-        return (sql, SqlxValues(values));
+        return written.finish();
     }
     if ctes.is_empty() {
-        return statement.build_sqlx(PostgresQueryBuilder);
+        return Written::bound(statement.build_sqlx(PostgresQueryBuilder));
     }
-    after(ctes, statement).build_sqlx(PostgresQueryBuilder)
+    Written::bound(after(ctes, statement).build_sqlx(PostgresQueryBuilder))
 }
 
 /// `statement` after `ctes`.

@@ -770,18 +770,12 @@ impl Builder<'_> {
             held,
         };
         let walk = b.newest.as_ref();
-        let size = own_numbers::page(ctx).filter(|_| walk.is_none());
-        let again = size.map(|size| (size, ctes.clone(), statement.clone()));
         let numbers = own_numbers::Numbered::of(walk, ctx);
-        let (mut sql, mut values) = served::render(ctes, statement, (served, &reads), numbers)?;
-        let mut sized = false;
-        if let Some((size, ctes, statement)) = again
-            && own_numbers::names_all(&values.0)
-        {
-            let numbers = Some(own_numbers::Numbered::sized(size));
-            (sql, values) = served::render(ctes, statement, (served, &reads), numbers)?;
-            sized = true;
-        }
+        let own_numbers::Written {
+            mut sql,
+            values,
+            sized,
+        } = served::render(ctes, statement, (served, &reads), numbers)?;
         sql.insert_str(0, super::exec::READ_MARK);
         Ok(PreparedQuery {
             sql: sql.into(),
