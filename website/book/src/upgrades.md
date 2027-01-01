@@ -209,11 +209,22 @@ How to move a running deployment to a new release, and how long a release is sup
   Where the feed of a patient index has sent messages, the restored numbers stay closed until
   the index has said whose they are, because one it took away meanwhile still stands in the
   `PERSON`. See [numbers closed after a refill](installation/config-integrations.md#numbers-closed-after-a-refill).
-  @@TIME@@
+
+  **Plan the time.** The refill of 300,000 patients took 2 minutes and 42 seconds on a CI runner,
+  and a commit of a `PERSON` waits until it ends. Then the running server asks the index about
+  eight patients at the same time. 4,000 patients with one number each took 13 seconds against an
+  index that answers in 20 milliseconds. At that pace 300,000 take about 17 minutes. More numbers
+  or a slower index take longer. A patient the index took a number away from opens after they were
+  read back. That goes one patient after the other with a pause of 50 milliseconds, so more than
+  four hours for 300,000. Until a patient opens, their EHR id, their pseudonym and a care
+  relationship find the record. A contact point that asks by the number gets a `503`, and who has
+  the number alone, in an emergency too, finds no record. Nothing is to be done but for those who
+  stay closed.
 
   Do not change `[authz.party_binding.patient]` before this release has started once on your
-  store, under the mapping it has now. From that start on the store knows which numbers it had, so a refill after a change of
-  the mapping closes nobody. Before it, a changed mapping cannot be told from a loss.
+  store, under the mapping it has now. From that start on the store knows which numbers it had,
+  so a refill after a change of the mapping closes nobody. Before it, a changed mapping cannot be
+  told from a loss.
 
   **If every patient's `PERSON` was committed again since the loss**, the store has all its
   rows. Neither the start nor the refill sees that it ever lost them, and no number is closed. A
@@ -235,7 +246,6 @@ How to move a running deployment to a new release, and how long a release is sup
       GROUP BY issuer, value
      HAVING count(DISTINCT holder_id) > 1;
      ```
-
 
   This statement counts the live patients and those with a row, for the default patient
   template. A patient whose `PERSON` carries no number has no row either:

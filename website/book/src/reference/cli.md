@@ -1537,7 +1537,7 @@ Commands:
   retry            Put a refused message back at its arrival position once its cause is fixed, such as a `[[pix.identifier_domain]]` entry or a grant added; a running replica applies it next. Refused when a message received after it that names one of its identities has applied
   approve          Approve a merge or a pseudonym that waits because a `PERSON` of it has a sign-in or a representation. Without `--yes` it prints both `PERSON`s, the records concerned, whom the approval opens them for and closes them to, what holds until then and a `digest` of it all, and approves nothing. With `--yes` and that digest a running replica asks the Registry once more and works it in. When a record, a number or somebody who reaches the records came or went since, nothing is approved and the new state is printed
   read-back        Read every patient the feed tied to a `PERSON` back from the Registry, for changes the feed cannot tell of: a message passed over at the Registry, or a subscription switched off and on again within a minute. A running replica begins within a minute; `list` says how far it is
-  open-numbers     Open the closed numbers of a `PERSON`, each look-up by which finds the record again. One the Registry was not asked about yet is asked about at once, and opens when the numbers are theirs, or on your reason when no answer comes. One that stays under `closed_numbers` in `list` opens on your reason, because you checked what `to_check` says there
+  open-numbers     Open the closed numbers of a `PERSON`, each look-up by which finds the record again. The Registry is asked at once. They open when it gives them to this patient, or on your reason when no answer comes, and `to_check` says what you have to check then. A number of somebody else is told first: run it again once you checked it
   settle           Close a refused message without applying it: `discard` keeps its splits, `lift-splits` removes them so its identifiers and record subjects resolve as before the message. A discarded message may still have its splits lifted
   undone-merges    Print the undone merges as JSON, those with something to decide first
   undone-merge     Print as JSON what was written to the records of the two patients while one merge stood: each document with who wrote it, through which system, and why it cannot be moved. The access log names each record as read
@@ -1655,7 +1655,7 @@ Options:
 ## `ferroehr pmir open-numbers`
 
 ```text
-Open the closed numbers of a `PERSON`, each look-up by which finds the record again. One the Registry was not asked about yet is asked about at once, and opens when the numbers are theirs, or on your reason when no answer comes. One that stays under `closed_numbers` in `list` opens on your reason, because you checked what `to_check` says there
+Open the closed numbers of a `PERSON`, each look-up by which finds the record again. The Registry is asked at once. They open when it gives them to this patient, or on your reason when no answer comes, and `to_check` says what you have to check then. A number of somebody else is told first: run it again once you checked it
 
 Usage: ferroehr pmir open-numbers [OPTIONS] --reason <TEXT> --operator <NAME> <PERSON>
 

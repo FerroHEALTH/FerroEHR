@@ -27,8 +27,9 @@ pub(super) async fn by_refill(
 fn told(closed: i64, asked: bool) -> String {
     let opens = if asked {
         "Nothing is to be done: a running server asks the patient index about each and opens them \
-         by itself. RATE_HERE \
-         `ferroehr pmir list` shows how many are left and who stays closed"
+         by itself. 4,000 patients with one number each took 13 seconds against an index that \
+         answers in 20 milliseconds, which is 17 minutes for 300,000; more numbers or a slower \
+         index take longer. `ferroehr pmir list` shows how many are left and who stays closed"
     } else {
         "No [pix] is configured, so nobody asks the patient index about them: configure it, or \
          open each with `ferroehr pmir open-numbers`"
@@ -49,6 +50,8 @@ mod tests {
     fn who_opens_them_depends_on_the_index() {
         let asked = told(300, true);
         assert!(asked.contains("300 patients") && asked.contains("by itself"));
+        assert!(asked.contains("17 minutes"), "how long: {asked}");
+        assert!(!asked.contains('_'), "no placeholder: {asked}");
         let alone = told(300, false);
         assert!(alone.contains("No [pix]") && alone.contains("open-numbers"));
         assert!(!alone.contains("by itself"));
