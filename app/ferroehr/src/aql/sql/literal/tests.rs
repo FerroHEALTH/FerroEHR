@@ -10,10 +10,10 @@ use sea_query::{Expr, PostgresQueryBuilder, Query};
 use super::{archetype_part, archetype_parts, class, class_or_bound, quote, template};
 use crate::aql::lineage::ArchetypeLineage;
 
-/// The text and the number of bound values of `SELECT <expr>`.
+/// The text of `expr` and the number of values it binds.
 fn written(expr: Expr) -> (String, usize) {
     let (sql, values) = Query::select().expr(expr).build(PostgresQueryBuilder);
-    (sql, values.0.len())
+    (sql.trim_start_matches("SELECT ").to_owned(), values.0.len())
 }
 
 /// A store that holds a template under each of `ids`.
@@ -45,7 +45,7 @@ fn a_template_id_is_stated_only_as_the_store_holds_it() {
     let store = storing(&held);
     for id in held {
         let stated = template(id, &store).expect("the store holds it");
-        assert_eq!(written(stated), (format!("SELECT {}", quote(id)), 0));
+        assert_eq!(written(stated), (quote(id), 0));
     }
     for id in ["vital signs", "Vital signs ", "", "Jansen", "it''s"] {
         assert!(template(id, &store).is_none(), "{id:?} is held by no store");
@@ -61,18 +61,15 @@ fn a_part_no_archetype_id_has_stays_bound() {
         "problem_list-",
         "org.x::%",
     ] {
-        assert_eq!(
-            written(archetype_part(part)),
-            (format!("SELECT {}", quote(part)), 0)
-        );
+        assert_eq!(written(archetype_part(part)), (quote(part), 0));
     }
     for part in ["", "it's", "a b", "größe", "x;y", "$1", "x\u{0}"] {
-        assert_eq!(written(archetype_part(part)), ("SELECT $1".to_owned(), 1));
+        assert_eq!(written(archetype_part(part)), ("$1".to_owned(), 1));
     }
     let parts = |parts: &[&str]| -> Vec<String> { parts.iter().map(|p| (*p).to_owned()).collect() };
     assert_eq!(
         written(archetype_parts(&parts(&["a", "b-c"]))),
-        ("SELECT ARRAY['a', 'b-c']::text[]".to_owned(), 0)
+        ("ARRAY['a', 'b-c']::text[]".to_owned(), 0)
     );
     assert_eq!(
         written(archetype_parts(&parts(&["a", "b'"]))).1,
@@ -85,7 +82,7 @@ fn a_part_no_archetype_id_has_stays_bound() {
 fn a_class_is_stated_only_when_the_model_has_it() {
     assert_eq!(
         written(class("COMPOSITION").expect("a class")),
-        ("SELECT 'COMPOSITION'".to_owned(), 0)
+        ("'COMPOSITION'".to_owned(), 0)
     );
     for name in ["", "composition", "PATIENT_JANSEN", "COMPOSITION'"] {
         assert!(class(name).is_none(), "{name:?} is no class");
