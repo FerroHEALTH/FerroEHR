@@ -453,8 +453,23 @@ async fn stored_digest(conn: &mut PgConnection) -> Result<Option<String>, FillEr
 }
 
 /// Says of each patient identifier an earlier release derived whether it is a
-/// sign-in's. Under one digest the types are the same for every replica.
+/// sign-in's. Under one digest the types are the same for every replica. The first start
+/// after the upgrade writes each row, so it raises one fence for them all.
 async fn mark_sign_ins(tx: &mut PgConnection, mapping: &BindingMapping) -> Result<(), FillError> {
+    let unsaid: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM binding_patient_identifier WHERE sign_in IS NULL)",
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if !unsaid {
+        return Ok(());
+    }
+    // NOTE: our own design (#8867), `database.statement_timeout` bounds what a request asks, and a
+    // start it stopped here would stop at the same place each time.
+    sqlx::query("SET LOCAL statement_timeout = 0")
+        .execute(&mut *tx)
+        .await?;
+    crate::party_binding::fence::everyone(&mut *tx).await?;
     sqlx::query(
         "UPDATE binding_patient_identifier SET sign_in = identifier_type = ANY($1) \
          WHERE sign_in IS NULL",

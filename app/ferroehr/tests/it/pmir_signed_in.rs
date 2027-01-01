@@ -330,3 +330,62 @@ async fn a_deactivated_person_stays_deactivated() {
             .expect("the state reads");
     assert_eq!(state, "800");
 }
+
+/// The fence of everyone, and those of the parties added up.
+async fn fences(db: &testkit::TestDb) -> (i64, i64) {
+    sqlx::query_as(
+        "SELECT COALESCE(sum(revision) FILTER (WHERE party_id = $1), 0)::bigint, \
+                COALESCE(sum(revision) FILTER (WHERE party_id <> $1), 0)::bigint \
+           FROM party.access_fence_party",
+    )
+    .bind(Uuid::nil())
+    .fetch_one(&db.pool())
+    .await
+    .expect("the fences read")
+}
+
+/// The first start after the upgrade says of each identifier whether it is a sign-in's, and
+/// raises one fence for all of them; a later start raises none.
+#[tokio::test]
+async fn the_first_start_after_the_upgrade_raises_one_fence() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    for (login, nat) in [("sub-1", "NAT-1"), ("sub-2", "NAT-2")] {
+        let one = Patient::registered(&svc).await;
+        person(
+            &svc,
+            &one,
+            &[(LOGIN, login, "login"), (NATIONAL, nat, "NI")],
+        )
+        .await;
+    }
+    sqlx::query("UPDATE party.binding_patient_identifier SET sign_in = NULL")
+        .execute(&db.pool())
+        .await
+        .expect("the store as it was");
+    let before = fences(&db).await;
+
+    let lease = svc.take_binding_lease(Uuid::now_v7()).await;
+    lease.expect("the replica starts");
+
+    let said: Vec<(String, Option<bool>)> = sqlx::query_as(
+        "SELECT value, sign_in FROM party.binding_patient_identifier ORDER BY value",
+    )
+    .fetch_all(&db.pool())
+    .await
+    .expect("the identifiers read");
+    let expected = [
+        ("NAT-1", false),
+        ("NAT-2", false),
+        ("sub-1", true),
+        ("sub-2", true),
+    ]
+    .map(|(value, sign_in)| (value.to_owned(), Some(sign_in)));
+    assert_eq!(said, expected);
+    let after = fences(&db).await;
+    assert_eq!(after, (before.0 + 1, before.1), "one fence for all");
+
+    let lease = svc.take_binding_lease(Uuid::now_v7()).await;
+    lease.expect("another one starts");
+    assert_eq!(fences(&db).await, after);
+}

@@ -154,6 +154,13 @@ How to move a running deployment to a new release, and how long a release is sup
   when an old server ran beside the migration. The list also names the records that wait for a
   steward:
   [a record in doubt](installation/config-integrations.md#a-record-in-doubt).
+
+  The party migrations `0047` to `0052` write every row of the identity feed's patients, and the
+  first start writes every patient number. With 300,000 patients, two numbers each and 600,000
+  messages, the migrations took 8 seconds and that start 6 more, on a CI runner with PostgreSQL
+  18 ([run 53086103992](https://github.com/FerroHEALTH/FerroEHR/actions/runs/53086103992)).
+  Then the messages put back are worked in before the new ones, each with its questions to the
+  Registry. How long that takes depends on the Registry and was not measured.
 - **With an identity feed, a message refused as `contested` is applied by itself after the
   upgrade**, but for a patient a later message names that was applied, refused as
   `unanswered` or settled since. The server
