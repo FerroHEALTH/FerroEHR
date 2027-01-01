@@ -278,7 +278,7 @@ impl Lease {
             let mut tx = conn.begin().await?;
             lock(&mut tx).await?;
             hold_merges(&mut tx).await?;
-            let merges = store::kept_from(&mut tx, &self.mapping, Some(&issuer)).await?;
+            let merges = held::kept_from(&mut tx, &self.mapping, Some(&issuer)).await?;
             if !merges.is_empty() {
                 self.stall(&issuer);
                 return Err(FillError::Unconfirmed { merges });
@@ -552,7 +552,7 @@ async fn fill(tx: &mut PgConnection, mapping: &BindingMapping) -> Result<(), Fil
     if !duplicates.is_empty() {
         return Err(FillError::Duplicate { duplicates });
     }
-    let merges = store::kept_from(tx, mapping, None).await?;
+    let merges = held::kept_from(tx, mapping, None).await?;
     if !merges.is_empty() {
         return Err(FillError::Unconfirmed { merges });
     }
