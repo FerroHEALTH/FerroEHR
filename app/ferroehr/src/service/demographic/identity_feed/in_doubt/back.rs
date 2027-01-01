@@ -22,6 +22,7 @@ use crate::service::FerroEhrService;
 use crate::storage::error::StorageError;
 use crate::storage::moved_back::{self, Noted};
 use crate::system_log::event::EventActionCode;
+use crate::versioning::change::Committed;
 
 /// Where a document had gone, which a store without that record no longer says.
 fn went(to: Option<EhrId>, became: Option<String>) -> Option<Went> {
@@ -110,11 +111,22 @@ impl FerroEhrService {
         Ok(moved_back::of_record(&mut conn, ehr_id).await?)
     }
 
-    /// Ends the doubt about the record `ehr_id` with the deletion of the last document that came
-    /// back into it, so nobody who opens it is told any more.
+    /// Ends the doubt about the record `ehr_id`, in doubt `since` then, when `versions` deleted
+    /// the last document that came back into it: nobody who opens it is told any more.
     ///
     /// The deletion is committed, so a failure is logged, and the next look ends the doubt.
-    pub(in crate::service) async fn deleted_in_doubt(&self, ehr_id: EhrId) {
+    pub(in crate::service) async fn ends_with_a_deletion(
+        &self,
+        ehr_id: Option<EhrId>,
+        since: Option<jiff::Timestamp>,
+        versions: &[Committed],
+    ) {
+        let Some(ehr_id) = ehr_id.filter(|_| since.is_some()) else {
+            return;
+        };
+        if !versions.iter().any(|one| one.content_digest.is_none()) {
+            return;
+        }
         let ended = async {
             let mut conn = acquire(&self.pool).await?;
             moved_back::settled(&mut conn, ehr_id).await

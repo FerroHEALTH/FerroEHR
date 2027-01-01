@@ -13,6 +13,7 @@ use uuid::Uuid;
 
 use crate::ids::EhrId;
 use crate::storage::error::StorageError;
+use crate::storage::record_doubt::since_of;
 use crate::withdrawals::access::MovedOut;
 
 /// A document that stands again in the record it was moved out of.
@@ -201,4 +202,20 @@ pub async fn settled(conn: &mut PgConnection, ehr_id: EhrId) -> Result<(), Stora
     .execute(conn)
     .await?;
     Ok(())
+}
+
+/// Since when the record `ehr_id` is in doubt after an import, which can have deleted the last
+/// document that came back; `None` when it is not.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn still_in_doubt(
+    tx: &mut PgConnection,
+    ehr_id: EhrId,
+) -> Result<Option<jiff::Timestamp>, StorageError> {
+    if since_of(tx, ehr_id).await?.is_none() {
+        return Ok(None);
+    }
+    settled(tx, ehr_id).await?;
+    since_of(tx, ehr_id).await
 }

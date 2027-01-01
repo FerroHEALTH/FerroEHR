@@ -233,11 +233,9 @@ impl FerroEhrService {
                         }
                         drop(conn);
                         let committed = self.counted(ehr_id, committed).await?;
-                        if let Some(ehr_id) = ehr_id.filter(|_| in_doubt_since.is_some())
-                            && committed.content_digest.is_none()
-                        {
-                            self.deleted_in_doubt(ehr_id).await;
-                        }
+                        let versions = std::slice::from_ref(&committed);
+                        self.ends_with_a_deletion(ehr_id, in_doubt_since, versions)
+                            .await;
                         return Ok(Committed {
                             in_doubt_since,
                             ..committed
