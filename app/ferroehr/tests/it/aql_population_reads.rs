@@ -184,6 +184,18 @@ async fn a_population_query_of_the_benchmarks_shape_stays_within_its_buffers() {
     );
 }
 
+/// A service over pools of one connection each, and its clinical pool.
+async fn one_connection(db: &testkit::TestDb) -> (FerroEhrService, PgPool) {
+    let mut settings = ferroehr::db::DbConfig::new(db.url());
+    settings.max_connections = Some(1);
+    settings.min_connections = Some(0);
+    let pools = ferroehr::db::connect_domains(&settings)
+        .await
+        .expect("the domain pools connect");
+    let clinical = pools.get(ferroehr::db::domain::Domain::Clinical).clone();
+    (FerroEhrService::new(&pools), clinical)
+}
+
 /// The runs of one search on one connection: past the two sightings that make
 /// its text a shape and the five executions after which PostgreSQL may keep a
 /// plan that knows no value.
@@ -200,14 +212,7 @@ async fn a_population_query_repeated_on_one_connection_stays_within_its_buffers(
     let mut report = String::new();
     let mut over = false;
     for shape in &SHAPES {
-        let one = sqlx::postgres::PgPoolOptions::new()
-            .max_connections(1)
-            .connect_with(sqlx::postgres::PgConnectOptions::clone(
-                &pool.connect_options(),
-            ))
-            .await
-            .expect("one connection");
-        let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&one));
+        let (svc, _) = one_connection(&db).await;
         let mut each = Vec::with_capacity(REPEATED);
         for _ in 0..REPEATED {
             each.push(counted(&svc, &pool, shape, &request).await);
@@ -369,15 +374,7 @@ async fn searches_by_many_templates_close_no_statement_of_a_patient() {
     .fetch_one(&pool)
     .await
     .expect("an EHR with a composition");
-    let one = sqlx::postgres::PgPoolOptions::new()
-        .max_connections(1)
-        .connect_with(
-            sqlx::postgres::PgConnectOptions::clone(&pool.connect_options())
-                .statement_cache_capacity(ferroehr::db::pool::STATEMENT_CACHE),
-        )
-        .await
-        .expect("one connection");
-    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&one));
+    let (svc, one) = one_connection(&db).await;
     let patient = async || {
         let request = AqlQueryRequest {
             parameters: [("ehr".to_owned(), Value::String(ehr.to_string()))].into(),
@@ -432,4 +429,51 @@ async fn searches_by_many_templates_close_no_statement_of_a_patient() {
         before.iter().all(|statement| after.contains(statement)),
         "a statement of the patient was closed: {before:?} of {after:?}"
     );
+}
+
+/// A template id is stated as a constant PostgreSQL reads back
+/// as the id, whatever it holds (#8870).
+#[tokio::test]
+async fn a_stated_template_id_reads_back_as_itself() {
+    use sea_query::QueryBuilder as _;
+
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let long = "x".repeat(20_000);
+    let held = [
+        "Vital signs",
+        "it's",
+        r"\'; DROP TABLE ehr; --",
+        "a\tb\nc",
+        "血圧 ☃ $1 ? %",
+        long.as_str(),
+    ];
+    let template = SHAPES.first().expect("the shape by template").aql;
+    for id in held {
+        let params = Params::default().with("template_id", ParamValue::Str(id.to_owned()));
+        let text = |held: bool| {
+            let (ir, mut ctx) =
+                crate::storage_plans::planned(template, &params, Vec::new(), Some(FETCH));
+            if held {
+                ctx.archetype_lineage = std::sync::Arc::new(
+                    ferroehr::aql::lineage::ArchetypeLineage::default()
+                        .with_templates([id.to_owned()].into()),
+                );
+            }
+            ferroehr::aql::sql::build(&ir, &params, &ctx)
+                .expect("the AQL lowers to SQL")
+                .sql
+        };
+        let constant = sea_query::PostgresQueryBuilder.value_to_string(&id.into());
+        assert!(text(true).contains(&constant), "{id:?} is stated");
+        assert!(
+            !text(false).contains(&constant),
+            "an unknown id stays bound"
+        );
+        let read: String = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {constant}")))
+            .fetch_one(&pool)
+            .await
+            .expect("the constant reads");
+        assert_eq!(read, id);
+    }
 }

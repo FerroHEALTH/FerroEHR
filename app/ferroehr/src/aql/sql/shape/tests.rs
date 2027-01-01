@@ -536,7 +536,7 @@ fn a_demographic_statement_carries_no_per_ehr_gate() {
         clinical.sql
     );
     assert!(
-        format!("{:?}", clinical.values.0.0).contains("EHR_ACCESS"),
+        clinical.sql.contains("'EHR_ACCESS'"),
         "a clinical statement gates the EHR_ACCESS objects"
     );
     assert!(
@@ -551,7 +551,8 @@ fn a_demographic_statement_carries_no_per_ehr_gate() {
         demographic.sql
     );
     assert!(
-        !format!("{:?}", demographic.values.0.0).contains("EHR_ACCESS"),
+        !demographic.sql.contains("EHR_ACCESS")
+            && !format!("{:?}", demographic.values.0.0).contains("EHR_ACCESS"),
         "a demographic statement gates no EHR_ACCESS object"
     );
     assert!(
@@ -735,7 +736,7 @@ fn a_population_search_states_only_what_the_query_names() {
         "{lab}"
     );
     let odd = text(by, r"it's \ $1", 100);
-    assert!(odd.contains(r"= E'it''s \\ $1'"), "{odd}");
+    assert!(odd.contains(r"= E'it\'s \\ $1'"), "{odd}");
     let unknown = text(by, "Jansen", 100);
     assert!(
         !unknown.contains("Jansen") && !unknown.contains("LIMIT 100"),

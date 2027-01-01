@@ -6,7 +6,7 @@
 //!
 //! A generic plan does not know a bound `LIMIT` and is costed for a tenth of the
 //! rows below it (PostgreSQL, `preprocess_limit`). The text therefore states the
-//! `OFFSET 0` of each fence, and the `LIMIT` when it is one of `PAGES`, each of
+//! `OFFSET 0` of each fence, the number 0 of a root node, and the `LIMIT` when it is one of `PAGES`, each of
 //! which is a statement of its own on a connection. Two kinds of statement state a
 //! `LIMIT`: the page [`super::newest`] walks, and one that binds no value that
 //! decides its plan (`names_all`), which then has the plan for its values. Beside
@@ -42,12 +42,12 @@ pub(super) fn page(ctx: &SqlCtx) -> Option<u64> {
 }
 
 /// Whether a statement that binds `values` states all that decides its plan: it
-/// binds nothing but the number of a root node and its paging.
+/// binds nothing but its paging.
 pub(super) fn names_all(values: &Values) -> bool {
     values
         .0
         .iter()
-        .all(|value| matches!(value, Value::Int(Some(0)) | Value::BigUnsigned(_)))
+        .all(|value| matches!(value, Value::BigUnsigned(_)))
 }
 
 /// The writer of a statement that states its [`page`] and every `OFFSET 0`, and
@@ -105,7 +105,8 @@ impl SqlWriter for Numbered {
     fn push_param<T: QueryBuilder>(&mut self, value: Value, query_builder: &T) {
         let ours = match value {
             Value::BigUnsigned(Some(number)) if self.limits => self.page == Some(number),
-            Value::BigUnsigned(number) => number == Some(0),
+            // The number of a root node, which is an `i32` of ours; AQL binds its own as `i64`.
+            Value::BigUnsigned(Some(0)) | Value::Int(Some(0)) => true,
             _ => false,
         };
         self.limits = false;

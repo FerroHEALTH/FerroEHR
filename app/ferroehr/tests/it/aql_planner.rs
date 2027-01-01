@@ -1814,10 +1814,10 @@ fn population_gate_is_single_and_column_filtered() {
          ORDER BY c/context/start_time/value DESC LIMIT 20",
     );
     // The COMPOSITION root is join-linked to the EHR alias, so exactly one gate
-    // is emitted, on the already-joined `ehr` row's promoted column (the boolean
-    // binds as a parameter).
+    // is emitted, on the already-joined `ehr` row's promoted column (the text
+    // states the boolean).
     assert_eq!(
-        sql.matches(r#""e0"."is_queryable" = $"#).count(),
+        sql.matches(r#""e0"."is_queryable" = TRUE"#).count(),
         1,
         "exactly one population gate on the EHR alias"
     );
@@ -1834,7 +1834,7 @@ fn population_gate_is_single_and_column_filtered() {
 fn unlinked_vo_root_keeps_its_own_gate() {
     let sql = build_sql("SELECT c/uid/value FROM COMPOSITION c");
     assert_eq!(
-        sql.matches(r#""qg0"."is_queryable" = $"#).count(),
+        sql.matches(r#""qg0"."is_queryable" = TRUE"#).count(),
         1,
         "the bare root is gated on the joined ehr row"
     );
@@ -1942,10 +1942,10 @@ fn limit_without_order_by_streams() {
         !sql.contains(r#""num" = "#),
         "no root `num = 0` probe survives the dead-root elision"
     );
-    // sea-query binds the fence's 0 as a parameter — the pull-up block is
+    // The text states the fence's 0 — the pull-up block is
     // syntactic (an OFFSET clause of any value), so the fence holds.
     assert_eq!(
-        sql.matches("OFFSET $").count(),
+        sql.matches("OFFSET 0").count(),
         1 + sql.matches("LATERAL((").count(),
         "every lateral carries the pull-up fence, the predicate probe's step \
          bindings included, and so does the probe's hosted EXISTS"
@@ -2171,12 +2171,12 @@ fn streaming_shape_keeps_the_population_gate() {
     let linked = build_sql_limited(WARD_QUERY);
     let linked = crate::served_q::query_text(&linked).to_owned();
     assert_eq!(
-        linked.matches(r#""is_queryable" = $"#).count(),
+        linked.matches(r#""is_queryable" = TRUE"#).count(),
         1,
         "exactly one gate"
     );
     assert!(
-        linked.contains(r#""e0"."is_queryable" = $"#),
+        linked.contains(r#""e0"."is_queryable" = TRUE"#),
         "the gate sits on the EHR alias"
     );
     // A bare VO root projecting only `uid/value` needs no node row at all
@@ -2189,7 +2189,7 @@ fn streaming_shape_keeps_the_population_gate() {
         "a bare uid-only VO root streams as the spine alone"
     );
     assert!(
-        bare.contains(r#""is_queryable" = $"#),
+        bare.contains(r#""is_queryable" = TRUE"#),
         "the bare root keeps its queryable gate"
     );
 }
@@ -2656,7 +2656,7 @@ fn elided_streaming_root_excludes_deleted_versions() {
     let sql = crate::served_q::query_text(&sql).to_owned();
     assert!(!sql.contains("JOIN LATERAL"), "the root lateral is elided");
     assert!(
-        sql.contains(r#""lifecycle_state" <> $"#),
+        sql.contains(r#""lifecycle_state" <> '523'"#),
         "the spine drops deleted versions"
     );
 }
@@ -2825,7 +2825,7 @@ fn a_folder_referenced_or_branch_is_readable() {
         "two branch filters and the binding resolve the folder's items"
     );
     assert_eq!(
-        sql.matches(r#""is_queryable" = $"#).count(),
+        sql.matches(r#""is_queryable" = TRUE"#).count(),
         2,
         "the folder root's gate and the unlinked binding's own"
     );

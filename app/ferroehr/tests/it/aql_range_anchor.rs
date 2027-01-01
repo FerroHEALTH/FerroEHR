@@ -235,7 +235,7 @@ fn an_ordering_comparison_of_a_magnitude_is_anchored() {
     );
     assert_eq!(magnitude_anchors(&archetyped), 0, "{archetyped}");
     assert!(
-        archetyped.contains(r#""arch_entity" = $"#),
+        archetyped.contains(r#""arch_entity" = 'openehr-ehr-observation'"#),
         "the OBSERVATION enters through its archetype\n{archetyped}"
     );
 }

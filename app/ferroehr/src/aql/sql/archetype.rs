@@ -178,10 +178,7 @@ fn stored_part(node: &str, pattern: &'static str) -> Expr {
     cast(
         call(
             "substring",
-            vec![
-                col(node, Node::Archetype),
-                cast(literal::own(pattern), "text"),
-            ],
+            vec![col(node, Node::Archetype), literal::own(pattern)],
         ),
         "numeric",
     )

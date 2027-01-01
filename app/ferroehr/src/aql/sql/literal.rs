@@ -16,7 +16,7 @@
 //! `scripts/checks/stated-values.sh` refuses a value written anywhere else. No
 //! openEHR spec governs the planning of a statement: our own design (#8870).
 
-use sea_query::Expr;
+use sea_query::{Expr, PostgresQueryBuilder, QueryBuilder as _, Value};
 
 use crate::aql::lineage::ArchetypeLineage;
 
@@ -27,12 +27,12 @@ pub(super) fn own(text: &'static str) -> Expr {
 
 /// [`own`] as the piece of a longer condition.
 pub(super) fn own_text(text: &'static str) -> String {
-    quote(text)
+    PostgresQueryBuilder.value_to_string(&text.into())
 }
 
 /// The condition that is true, which a bound `true` hides from a kept plan.
 pub(super) fn yes() -> Expr {
-    Expr::cust("TRUE")
+    Expr::Constant(true.into())
 }
 
 /// The class `name`; `None` unless it is a class of the RM model, spelled as one.
@@ -70,8 +70,7 @@ pub(super) fn archetype_part(part: &str) -> Expr {
 /// otherwise.
 pub(super) fn archetype_parts(parts: &[String]) -> Expr {
     if parts.iter().all(|part| admits_part(part)) {
-        let list: Vec<String> = parts.iter().map(|part| quote(part)).collect();
-        Expr::cust(["ARRAY[", &list.join(", "), "]::text[]"].concat())
+        Expr::Constant(parts.to_vec().into())
     } else {
         Expr::val(parts.to_vec())
     }
@@ -79,7 +78,7 @@ pub(super) fn archetype_parts(parts: &[String]) -> Expr {
 
 /// The major version of an archetype id.
 pub(super) fn major(version: i32) -> Expr {
-    Expr::cust(version.to_string())
+    Expr::Constant(version.into())
 }
 
 /// The template id `id`; `None` unless `stored` holds a template under exactly
@@ -97,31 +96,13 @@ fn admits_part(part: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"_-.:%\\".contains(&b))
 }
 
-/// `text` as a literal expression.
-fn quoted(text: &str) -> Expr {
-    Expr::cust(quote(text))
-}
-
-/// `text` as a string constant by the rule of `quote_literal` (PostgreSQL 18,
-/// "String Constants"): a quote is doubled, and a text with a backslash is an
-/// `E''` constant with each one doubled.
+/// `text` as a string constant, quoted by sea-query: a text with a quote, a
+/// backslash or a control character is an `E''` constant with each one escaped.
 ///
-/// Such a constant reads the same under either `standard_conforming_strings`.
-fn quote(text: &str) -> String {
-    let escaped = text.contains('\\');
-    let mut out = String::with_capacity(text.len().saturating_add(3));
-    if escaped {
-        out.push('E');
-    }
-    out.push('\'');
-    for c in text.chars() {
-        if c == '\'' || c == '\\' {
-            out.push(c);
-        }
-        out.push(c);
-    }
-    out.push('\'');
-    out
+/// Such a constant reads the same under either `standard_conforming_strings`
+/// (PostgreSQL 18, "String Constants"), and so does one without a backslash.
+fn quoted(text: &str) -> Expr {
+    Expr::Constant(Value::from(text.to_owned()))
 }
 
 #[cfg(test)]
