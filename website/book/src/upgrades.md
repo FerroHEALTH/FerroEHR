@@ -161,6 +161,17 @@ How to move a running deployment to a new release, and how long a release is sup
   18 ([run 53086103992](https://github.com/FerroHEALTH/FerroEHR/actions/runs/53086103992)).
   Then the messages put back are worked in before the new ones, each with its questions to the
   Registry. How long that takes depends on the Registry and was not measured.
+- **After v6.0.0-rc23, with an identity feed: confirm the merges that stand, before you switch a
+  portal on.** A `PERSON` that holds a record joined by a merge no administrator confirmed is given
+  no new sign-in and no new representative: the write is refused with `409`. After the upgrade
+  every merge an administrator approved is confirmed, and **every other one is not**. Sign-ins and
+  representatives that are there stay, and nobody looks at them again by this rule: read
+  `standing_merges` and `several_pseudonyms` in `ferroehr pmir list --operator <name>` for those.
+  Look through the merges, have the wrong ones undone at the Registry, and confirm the rest, one by
+  one or all until a moment:
+  [a merge nobody confirmed](installation/config-integrations.md#a-merge-nobody-confirmed). Do it
+  before a dump and load as well: the dump does not hold the merges. Stop the older servers
+  first: an older one does not ask.
 - **With an identity feed, a message refused as `contested` is applied by itself after the
   upgrade**, but for a patient a later message names that was applied, refused as
   `unanswered` or settled since. The server
