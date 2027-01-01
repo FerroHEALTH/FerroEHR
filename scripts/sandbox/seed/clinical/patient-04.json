@@ -1,0 +1,122 @@
+{
+  "kept": {
+    "day": -27,
+    "time": "13:40",
+    "by": "Alice Bloom"
+  },
+  "problems": [
+    {
+      "name": "Type 2 diabetes mellitus",
+      "onset": "2019-11-04",
+      "severity": "Moderate"
+    },
+    {
+      "name": "Obesity",
+      "onset": "2012-03-12",
+      "severity": "Moderate"
+    }
+  ],
+  "medicines": [
+    {
+      "name": "Metformin 1000 mg tablet",
+      "dose": "1 tablet twice daily with meals",
+      "route": "Oral",
+      "for": "Type 2 diabetes mellitus",
+      "since": "2020-02-10"
+    },
+    {
+      "name": "Atorvastatin 20 mg tablet",
+      "dose": "1 tablet once daily",
+      "route": "Oral",
+      "for": "Cardiovascular risk reduction",
+      "since": "2020-02-10"
+    }
+  ],
+  "result": {
+    "test": "HbA1c",
+    "value": 58,
+    "units": "mmol/mol",
+    "low": 20,
+    "high": 42,
+    "day": -30
+  },
+  "vital_signs": [
+    {
+      "day": -175,
+      "time": "10:10",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 144,
+      "diastolic": 90,
+      "pulse": 80,
+      "temperature": 36.6,
+      "respiration": 16,
+      "oxygen": 97,
+      "weight": 109.5,
+      "height": 181
+    },
+    {
+      "day": -112,
+      "time": "10:05",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 141,
+      "diastolic": 88,
+      "pulse": 78,
+      "temperature": 36.7,
+      "respiration": 15,
+      "oxygen": 97,
+      "weight": 107.8
+    },
+    {
+      "day": -27,
+      "time": "10:15",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 137,
+      "diastolic": 86,
+      "pulse": 76,
+      "temperature": 36.5,
+      "respiration": 16,
+      "oxygen": 97,
+      "weight": 105.9
+    }
+  ],
+  "laboratory": [
+    {
+      "day": -30,
+      "time": "08:20",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 58,
+        "AST": 41,
+        "GGT": 63,
+        "ALP": 88,
+        "TBIL": 12,
+        "ALB": 43
+      }
+    },
+    {
+      "day": -176,
+      "time": "08:15",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 64,
+        "AST": 45,
+        "GGT": 71,
+        "ALP": 90,
+        "TBIL": 13,
+        "ALB": 42
+      }
+    }
+  ],
+  "letters": [
+    {
+      "day": -20,
+      "time": "12:10",
+      "by": "Priya Raman",
+      "title": "Internal medicine outpatient letter",
+      "text": "Raised ALT (58 U/L, earlier 64 U/L) in a man with type 2 diabetes and obesity fits fatty liver disease. The values fall with his weight, from 109.5 kg to 105.9 kg. Metformin and atorvastatin can continue. Please repeat the liver panel in six months."
+    }
+  ]
+}

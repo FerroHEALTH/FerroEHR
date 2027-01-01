@@ -1,0 +1,102 @@
+{
+  "kept": {
+    "day": -44,
+    "time": "11:40",
+    "by": "Alice Bloom"
+  },
+  "problems": [
+    {
+      "name": "Iron deficiency anaemia",
+      "onset": -170,
+      "severity": "Mild"
+    },
+    {
+      "name": "Raynaud phenomenon",
+      "onset": "2016-12-12",
+      "severity": "Mild"
+    }
+  ],
+  "medicines": [
+    {
+      "name": "Ferrous fumarate 200 mg tablet",
+      "dose": "1 tablet once daily on an empty stomach",
+      "route": "Oral",
+      "for": "Iron deficiency anaemia",
+      "since": -168
+    }
+  ],
+  "result": {
+    "test": "Haemoglobin",
+    "value": 7.8,
+    "units": "mmol/L",
+    "low": 7.5,
+    "high": 10,
+    "day": -46
+  },
+  "vital_signs": [
+    {
+      "day": -170,
+      "time": "11:10",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 112,
+      "diastolic": 70,
+      "pulse": 88,
+      "temperature": 36.5,
+      "respiration": 15,
+      "oxygen": 99,
+      "weight": 61.5,
+      "height": 174
+    },
+    {
+      "day": -107,
+      "time": "11:15",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 114,
+      "diastolic": 70,
+      "pulse": 80,
+      "temperature": 36.6,
+      "respiration": 15,
+      "oxygen": 99,
+      "weight": 61.9
+    },
+    {
+      "day": -44,
+      "time": "11:20",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 116,
+      "diastolic": 72,
+      "pulse": 72,
+      "temperature": 36.5,
+      "respiration": 14,
+      "oxygen": 99,
+      "weight": 62.3
+    }
+  ],
+  "laboratory": [
+    {
+      "day": -46,
+      "time": "08:35",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 17,
+        "AST": 19,
+        "GGT": 14,
+        "ALP": 58,
+        "TBIL": 7,
+        "ALB": 44
+      }
+    }
+  ],
+  "letters": [
+    {
+      "day": -165,
+      "time": "10:10",
+      "by": "Priya Raman",
+      "title": "Internal medicine outpatient letter",
+      "text": "Tiredness with a haemoglobin of 6.6 mmol/L and a low ferritin fits iron deficiency from heavy periods. No sign of bleeding from the bowel. Ferrous fumarate 200 mg once daily for six months; please repeat the blood count after two and four months."
+    }
+  ]
+}
