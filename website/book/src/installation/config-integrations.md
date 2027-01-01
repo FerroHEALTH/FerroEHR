@@ -755,8 +755,8 @@ operator carries it out and names them:
 
 1. `ferroehr pmir list --operator NAME` names the record (`ehr_id`). After the answer it is
    not in the list any more; take the `ehr_id` from the record itself.
-2. `ferroehr pmir record-in-doubt EHR_ID --operator NAME` prints its documents, who wrote
-   each, what a move leaves behind (`left_behind`), and under `move_to` the other records of
+2. `ferroehr pmir record-in-doubt EHR_ID --operator NAME` prints its documents, the name
+   and the template of each version, who wrote each, what a move leaves behind (`left_behind`), and under `move_to` the other records of
    the patients it can be of. A patient without one gets their EHR first, under the
    pseudonym the index gives them. `patients` and `move_to` name each patient by the index's
    `Patient.id` alone: **look that id up at the index and compare who it is with what the
@@ -770,27 +770,33 @@ operator carries it out and names them:
    ```json
    {
      "decision": "move",
-     "objects": ["0d6c7f1e-3b7a-4c2e-9f61-2a8e5d4c3b21"],
+     "versions": ["0d6c7f1e-3b7a-4c2e-9f61-2a8e5d4c3b21::cdr.example::1"],
      "to": "7d44b88c-4199-4bad-97dc-d78268e01398",
      "decided_by": "J. de Vries, internist",
      "reason": "the findings are of the other patient"
    }
    ```
 
+   `versions` holds the `version_uid` of each document as you read it. One that was changed
+   since is refused: read it again. So is one that was restricted, attested or held back from
+   the patient meanwhile. Each document is moved by itself, so the error says how many were moved
+   before the one that is refused. Those stay moved: print the record again and name the rest in a
+   new decision. `back` does the same.
    Always name `to`: there is no default that could be the wrong patient.
 5. Went one to the wrong patient? `{"decision": "back", "objects": […], "decided_by": …,
    "reason": …}` on the same record takes it back, with the object id it had here. Only a
-   document this command moved comes back, and only while nobody has changed, attested or
-   restricted it there.
+   document this command moved comes back, and only while nobody has changed, attested,
+   restricted or held it back there.
 6. For a record nobody can place, once it holds no document: `{"decision": "empty",
    "decided_by": …, "reason": …}`. That ends the notice, the `409` and the restriction it
    follows. The same word of the index later opens nothing again; another word does, and so
-   does a document that comes back. Does the notice stay at a patient all the same? Look
-   under [`numbers_of_two`](#a-number-of-two-patients).
+   does a document that comes back, with `back` or with a restored store. Does the notice
+   stay at a patient all the same? Look under [`numbers_of_two`](#a-number-of-two-patients).
 
 `record-in-doubt` lists the first 500 versions of the documents, those that still stand
 first, and says `"truncated": true` when there are more. A document it does not list is moved
-by its object id all the same, and `empty` counts every document of the record.
+by the `uid` that `--document` prints all the same, and `empty` counts every document of the
+record.
 
 Under `decisions` it prints each decision on the record, the newest first: what was decided,
 by whom (`decided_by`), why, which operator carried it out and when. A later decision takes
@@ -804,6 +810,8 @@ version was stored with stay as they were. An image kept inline, from before the
 object store, goes into the store. The commit is the operator's, now. Each audit names the
 other version, who decided and why, and the access log of both records names the operator.
 The change feed has one creation and one deletion, and none for a record under a restriction.
+A subscriber takes the copy for a new document. Under a restriction it hears nothing, so it keeps
+the document in the wrong record until the restriction is lifted: tell whoever runs it.
 
 | Goes along | Stays with the deleted document |
 |---|---|
@@ -826,6 +834,10 @@ goes to a restricted patient is restricted there, and its earlier versions are r
 for as long as theirs is, in every record it passed. The same holds when the patient asks for
 the restriction after the move. Lift nothing for it. A restriction on the document alone
 does stop it: lift that one first, and set it again on the copy.
+
+**A hold of a professional on the patient's own access stops the move, and the way back** (EHDS
+Art. 3(3)): the patient could read the copy before anybody explained it. Move the document once the
+hold has ended or is released. A hold by category is no obstacle, since the copy gets its own.
 
 Tell the restricted patient which document was moved and that their restriction stands
 (GDPR Art. 18(2)), and tell whoever had received the document from the wrong record

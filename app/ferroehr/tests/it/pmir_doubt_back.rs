@@ -557,10 +557,17 @@ async fn a_document_says_how_many_versions_stay() {
         .filter_map(|one| Some(one.left_behind.as_ref()?.earlier_versions))
         .collect();
     assert_eq!(left, [1]);
+    let names: Vec<Option<&str>> = shown
+        .documents
+        .iter()
+        .flat_map(|one| &one.versions)
+        .map(|version| version.name.as_deref())
+        .collect();
+    assert_eq!(names, [Some("a finding"), Some("a finding, corrected")]);
 }
 
 /// The copy of the one document `record` lists as moved.
-fn copy_in(record: &SortedRecord) -> Uuid {
+pub(crate) fn copy_in(record: &SortedRecord) -> Uuid {
     let [listed] = record.documents.as_slice() else {
         panic!("one document: {record:?}")
     };
