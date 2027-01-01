@@ -4,7 +4,7 @@
 //! The `PERSON`s whose numbers open nothing until the Registry was asked (#8881).
 //!
 //! A refill that writes the patient identifier rows a store had lost closes each `PERSON`
-//! it writes them for ([`crate::party_binding::grants::caller::closed`]), because a number
+//! it writes them for (`party_binding::grants::caller::closed`), because a number
 //! the Registry took away meanwhile still stands in the body. A task of its own asks the
 //! Registry who has each number (ITI-78, PDQm 3.2.0 §2:3.78.4.1), of a few `PERSON`s at a time.
 //! It opens one that is a patient of the Registry when nobody else has a number of theirs,

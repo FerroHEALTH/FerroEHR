@@ -28,12 +28,12 @@ export function useLogWords() {
         outcome: (coded: LogCoded) => term(t.outcomes, coded),
         kind: (coded: LogCoded) => term(t.kinds, coded),
         type: (rmType: string | null) => (rmType ? (t.types[rmType] ?? rmType) : null),
-        /** The accessor's name, the person, their login, or that a party was bound. */
+        /** The accessor's name, the person, their login, or why a party the log refers to has no name. */
         who: (accessor: LogAccessor) => {
             if (accessor.isSubject) return t.person;
             if (accessor.name) return accessor.name;
             if (accessor.login) return fill(t.unbound, { login: accessor.login });
-            return t.bound;
+            return t.unnamed[accessor.unnamed ?? 'hidden'];
         },
         /** The accessor's kind with their roles and organisation. */
         standing: (accessor: LogAccessor) =>

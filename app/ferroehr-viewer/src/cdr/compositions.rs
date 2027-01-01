@@ -30,10 +30,11 @@ const FROM: &str = "FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c \
 const COUNTED: &str = "FROM EHR e CONTAINS COMPOSITION c WHERE e/ehr_id/value = $ehr_id";
 
 /// The columns of a page: the version id and its lifecycle state, the name, the
-/// template, the composer and the start of the context.
+/// template, the composer, the start of the context and
+/// the time of the commit.
 const COLUMNS: &str = "SELECT c/uid/value, v/lifecycle_state/defining_code/code_string, \
      c/name/value, c/archetype_details/template_id/value, c/composer, \
-     c/context/start_time/value ";
+     c/context/start_time/value, v/commit_audit/time_committed/value ";
 
 /// The count of the narrowed list.
 const COUNT: &str = "SELECT COUNT(c/uid/value) ";
@@ -161,6 +162,8 @@ pub struct Listed {
     pub composer: PartyProxy,
     /// When its context started.
     pub start: Option<String>,
+    /// When the version was committed.
+    pub committed: Option<String>,
 }
 
 impl std::fmt::Debug for Listed {
@@ -196,14 +199,14 @@ pub(crate) fn texts(set: ResultSet, width: usize) -> Result<Vec<Vec<Option<Strin
 }
 
 impl Listed {
-    /// The compositions of `set`, one per row of six cells.
+    /// The compositions of `set`, one per row of seven cells.
     ///
     /// # Errors
     /// Returns [`CdrError::Shape`] when a row has another number of cells, no
     /// lifecycle state or no composer (RM 1.2.0 `COMPOSITION.composer` is mandatory).
     pub fn of(mut set: ResultSet) -> Result<Vec<Self>, CdrError> {
         let composers = parties(&mut set, 4)?;
-        texts(set, 5)?
+        texts(set, 6)?
             .into_iter()
             .zip(composers)
             .map(|(row, composer)| {
@@ -216,6 +219,7 @@ impl Listed {
                     template: next(),
                     composer,
                     start: next(),
+                    committed: next(),
                 })
             })
             .collect()
