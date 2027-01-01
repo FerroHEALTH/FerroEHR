@@ -102,7 +102,7 @@ impl Builder<'_> {
     /// The versioned object of the one version of the alias `version` that `test`
     /// keeps, as a condition on `version.vo_id`: a conjunct compares its uid for
     /// equality with a text that opens with a whole id. `None` for any other
-    /// test. Beside the comparison it changes no answer ([`Self::given_object`]).
+    /// test. Beside the comparison it changes no answer (`given_object`).
     ///
     /// # Errors
     /// [`crate::aql::error::SqlError::UnboundParameter`] for an unbound
