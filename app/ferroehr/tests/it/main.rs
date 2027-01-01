@@ -248,6 +248,7 @@ mod pmir_demographics;
 pub(crate) mod pmir_doubt;
 mod pmir_doubt_answer;
 mod pmir_doubt_back;
+mod pmir_doubt_beside;
 mod pmir_doubt_long;
 mod pmir_doubt_record;
 mod pmir_doubt_shut;

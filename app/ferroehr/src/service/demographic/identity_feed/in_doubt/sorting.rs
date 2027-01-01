@@ -16,25 +16,28 @@
 //! a restricted patient stays restricted in both records. No openEHR spec governs the
 //! rest: our own design.
 
-use std::collections::BTreeSet;
+use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
+use sqlx::{Connection as _, PgConnection};
 use uuid::Uuid;
 
-use super::super::undone::moving::{Barrier, Order};
+use super::super::undone::moving::Barrier;
 use super::super::undone::{Decided, Written};
 use super::ToDo;
 use super::asked::{Asked, listed, what_to_do};
 use super::decision::{Decision, Said, Taken};
+use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
 use crate::origins::DirectOrigin;
 use crate::service::FerroEhrService;
 use crate::storage::error::StorageError;
-use crate::storage::left_behind::{LeftBehind, left_behind};
+use crate::storage::left_behind::{LeftBehind, left_behind, stays_behind};
 use crate::storage::undone_merge::{begin_move, keep_move};
 use crate::storage::version_repo::read::VersionAt;
-use crate::storage::{marks, record_doubt};
+use crate::storage::{access_delay, marks, record_doubt};
 use crate::system_log::event::EventActionCode;
 use crate::versioning::Kind;
 use crate::versioning::audit::change_type;
@@ -47,6 +50,9 @@ use crate::versioning::restriction::moving;
 
 /// What an access record of an act on a record in doubt names beside the object.
 pub(super) const REGISTER: &str = "record-in-doubt";
+
+/// The seed of the lock on who decides about a record ("pmis" in ASCII).
+const DECIDES: i64 = 0x706d_6973;
 
 /// How the audit of each half of a move begins; the other version follows.
 const FROM: &str = "Moved out of a record two patients could be of, from ";
@@ -64,8 +70,14 @@ pub struct OwnRecord {
 /// An order to move documents out of a record in doubt.
 #[derive(Debug, Clone, Copy)]
 pub struct Sorted<'a> {
-    /// What goes where, and why.
-    pub order: Order<'a>,
+    /// The version of each document whoever decided has read, by its `OBJECT_VERSION_ID`.
+    pub versions: &'a [String],
+    /// The EHR they go to.
+    pub to: Option<Uuid>,
+    /// Why.
+    pub reason: &'a str,
+    /// Whether to move one a connected system wrote all the same.
+    pub even_if_from_a_system: bool,
     /// Who said whose the documents are, by name and role. The operator carries it out.
     pub decided_by: &'a str,
     /// Whether to move one somebody attested or signed all the same.
@@ -122,11 +134,14 @@ struct Moving<'a> {
     from: EhrId,
     to: EhrId,
     object: Uuid,
+    /// The version that was read, or that it became for a way back: it has to stand at it.
+    version: &'a str,
+    /// How many attestations it had when it was checked.
+    attestations: i64,
     /// The connected system that wrote it, when a person moves it all the same.
     despite: Option<String>,
-    /// For a way back: the version the document became, which it has to stand at still, and
-    /// the object it was.
-    back: Option<(&'a str, VoId)>,
+    /// For a way back: the object it was.
+    was: Option<VoId>,
 }
 
 impl FerroEhrService {
@@ -176,47 +191,45 @@ impl FerroEhrService {
     }
 
     /// Moves documents of the record `ehr_id` into a patient's own record as `order` says.
-    /// Every document is checked before the first is moved, and each move is whole or not
-    /// made at all.
+    /// Every document is checked before the first is moved, and once more behind the locks of
+    /// its own move, which is whole or not made at all.
     ///
     /// # Errors
-    /// [`ServiceError::BadRequest`] for no document, an empty or overlong reason, a record
-    /// of neither patient or outside a request naming its operator,
+    /// [`ServiceError::BadRequest`] for no document, no version id, an empty or overlong
+    /// reason, a record of neither patient or outside a request naming its operator,
     /// [`ServiceError::NotFound`] for no such record or document, and
-    /// [`ServiceError::Conflict`] for a document that is moved or deleted already, is
-    /// restricted itself, is attested or signed, or has a [`Barrier`].
+    /// [`ServiceError::Conflict`] for a document that is moved or deleted already, was
+    /// changed since the version named, is restricted or held back itself, is attested or
+    /// signed, or has a [`Barrier`]. Those before one that is refused stay moved, and the
+    /// error says how many.
     pub async fn sort_record_in_doubt(
         &self,
         ehr_id: EhrId,
         sorted: Sorted<'_>,
     ) -> Result<SortedRecord, ServiceError> {
-        let order = sorted.order;
-        let said = Said::by((sorted.decided_by, order.reason))?;
-        if order.objects.is_empty() {
-            return Err(ServiceError::precondition(
-                "name the documents to move in `objects`".to_owned(),
-            ));
-        }
-        let objects: BTreeSet<Uuid> = order.objects.iter().copied().collect();
+        let said = Said::by((sorted.decided_by, sorted.reason))?;
+        let versions = named(sorted.versions)?;
+        let objects: BTreeSet<Uuid> = versions.keys().copied().collect();
         let asked = self.asked_about(ehr_id, Some(&objects)).await?;
-        let to = destination(&asked.move_to, order.to)?;
+        let to = destination(&asked.move_to, sorted.to)?;
         self.has_no_restriction_of_its_own(ehr_id, &objects).await?;
-        let mut checked = Vec::with_capacity(objects.len());
-        for object in objects {
+        let mut checked = Vec::with_capacity(versions.len());
+        for (object, version) in versions {
+            let (attestations, despite) = check(&asked, (object, version), &sorted)?;
             checked.push(Moving {
                 question: asked.question.id,
                 from: ehr_id,
                 to,
                 object,
-                despite: check(&asked, object, &sorted)?,
-                back: None,
+                version,
+                attestations,
+                despite,
+                was: None,
             });
         }
-        for one in checked {
-            let work = self.relocate(&one, &said);
-            Box::pin(moving([ehr_id, to], work)).await?;
-        }
+        let done = self.relocate_each(&checked, &said).await;
         self.settle_doubt_after().await;
+        done?;
         self.record_in_doubt(ehr_id).await
     }
 
@@ -231,8 +244,8 @@ impl FerroEhrService {
     /// [`ServiceError::BadRequest`] for no document, an empty or overlong reason or decider,
     /// or outside a request naming its operator, [`ServiceError::NotFound`] for no such
     /// record or document, and [`ServiceError::Conflict`] for a document that was not moved
-    /// from here, or that was changed, attested, deleted, moved or restricted where
-    /// it went.
+    /// from here, or that was changed, attested, deleted, moved, restricted or held back
+    /// where it went. Those before it stay moved, and the error says how many.
     pub async fn take_back_into_record_in_doubt(
         &self,
         ehr_id: EhrId,
@@ -246,14 +259,23 @@ impl FerroEhrService {
             ));
         }
         let objects: BTreeSet<Uuid> = objects.iter().copied().collect();
+        let question = self.question_about(ehr_id).await?.id;
+        // Held until the last document is back, so nobody ends the doubt beside it.
+        let mut conn = acquire(&self.demographic_pool).await?;
+        let mut alone = conn.begin().await.map_err(StorageError::from)?;
+        decides_alone(&mut alone, question).await?;
         let asked = self.asked_about(ehr_id, Some(&objects)).await?;
         let mut checked = Vec::with_capacity(objects.len());
+        let mut stays_there = BTreeMap::new();
         for object in objects {
             let (from, became) = went_to(&asked, object)?;
             let copy = object_of(became)?;
             self.has_no_restriction_of_its_own(from, &BTreeSet::from([copy]))
                 .await?;
-            let left = left_behind(&self.pool, from).await?;
+            let left = match stays_there.entry(from) {
+                Entry::Occupied(read) => read.into_mut(),
+                Entry::Vacant(unread) => unread.insert(left_behind(&self.pool, from).await?),
+            };
             if left.get(&VoId(copy)).is_some_and(LeftBehind::vouched_for) {
                 return Err(ServiceError::conflict(format!(
                     "{object} was attested where it went: write it here and delete it there by \
@@ -265,18 +287,23 @@ impl FerroEhrService {
                 from,
                 to: ehr_id,
                 object: copy,
+                version: became,
+                attestations: 0,
                 despite: None,
-                back: Some((became, VoId(object))),
+                was: Some(VoId(object)),
             });
         }
         if asked.question.state == "emptied" {
             self.in_doubt_again(asked.question.id, ehr_id).await?;
         }
-        for one in checked {
-            let work = self.relocate(&one, &said);
-            Box::pin(moving([one.from, ehr_id], work)).await?;
-        }
+        let done = self.relocate_each(&checked, &said).await;
+        // NOTE: our own design (#5762), this transaction holds the lock of the decision alone
+        // (#8864) and writes no row.
+        let ended = alone.commit().await.map_err(StorageError::from);
+        drop(conn);
         self.settle_doubt_after().await;
+        done?;
+        ended?;
         self.record_in_doubt(ehr_id).await
     }
 
@@ -295,7 +322,8 @@ impl FerroEhrService {
         self.settle_records_in_doubt().await
     }
 
-    /// Refuses the move of one of `objects` of `ehr_id` that is restricted itself.
+    /// Refuses the move of one of `objects` of `ehr_id` that is restricted itself, or that a
+    /// professional holds back from the patient.
     async fn has_no_restriction_of_its_own(
         &self,
         ehr_id: EhrId,
@@ -306,13 +334,12 @@ impl FerroEhrService {
             .iter()
             .filter(|one| one.lifted_at.is_none())
             .find_map(|one| one.vo_id.filter(|vo_id| objects.contains(&vo_id.0)));
-        own.map_or(Ok(()), |object| {
-            Err(ServiceError::conflict(format!(
-                "{} has a restriction of its own, which the copy would not have: lift it \
-                 first, and set it again where the document goes",
-                object.0
-            )))
-        })
+        if let Some(object) = own {
+            return Err(restricted_itself(object.0));
+        }
+        let objects: Vec<Uuid> = objects.iter().copied().collect();
+        let held = access_delay::held_by_a_professional(&self.pool, ehr_id, &objects).await?;
+        held.map_or(Ok(()), |object| Err(held_back(object.0)))
     }
 
     /// Ends the doubt about the record `ehr_id`, of which nobody can tell whose it is, once
@@ -340,6 +367,9 @@ impl FerroEhrService {
                 ),
             }));
         }
+        let mut conn = self.recorded_conn(&self.demographic_pool).await?;
+        let mut tx = conn.begin().await.map_err(StorageError::from)?;
+        decides_alone(&mut tx, asked.id).await?;
         let left = record_doubt::standing_documents(&self.pool, ehr_id).await?;
         if left > 0 {
             return Err(ServiceError::conflict(format!(
@@ -347,8 +377,6 @@ impl FerroEhrService {
                  about first"
             )));
         }
-        let mut conn = self.recorded_conn(&self.demographic_pool).await?;
-        let mut tx = conn.begin().await.map_err(StorageError::from)?;
         let ended = sqlx::query(
             "UPDATE pmir_question SET emptied = true \
               WHERE id = $1 AND state = 'nobody' AND NOT emptied",
@@ -372,6 +400,20 @@ impl FerroEhrService {
         self.record_in_doubt(ehr_id).await
     }
 
+    /// Carries out `moves` one after the other, each whole, up to the first that is refused.
+    ///
+    /// # Errors
+    /// That of the refused one, which says how many were moved before it.
+    async fn relocate_each(&self, moves: &[Moving<'_>], said: &Said) -> Result<(), ServiceError> {
+        for (before, one) in moves.iter().enumerate() {
+            let work = self.relocate(one, said);
+            Box::pin(moving([one.from, one.to], work))
+                .await
+                .map_err(|error| cut_short(error, before, moves.len()))?;
+        }
+        Ok(())
+    }
+
     /// Commits the latest version of a document in the EHR it goes to and deletes it where
     /// it stands, both or neither. A retention hold and the origin of the data go along.
     async fn relocate(&self, one: &Moving<'_>, said: &Said) -> Result<(), ServiceError> {
@@ -386,11 +428,15 @@ impl FerroEhrService {
         .filter(|read| read.ehr_id == Some(from))
         .ok_or_else(|| gone(document))?;
         let version = object_version_id(object, &read.creating_system_id, read.tree);
-        if one.back.is_some_and(|(became, _)| became != version) {
-            return Err(ServiceError::conflict(format!(
-                "{document} was changed or deleted since it was moved: read what it says now, \
-                 write it where it belongs and delete it by hand"
-            )));
+        if one.version != version {
+            return Err(if one.was.is_some() {
+                ServiceError::conflict(format!(
+                    "{document} was changed or deleted since it was moved: read what it says now, \
+                     write it where it belongs and delete it by hand"
+                ))
+            } else {
+                changed_since(one.version, &version)
+            });
         }
         let mut held = read.canonical;
         held.as_object_mut()
@@ -417,8 +463,10 @@ impl FerroEhrService {
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await.map_err(StorageError::from)?;
         for ehr_id in BTreeSet::from([from, to]) {
-            ensure_content_writable_tx(&mut tx, ehr_id, false).await?;
+            // Both rows are written below, so two moves of one record queue here.
+            ensure_content_writable_tx(&mut tx, ehr_id, true).await?;
         }
+        keeps_nothing_back(&mut tx, one).await?;
         let place = (from, object);
         let target = (to, version.as_str(), one.despite.as_deref());
         let by = (
@@ -446,7 +494,7 @@ impl FerroEhrService {
         }
         record_doubt::carry_retention_hold(&mut tx, object, copied.vo_id).await?;
         record_doubt::keep_restricted(&mut tx, (from, object), to).await?;
-        if let Some((_, was)) = one.back {
+        if let Some(was) = one.was {
             record_doubt::release(&mut tx, (to, was)).await?;
         }
         marks::refresh_restriction_marks(&mut tx, to).await?;
@@ -492,6 +540,123 @@ fn object_of(uid: &str) -> Result<Uuid, ServiceError> {
         .map_err(|error| ServiceError::internal("read the version a document became", error))
 }
 
+/// The documents `versions` name, each with the one version of it.
+///
+/// # Errors
+/// [`ServiceError::BadRequest`] for none, one that is no `OBJECT_VERSION_ID`, and two versions
+/// of one document.
+fn named(versions: &[String]) -> Result<BTreeMap<Uuid, &str>, ServiceError> {
+    let mut named = BTreeMap::new();
+    for version in versions {
+        let object = version
+            .split_once("::")
+            .and_then(|(object, _)| object.parse::<Uuid>().ok())
+            .ok_or_else(|| {
+                ServiceError::precondition(
+                    "`versions` holds a text that is no OBJECT_VERSION_ID: name each version as \
+                     `ferroehr pmir record-in-doubt` prints its `version_uid`"
+                        .to_owned(),
+                )
+            })?;
+        if named
+            .insert(object, version.as_str())
+            .is_some_and(|other| other != version)
+        {
+            return Err(ServiceError::precondition(format!(
+                "`versions` names two versions of {object}: name the latest one"
+            )));
+        }
+    }
+    if named.is_empty() {
+        return Err(ServiceError::precondition(
+            "name the version of each document to move in `versions`".to_owned(),
+        ));
+    }
+    Ok(named)
+}
+
+/// The refusal of a move of the version `read`, where `latest` stands by now.
+fn changed_since(read: &str, latest: &str) -> ServiceError {
+    ServiceError::conflict(format!(
+        "{read} is not the latest version of the document any more: read {latest}, and say \
+         again whose it is"
+    ))
+}
+
+/// The refusal of a move of `document`, which is restricted itself.
+fn restricted_itself(document: Uuid) -> ServiceError {
+    ServiceError::conflict(format!(
+        "{document} has a restriction of its own, which the copy would not have: lift it first, \
+         and set it again where the document goes"
+    ))
+}
+
+/// The refusal of a move of `document`, which a professional holds back from the patient.
+fn held_back(document: Uuid) -> ServiceError {
+    ServiceError::conflict(format!(
+        "a professional holds {document} back from the patient's own access until it is \
+         explained, and the copy would be open to the patient: move it once the hold has ended \
+         or is released"
+    ))
+}
+
+/// `error`, the refusal of one of `all` moves, with how many were carried out `before` it.
+fn cut_short(error: ServiceError, before: usize, all: usize) -> ServiceError {
+    if before == 0 {
+        return error;
+    }
+    let done = format!(
+        "{before} of {all} documents are moved and stay so, this one and those after it are not: \
+         print the record again and name the rest in a new decision"
+    );
+    match error {
+        ServiceError::Conflict(refused) => ServiceError::conflict(format!("{refused}. {done}")),
+        other => ServiceError::internal(done, other),
+    }
+}
+
+/// Refuses `one` on `tx`, which holds the locks of the move, when a restriction, a hold of a
+/// professional or an attestation would stay with the document that the order does not know of.
+///
+/// # Errors
+/// [`ServiceError::Conflict`] for each, and for a document that is gone.
+async fn keeps_nothing_back(tx: &mut PgConnection, one: &Moving<'_>) -> Result<(), ServiceError> {
+    let document = one.object;
+    // NOTE: our own design (#8864), a restriction writes the row of the EHR the move has locked,
+    // so one that was there first is read here.
+    let stays = stays_behind(tx, (one.from, VoId(document)))
+        .await?
+        .ok_or_else(|| gone(document))?;
+    if stays.restricted {
+        return Err(restricted_itself(document));
+    }
+    if stays.held_back {
+        return Err(held_back(document));
+    }
+    if stays.attestations != one.attestations {
+        return Err(ServiceError::conflict(format!(
+            "{document} was attested meanwhile, and the copy would not be: read it again"
+        )));
+    }
+    Ok(())
+}
+
+/// Has `tx` decide alone whether a document can stand in the record of `question`, until it
+/// ends: the end of a doubt and a document that comes back wait for each other.
+async fn decides_alone(tx: &mut PgConnection, question: Uuid) -> Result<(), StorageError> {
+    // NOTE: PostgreSQL 19, Client Connection Defaults: `idle_in_transaction_session_timeout` ends
+    // a session that waits for its client, and with it the lock.
+    sqlx::query("SET LOCAL idle_in_transaction_session_timeout = 0")
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, $2))")
+        .bind(question)
+        .bind(DECIDES)
+        .execute(&mut *tx)
+        .await?;
+    Ok(())
+}
+
 /// The refusal of a move of `document`, which is not there any more.
 fn gone(document: Uuid) -> ServiceError {
     ServiceError::conflict(format!("{document} was moved or deleted meanwhile"))
@@ -517,20 +682,34 @@ fn destination(records: &[OwnRecord], named: Option<Uuid>) -> Result<EhrId, Serv
     }
 }
 
-/// The connected system that wrote the document `object` of `asked`, when it is moved all
-/// the same, as `sorted` says.
+/// How many attestations the document `object` of `asked` has, whose version `read` a person
+/// read, and the connected system that wrote it, when it is moved all the same, as `sorted`
+/// says.
 ///
 /// # Errors
 /// [`ServiceError::NotFound`] when the record has no such document, and
-/// [`ServiceError::Conflict`] for one that is deleted, has a [`Barrier`], or is attested or
-/// signed without a word that it is moved all the same.
-fn check(asked: &Asked, object: Uuid, sorted: &Sorted<'_>) -> Result<Option<String>, ServiceError> {
+/// [`ServiceError::Conflict`] for one that is deleted, was changed since, has a [`Barrier`],
+/// or is attested or signed without a word that it is moved all the same.
+fn check(
+    asked: &Asked,
+    (object, read): (Uuid, &str),
+    sorted: &Sorted<'_>,
+) -> Result<(i64, Option<String>), ServiceError> {
     let document = listed(asked, object)?;
     if document.deleted {
         return Err(ServiceError::conflict(format!(
             "{object} is moved or deleted already"
         )));
     }
+    if let Some(latest) = document.versions.last()
+        && latest.version_uid != read
+    {
+        return Err(changed_since(read, &latest.version_uid));
+    }
+    let attestations = document
+        .left_behind
+        .as_ref()
+        .map_or(0, |left| left.attestations);
     let vouched_for = document
         .left_behind
         .as_ref()
@@ -542,11 +721,9 @@ fn check(asked: &Asked, object: Uuid, sorted: &Sorted<'_>) -> Result<Option<Stri
         )));
     }
     match &document.not_movable {
-        None => Ok(None),
-        Some(Barrier::WrittenByAConnectedSystem { system })
-            if sorted.order.even_if_from_a_system =>
-        {
-            Ok(Some(system.clone()))
+        None => Ok((attestations, None)),
+        Some(Barrier::WrittenByAConnectedSystem { system }) if sorted.even_if_from_a_system => {
+            Ok((attestations, Some(system.clone())))
         }
         Some(barrier) => Err(ServiceError::conflict(format!(
             "{object} is not moved from here. {}",

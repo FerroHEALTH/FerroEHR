@@ -10,10 +10,19 @@ use super::ReceivedFor;
 use crate::privacy::masked;
 use crate::versioning::committer::bound::CLIENT_TYPE;
 
-/// The `FEEDER_AUDIT` of a stored body, as far as a review reads it.
-#[derive(Deserialize)]
-struct Fed {
+/// A stored body, as far as a review reads it.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+pub(super) struct Stated {
+    name: Option<Value>,
+    archetype_details: Option<Details>,
     feeder_audit: Option<Feeder>,
+}
+
+/// The `ARCHETYPED` of a body.
+#[derive(Deserialize)]
+struct Details {
+    template_id: Option<Value>,
 }
 
 #[derive(Deserialize)]
@@ -55,17 +64,31 @@ struct Named {
     kind: Option<String>,
 }
 
-impl Source {
-    /// The originating system of `body`; `None` when it names none.
-    pub(super) fn read(body: &str) -> Option<Self> {
-        // NOTE: our own design, a stored body is canonical JSON the codec wrote; one that names no
-        // feeder reads as none, which is what the review then says of it.
-        serde_json::from_str::<Fed>(body)
-            .ok()?
-            .feeder_audit?
-            .originating_system_audit
+impl Stated {
+    /// What `body` states.
+    pub(super) fn read(body: &str) -> Self {
+        // NOTE: our own design, a stored body is canonical JSON the codec wrote; one that does not
+        // read states nothing, which is what the review then says of it.
+        serde_json::from_str(body).unwrap_or_default()
     }
 
+    /// The name of the document.
+    pub(super) fn name(&mut self) -> Option<String> {
+        self.name.take()?.value
+    }
+
+    /// The template it was written with.
+    pub(super) fn template_id(&mut self) -> Option<String> {
+        self.archetype_details.take()?.template_id?.value
+    }
+
+    /// The system its data came from.
+    pub(super) fn source(self) -> Option<Source> {
+        self.feeder_audit?.originating_system_audit
+    }
+}
+
+impl Source {
     /// Whom it names as the subject of the data, masked.
     pub(super) fn received_for(self) -> Option<ReceivedFor> {
         self.subject?.named()
@@ -123,7 +146,7 @@ mod tests {
     use super::*;
 
     fn received(body: &str) -> Option<ReceivedFor> {
-        Source::read(body)?.received_for()
+        Stated::read(body).source()?.received_for()
     }
 
     #[test]
@@ -145,6 +168,21 @@ mod tests {
             Some("****0456")
         );
         assert_eq!(received(r#"{"_type":"COMPOSITION"}"#), None);
+    }
+
+    #[test]
+    fn a_body_states_its_name_and_its_template() {
+        let body = r#"{"name":{"_type":"DV_TEXT","value":"Laboratory result"},
+            "archetype_details":{"template_id":{"value":"Laboratory result report"}}}"#;
+        let mut stated = Stated::read(body);
+        assert_eq!(stated.name().as_deref(), Some("Laboratory result"));
+        assert_eq!(
+            stated.template_id().as_deref(),
+            Some("Laboratory result report")
+        );
+        assert!(stated.source().is_none(), "no feeder");
+        let mut bare = Stated::read(r#"{"archetype_details":{}}"#);
+        assert_eq!((bare.name(), bare.template_id()), (None, None));
     }
 
     #[test]

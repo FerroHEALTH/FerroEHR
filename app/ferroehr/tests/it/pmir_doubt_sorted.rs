@@ -25,7 +25,6 @@ use ferroehr::error::ServiceError;
 use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::identity_feed::in_doubt::sorting::{Sorted, SortedRecord};
-use ferroehr::service::demographic::identity_feed::undone::moving::Order;
 use ferroehr::service::ehr::scope::Unscoped;
 use ferroehr::service::ehr_index::types::SubjectRef;
 use ferroehr::service::version_update::WriteRequest;
@@ -68,14 +67,34 @@ pub(crate) async fn moves_signed(
     to: Option<EhrId>,
     even_if_signed: bool,
 ) -> Result<SortedRecord, ServiceError> {
-    let order = Order {
-        objects,
+    let mut read = Vec::with_capacity(objects.len());
+    for object in objects {
+        read.push(latest(svc, ehr, *object).await);
+    }
+    moves_read(svc, ehr, &read, to, even_if_signed).await
+}
+
+/// The version of `object` whoever sorts `ehr` reads; one that does not stand there has none.
+pub(crate) async fn latest(svc: &FerroEhrService, ehr: EhrId, object: Uuid) -> String {
+    let read = Box::pin(svc.document_in_doubt(ehr, object)).await;
+    read.ok()
+        .and_then(|body| body["uid"]["value"].as_str().map(str::to_owned))
+        .unwrap_or_else(|| format!("{object}::nowhere.example::1"))
+}
+
+/// Moves the documents of `ehr` whose `versions` were read to the record `to`.
+pub(crate) async fn moves_read(
+    svc: &FerroEhrService,
+    ehr: EhrId,
+    versions: &[String],
+    to: Option<EhrId>,
+    even_if_signed: bool,
+) -> Result<SortedRecord, ServiceError> {
+    let sorted = Sorted {
+        versions,
         to: to.map(|to| to.0),
         reason: "of the other patient",
         even_if_from_a_system: false,
-    };
-    let sorted = Sorted {
-        order,
         decided_by: DECIDER,
         even_if_signed,
     };

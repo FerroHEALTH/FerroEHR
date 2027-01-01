@@ -100,6 +100,38 @@ pub async fn with_a_record(
     Ok(rows.into_iter().collect())
 }
 
+/// The subject references of `references` whose EHR holds a `COMPOSITION` that is not deleted
+/// and was first written before the time of `before` at the same place.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn with_a_document_before(
+    conn: &mut PgConnection,
+    references: &[(String, String)],
+    before: &[jiff_sqlx::Timestamp],
+) -> Result<BTreeSet<(String, String)>, StorageError> {
+    let (namespaces, values): (Vec<&str>, Vec<&str>) = references
+        .iter()
+        .map(|(namespace, value)| (namespace.as_str(), value.as_str()))
+        .unzip();
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT a.namespace, a.value \
+           FROM unnest($1::text[], $2::text[], $3::timestamptz[]) AS a (namespace, value, before) \
+         WHERE EXISTS (SELECT FROM ehr e \
+           JOIN vo_head h ON h.ehr_id = e.id AND h.kind = $4 AND h.lifecycle_state <> '523' \
+           JOIN version v ON v.vo_id = h.vo_id AND v.committed_at < a.before \
+          WHERE e.subject_namespace = a.namespace \
+            AND e.subject_id IN (a.value, lower(a.value), upper(a.value)))",
+    )
+    .bind(namespaces)
+    .bind(values)
+    .bind(before)
+    .bind(Kind::Composition.as_str())
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(rows.into_iter().collect())
+}
+
 /// Makes the rows those of `doubts`.
 ///
 /// # Errors
