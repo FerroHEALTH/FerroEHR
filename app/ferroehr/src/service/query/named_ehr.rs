@@ -88,11 +88,10 @@ impl FerroEhrService {
         };
         if let Some(access) = current() {
             self.ehr_verdict(&access, ehr_id).await?;
-            let judged = access.judgement(ehr_id);
-            if judged.is_some_and(|judged| judged.entry.revision != read.access_revision) {
-                self.ehr_verdict_at(&access, ehr_id, &read.access_revision)
-                    .await?;
-            }
+            // NOTE: our own design (#5589), this also names the subject of that row to the access
+            // record, which an answer with no row would take from an earlier one.
+            self.ehr_verdict_at(&access, ehr_id, &read.access_revision)
+                .await?;
         }
         let answer = self.answer_on(ehr_id).await?;
         if matches!(answer, Outcome::Absent(_)) {
