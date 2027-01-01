@@ -19,6 +19,7 @@ use ferroehr::error::ServiceError;
 use ferroehr::party_binding::grants::caller::attestation::{
     Attestation, AttestedRole, AttestingAgreement,
 };
+use ferroehr::service::ehr_index::provider::StatedPatient;
 use ferroehr::service::ehr_index::types::SubjectRef;
 use ferrohealth_smart::federation::{Attribute, Code, External, Field};
 use ferrohealth_smart::kind::CallerKind;
@@ -31,7 +32,31 @@ use super::{AuthError, AuthLayer, Principal};
 /// The treatment context the caller's credential attests, carried on its
 /// [`Caller`] as an extension for the evaluator's caller facts.
 #[derive(Debug, Clone)]
-pub(crate) struct Attested(pub(crate) Arc<Attestation>);
+pub(crate) struct Attested {
+    /// The context.
+    pub(crate) attestation: Arc<Attestation>,
+    /// Whether its patient's number is one of more than one patient, so it holds no EHR.
+    pub(crate) shared_number: bool,
+}
+
+/// What a caller is told who knows a patient by a number of more than one patient. It
+/// names nobody and no record (our own design, #8857).
+pub(crate) const SHARED_NUMBER: &str = "the patient index states this patient number for more \
+     than one patient, so no record can be opened by it now; contact the holder of the record";
+
+/// Whether the running request's caller attests care of a patient by such a number, and
+/// states no reason that could justify the access without that care.
+pub(crate) fn shares_its_number() -> bool {
+    let shared = super::current_principal().is_some_and(|principal| {
+        principal
+            .access
+            .extension::<Attested>()
+            .is_some_and(|attested| attested.shared_number)
+    });
+    shared
+        && ferroehr::access_eval::condition::current()
+            .is_none_or(|access| access.reason().is_none())
+}
 
 /// The uid of the access policy version an external caller's attestation was
 /// read under, `None` when no version was committed.
@@ -85,7 +110,7 @@ pub(super) async fn attest(
     };
     let mut caller = Caller::clone(caller).with_extension(ReadUnder(uid));
     if let Some(attested) = attested {
-        caller = caller.with_extension(Attested(Arc::new(attested)));
+        caller = caller.with_extension(attested);
     }
     principal.access = Access::Caller(Arc::new(caller));
     None
@@ -101,7 +126,7 @@ async fn attestation(
     agreement: AttestingAgreement,
     external: &External,
     policy: &PolicyInForce,
-) -> Result<Option<Attestation>, ServiceError> {
+) -> Result<Option<Attested>, ServiceError> {
     // NOTE: our own design (#6078), with no agreement named in attested_care the path is off,
     // so no credential's patient is resolved.
     let agreements = policy.care().attested_agreements();
@@ -111,6 +136,10 @@ async fn attestation(
     let Some(context) = Context::of(external) else {
         return Ok(None);
     };
+    let (ehrs, shared_number) = match layer.service.stated_patient(&context.patient).await? {
+        StatedPatient::Ehrs(ehrs) => (ehrs, false),
+        StatedPatient::NumberOfMoreThanOne => (Vec::new(), true),
+    };
     let mut attestation = Attestation {
         agreement,
         assertion: context.assertion,
@@ -118,7 +147,7 @@ async fn attestation(
         not_before: context.not_before,
         not_on_or_after: context.not_on_or_after,
         role: AttestedRole::Unnamed,
-        ehrs: layer.service.patient_ehrs(&context.patient).await?,
+        ehrs,
     };
     if !attestation.named_by(agreements) {
         return Ok(None);
@@ -127,7 +156,10 @@ async fn attestation(
         .service
         .attested_care_role(policy, context.care_role.as_ref())
         .await;
-    Ok(Some(attestation))
+    Ok(Some(Attested {
+        attestation: Arc::new(attestation),
+        shared_number,
+    }))
 }
 
 /// The treatment context a credential states.

@@ -758,10 +758,10 @@ async fn a_photo_deleted_beside_a_commit(deleter: Deleter) {
     let deletion = async {
         assert!(waits(&pool, "transactionid").await, "the commit is held");
         match deleter {
-            Deleter::Ehr => svc
-                .admin_ehr_delete(ferroehr::ids::EhrId(owner))
-                .await
-                .expect("erased"),
+            Deleter::Ehr => {
+                let done = svc.admin_ehr_delete(ferroehr::ids::EhrId(owner)).await;
+                done.expect("erased");
+            }
             Deleter::Party => {
                 let done = svc.physical_party_delete(VoId(owner)).await;
                 done.expect("deleted");

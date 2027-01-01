@@ -303,7 +303,9 @@ guarded_handler! {
                                  and `references-not-judged=<count>` the FOLDERs that \
                                  got a new latest version, on every such import \
                                  where this server decides what a caller may read: \
-                                 whether another reference went is not told."),
+                                 whether another reference went is not told. \
+                                 `record-in-doubt=<date>`: nobody knows yet which of \
+                                 two patients the EHR is of."),
                  ("Link" = String,
                   description = "OUR EXTENSION: one link per FOLDER counted in \
                                  `references-dropped`, to its version before the \

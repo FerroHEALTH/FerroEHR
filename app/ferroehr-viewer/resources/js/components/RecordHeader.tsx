@@ -7,6 +7,7 @@ import { useState, type ReactNode } from 'react';
 
 import { ArchivedNote } from '@/components/ArchivedNote';
 import { FailureNote } from '@/components/FailureNote';
+import { InDoubtNote } from '@/components/InDoubtNote';
 import { OtherRecordsNote } from '@/components/OtherRecordsNote';
 import { PageHeader } from '@/components/PageHeader';
 import { ReasonHolds } from '@/components/ReasonHolds';
@@ -201,6 +202,7 @@ export function RecordHeader({
             <OtherRecordsNote others={patient.others} />
             {archived === null ? null : <ArchivedNote since={archived} />}
             {patient.undoneMergeSince === null ? null : <UndoneMergeNote since={patient.undoneMergeSince} />}
+            {patient.inDoubtSince === null ? null : <InDoubtNote since={patient.inDoubtSince} />}
             <ConfirmDialog
                 open={deleting}
                 onOpenChange={setDeleting}

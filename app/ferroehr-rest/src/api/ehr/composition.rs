@@ -47,7 +47,7 @@ use crate::extensions::access::{admission, delay, ehr_access};
 use crate::negotiate;
 use crate::negotiate::WireFormat;
 use crate::overview::error::RestError;
-use crate::overview::negotiate::notices::{set_missing_images, set_notices};
+use crate::overview::negotiate::notices::{set_missing_images, set_notices, set_record_notices};
 use crate::overview::negotiate::resource::{Stored, Tree};
 use crate::overview::version_id::{
     if_match_field, object_id_uuid, parse_ehr_id, parse_version_uid, require_if_match,
@@ -515,8 +515,12 @@ pub(crate) async fn delete(state: AppState, parts: RequestParts) -> Result<Respo
             // The deleted version carries no content, so the access record is
             // classified by the version it deleted (EHDS Annex II 3.2(c)), which
             // the delete's gate read found (`Committed::deleted`).
-            let resp = ServiceResponse::deleted(commit_meta(ehr_id, uid, &committed));
-            Ok(negotiate::resource::deleted_with_headers(&resp))
+            let meta = commit_meta(ehr_id, uid, &committed);
+            let notices = meta.record_notices();
+            let resp = ServiceResponse::deleted(meta);
+            let mut out = negotiate::resource::deleted_with_headers(&resp);
+            set_record_notices(&mut out, notices);
+            Ok(out)
         }
         // The 409 and the volunteered-If-Match 412 both carry the latest
         // `version_uid` in `ETag` (overview §"If-Match and accidental
@@ -669,6 +673,7 @@ fn commit_meta(ehr_id: EhrId, uid: String, committed: &Committed) -> ResourceMet
         .with_last_modified(committed.time_committed)
         .with_content(committed.content_ids().into_iter().collect())
         .with_noticed([committed])
+        .with_doubt(committed.in_doubt_since)
 }
 
 /// The typed value of a read body; the stored text is our own jsonb

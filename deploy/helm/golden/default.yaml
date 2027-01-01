@@ -46,7 +46,7 @@ metadata:
     kubernetes.io/description: >-
       Ingress for the CDR: only the API port (and the management port when enabled), but from EVERY source — this policy narrows ports, NOT sources (networkPolicy.ingressAllowAll=true). Set networkPolicy.ingressFrom for a PHI workload.
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc22
+    helm.sh/chart: ferroehr-45.0.0-rc23
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc22"
@@ -95,7 +95,7 @@ metadata:
     kubernetes.io/description: >-
       Keeps the CDR available during voluntary disruption (node drains, cluster upgrades). AlwaysAllow lets a drain evict already-unhealthy pods rather than waiting for them to recover.
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc22
+    helm.sh/chart: ferroehr-45.0.0-rc23
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc22"
@@ -130,7 +130,7 @@ kind: ServiceAccount
 metadata:
   name: ferroehr
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc22
+    helm.sh/chart: ferroehr-45.0.0-rc23
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc22"
@@ -159,7 +159,7 @@ kind: Secret
 metadata:
   name: ferroehr-env
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc22
+    helm.sh/chart: ferroehr-45.0.0-rc23
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc22"
@@ -211,6 +211,7 @@ data:
       consumer_client_ids = ["ferroehr"]
       name = "Clinical domain"
       namespace = "urn:oid:2.999.7.1"
+      subscriber_client_ids = ["ferroehr"]
     
     [server]
       base_path = ""
@@ -239,7 +240,7 @@ kind: ConfigMap
 metadata:
   name: ferroehr
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc22
+    helm.sh/chart: ferroehr-45.0.0-rc23
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc22"
@@ -368,7 +369,7 @@ kind: Service
 metadata:
   name: ferroehr
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc22
+    helm.sh/chart: ferroehr-45.0.0-rc23
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc22"
@@ -418,7 +419,7 @@ spec:
         helm.sh/chart: ferropix-0.6.18
         app.kubernetes.io/component: server
       annotations:
-        checksum/config: eb71f2d7c69b8a77c6fb52dc2ad4e37c975bb231a3fe7744c351523e6536c670
+        checksum/config: a28fb2e248b533ca1592ff44f5c7c23edefd29872b06a5d36dd1423c924f6215
     spec:
       serviceAccountName: ferroehr-ferropix
       automountServiceAccountToken: false
@@ -561,7 +562,7 @@ metadata:
     kubernetes.io/description: >-
       The FerroEHR CDR itself: a stateless openEHR ITS-REST API server against an EXTERNAL PostgreSQL 18 or 19. It stores nothing locally, so a pod is disposable; readiness reports the database and its schema, liveness does not.
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc22
+    helm.sh/chart: ferroehr-45.0.0-rc23
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc22"
@@ -806,7 +807,7 @@ kind: ServiceAccount
 metadata:
   name: ferroehr-migrate
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc22
+    helm.sh/chart: ferroehr-45.0.0-rc23
     app.kubernetes.io/name: ferroehr-migration
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc22"
@@ -825,7 +826,7 @@ kind: Job
 metadata:
   name: ferroehr-migrate
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc22
+    helm.sh/chart: ferroehr-45.0.0-rc23
     app.kubernetes.io/name: ferroehr-migration
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc22"
@@ -855,7 +856,7 @@ spec:
   template:
     metadata:
       labels:
-        helm.sh/chart: ferroehr-45.0.0-rc22
+        helm.sh/chart: ferroehr-45.0.0-rc23
         app.kubernetes.io/name: ferroehr-migration
         app.kubernetes.io/instance: ferroehr
         app.kubernetes.io/version: "6.0.0-rc22"

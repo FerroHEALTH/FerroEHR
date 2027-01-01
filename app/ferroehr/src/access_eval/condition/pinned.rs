@@ -102,6 +102,16 @@ impl AccessCondition {
     pub fn pinned(&self) -> Option<&PinnedEhr> {
         self.pinned.as_deref()
     }
+
+    /// Whether a query under this condition may leave out data the store holds, so its empty
+    /// answer does not say that there is none.
+    #[must_use]
+    pub fn may_leave_out(&self) -> bool {
+        self.pinned().map_or_else(
+            || self.groups().is_some(),
+            |pinned| pinned.admitted.constant() != Some(true),
+        )
+    }
 }
 
 /// Whether `pred` reads a fact of the EHR, which only a settings class

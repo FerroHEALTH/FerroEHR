@@ -90,12 +90,53 @@ pub struct Ask<'a> {
     pub addressed: Option<(i32, i32, i32)>,
 }
 
+/// Why a record whose pseudonym was in question takes no new document (#8840).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Closed {
+    /// Nobody knows yet which patient it is of.
+    InDoubt,
+    /// Nobody can tell any more which patient it is of.
+    Nobodys,
+}
+
+impl Closed {
+    /// Why a record of `standing` in `record_doubt` takes no new document; `None` when it
+    /// takes them.
+    fn of(standing: &str) -> Option<Self> {
+        match standing {
+            "closed" => Some(Self::InDoubt),
+            "nobody" => Some(Self::Nobodys),
+            _ => None,
+        }
+    }
+
+    /// Why the EHR `ehr_id` takes no new document, read on `tx`, which holds its row.
+    ///
+    /// # Errors
+    /// [`StorageError::Database`] on a driver failure.
+    pub async fn read(tx: &mut PgConnection, ehr_id: EhrId) -> Result<Option<Self>, StorageError> {
+        let standing: Option<String> = sqlx::query_scalar(
+            "SELECT q.standing FROM ehr e JOIN record_doubt q ON q.value = lower(e.subject_id) \
+               AND q.namespace = e.subject_namespace \
+             WHERE e.id = $1 AND q.standing IN ('closed', 'nobody') LIMIT 1",
+        )
+        .bind(ehr_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        Ok(standing.as_deref().and_then(Self::of))
+    }
+}
+
 /// The EHR and the targets as one gate read found them.
 #[derive(Debug)]
 pub struct Gate {
     /// The promoted `is_modifiable`; `None` exactly when the EHR does not
     /// exist.
     pub is_modifiable: Option<bool>,
+    /// Why the EHR takes no new document although it is modifiable (#8840).
+    pub closed: Option<Closed>,
+    /// Since when nobody knows which of two patients the EHR is of (#8840).
+    pub in_doubt_since: Option<jiff::Timestamp>,
     /// Whether the EHR is restricted, with its settings revision; `None` when
     /// it does not exist.
     pub restriction: Restriction,
@@ -258,6 +299,9 @@ fn statement(form: Form, door: bool) -> String {
     }
     sql.push(concat!(
         "e.is_modifiable, e.restricted_at IS NOT NULL AS restricted, ",
+        "(SELECT jsonb_build_array(q.standing, q.since) FROM record_doubt q \
+          WHERE q.value = lower(e.subject_id) AND q.namespace = e.subject_namespace \
+            AND q.standing IN ('kept', 'closed', 'nobody') LIMIT 1) AS doubt, ",
         access_revision!("e.id"),
         ", now() AS ts, "
     ));
@@ -478,8 +522,15 @@ pub async fn read(conn: &mut PgConnection, ask: Ask<'_>) -> Result<Gate, Storage
     if !cold.is_empty() {
         promote(conn, &cold).await?;
     }
+    let doubt = first
+        .try_get::<Option<sqlx::types::Json<(String, jiff::Timestamp)>>, _>("doubt")?
+        .map(|doubt| doubt.0);
     Ok(Gate {
         is_modifiable,
+        closed: doubt
+            .as_ref()
+            .and_then(|(standing, _)| Closed::of(standing)),
+        in_doubt_since: doubt.map(|(_, since)| since),
         restriction,
         now,
         policy: first.try_get("policy_revision")?,

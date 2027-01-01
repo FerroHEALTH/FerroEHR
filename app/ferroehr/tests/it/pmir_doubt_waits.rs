@@ -1,0 +1,96 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! A person answers that a record is of a patient somebody represents (#8847), and the
+//! pseudonym then waits for an administrator (#8867). The patient is read back once for it.
+//! No openEHR spec governs it: our own design.
+
+use uuid::Uuid;
+
+use crate::pmir_approval_shown::{approve, is_represented, shown};
+use crate::pmir_doubt::Two;
+use crate::pmir_doubt_answer::answers;
+use crate::pmir_doubt_taken::apart_in_silence;
+use crate::pmir_person::consumer;
+use crate::pmir_refusals::apply;
+use crate::pmir_registry::registry;
+use crate::pmir_waiting::waiting;
+use ferroehr::service::FerroEhrService;
+use ferroehr::service::demographic::identity_feed::approval::Decided;
+
+/// Three looks of the applier at what persons answered, each with the messages it makes.
+async fn looks(svc: &FerroEhrService) {
+    let registry = registry().await;
+    for _ in 0..3 {
+        Box::pin(svc.pmir_read_answered(&registry.subscription))
+            .await
+            .expect("the Registry answers");
+        while apply(svc).await.is_some() {}
+    }
+}
+
+/// How many messages a reading back made.
+async fn read_back(db: &testkit::TestDb) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM party.pmir_message WHERE origin = 'read-back'")
+        .fetch_one(&db.pool())
+        .await
+        .expect("the messages read")
+}
+
+/// The record in doubt, answered to be of the second patient, whom somebody represents.
+async fn answered_for_the_represented(db: &testkit::TestDb, svc: &FerroEhrService) -> Two {
+    let two = apart_in_silence(svc).await;
+    let second: Uuid =
+        sqlx::query_scalar("SELECT person_id FROM party.pmir_identity WHERE pix_id = $1")
+            .bind(&two.second)
+            .fetch_one(&db.pool())
+            .await
+            .expect("the second one's PERSON");
+    is_represented(db, second).await;
+    answers(svc, &two, Some(&two.second))
+        .await
+        .expect("answered");
+    two
+}
+
+/// The approval opens the record by the patient's number, and nobody is read back for the
+/// answer again, before it or after it.
+#[tokio::test]
+async fn an_answer_for_a_represented_patient_opens_the_record_once_it_is_approved() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = answered_for_the_represented(&db, &svc).await;
+    looks(&svc).await;
+    assert_eq!(read_back(&db).await, 1, "one message for the answer");
+
+    let one = shown(&svc).await;
+    assert_eq!(one.ehr_ids, [two.ehr]);
+    let decided = approve(&svc, &one).await.expect("the approval is stored");
+    assert!(matches!(decided, Decided::Approved(_)), "{decided:?}");
+    looks(&svc).await;
+
+    let [first, second] = two.reached(&svc).await;
+    assert!(!first.contains(&two.ehr), "not the first one's: {first:?}");
+    assert!(
+        second.contains(&two.ehr),
+        "it opens for the second: {second:?}"
+    );
+    assert_eq!(waiting(&db).await, 0);
+    assert_eq!(read_back(&db).await, 1, "and none after it");
+}
+
+/// While nobody approves it, the patient is not read back again and the record stays shut.
+#[tokio::test]
+async fn an_answer_that_waits_for_an_administrator_is_read_back_once() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = answered_for_the_represented(&db, &svc).await;
+    for _ in 0..2 {
+        looks(&svc).await;
+        assert_eq!(read_back(&db).await, 1, "one message for the answer");
+        assert_eq!(waiting(&db).await, 1, "one pseudonym waits");
+        for opened in two.reached(&svc).await {
+            assert!(!opened.contains(&two.ehr), "it stays shut: {opened:?}");
+        }
+    }
+}

@@ -108,9 +108,8 @@ pub(crate) fn capability(operation: &str, items: &[Value]) -> Value {
     })
 }
 
-/// Creates `body` as a party of `kind` on `svc` as an administrator; its
-/// container.
-async fn create(svc: &FerroEhrService, kind: PartyKind, body: &Value) -> VoId {
+/// Runs `fut` as an administrator.
+pub(crate) async fn as_admin<F: Future>(fut: F) -> F::Output {
     let caller = CommitterIdentity {
         subject: "admin".to_owned(),
         id_type: "oauth2",
@@ -125,16 +124,23 @@ async fn create(svc: &FerroEhrService, kind: PartyKind, body: &Value) -> VoId {
         agent: None,
         external: None,
     };
+    ferroehr::system_log::access_context::with_roles(
+        vec![ADMIN.to_owned()],
+        with_committer(Some(caller), Box::pin(fut)),
+    )
+    .await
+}
+
+/// Creates `body` as a party of `kind` on `svc` as an administrator; its
+/// container.
+pub(crate) async fn create(svc: &FerroEhrService, kind: PartyKind, body: &Value) -> VoId {
     let mut write = WriteRequest::new(
         openehr_its::json::from_canonical_value(body).expect("a canonical party"),
     );
     write.lifecycle_state = Some("532".to_owned());
-    let created = ferroehr::system_log::access_context::with_roles(
-        vec![ADMIN.to_owned()],
-        with_committer(Some(caller), Box::pin(svc.party_create(kind, write))),
-    )
-    .await
-    .expect("the policy party commits");
+    let created = as_admin(Box::pin(svc.party_create(kind, write)))
+        .await
+        .expect("the policy party commits");
     let uid = created.meta.expect("a version").uid;
     VoId(
         uid.split_once("::")

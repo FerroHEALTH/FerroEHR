@@ -2583,7 +2583,9 @@ the `PERSON` that carries the TRC identifier by issuer and value. Then the
 `PERSON`'s references
 name its EHRs. Under `local` the identifier also names the EHR whose
 `EHR_STATUS` carries it. An identifier no `PERSON`, or more than one,
-carries finds nothing, and the request is refused with `trc-patient-mismatch`.
+carries finds nothing, and the request is refused with `trc-patient-mismatch`. So does one
+with a row in `pmir_number_claim` beside its patient (`stated_patient`, #8857), here and for
+`attested_care`, since such a caller has the number alone; the refusal says why.
 So the TRC confinement makes no ITI-83 call, and an unavailable PIX Manager
 refuses no contact point. **Our own design:** the projection, the match on
 issuer and value, the refusal of an ambiguous identifier, and reaching a
@@ -2648,7 +2650,22 @@ marks the message applied and clears its identifiers, and writes the access
 record naming `pmir-message:<id>`. The physical deletion of a `PERSON` takes it, its
 identifiers and its record subjects out of this register and marks its identities
 `erased_at`: the feed makes no `PERSON` for one again, and binds it to one somebody
-registers (#8686). A merge moves the merged `PERSON`'s
+registers (#8686). A pseudonym the Registry takes from a patient, or asks about, is a row
+of `pmir_question` from receipt on, and the look after each change of one writes the
+subject references it concerns into the clinical `record_doubt`, which the gate and the
+notices of a record read (#8840). What a person answers to one here is a row of
+`pmir_question_decision`, which is only ever added, and an erasure takes the patient and
+the reason out of it (#8847). A number the Registry states for two patients stays on the
+`PERSON` that carries it, and the other one is a row of `pmir_number_claim` until the applier
+finds them left alone with it and reads them back (`identity_feed::number`, #8857). On a `PERSON`
+with a sign-in or a representation the feed writes numbers and missing demographics alone, which
+`protect::fed` holds at the commit: the identifiers of a selector's type are left out of every read
+and write of the feed (`binding_patient_identifier.sign_in`). A merge or a new pseudonym of such a
+`PERSON` is a row of `pmir_waiting`, with the merged patient's numbers where they were, until an
+administrator approves it (`identity_feed::approval`); the approval is a `pmir_message` of the origin
+`approval` with `decided_by` and the digest of what was shown (`identity_feed::shown`), worked in as
+the Registry states the two by then while the digest is the same, and an undoing gives
+back what `pmir_merge` lists without one (#8867). A merge moves the merged `PERSON`'s
 record subjects onto the survivor's; an unmerge, read from `active` true with
 no `replaced-by` link, moves the recorded ones back from the `PERSON` that
 holds them by then, through every merge that followed; an update makes the
@@ -2664,17 +2681,26 @@ and the sex, by the template's own term binding (#8369), written where the
 `PERSON` holds none (`identity_feed::demographics`). A message about a
 merged identity
 that states neither the merge nor its revert, a linked identifier of a domain
-with no `DV_IDENTIFIER` type, an ambiguous binding, a contested identifier, a
+with no `DV_IDENTIFIER` type, an ambiguous binding, an identifier on a `PERSON` no
+identity is bound to (what else that message says is worked in), a
 pseudonym of another `PERSON`, a record subject or identifier with no live `PERSON` to hold it or a refused
 commit refuses the message: it keeps its splits and is logged, and
-the next message applies. An operator then acts on it (#5725,
+the next message applies. A message that names patients nothing ties is then
+taken apart (#8865, `identity_feed::apply::parts`): each part, the patients a
+merge, its undoing, a question, a number, a pseudonym or one `PERSON` ties, is
+a row of its own at the same `sequence`, applied or refused by itself, and the
+first keeps the `MessageHeader.id`. The one message that names the patients
+without an answer stays whole. A commit the database refuses for a value
+(classes 22 and 23) or for a concurrent one (`40001`, `40P01`) is tried again,
+five times at most, and the row keeps the SQLSTATE (#8866). An operator then acts on it (#5725,
 `identity_feed::operator`, `ferroehr pmir`): a retry puts it back to `received`
 at its own `sequence`, so it applies next, under the
-transaction-level advisory lock every apply holds, and is refused when an
-applied message with a higher `sequence` names one of its `identities` (the
-Registry `Patient.id`s each row keeps after it applies), since each
-announcement states an identity's whole identifier set and the older one
-would roll it back. A settlement closes it unapplied with a `decision`, the
+transaction-level advisory lock every apply holds, and is refused when a
+message with a higher `sequence` that is not still to apply names one of its
+`identities` (the Registry `Patient.id`s each row keeps after it is applied or
+settled), since each announcement states an identity's whole identifier set
+and the older one could roll it back. A refused message the upgrade puts back
+is held to the same, part by part, and closes nothing a later one stated. A settlement closes it unapplied with a `decision`, the
 operator (`decided_by`) and a reason: `discard` keeps its suppressions,
 `lift-splits` deletes them and stamps the holders, restoring the resolution
 before the message; either clears its identifiers. No settlement applies a

@@ -267,6 +267,7 @@ impl ReadySet<'_> {
             time_committed,
             versions,
             uncovering: Vec::new(),
+            in_doubt_since: None,
         })
     }
 }
