@@ -51,3 +51,20 @@ pub(crate) async fn body(
         .flatten(),
     )
 }
+
+/// Whether the `versions` of `vo_id` are in one lifecycle state.
+pub(super) async fn one_state(
+    tx: &mut PgConnection,
+    vo_id: VoId,
+    versions: [i32; 2],
+) -> Result<bool, ServiceError> {
+    let states: i64 = sqlx::query_scalar(
+        "SELECT count(DISTINCT v.lifecycle_state) FROM version v \
+         WHERE v.vo_id = $1 AND v.sys_version = ANY($2)",
+    )
+    .bind(vo_id)
+    .bind(versions)
+    .fetch_one(&mut *tx)
+    .await?;
+    Ok(states == 1)
+}

@@ -19,12 +19,14 @@ use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
 use serde_json::Value;
-use sqlx::PgPool;
+use sqlx::{Connection as _, PgPool};
 
 use ferroehr::aql::ir::{ParamValue, Params};
+use ferroehr::db::acquire::acquire;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::query::request::AqlQueryRequest;
 
+use crate::kept_plan::{MODES, explain_prepared};
 use crate::storage_plans::aql_sql_with;
 
 /// One population query of the benchmark's shape: its name, its AQL, and the
@@ -152,16 +154,35 @@ async fn store() -> (testkit::TestDb, FerroEhrService, String) {
     (db, svc, template)
 }
 
-/// Each population query of the benchmark's shape reads at most its ceiling.
+/// The plans `shape` has over the store now, custom and generic, each with the buffers of
+/// every node.
+async fn plans(pool: &PgPool, shape: &Shape, template: &str) -> String {
+    let params = Params::default().with("template_id", ParamValue::Str(template.to_owned()));
+    let prepared = aql_sql_with(shape.aql, &params, Vec::new(), Some(FETCH));
+    let mut told = String::new();
+    for mode in MODES {
+        let mut conn = acquire(pool).await.expect("a connection");
+        let mut tx = conn.begin().await.expect("begin the explain transaction");
+        let plan = explain_prepared(&mut tx, &prepared, mode).await;
+        tx.rollback().await.expect("roll the explain back");
+        write!(told, "{}, {mode}:\n{plan:#}\n", shape.name).expect("a String takes the plan");
+    }
+    told
+}
+
+/// Each population query of the benchmark's shape reads at most its ceiling. One past it
+/// prints its plans.
 #[tokio::test]
 async fn a_population_query_of_the_benchmarks_shape_stays_within_its_buffers() {
     let (db, svc, template) = store().await;
     let pool = db.pool();
     let mut report = String::new();
-    let mut over = false;
+    let mut over = String::new();
     for shape in &SHAPES {
         let read = buffers(&svc, &pool, shape, &template).await;
-        over |= read > shape.ceiling;
+        if read > shape.ceiling {
+            over.push_str(&plans(&pool, shape, &template).await);
+        }
         writeln!(
             report,
             "{}: {read} buffers, ceiling {}",
@@ -171,8 +192,8 @@ async fn a_population_query_of_the_benchmarks_shape_stays_within_its_buffers() {
     }
     eprintln!("{report}");
     assert!(
-        !over,
-        "a population query reads past its ceiling:\n{report}"
+        over.is_empty(),
+        "a population query reads past its ceiling:\n{report}\n{over}"
     );
 }
 

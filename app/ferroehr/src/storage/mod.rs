@@ -268,7 +268,11 @@ macro_rules! head_content {
 /// `e`.
 macro_rules! record_notices {
     () => {
-        "e.archived_at, e.undone_merges, "
+        concat!(
+            "e.archived_at, e.undone_merges, ",
+            "(SELECT min(q.since) FROM record_doubt q WHERE q.value = lower(e.subject_id) \
+              AND q.namespace = e.subject_namespace AND q.standing IN ('own', 'kept', 'closed', 'nobody')) AS in_doubt_since, "
+        )
     };
 }
 
@@ -337,6 +341,7 @@ pub mod gzip;
 pub mod header;
 pub mod instance_repo;
 pub mod integrity;
+pub mod left_behind;
 pub mod marks;
 pub mod moved_documents;
 pub mod node_repo;
@@ -346,6 +351,7 @@ pub mod party_reverse;
 pub mod party_source;
 pub mod policy_register;
 pub mod promoted;
+pub mod record_doubt;
 pub mod render;
 pub mod row;
 pub mod shared;

@@ -392,3 +392,4 @@ ferropix:
       - namespace: urn:oid:2.999.7.1
         name: Clinical domain
         consumer_client_ids: [ferroehr]
+        subscriber_client_ids: [ferroehr]

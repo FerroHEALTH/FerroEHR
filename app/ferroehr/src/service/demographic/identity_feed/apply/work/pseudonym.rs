@@ -28,6 +28,7 @@ use super::super::super::body::{self, SubjectRef, named};
 use super::super::super::owner::{self, Announced};
 use super::super::super::plan;
 use super::super::super::{ChangeKind, FeedEvent, Identifier, Refusal};
+use super::super::super::{question, waiting};
 use super::super::ApplyError;
 use super::{Base, Person, Work};
 use crate::templates::identity::canonical_key;
@@ -45,6 +46,8 @@ enum Whose {
     Own,
     /// Of an identity the same message merges into it.
     Merging,
+    /// Of an identity that waits to be merged into it.
+    Waiting,
     /// Of an identity that stands merged into it.
     Merged,
     /// Of an identity it was merged into until this message, when it had no
@@ -52,6 +55,15 @@ enum Whose {
     Survivors,
     /// Of any other identity.
     Anothers,
+}
+
+/// The refusal of a pseudonym at `check`, which the log names without a value.
+fn held_at(check: &'static str) -> ApplyError {
+    tracing::warn!(
+        check,
+        "a pseudonym of an ITI-93 message is another patient's"
+    );
+    ApplyError::Refused(Refusal::PseudonymHeld)
 }
 
 /// `pseudonym` as a record subject reference.
@@ -149,6 +161,8 @@ impl Work<'_> {
             Whose::Merged
         } else if merging == Some(owner.as_str()) || self.message.events.iter().any(merges_here) {
             Whose::Merging
+        } else if self.waits_into(tx, &owner, pix).await? {
+            Whose::Waiting
         } else {
             Whose::Anothers
         })
@@ -204,7 +218,7 @@ impl Work<'_> {
                     Whose::Own | Whose::Nobodys if Some(declarer) != exclude => {
                         own.insert(declarer);
                     }
-                    Whose::Anothers => return Err(ApplyError::Refused(Refusal::PseudonymHeld)),
+                    Whose::Anothers => return Err(held_at("holder")),
                     _ => {}
                 }
             }
@@ -255,6 +269,7 @@ impl Work<'_> {
             let subject = [reference(pseudonym)];
             for declarer in self.declarers(tx, pseudonym).await? {
                 if self.whose(tx, declarer, &event.id, None).await? == Whose::Survivors {
+                    self.may_move([declarer, declarer], &subject);
                     self.take_off(declarer, &subject).await?;
                     self.forget(tx, &event.id, &subject).await?;
                 }
@@ -273,6 +288,61 @@ impl Work<'_> {
             body::take_record_subjects(&mut person.body, subjects);
         }
         Ok(())
+    }
+
+    /// Takes each pseudonym whose patient the Registry changed, as it is held, off every
+    /// `PERSON` that declares it by now and is not its patient's, and out of the merges
+    /// that stand, whose undoing would give it back. A `PERSON` with a sign-in or a
+    /// representation keeps it, split, for an administrator.
+    ///
+    /// # Errors
+    /// A failure of the reads.
+    pub(super) async fn give_up(&mut self, tx: &mut PgConnection) -> Result<(), ApplyError> {
+        self.astray.clear();
+        for one in self.held.clone() {
+            let subject = std::slice::from_ref(&one.subject);
+            let declarers: Vec<Uuid> = self
+                .declarers(tx, &one.pseudonym())
+                .await?
+                .into_iter()
+                .collect();
+            for declarer in plan::declared_astray(tx, &one, &declarers).await? {
+                if waiting::is_protected(tx, &[declarer]).await? {
+                    self.astray.insert(declarer);
+                    continue;
+                }
+                self.take_off(declarer, subject).await?;
+                if let Some(person) = self.person(declarer).await? {
+                    person.removes = true;
+                }
+                sqlx::query(
+                    "UPDATE pmir_merge m SET subjects = (SELECT COALESCE(jsonb_agg(s.subject \
+                       ORDER BY s.at), '[]') FROM jsonb_array_elements(m.subjects) \
+                       WITH ORDINALITY s (subject, at) \
+                       WHERE NOT (s.subject ->> 0 = $1 AND lower(s.subject ->> 1) = lower($2))) \
+                     WHERE m.reverted_by IS NULL AND EXISTS (SELECT FROM \
+                       jsonb_array_elements(m.subjects) s (subject) \
+                       WHERE s.subject ->> 0 = $1 AND lower(s.subject ->> 1) = lower($2))",
+                )
+                .bind(&one.subject.0)
+                .bind(&one.subject.1)
+                .execute(&mut *tx)
+                .await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// `event` with the pseudonyms its patient has: none for a delete, and those whose
+    /// patient the Registry changed as they are held.
+    pub(super) fn settled(&self, event: &FeedEvent) -> FeedEvent {
+        FeedEvent {
+            pseudonyms: match event.kind {
+                ChangeKind::Delete => Vec::new(),
+                _ => question::settled(&event.id, &event.pseudonyms, &self.held),
+            },
+            ..event.clone()
+        }
     }
 
     /// Holds that `found`, the `PERSON` of the patient `event` announces, declares
@@ -298,7 +368,7 @@ impl Work<'_> {
                 && !named(brought, subject)
         });
         if foreign {
-            Err(ApplyError::Refused(Refusal::PseudonymHeld))
+            Err(held_at("unclaimed"))
         } else {
             Ok(())
         }
@@ -360,32 +430,75 @@ impl Work<'_> {
         let mut declarers = declarers.into_iter();
         let declarer = match (declarers.next(), declarers.next()) {
             (None, _) if owner::borrowed(tx, pix, holder).await? => {
-                return Err(ApplyError::Refused(Refusal::PseudonymHeld));
+                return Err(held_at("borrowed"));
             }
             (None, _) => {
                 let brought = plan::moved_into(tx, pix).await?.standing;
                 self.unclaimed(holder, event, &brought).await?;
+                if self
+                    .pseudonym_waits(tx, (pix, holder), None, pseudonym)
+                    .await?
+                {
+                    return Ok(());
+                }
                 return self.put(holder, pseudonym).await;
             }
             (Some(declarer), None) => declarer,
-            (Some(_), Some(_)) => return Err(ApplyError::Refused(Refusal::PseudonymHeld)),
+            (Some(_), Some(_)) => return Err(held_at("declared-twice")),
         };
         let subject = [reference(pseudonym)];
         match self.whose(tx, declarer, pix, None).await? {
-            Whose::Merging => Ok(()),
+            Whose::Merging | Whose::Waiting => Ok(()),
             Whose::Survivors => {
+                self.may_move([declarer, holder], &subject);
                 self.rehome(declarer, holder, &subject, &subject).await?;
                 self.forget(tx, pix, &subject).await
             }
             Whose::Merged => {
+                if self
+                    .pseudonym_waits(tx, (pix, holder), Some(declarer), pseudonym)
+                    .await?
+                {
+                    return Ok(());
+                }
                 self.rehome(declarer, holder, &subject, &subject).await?;
                 self.withhold(tx, (declarer, holder), &subject).await?;
                 Self::remember(tx, declarer, holder, &subject).await
             }
-            Whose::Nobodys | Whose::Own | Whose::Anothers => {
-                Err(ApplyError::Refused(Refusal::PseudonymHeld))
-            }
+            // NOTE: our own design (#8867), whoever has a sign-in keeps it split, for an administrator.
+            Whose::Anothers if self.astray.contains(&declarer) => Ok(()),
+            Whose::Nobodys | Whose::Own | Whose::Anothers => Err(held_at("declared-elsewhere")),
         }
+    }
+
+    /// Whether `pseudonym`, which `declarer` declares by now, waits for an administrator
+    /// before the `PERSON` of `patient` does: one of the two has a sign-in or a
+    /// representation, and nobody approved it.
+    async fn pseudonym_waits(
+        &mut self,
+        tx: &mut PgConnection,
+        patient: (&str, Uuid),
+        declarer: Option<Uuid>,
+        pseudonym: &Identifier,
+    ) -> Result<bool, ApplyError> {
+        let subject = reference(pseudonym);
+        let from = declarer.unwrap_or(patient.1);
+        if self
+            .approved
+            .as_ref()
+            .is_some_and(|wait| wait.is_pseudonym(patient, &subject))
+        {
+            self.may_move([from, patient.1], &[subject]);
+            return Ok(false);
+        }
+        let waits = waiting::is_protected(tx, &[from, patient.1]).await?;
+        if waits && self.outdated {
+            return Err(ApplyError::Refused(Refusal::ApprovalOutdated));
+        }
+        if waits {
+            self.waits.push(subject);
+        }
+        Ok(waits)
     }
 
     /// Takes `subjects`, which go back to the identity `pix`, off the standing

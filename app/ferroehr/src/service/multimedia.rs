@@ -48,6 +48,7 @@ use crate::versioning::notice::Notice;
 
 #[cfg(feature = "multimedia")]
 mod named;
+mod stored;
 
 /// What the images are judged by that the bodies of one write name.
 #[derive(Debug)]
@@ -140,6 +141,24 @@ impl FerroEhrService {
         if !found.inline {
             return self.judge_named(engine, (kind, held), &found, images).await;
         }
+        self.offload(engine, kind, body, images).await?;
+        // NOTE: our own design (#8712), a body may name an image it brings elsewhere, so the
+        // object store is asked after the upload.
+        self.judge_named(engine, (kind, held), &found, images).await
+    }
+
+    /// Uploads the large inline images of `body` and names them in it.
+    ///
+    /// # Errors
+    /// As [`Self::externalize`], which judges the images a body names too.
+    #[cfg(feature = "multimedia")]
+    async fn offload(
+        &self,
+        engine: &Arc<ferroehr_ext::multimedia::MultimediaEngine>,
+        kind: Kind,
+        body: &mut Value,
+        images: &mut Images,
+    ) -> Result<(), ServiceError> {
         let owned = std::mem::take(body);
         let shared = Arc::clone(engine);
         let (owned, planned) = on_the_pool(move || {
@@ -150,10 +169,7 @@ impl FerroEhrService {
         .await?;
         *body = owned;
         self.upload(engine, kind, planned.map_err(refused)?, images)
-            .await?;
-        // NOTE: our own design (#8712), a body may name an image it brings elsewhere, so the
-        // object store is asked after the upload.
-        self.judge_named(engine, (kind, held), &found, images).await
+            .await
     }
 
     /// The slim twin: without an object store of this server no view names an

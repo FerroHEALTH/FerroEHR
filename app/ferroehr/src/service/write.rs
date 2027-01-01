@@ -16,6 +16,7 @@ use sqlx::{PgConnection, PgPool};
 use crate::error::ServiceError;
 use crate::ids::EhrId;
 use crate::service::FerroEhrService;
+use crate::service::ehr::doubt::doubt_told;
 use crate::service::version_update::{HeaderTags, WriteRequest};
 use crate::storage::error::StorageError;
 use crate::storage::version_repo::fence::FenceHeld;
@@ -175,6 +176,8 @@ impl FerroEhrService {
                 let mut conn = self.guarded_conn(pool).await?;
                 let write = judge()(&mut conn).await?;
                 let ehr_id = write.ehr_id;
+                let in_doubt_since =
+                    ehr_id.and_then(|ehr| doubt_told(ehr, write.known.in_doubt_since));
                 let mut guard = write.guard.clone().ok_or_else(|| {
                     ServiceError::exception("a COMPOSITION write reached its commit unguarded")
                 })?;
@@ -231,7 +234,11 @@ impl FerroEhrService {
                             crate::party_binding::request::unread::write_proven();
                         }
                         drop(conn);
-                        return self.counted(ehr_id, committed).await;
+                        let committed = self.counted(ehr_id, committed).await?;
+                        return Ok(Committed {
+                            in_doubt_since,
+                            ..committed
+                        });
                     }
                     None if unread => return Err(run_again("unread")),
                     None => {}
@@ -321,7 +328,7 @@ impl FerroEhrService {
     ///
     /// # Errors
     /// The [`Self::record_resend`] refusal.
-    async fn counted(
+    pub(in crate::service) async fn counted(
         &self,
         ehr_id: Option<EhrId>,
         committed: Committed,

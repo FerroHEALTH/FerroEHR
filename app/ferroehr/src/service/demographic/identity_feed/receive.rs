@@ -29,7 +29,7 @@ use super::holders::Holders;
 use super::owner::{self, Announced};
 use super::plan::{self, Identity};
 use super::read_back::RECEIPT_LOCK;
-use super::{ChangeKind, FeedEvent, FeedSender, Identifier};
+use super::{ChangeKind, FeedEvent, FeedSender, Identifier, question, waiting};
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
 use crate::storage::error::StorageError;
@@ -133,6 +133,7 @@ fn event(kind: ChangeKind, identity: &PatientIdentity, kept: Kept<'_>) -> FeedEv
         kind,
         identifiers,
         pseudonyms,
+        questions: Vec::new(),
         demographics,
         id,
         active: identity.active(),
@@ -199,6 +200,8 @@ pub(super) enum Origin {
     Feed,
     /// A state read back from the Registry (ITI-78) that differed.
     ReadBack,
+    /// What an administrator approved of what waits.
+    Approval,
 }
 
 impl Origin {
@@ -207,6 +210,7 @@ impl Origin {
         match self {
             Self::Feed => "feed",
             Self::ReadBack => "read-back",
+            Self::Approval => "approval",
         }
     }
 }
@@ -273,8 +277,17 @@ impl FerroEhrService {
                 return Err(ReceiveError::Malformed { error, outcome });
             }
         };
-        let events = events(&feed, self.pmir_kept());
+        let mut events = events(&feed, self.pmir_kept());
+        if let Some(domain) = self.ehr_index.pseudonym_domain() {
+            let mut said = question::said(body, domain);
+            for event in &mut events {
+                event.questions = said.remove(&event.id).unwrap_or_default();
+            }
+        }
         let stored = self.pmir_store(sender, feed.message_id(), &events).await?;
+        if stored && !matches!(self.has_a_question(&identities(&events)).await, Ok(false)) {
+            self.settle_doubt_after().await;
+        }
         let response = ResponseId::new(&Uuid::now_v7().to_string())
             .map_err(|e| ServiceError::internal("minting the response message id", e))?;
         Ok(Received {
@@ -369,7 +382,17 @@ impl FerroEhrService {
         message_id: &str,
         events: &[FeedEvent],
     ) -> Result<(), ServiceError> {
-        let splits = Self::splits(tx, events).await?;
+        let mut splits = Self::splits(tx, events).await?;
+        for held in question::hold(tx, events).await? {
+            let declarers = plan::declarers(tx, &held.pseudonym()).await?;
+            let astray = plan::declared_astray(tx, &held, &declarers).await?;
+            splits.extend(astray.into_iter().map(|holder| Split {
+                holder,
+                kind: "subject",
+                namespace: held.subject.0.clone(),
+                value: held.subject.1.clone(),
+            }));
+        }
         for split in &splits {
             sqlx::query(
                 "INSERT INTO pmir_suppression (message_id, holder_id, kind, namespace, value) \
@@ -404,8 +427,12 @@ impl FerroEhrService {
         let unasked = Holders::default();
         let changes = events
             .iter()
-            .filter(|event| event.kind != ChangeKind::Unanswered);
+            .filter(|event| !matches!(event.kind, ChangeKind::Unanswered | ChangeKind::Approved));
         for event in changes {
+            // NOTE: our own design (#8867), a merge that waits is stated again and changes nothing.
+            if waiting::is_restated(tx, event).await? {
+                continue;
+            }
             let known = plan::identity(tx, &event.id).await?;
             let merged_into = known
                 .as_ref()

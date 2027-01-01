@@ -52,6 +52,14 @@ pub(super) fn refused(
     chained(Some(record), caller)
 }
 
+/// Notes in `record` that the patient index states the patient's number for more than one
+/// patient, so the caller held no EHR by it (our own design, #8857).
+pub(super) fn shared_number(record: &mut BindingRecord) {
+    record
+        .detail
+        .insert("patient-number".to_owned(), vec!["shared".to_owned()]);
+}
+
 /// The record of `principal` when its token carries an RFC 8693 §4.1 `act`:
 /// the actor chain alone, for a request whose binding the layer never
 /// judged, such as one a gate refused.
@@ -136,6 +144,10 @@ fn admitted(
             class: "ACTOR".to_owned(),
             id: client.party.to_string(),
         });
+    }
+    let attested = principal.access.extension::<super::attested::Attested>();
+    if attested.is_some_and(|attested| attested.shared_number) {
+        shared_number(&mut record);
     }
     Some(record)
 }

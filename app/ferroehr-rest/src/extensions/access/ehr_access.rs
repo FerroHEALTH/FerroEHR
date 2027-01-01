@@ -43,7 +43,7 @@ use uuid::Uuid;
 
 use crate::api::RequestParts;
 use crate::api::operation::{Verb, operation};
-use crate::extensions::access::authn::{Principal, current_principal};
+use crate::extensions::access::authn::{Principal, attested, current_principal};
 use crate::overview::error::RestError;
 use crate::overview::params::query_param;
 use crate::overview::problem::Detail;
@@ -596,10 +596,22 @@ fn forbidden(
     code: Refusal,
     grounds: &[DvCodedText],
 ) -> Response {
+    // NOTE: our own design (#8857), such a caller has a number and nothing else to go by, so
+    // they are told why the care they attest gives them no record.
+    let shared = matches!(code, Refusal::NoCareRelationship | Refusal::PolicyDenied)
+        && attested::shares_its_number();
+    let told = if shared {
+        tracing::warn!(
+            reason = "refused-patient-number-shared",
+            "an attested caller holds no care relationship by a number of more than one patient"
+        );
+        format!("{}; {}", reason(code), attested::SHARED_NUMBER)
+    } else {
+        reason(code).to_owned()
+    };
     let refused = RestError::from(ApiError::Forbidden(format!(
-        "access denied: {}: {}",
-        code.code(),
-        reason(code)
+        "access denied: {}: {told}",
+        code.code()
     )));
     let mut resp = Detail::of_refusal(code, grounds)
         .into_iter()

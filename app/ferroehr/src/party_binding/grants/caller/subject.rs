@@ -45,6 +45,23 @@ use openehr_rm::draft::access_control::terminology::{RecordSubject, TERMINOLOGY_
 /// The unique constraint of `binding_record_subject` (party/0041).
 const UNIQUE: &str = "uq_binding_record_subject";
 
+/// Whether the row `r` of `binding_record_subject` opens its record for the patient of the
+/// `PERSON`: no received PMIR message has split it off, and no person has answered here
+/// that it is not theirs, or taken back that it is (#8847). The `PERSON` declares it in both
+/// cases until the change is worked in.
+macro_rules! opens {
+    () => {
+        "NOT EXISTS (SELECT 1 FROM pmir_suppression s WHERE s.kind = 'subject' \
+           AND s.holder_id = r.holder_id AND s.namespace = r.namespace \
+           AND lower(s.value) = lower(r.subject_id)) \
+         AND NOT EXISTS (SELECT 1 FROM pmir_question a \
+           JOIN pmir_identity n ON n.pix_id = ANY (a.without) AND n.person_id = r.holder_id \
+           WHERE a.answer IS NOT NULL AND a.namespace = r.namespace \
+             AND lower(a.value) = lower(r.subject_id))"
+    };
+}
+pub(crate) use opens;
+
 /// One record subject a `PERSON` body declares.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct DeclaredSubject {
@@ -266,9 +283,8 @@ pub(crate) fn collision(source: sqlx::Error) -> ServiceError {
 }
 
 /// The `complete` or `incomplete` `PERSON` that declares `subject`, read on
-/// `conn` from the unique constraint of `binding_record_subject`, unless a
-/// received PMIR message has split it off that `PERSON`
-/// ([`crate::service::demographic::identity_feed`]).
+/// `conn` from the unique constraint of `binding_record_subject`, unless it does not open
+/// the record for that patient ([`opens`]).
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -276,13 +292,12 @@ pub(crate) async fn declaring(
     conn: &mut PgConnection,
     subject: &EhrSubject,
 ) -> Result<Option<Uuid>, StorageError> {
-    Ok(sqlx::query_scalar(
+    Ok(sqlx::query_scalar(concat!(
         "SELECT r.holder_id FROM binding_record_subject r \
          WHERE r.namespace = $1 AND r.subject_id = $2 AND r.lifecycle_state IN ('532', '553') \
-         AND NOT EXISTS (SELECT 1 FROM pmir_suppression s WHERE s.kind = 'subject' \
-           AND s.holder_id = r.holder_id AND s.namespace = r.namespace \
-           AND lower(s.value) = lower(r.subject_id))",
-    )
+         AND ",
+        opens!()
+    ))
     .bind(&subject.namespace)
     .bind(&subject.id)
     .fetch_optional(&mut *conn)
@@ -291,8 +306,8 @@ pub(crate) async fn declaring(
 
 /// The record subjects each of `persons` declares while it is `complete` or
 /// `incomplete`, read on `conn` from the primary key of
-/// `binding_record_subject`, by `PERSON` and position, leaving out each one a
-/// received PMIR message has split off.
+/// `binding_record_subject`, by `PERSON` and position, leaving out each one that does not
+/// open the record for its patient ([`opens`]).
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -303,14 +318,12 @@ pub(crate) async fn declared_by(
     if persons.is_empty() {
         return Ok(Vec::new());
     }
-    let rows: Vec<(Uuid, String, String)> = sqlx::query_as(
+    let rows: Vec<(Uuid, String, String)> = sqlx::query_as(concat!(
         "SELECT r.holder_id, r.namespace, r.subject_id FROM binding_record_subject r \
-         WHERE r.holder_id = ANY($1) AND r.lifecycle_state IN ('532', '553') \
-         AND NOT EXISTS (SELECT 1 FROM pmir_suppression s WHERE s.kind = 'subject' \
-           AND s.holder_id = r.holder_id AND s.namespace = r.namespace \
-           AND lower(s.value) = lower(r.subject_id)) \
-         ORDER BY r.holder_id, r.ordinal",
-    )
+         WHERE r.holder_id = ANY($1) AND r.lifecycle_state IN ('532', '553') AND ",
+        opens!(),
+        " ORDER BY r.holder_id, r.ordinal"
+    ))
     .bind(persons)
     .fetch_all(&mut *conn)
     .await?;

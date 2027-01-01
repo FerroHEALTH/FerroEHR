@@ -99,5 +99,6 @@ pub(super) fn skipped_resend(r: &ResolvedWrite, audit: &AuditInput) -> Option<Co
         deleted: None,
         subject_moved: false,
         notices: crate::versioning::notice::CommitNotices::default(),
+        in_doubt_since: None,
     })
 }

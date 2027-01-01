@@ -17,6 +17,7 @@ use uuid::Uuid;
 use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
+use crate::service::ehr::doubt::doubt_told;
 use crate::service::write::{ATTEMPTS, Contended, MOVED, Materials};
 use crate::storage::version_repo::fence::FenceHeld;
 use crate::storage::version_repo::gate::{self, Ask, Gate, Shape};
@@ -200,7 +201,10 @@ impl FerroEhrService {
                 )
                 .await;
             if let Some(outcome) = self.settle_held(&mut conn, held, outcome).await? {
-                return Ok(Outcome::Committed(outcome));
+                return Ok(Outcome::Committed(CommittedContribution {
+                    in_doubt_since: doubt_told(ehr_id, gate.in_doubt_since),
+                    ..outcome
+                }));
             }
         }
         Err(ServiceError::overloaded(MOVED, Contended))
@@ -260,6 +264,11 @@ impl FerroEhrService {
                 return Err(crate::versioning::change::precondition::not_modifiable_error(ehr_id));
             }
             Some(true) => {}
+        }
+        if let Some(closed) = gate.closed.filter(|_| named.iter().any(Option::is_none)) {
+            return Err(crate::versioning::change::precondition::closed_error(
+                ehr_id, closed,
+            ));
         }
         let system_id = self.effective_system_id();
         let mut placed = Vec::with_capacity(named.len());
@@ -345,6 +354,7 @@ async fn members(
                 now: Some(gate.now),
                 restriction: Some(gate.restriction.clone()),
                 object_restricted: found.map(|found| found.restricted),
+                in_doubt_since: None,
             },
             deleted: matches!(change, Change::Delete { .. })
                 .then_some(deleted)

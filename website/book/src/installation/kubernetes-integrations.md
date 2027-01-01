@@ -24,7 +24,7 @@ config:
 
 ```shell
 helm upgrade ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
-  --version 45.0.0-rc22 -n ferroehr --reuse-values \
+  --version 45.0.0-rc23 -n ferroehr --reuse-values \
   --set config.record.query.plan_cache_capacity=512
 ```
 
@@ -147,7 +147,7 @@ ferropix:
     trust:
       issuer: [{issuer: pix, clients: [hospital-source]}]
     pseudonym_domain:
-      - {namespace: urn:oid:2.999.7.1, name: Clinical domain, consumer_client_ids: [ferroehr]}
+      - {namespace: urn:oid:2.999.7.1, name: Clinical domain, consumer_client_ids: [ferroehr], subscriber_client_ids: [ferroehr]}
 config:
   privacy:
     subject_namespaces: [urn:oid:2.999.7.1]
@@ -207,7 +207,7 @@ roles of its forms from it too. It is the Helm equivalent of the
 
 ```shell
 helm upgrade --install ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
-  --version 45.0.0-rc22 -n ferroehr --reuse-values \
+  --version 45.0.0-rc23 -n ferroehr --reuse-values \
   --set terminology.enabled=true
 ```
 

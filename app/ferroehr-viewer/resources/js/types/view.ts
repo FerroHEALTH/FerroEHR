@@ -36,6 +36,8 @@ export type PatientRow = {
     archivedAt: string | null;
     /** Since when a merge with another patient is undone while nobody has decided whose its documents are. */
     undoneMergeSince: string | null;
+    /** The day since when nobody knows whether another record is the patient's too. */
+    inDoubtSince: string | null;
     /** The other records of the same patient the user may read, newest first. */
     others: OtherRecord[];
     /** Whether one that is archived or not queryable is not among them. */
