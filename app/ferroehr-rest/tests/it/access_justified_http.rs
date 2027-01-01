@@ -53,7 +53,7 @@ const SECOND_OPINION: (&str, &str) = (
 /// The clinician's reason for an emergency, percent-encoded, and as recorded.
 const UNRESPONSIVE: (&str, &str) = ("Unresponsive%20on%20arrival", "Unresponsive on arrival");
 
-fn basic(name: &str) -> String {
+pub(crate) fn basic(name: &str) -> String {
     use base64::Engine;
     format!(
         "Basic {}",
@@ -65,17 +65,17 @@ fn basic(name: &str) -> String {
 /// users for an administrator, a clinician with no care relationship to the
 /// patient and the patient portal holding `read_subject_audit`, and one EHR
 /// with the IPS composition committed before the policy is.
-struct Deployment {
+pub(crate) struct Deployment {
     _db: testkit::TestDb,
-    pool: PgPool,
-    svc: Arc<FerroEhrService>,
-    app: Router,
-    ehr: String,
-    vo: String,
+    pub(crate) pool: PgPool,
+    pub(crate) svc: Arc<FerroEhrService>,
+    pub(crate) app: Router,
+    pub(crate) ehr: String,
+    pub(crate) vo: String,
 }
 
 impl Deployment {
-    async fn new() -> Self {
+    pub(crate) async fn new() -> Self {
         let (db, pool) = common::migrated_pool().await;
         let audit = AuditConfig {
             purpose_codes: vec!["TREAT".to_owned(), "ETREAT".to_owned()],

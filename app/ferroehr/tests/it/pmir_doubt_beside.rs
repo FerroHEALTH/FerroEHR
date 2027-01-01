@@ -30,7 +30,7 @@ use crate::pmir_doubt_sorted::{
 use crate::pmir_person::consumer;
 
 /// How many sessions wait for a lock in this database.
-async fn waiting(pool: &sqlx::PgPool) -> i64 {
+pub(crate) async fn waiting(pool: &sqlx::PgPool) -> i64 {
     sqlx::query_scalar(
         "SELECT count(*) FROM pg_stat_activity \
           WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0",

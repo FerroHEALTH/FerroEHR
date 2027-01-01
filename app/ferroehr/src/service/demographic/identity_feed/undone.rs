@@ -29,6 +29,7 @@ use uuid::Uuid;
 use self::moving::Barrier;
 use self::source::{Source, Stated};
 use super::body::SubjectRef;
+use super::not_on_copy::NotOnCopy;
 use super::operator::{REASON_LIMIT, operator};
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
@@ -313,6 +314,9 @@ pub struct Review {
     pub documents: Vec<Document>,
     /// Whether there are more versions than an answer names.
     pub truncated: bool,
+    /// The moved documents with a mark their copies lack: set it there, or dismiss it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub not_on_copy: Vec<NotOnCopy>,
     /// The two records.
     pub records: Vec<ReviewedRecord>,
 }
@@ -552,6 +556,7 @@ impl FerroEhrService {
         self.note_moves(&records, &mut documents).await?;
         self.bar(&row.survivor_pix, &row.merged_pix, &records, &mut documents)
             .await?;
+        let not_on_copy = self.not_on_copies(row.id).await?;
         let closed = row
             .review_closed_by
             .clone()
@@ -573,6 +578,7 @@ impl FerroEhrService {
             closed,
             documents,
             truncated,
+            not_on_copy,
             records: records
                 .into_iter()
                 .map(|(ehr_id, record_of)| ReviewedRecord {
@@ -691,34 +697,6 @@ impl FerroEhrService {
             "documents written while two patients were merged are left where they stand"
         );
         Ok(())
-    }
-
-    /// Records that `operator` closed the review of `id` for `reason`.
-    async fn close_review(
-        &self,
-        id: Uuid,
-        operator: &str,
-        reason: &str,
-    ) -> Result<(), ServiceError> {
-        let mut conn = self.recorded_conn(&self.demographic_pool).await?;
-        let mut tx = conn.begin().await.map_err(StorageError::from)?;
-        let closed = sqlx::query(
-            "UPDATE pmir_merge SET review = 'closed', review_closed_by = $2, review_reason = $3 \
-             WHERE id = $1 AND review_closed_by IS NULL",
-        )
-        .bind(id)
-        .bind(operator)
-        .bind(reason)
-        .execute(&mut *tx)
-        .await
-        .map_err(StorageError::from)?;
-        if closed.rows_affected() == 0 {
-            return Err(ServiceError::conflict(
-                "somebody has closed the review already".to_owned(),
-            ));
-        }
-        let record = self.party_record(EventActionCode::Update, format!("{REGISTER}:{id}"), None);
-        self.commit_act_recorded(tx, vec![record]).await
     }
 }
 

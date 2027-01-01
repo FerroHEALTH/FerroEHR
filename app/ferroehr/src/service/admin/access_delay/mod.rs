@@ -27,8 +27,10 @@ use crate::ids::{EhrId, VoId};
 use crate::policy_register::access_delay::AccessDelayPolicy;
 use crate::service::FerroEhrService;
 use crate::service::admin::marks::{self, no_such_object};
+use crate::service::admin::moved_away::MovedAway;
 use crate::service::demographic::identity_feed::undone;
 use crate::storage::access_delay;
+use crate::storage::marked_after_move::{DocumentMark, marked};
 use crate::system_log::event::EventActionCode;
 #[cfg(feature = "fhir")]
 use crate::system_log::store::TrailReader;
@@ -66,7 +68,8 @@ impl FerroEhrService {
     /// `note`.
     ///
     /// The limit counts from the first hold of the composition's latest version,
-    /// so a repeated hold does not outlast it.
+    /// so a repeated hold does not outlast it. It answers that the document was moved to
+    /// another record, where the patient reads the copy all the same (#8907).
     ///
     /// # Errors
     /// - `precondition_violation` (`400`) — the delay is not enabled, an id or
@@ -82,7 +85,7 @@ impl FerroEhrService {
         vo_id: VoId,
         until: Option<&str>,
         note: Option<&str>,
-    ) -> Result<(), ServiceError> {
+    ) -> Result<Option<MovedAway>, ServiceError> {
         // NOTE: EHDS Art. 3(3) is a Member State option; with the access-delay register
         // off, Art. 3(1) immediate access holds and no hold may be placed.
         let Some(policy) = self.access_delay_policy() else {
@@ -123,10 +126,12 @@ impl FerroEhrService {
                 policy.hours()
             )));
         }
+        let copied = marked(&mut tx, vo_id, DocumentMark::AccessDelay).await?;
         let mut record = self.mark_record(EventActionCode::Create, ehr_id, Some(vo_id), REGISTER);
         crate::system_log::stamp_origin(&mut record);
         self.commit_act_recorded(tx, vec![record]).await?;
-        Ok(())
+        drop(conn);
+        Ok(self.told_of_copy(copied).await)
     }
 
     /// Release every hold of one composition still in force, so the person
@@ -172,6 +177,9 @@ impl FerroEhrService {
         access_delay::put(&mut tx, row)
             .await
             .map_err(ServiceError::Storage)?;
+        if row.released_at.is_none() {
+            marked(&mut tx, row.vo_id, DocumentMark::AccessDelay).await?;
+        }
         let action = if row.released_at.is_some() {
             EventActionCode::Delete
         } else {

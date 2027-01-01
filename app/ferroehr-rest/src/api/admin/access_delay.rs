@@ -63,7 +63,16 @@ guarded_handler! {
                                           read, query or export treats the \
                                           composition as absent until a release or \
                                           `until`; a professional reads it as \
-                                          before."),
+                                          before.",
+             headers(
+                 ("ferroehr-notices" = String,
+                  description = "OUR EXTENSION: `document-moved`: the document was \
+                                 moved to another record before, and its copy there \
+                                 has no such hold. For a caller who may read that \
+                                 record `document-moved=<version_uid>` names the \
+                                 version it became. Absent for a document that was \
+                                 not moved.")
+             )),
             (status = 400, description = "The body is not the object above, \
                                           `note` is blank, the access-delay register \
                                           is off, the limit has passed, `until` is \
@@ -150,11 +159,11 @@ async fn delay(state: AppState, parts: RequestParts) -> Result<Response, RestErr
     let vo_id = required_str(&body, "vo_id")?;
     let until = optional_str(&body, "until")?;
     let note = optional_str(&body, "note")?;
-    state
+    let moved = state
         .backend()
         .delay_person_access(parse_ehr_id(ehr_id)?, parse_vo_id(vo_id)?, until, note)
         .await?;
-    Ok(negotiate::body::empty(StatusCode::NO_CONTENT))
+    Ok(super::marks::marked(moved.as_ref()))
 }
 
 /// The `admin_release_access_delay` operation.

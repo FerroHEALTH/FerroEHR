@@ -25,6 +25,8 @@ use crate::error::refusal::Missing;
 use crate::extensions::outbox::lifted::{self, Mark};
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
+use crate::service::admin::moved_away::MovedAway;
+use crate::storage::marked_after_move::{DocumentMark, marked};
 use crate::storage::marks;
 use crate::system_log::event::{
     AccessDomain, AuditEvent, EventActionCode, EventOutcome, ObjectClass,
@@ -58,6 +60,9 @@ impl FerroEhrService {
     /// from it, so recording the same restriction twice is two evidence rows
     /// and one mark.
     ///
+    /// It answers that the document was moved to another record, whose copy is not
+    /// restricted by this (#8907).
+    ///
     /// # Errors
     /// - `precondition_violation` (`400`) — a ground outside
     ///   [`RESTRICTION_GROUNDS`].
@@ -71,7 +76,7 @@ impl FerroEhrService {
         vo_id: Option<VoId>,
         ground: &str,
         note: Option<&str>,
-    ) -> Result<(), ServiceError> {
+    ) -> Result<Option<MovedAway>, ServiceError> {
         if !RESTRICTION_GROUNDS.contains(&ground) {
             return Err(ServiceError::precondition(format!(
                 "restriction ground {ground:?} is not one of {}",
@@ -84,10 +89,15 @@ impl FerroEhrService {
         marks::record_restriction(&mut tx, ehr_id, vo_id, ground, note)
             .await
             .map_err(ServiceError::Storage)?;
+        let copied = match vo_id {
+            Some(vo_id) => marked(&mut tx, vo_id, DocumentMark::Restriction).await?,
+            None => None,
+        };
         let record = self.mark_record(EventActionCode::Create, ehr_id, vo_id, RESTRICTION);
         self.commit_mark_recorded(tx, Some(record)).await?;
         drop(conn);
-        self.follow_restrictions().await
+        self.follow_restrictions().await?;
+        Ok(self.told_of_copy(copied).await)
     }
 
     /// Puts back `row`, a request of the register a restored store lost, or the
@@ -132,6 +142,9 @@ impl FerroEhrService {
         marks::put_restriction(&mut tx, &row)
             .await
             .map_err(ServiceError::Storage)?;
+        if let Some(vo_id) = vo_id.filter(|_| row.lifted_at.is_none()) {
+            marked(&mut tx, vo_id, DocumentMark::Restriction).await?;
+        }
         let record = self.mark_record(action, ehr_id, vo_id, RESTRICTION);
         self.commit_mark_recorded(tx, Some(record)).await
     }
@@ -479,13 +492,18 @@ impl FerroEhrService {
     /// EPDV Art. 10 Abs. 2 lit. b lets the patient ask that named data be
     /// exempted from the twenty-year destruction of Abs. 1 lit. d
     /// (`docs/law/ch/epdv/text-de.html`); this is the exemption at object
-    /// grain, and `retention_due` counts what it covers.
+    /// grain, and `retention_due` counts what it covers. A hold answers that the document
+    /// was moved to another record, whose copy it does not hold (#8907).
     ///
     /// # Errors
     /// - `versioned_object_does_not_exist` (`404`) — the object is unknown.
     /// - `exception` — a database fault mid-transaction (rolled back).
     /// - `service_overloaded` — the access record could not be written.
-    pub async fn set_retention_hold(&self, vo_id: VoId, held: bool) -> Result<(), ServiceError> {
+    pub async fn set_retention_hold(
+        &self,
+        vo_id: VoId,
+        held: bool,
+    ) -> Result<Option<MovedAway>, ServiceError> {
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await.map_err(ServiceError::Database)?;
         let Some(owner) = marks::set_retention_hold(&mut tx, vo_id, held)
@@ -497,6 +515,11 @@ impl FerroEhrService {
                 format!("no versioned object {vo_id}"),
             ));
         };
+        let copied = if held {
+            marked(&mut tx, vo_id, DocumentMark::RetentionHold).await?
+        } else {
+            None
+        };
         let action = if held {
             EventActionCode::Create
         } else {
@@ -505,7 +528,8 @@ impl FerroEhrService {
         let record =
             owner.map(|ehr_id| self.mark_record(action, ehr_id, Some(vo_id), RETENTION_HOLD));
         self.commit_mark_recorded(tx, record).await?;
-        Ok(())
+        drop(conn);
+        Ok(self.told_of_copy(copied).await)
     }
 
     /// What has fallen due, oldest first.

@@ -292,7 +292,7 @@ pub async fn empty_document(tx: &mut PgConnection, moved: &Moved) -> Result<(), 
     sqlx::query(
         "UPDATE undone_merge_decision SET decision = 'leave', \
                 done_at = COALESCE(done_at, now()), to_ehr_id = NULL, moved_to = NULL, \
-                leased_until = NULL, reason = '' \
+                leased_until = NULL, reason = '', dismissed_reason = NULL \
           WHERE ehr_id = $1 AND vo_id = $2 AND decision = 'move'",
     )
     .bind(moved.ehr_id)

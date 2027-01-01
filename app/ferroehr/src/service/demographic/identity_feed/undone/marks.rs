@@ -11,15 +11,66 @@
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::{Review, Row, State, Untold};
+use super::super::operator::operator;
+use super::{REGISTER, Review, Row, State, Untold, reasoned};
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::ids::EhrId;
 use crate::service::FerroEhrService;
 use crate::storage::error::StorageError;
 use crate::storage::undone_merge::{mark, marked, unmark};
+use crate::system_log::event::EventActionCode;
 
 impl FerroEhrService {
+    /// Says for `reason` that the copies of `objects`, moved for the undone merge `id`, need
+    /// nothing of what somebody set on them after the move (#8907).
+    ///
+    /// # Errors
+    /// [`ServiceError::BadRequest`] for no document, an empty or overlong reason or outside a
+    /// request naming its operator, [`ServiceError::NotFound`] for no such merge, and
+    /// [`ServiceError::Conflict`] for a document with nothing to dismiss.
+    pub async fn undone_merge_dismiss(
+        &self,
+        id: Uuid,
+        objects: &[Uuid],
+        reason: &str,
+    ) -> Result<Review, ServiceError> {
+        let operator = operator()?;
+        let reason = reasoned(reason)?;
+        self.review_of(id).await?;
+        self.dismiss_on_copies(id, objects, (&operator, None, reason), REGISTER)
+            .await?;
+        self.undone_merge(id).await
+    }
+
+    /// Records that `operator` closed the review of `id` for `reason`.
+    pub(super) async fn close_review(
+        &self,
+        id: Uuid,
+        operator: &str,
+        reason: &str,
+    ) -> Result<(), ServiceError> {
+        let mut conn = self.recorded_conn(&self.demographic_pool).await?;
+        let mut tx = conn.begin().await.map_err(StorageError::from)?;
+        let closed = sqlx::query(
+            "UPDATE pmir_merge SET review = 'closed', review_closed_by = $2, review_reason = $3 \
+             WHERE id = $1 AND review_closed_by IS NULL",
+        )
+        .bind(id)
+        .bind(operator)
+        .bind(reason)
+        .execute(&mut *tx)
+        .await
+        .map_err(StorageError::from)?;
+        if closed.rows_affected() == 0 {
+            return Err(ServiceError::conflict(
+                "somebody has closed the review already".to_owned(),
+            ));
+        }
+        let record = self.party_record(EventActionCode::Update, format!("{REGISTER}:{id}"), None);
+        self.commit_act_recorded(tx, vec![record]).await
+    }
+
     /// Marks the records of every undone merge that waits for a person, so whoever
     /// opens one is told, and takes away what a decision left behind. Every start
     /// calls it, since a store of an earlier release holds no mark (#8421).

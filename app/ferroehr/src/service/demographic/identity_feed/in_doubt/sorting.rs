@@ -123,6 +123,10 @@ pub struct SortedRecord {
     pub documents: Vec<DoubtfulDocument>,
     /// What was decided on it, the newest first.
     pub decisions: Vec<Taken>,
+    /// The moved documents somebody restricted or held since, whose copies are not: set it
+    /// there too, or dismiss it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub not_on_copy: Vec<NotOnCopy>,
     /// Whether there are more versions or moves than an answer names. A document that is
     /// not listed is moved by its id all the same.
     pub truncated: bool,
@@ -154,6 +158,7 @@ impl FerroEhrService {
     pub async fn record_in_doubt(&self, ehr_id: EhrId) -> Result<SortedRecord, ServiceError> {
         let asked = self.asked_about(ehr_id, None).await?;
         let (decisions, more) = self.decisions_on(asked.question.id, ehr_id).await?;
+        let not_on_copy = self.not_on_copies(asked.question.id).await?;
         self.emit_mark_access(EventActionCode::Read, ehr_id, None, REGISTER)
             .await?;
         Ok(SortedRecord {
@@ -163,6 +168,7 @@ impl FerroEhrService {
             move_to: asked.move_to,
             documents: asked.documents,
             decisions,
+            not_on_copy,
             truncated: asked.truncated || more,
         })
     }
@@ -304,6 +310,31 @@ impl FerroEhrService {
         self.settle_doubt_after().await;
         done?;
         ended?;
+        self.record_in_doubt(ehr_id).await
+    }
+
+    /// Says that the copies of `objects`, which were moved out of the record `ehr_id` or back
+    /// into it, need nothing of what somebody set on them after the move (#8907).
+    ///
+    /// # Errors
+    /// [`ServiceError::BadRequest`] for no document, an empty or overlong reason or decider,
+    /// or outside a request naming its operator, [`ServiceError::NotFound`] for no such
+    /// record, and [`ServiceError::Conflict`] for a document with nothing to dismiss.
+    pub async fn dismiss_in_doubt(
+        &self,
+        ehr_id: EhrId,
+        objects: &[Uuid],
+        why: (&str, &str),
+    ) -> Result<SortedRecord, ServiceError> {
+        let said = Said::by(why)?;
+        let question = self.question_about(ehr_id).await?.id;
+        let by = (
+            said.operator.as_str(),
+            Some(said.decided_by.as_str()),
+            said.reason.as_str(),
+        );
+        self.dismiss_on_copies(question, objects, by, REGISTER)
+            .await?;
         self.record_in_doubt(ehr_id).await
     }
 

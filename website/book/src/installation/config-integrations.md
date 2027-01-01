@@ -839,6 +839,30 @@ does stop it: lift that one first, and set it again on the copy.
 Art. 3(3)): the patient could read the copy before anybody explained it. Move the document once the
 hold has ended or is released. A hold by category is no obstacle, since the copy gets its own.
 
+**A restriction or a hold set after the move does not reach the copy.** It stays on the
+document here, for its earlier versions. Whoever sets a restriction, a retention hold or a
+hold on the patient's own access on a document that was moved is told `document-moved` in the
+header `ferroehr-notices` of the `204`, also when they had to wait for the move. With
+`document-moved=<version_uid>` it names the copy, for a caller who may read the record that is
+in. To anybody else it says nothing of that record.
+
+`record-in-doubt` lists for the operator, under `not_on_copy`, each such document with its
+`marks` (`restriction`, `retention-hold`, `access-delay`) and the copy. Set the same on the copy
+and the entry goes; lift it on the document here and it goes too. Does the copy need none? Then
+say so, with the `object_id` of the entry:
+
+```json
+{
+  "decision": "dismiss",
+  "objects": ["0d6c7f1e-3b7a-4c2e-9f61-2a8e5d4c3b21"],
+  "decided_by": "J. de Vries, internist",
+  "reason": "the restriction is about the earlier versions"
+}
+```
+
+`undone-merge` lists the same for the documents moved there, and its decision `dismiss` takes
+`objects` and `reason`.
+
 Tell the restricted patient which document was moved and that their restriction stands
 (GDPR Art. 18(2)), and tell whoever had received the document from the wrong record
 (Art. 19).

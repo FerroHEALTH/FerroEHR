@@ -8,6 +8,7 @@
 
 use axum::response::Response;
 use ferroehr::ids::EhrId;
+use ferroehr::service::admin::moved_away::MovedAway;
 use ferroehr::service::response::ResourceMeta;
 use ferroehr::storage::ehr_repo::RecordNotices;
 use ferroehr::versioning::notice::{CommitNotices, ImportNotices};
@@ -139,6 +140,17 @@ pub(crate) fn set_record_notices(resp: &mut Response, notices: RecordNotices) {
     .chain(in_doubt(notices.in_doubt_since))
     .collect();
     tell(resp, told);
+}
+
+/// Set the [`H_NOTICES`] header of an act on a document that was moved to another record,
+/// which does not reach its copy: `document-moved`, with the version it became for a caller
+/// who may read the record that is in. Our own design (#8907).
+pub(crate) fn set_document_moved(resp: &mut Response, moved: Option<&MovedAway>) {
+    let told = moved.map(|moved| match &moved.version_uid {
+        Some(version_uid) => format!("document-moved={version_uid}"),
+        None => "document-moved".to_owned(),
+    });
+    tell(resp, told.into_iter().collect());
 }
 
 /// The header of a commit of access settings that names the directives covering
