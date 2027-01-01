@@ -441,19 +441,7 @@ impl FerroEhrService {
         for ehr_id in BTreeSet::from([from, to]) {
             ensure_content_writable_tx(&mut tx, ehr_id, false).await?;
         }
-        // NOTE: our own design (#8864), a restriction writes the row of the EHR that is locked above,
-        // so one that was there first is read here.
-        let stays = stays_behind(&mut tx, (from, object))
-            .await?
-            .ok_or_else(|| gone(document))?;
-        if stays.restricted {
-            return Err(restricted_itself(document));
-        }
-        if stays.attestations != one.attestations {
-            return Err(ServiceError::conflict(format!(
-                "{document} was attested meanwhile, and the copy would not be: read it again"
-            )));
-        }
+        keeps_nothing_back(&mut tx, one).await?;
         let place = (from, object);
         let target = (to, version.as_str(), one.despite.as_deref());
         let by = (
@@ -576,6 +564,29 @@ fn restricted_itself(document: Uuid) -> ServiceError {
         "{document} has a restriction of its own, which the copy would not have: lift it first, \
          and set it again where the document goes"
     ))
+}
+
+/// Refuses `one` on `tx`, which holds the locks of the move, when a restriction or an
+/// attestation would stay with the document that the order does not know of.
+///
+/// # Errors
+/// [`ServiceError::Conflict`] for either, and for a document that is gone.
+async fn keeps_nothing_back(tx: &mut PgConnection, one: &Moving<'_>) -> Result<(), ServiceError> {
+    let document = one.object;
+    // NOTE: our own design (#8864), a restriction writes the row of the EHR the move has locked,
+    // so one that was there first is read here.
+    let stays = stays_behind(tx, (one.from, VoId(document)))
+        .await?
+        .ok_or_else(|| gone(document))?;
+    if stays.restricted {
+        return Err(restricted_itself(document));
+    }
+    if stays.attestations != one.attestations {
+        return Err(ServiceError::conflict(format!(
+            "{document} was attested meanwhile, and the copy would not be: read it again"
+        )));
+    }
+    Ok(())
 }
 
 /// Has `tx` decide alone whether a document can stand in the record of `question`, until it
