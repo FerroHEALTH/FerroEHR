@@ -13,7 +13,7 @@ use ferroehr::ids::EhrId;
 use ferroehr::party_binding::BindingMapping;
 use ferroehr::party_binding::store::lost::MissingNumbers;
 use ferroehr::service::FerroEhrService;
-use ferroehr::service::demographic::identity_feed::closed::{Answer, Closed, ClosedStep};
+use ferroehr::service::demographic::identity_feed::closed::{Closed, ClosedStep, RegistryAnswer};
 use ferroehr::service::demographic::patient_numbers::PatientNumbersHealth;
 use ferroehr::service::demographic::types::PartyKind;
 use ferroehr::service::ehr_index::IndexError;
@@ -139,7 +139,7 @@ impl Fed {
         person: Uuid,
         reason: &str,
         registry: Option<&Registry>,
-    ) -> Result<Option<Answer>, ServiceError> {
+    ) -> Result<Option<RegistryAnswer>, ServiceError> {
         let opened = self.svc.pmir_open_numbers(
             person,
             reason,
@@ -257,7 +257,7 @@ async fn moved_meanwhile(apply: bool) {
         fed.asks().await,
         [
             ClosedStep::Opened,
-            ClosedStep::Stays(Answer::AnotherPatient)
+            ClosedStep::Stays(RegistryAnswer::AnotherPatient)
         ],
         "the second patient alone is opened"
     );
@@ -342,7 +342,7 @@ async fn a_patient_deleted_meanwhile_stays_closed_while_another_one_has_the_numb
         fed.asks().await,
         [
             ClosedStep::Opened,
-            ClosedStep::Stays(Answer::AnotherPatient)
+            ClosedStep::Stays(RegistryAnswer::AnotherPatient)
         ]
     );
     assert_eq!(fed.finds("NAT-N").await, None);
@@ -376,7 +376,7 @@ async fn an_operator_opens_what_the_registry_leaves_closed() {
         .iter()
         .find(|closed| closed.person == person)
         .expect("the first patient is listed");
-    assert_eq!(first.answer, Answer::NoAnswer);
+    assert_eq!(first.answer, RegistryAnswer::NoAnswer);
     assert_eq!(first.patients, std::slice::from_ref(&fed.two.first.0));
     assert!(first.to_check.contains("nobody else"), "{first:?}");
 
@@ -388,7 +388,7 @@ async fn an_operator_opens_what_the_registry_leaves_closed() {
     assert_eq!(fed.finds("NAT-A").await, None);
     assert_eq!(
         fed.opens(person, "checked at the index", None).await.ok(),
-        Some(Some(Answer::NoAnswer)),
+        Some(Some(RegistryAnswer::NoAnswer)),
         "what the Registry said last"
     );
     assert_eq!(fed.finds("NAT-A").await, Some(vec![fed.two.first.2]));
@@ -463,7 +463,7 @@ async fn an_untied_patient_stays_closed_when_the_feed_named_who_has_the_number()
         [
             ClosedStep::Opened,
             ClosedStep::Opened,
-            ClosedStep::Stays(Answer::AnotherPatient)
+            ClosedStep::Stays(RegistryAnswer::AnotherPatient)
         ]
     );
     assert_eq!(fed.finds("NAT-U").await, None);
@@ -491,7 +491,7 @@ async fn an_untied_patient_stays_closed_when_two_have_the_numbers() {
     fed.refills().await;
     assert_eq!(
         fed.asks().await.last(),
-        Some(&ClosedStep::Stays(Answer::AnotherPatient))
+        Some(&ClosedStep::Stays(RegistryAnswer::AnotherPatient))
     );
     assert_eq!(fed.finds("NAT-V").await, None);
 }
@@ -506,7 +506,7 @@ async fn by_hand_the_registry_is_asked_at_once() {
     let person = fed.first_person().await;
     let registry = registry().await;
     let opened = fed.opens(person, "on the ward", Some(&registry)).await;
-    assert_eq!(opened.ok(), Some(Some(Answer::ThePatient)));
+    assert_eq!(opened.ok(), Some(Some(RegistryAnswer::ThePatient)));
     assert_eq!(fed.finds("NAT-A").await, Some(vec![fed.two.first.2]));
     let kept = fed.kept(person).await;
     assert_eq!(kept, (true, Some("the-patient".to_owned())));
@@ -526,7 +526,7 @@ async fn by_hand_the_reason_opens_when_no_answer_comes() {
         .opens(person, "the index is down", Some(&registry))
         .await;
     searched(None);
-    assert_eq!(opened.ok(), Some(Some(Answer::NoAnswer)));
+    assert_eq!(opened.ok(), Some(Some(RegistryAnswer::NoAnswer)));
     assert_eq!(fed.finds("NAT-A").await, Some(vec![fed.two.first.2]));
     let kept = fed.kept(person).await;
     assert_eq!(kept, (true, Some("no-answer".to_owned())));
@@ -566,10 +566,10 @@ async fn by_hand_a_number_of_another_patient_is_told_first() {
             .iter()
             .map(|closed| closed.answer)
             .collect::<Vec<_>>(),
-        [Answer::AnotherPatient]
+        [RegistryAnswer::AnotherPatient]
     );
     let opened = fed.opens(person, "taken out of it", Some(&registry)).await;
-    assert_eq!(opened.ok(), Some(Some(Answer::AnotherPatient)));
+    assert_eq!(opened.ok(), Some(Some(RegistryAnswer::AnotherPatient)));
 }
 
 /// Each answer that leaves a `PERSON` closed doubles the wait before the next question, up
@@ -583,7 +583,7 @@ async fn one_that_stays_closed_is_asked_about_ever_less_often() {
     receive(&fed.svc, "given", &[unrecorded(&other, &["NAT-U"])]).await;
     fed.refills().await;
     assert_eq!(fed.asks().await.len(), 3);
-    let stays = [ClosedStep::Stays(Answer::AnotherPatient)];
+    let stays = [ClosedStep::Stays(RegistryAnswer::AnotherPatient)];
     fed.later().await;
     assert_eq!(fed.asks().await, stays, "ten minutes after the first");
     fed.later().await;

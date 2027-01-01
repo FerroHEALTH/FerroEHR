@@ -29,7 +29,7 @@ use crate::db::snapshot::BEGIN_SNAPSHOT;
 use crate::party_binding::derive::{Facts, container};
 use crate::party_binding::grants::derive::{Bound, GrantFacts};
 use crate::party_binding::grants::operation::Operation;
-use crate::party_binding::step::{Step, Tag};
+use crate::party_binding::step::{Step, Tag, batch, differ};
 use crate::storage::error::StorageError;
 use crate::versioning::Kind;
 
@@ -417,6 +417,38 @@ pub(crate) async fn clear(tx: &mut PgConnection) -> Result<(), StorageError> {
         "DELETE FROM binding_patient_identifier",
     ] {
         sqlx::query(statement).execute(&mut *tx).await?;
+    }
+    Ok(())
+}
+
+/// Writes the grant rows of `heads`, parties of `kind`, on the refill's `tx` after
+/// [`clear`]: one statement for each party, since there is nothing to delete, and one for
+/// the stamps of them all.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(crate) async fn fill(
+    tx: &mut PgConnection,
+    kind: Kind,
+    heads: impl Iterator<Item = GrantHead<'_>>,
+) -> Result<(), StorageError> {
+    let mut stamped = Vec::new();
+    let mut revised = Vec::new();
+    for head in heads {
+        let (_, came) = steps(kind, head);
+        let written = batch(tx, came).await?;
+        stamped.extend(super::caller::store::changed(&written));
+        if differ(&written, Tag::SubjectsGone, Tag::SubjectsCame) {
+            stamped.push(head.vo_id);
+        }
+        if written.iter().any(|row| row.tag == Tag::Grants) {
+            revised.push(head.vo_id);
+        }
+    }
+    super::caller::store::finish(tx, stamped).await?;
+    if !revised.is_empty() {
+        revise(tx, &revised).await?;
+        super::live::note_change();
     }
     Ok(())
 }

@@ -484,9 +484,7 @@ pub async fn refill_grants(
                 break;
             };
             after = Some(last.vo_id);
-            for head in &page {
-                grants::store::write(tx, kind, head.grant_head()).await?;
-            }
+            grants::store::fill(tx, kind, page.iter().map(Head::grant_head)).await?;
         }
     }
     if grants::caller::closed::settle(tx, changed).await? {
