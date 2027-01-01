@@ -32,8 +32,7 @@ async fn listed(svc: &FerroEhrService) -> Vec<Standing> {
         .standing_merges
 }
 
-/// A second pair beside the one of `joined`, merged and with a representative on the survivor,
-/// so the list shows it whatever is refused; its merge.
+/// A second pair beside the one of `joined`, merged; its merge.
 async fn another_merged(joined: &Joined) -> Uuid {
     let svc = &joined.svc;
     let (dan, fay) = (
@@ -44,7 +43,7 @@ async fn another_merged(joined: &Joined) -> Uuid {
         states(&dan.pix, &["NAT-DAN"], &[&dan.pseudonym]),
         states(&fay.pix, &["NAT-FAY"], &[&fay.pseudonym]),
     ];
-    worked_in(svc, "two more", &known).await;
+    worked_in(svc, "two-more", &known).await;
     let merge = [
         crate::pmir_apart::merges(&dan.pix, &fay.pix),
         states(
@@ -53,7 +52,7 @@ async fn another_merged(joined: &Joined) -> Uuid {
             &[&fay.pseudonym, &dan.pseudonym],
         ),
     ];
-    worked_in(svc, "another merge", &merge).await;
+    worked_in(svc, "another-merge", &merge).await;
     let [_, another] = standing(&joined.db).await[..] else {
         panic!("two merges stand");
     };
@@ -237,7 +236,8 @@ async fn a_second_administrator_is_told_who_confirmed_it() {
     };
     let text = refused.to_string();
     assert!(text.contains(&operator().subject), "{text}");
-    let [(by, _, _)] = &kept_with(&joined).await[..] else {
+    let merges = kept_with(&joined).await;
+    let [(by, _, _)] = merges.as_slice() else {
         panic!("one merge");
     };
     assert_eq!(by.as_deref(), Some(operator().subject.as_str()));

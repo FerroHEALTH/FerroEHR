@@ -21,6 +21,7 @@ use crate::pmir_unconfirmed::{
 };
 use crate::pmir_waiting::{Held, Pair, of, waiting};
 use crate::policy_fixtures::{ADMIN, as_admin};
+use ferroehr::db::acquire::acquire;
 use ferroehr::party_binding::BindingMapping;
 use ferroehr::party_binding::fill::{FillError, Lease, refill};
 use ferroehr::party_binding::key_space::{KeySpace, KeySpaceState};
@@ -154,7 +155,10 @@ async fn at_once(opens: Opens, merge_first: bool) {
         (false, Opens::Representation) => "LOCK TABLE party.binding_representation IN SHARE MODE",
         (false, Opens::SignIn) => "LOCK TABLE party.binding_identifier IN SHARE MODE",
     };
-    let mut hold = pool.begin().await.expect("the hold begins");
+    let mut conn = acquire(&pool).await.expect("a connection to hold with");
+    let mut hold = sqlx::Connection::begin(&mut *conn)
+        .await
+        .expect("the hold begins");
     sqlx::query(stops_at)
         .execute(&mut *hold)
         .await
@@ -204,7 +208,8 @@ async fn at_once(opens: Opens, merge_first: bool) {
         assert!(
             !carries(&db, eva)
                 .await
-                .contains(&"login sub-eva".to_owned())
+                .contains(&"login sub-eva".to_owned()),
+            "the sign-in is not written"
         );
     } else {
         opened.expect("it came first");
@@ -215,22 +220,22 @@ async fn at_once(opens: Opens, merge_first: bool) {
 
 #[tokio::test]
 async fn a_representation_that_waited_for_a_merge_is_refused() {
-    at_once(Opens::Representation, true).await;
+    Box::pin(at_once(Opens::Representation, true)).await;
 }
 
 #[tokio::test]
 async fn a_merge_that_waited_for_a_representation_waits_for_an_administrator() {
-    at_once(Opens::Representation, false).await;
+    Box::pin(at_once(Opens::Representation, false)).await;
 }
 
 #[tokio::test]
 async fn a_sign_in_that_waited_for_a_merge_is_refused() {
-    at_once(Opens::SignIn, true).await;
+    Box::pin(at_once(Opens::SignIn, true)).await;
 }
 
 #[tokio::test]
 async fn a_merge_that_waited_for_a_sign_in_waits_for_an_administrator() {
-    at_once(Opens::SignIn, false).await;
+    Box::pin(at_once(Opens::SignIn, false)).await;
 }
 
 /// A commit takes the lock of its object and then the head. A merge that took the head first
@@ -242,7 +247,10 @@ async fn a_merge_takes_the_locks_of_a_person_in_the_order_of_a_commit() {
     let pair = Pair::known(&db, &svc, (Held::Nothing, Held::Nothing)).await;
     receive(&svc, "merge", &pair.merge(&["NAT-EVA", "NAT-BEN"])).await;
     let pool = db.pool();
-    let mut commit = pool.begin().await.expect("a commit begins");
+    let mut conn = acquire(&pool).await.expect("a connection to commit with");
+    let mut commit = sqlx::Connection::begin(&mut *conn)
+        .await
+        .expect("a commit begins");
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))")
         .bind(pair.eva_person)
         .execute(&mut *commit)
@@ -280,8 +288,9 @@ async fn dan_into_fay(svc: &FerroEhrService) -> [ihe_iti::pmir::server::notifica
         states(&fay.pix, &["NAT-FAY"], &[&fay.pseudonym]),
     ];
     assert_eq!(
-        worked_in(svc, "two more", &known).await,
-        Vec::<String>::new()
+        worked_in(svc, "two-more", &known).await,
+        Vec::<String>::new(),
+        "both are known"
     );
     [
         crate::pmir_apart::merges(&dan.pix, &fay.pix),

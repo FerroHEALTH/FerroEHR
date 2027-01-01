@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::caller_facts::{as_client, day, interval};
 use crate::ehr_index_ihe::CLINICAL;
-use crate::fixtures::{if_match, object, written_vo};
+use crate::fixtures::{commit_audit, if_match, lifecycle, object, written_vo};
 use crate::party_binding_source::{PROVIDER, REPRESENTATION, representation};
 use crate::patient_index::{NATIONAL, identifier, patient};
 use crate::pmir_operator::operator;
@@ -31,6 +31,18 @@ use serde_json::{Value, json};
 /// The client of the desk, which may write a representation for [`PROVIDER`].
 const DESK: &str = "desk";
 
+/// The `OBJECT_VERSION_ID` of the last version of the `PERSON` `person`.
+async fn last_version(db: &testkit::TestDb, person: Uuid) -> String {
+    sqlx::query_scalar(
+        "SELECT vo_id || '::' || creating_system_id || '::' || trunk_version \
+           FROM party.version WHERE vo_id = $1 ORDER BY trunk_version DESC LIMIT 1",
+    )
+    .bind(person)
+    .fetch_one(&db.pool())
+    .await
+    .expect("the version reads")
+}
+
 /// Writes the next version of the `PERSON` `person`, in state `state`, with `identifiers` and
 /// declaring `pseudonyms`, as whoever the caller is.
 pub(crate) async fn rewritten(
@@ -39,16 +51,8 @@ pub(crate) async fn rewritten(
     (person, state): (Uuid, &str),
     (identifiers, pseudonyms): (&[(&str, &str, &str)], &[String]),
 ) -> Result<(), ServiceError> {
-    let (system, version): (String, i32) = sqlx::query_as(
-        "SELECT creating_system_id, trunk_version FROM party.version WHERE vo_id = $1 \
-         ORDER BY trunk_version DESC LIMIT 1",
-    )
-    .bind(person)
-    .fetch_one(&db.pool())
-    .await
-    .expect("the version reads");
     let vo = VoId(person);
-    let uid = format!("{vo}::{system}::{version}");
+    let uid = last_version(db, person).await;
     let identifiers: Vec<Value> = identifiers
         .iter()
         .map(|(issuer, id, kind)| identifier(issuer, id, kind))
@@ -344,26 +348,36 @@ async fn a_sign_in_that_was_there_goes_on_and_another_one_waits() {
     assert!(joined.carries().await.contains(&"login sub-eva".to_owned()));
 }
 
+/// RM common master06 §Version Lifecycle: a contribution may revert a deletion.
 #[tokio::test]
 async fn a_deleted_person_is_not_brought_back_with_its_sign_in() {
     let joined = Joined::signed_in_before().await;
     let (db, svc, eva) = (&joined.db, &joined.svc, joined.pair.eva_person);
     let pseudonyms = of(db, eva).await;
-    let login = [(LOGIN, "sub-eva", "login")];
-    let uid: String = sqlx::query_scalar(
-        "SELECT vo_id || '::' || creating_system_id || '::' || trunk_version \
-           FROM party.version WHERE vo_id = $1 ORDER BY trunk_version DESC LIMIT 1",
-    )
-    .bind(eva)
-    .fetch_one(&db.pool())
-    .await
-    .expect("the version reads");
-    crate::policy_fixtures::delete(svc, PartyKind::Person, &uid).await;
+    crate::policy_fixtures::delete(svc, PartyKind::Person, &last_version(db, eva).await).await;
+    let subjects: Vec<Value> = pseudonyms
+        .iter()
+        .map(|one| identifier(CLINICAL, one, "PI"))
+        .collect();
+    let back = json!({
+        "versions": [{
+            "commit_audit": commit_audit("816", "restoration", "T"),
+            "lifecycle_state": lifecycle("532"),
+            "preceding_version_uid": { "value": last_version(db, eva).await },
+            "data": patient("Eva", &[identifier(LOGIN, "sub-eva", "login")], &subjects),
+        }],
+        "audit": commit_audit("251", "modification", "T"),
+    });
 
-    let back = as_admin(rewritten(db, svc, (eva, "532"), (&login, &pseudonyms))).await;
+    let refused = as_admin(Box::pin(svc.demographic_contribution_create(back.clone()))).await;
 
-    kept(back);
+    kept(refused);
     assert_eq!(joined.carries().await, Vec::<String>::new());
+    confirm(svc, Which::One(standing(db).await[0])).await;
+    as_admin(Box::pin(svc.demographic_contribution_create(back)))
+        .await
+        .expect("confirmed, she comes back");
+    assert!(joined.carries().await.contains(&"login sub-eva".to_owned()));
 }
 
 /// The next version of the representation `held` of `of` by `by`, valid as `validity`.
