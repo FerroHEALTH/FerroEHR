@@ -14,7 +14,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 /// The most texts of this kind that run by name while one set of definitions
 /// stands.
-pub const MOST: usize = 64;
+///
+/// One of them held about a third of a MiB on a connection, 16 about 5 MiB, and a text
+/// past them cost one or two milliseconds of planning a run (#8870).
+pub const MOST: usize = 16;
 
 /// The texts that run by name, the first that asked.
 #[derive(Debug, Clone, Default)]

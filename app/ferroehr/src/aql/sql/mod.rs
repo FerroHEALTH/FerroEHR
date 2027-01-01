@@ -744,6 +744,7 @@ impl Builder<'_> {
         let mut visible = (served_facts && b.named.versions.is_none() && !ir.distinct)
             .then(|| b.held_facts())
             .flatten();
+        let guessed = b.kept_plan_guesses();
         let statement = match b.deferred.take() {
             Some(deferred) => {
                 if let Some(columns) = visible.as_mut() {
@@ -770,7 +771,7 @@ impl Builder<'_> {
             held,
         };
         let walk = b.newest.as_ref();
-        let numbers = (!b.kept_plan_guesses())
+        let numbers = (!guessed)
             .then(|| own_numbers::Numbered::of(walk, ir, ctx))
             .flatten();
         let own_numbers::Written {
