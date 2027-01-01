@@ -427,6 +427,39 @@ async fn a_withdrawn_number_stated_for_another_survivor_finds_the_one_who_waits(
     }
 }
 
+/// Eva is merged on into Cara, and his own Patient states the number again.
+#[tokio::test]
+async fn a_withdrawn_number_stated_again_for_him_finds_him_when_the_survivor_is_merged_on() {
+    let held = Waits::withdrawn().await;
+    let cara = Patient::registered(&held.svc).await;
+    person(&held.svc, &cara, &[(NATIONAL, "NAT-CARA", "NI")]).await;
+    let known = states(&cara.pix, &["NAT-CARA"], &[&cara.pseudonym]);
+    worked_in(&held.svc, "cara", &[known]).await;
+    let on = [
+        merges(&held.pair.eva.pix, &cara.pix),
+        states(
+            &cara.pix,
+            &["NAT-CARA", "NAT-EVA"],
+            &[
+                &cara.pseudonym,
+                &held.pair.eva.pseudonym,
+                &held.pair.ben.pseudonym,
+            ],
+        ),
+    ];
+    worked_in(&held.svc, "on", &on).await;
+    let [ben, _] = held.ben_has_his(&["NAT-EVA"]);
+
+    worked_in(&held.svc, "again", &[ben]).await;
+
+    assert_eq!(
+        held.finds("NAT-BEN").await,
+        Some(vec![held.pair.ben.ehr]),
+        "his record alone"
+    );
+    assert_eq!(waiting(&held.db).await, 1, "the merge waits");
+}
+
 /// The number was given to a third patient meanwhile, who has it.
 #[tokio::test]
 async fn a_withdrawn_number_a_third_patient_has_stays_theirs() {
