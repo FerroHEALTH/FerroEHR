@@ -92,17 +92,34 @@ fn role_admits(state: &AppState, principal: &Principal, class: OperationClass) -
         .is_none_or(|rbac| rbac.admits(class, &principal.roles))
 }
 
+/// Whether the role and the scopes of `principal` reach `requirement` of `class`.
+fn reaches(
+    state: &AppState,
+    principal: Option<&Principal>,
+    class: OperationClass,
+    requirement: &Requirement,
+) -> bool {
+    // NOTE: our own design, a server with authentication off is open, as its admin review is.
+    principal.is_none_or(|principal| {
+        let person = class == OperationClass::Clinical
+            && !writes_a_definition(requirement)
+            && (acts_for_the_person(principal) || bound_person_alone(principal));
+        (person || role_admits(state, principal, class)) && check(requirement, principal).is_ok()
+    })
+}
+
+/// Whether the caller's role and scopes read clinical data at all; each record is judged
+/// beside it.
+pub(crate) fn reads_records(state: &AppState) -> bool {
+    let principal = current_principal();
+    let read = ehr_data(Permission::Read);
+    reaches(state, principal.as_deref(), OperationClass::Clinical, &read)
+}
+
 async fn run(state: &AppState, parts: &RequestParts) -> Result<Response, RestError> {
     let principal = current_principal();
-    // NOTE: our own design, a server with authentication off is open, as its admin review is.
     let admits = |class: OperationClass, requirement: &Requirement| {
-        principal.as_deref().is_none_or(|principal| {
-            let person = class == OperationClass::Clinical
-                && !writes_a_definition(requirement)
-                && (acts_for_the_person(principal) || bound_person_alone(principal));
-            (person || role_admits(state, principal, class))
-                && check(requirement, principal).is_ok()
-        })
+        reaches(state, principal.as_deref(), class, requirement)
     };
     let product = product_requirement(ferroehr::config::auth::product_scope(
         &state.config().auth.shared,
@@ -113,7 +130,7 @@ async fn run(state: &AppState, parts: &RequestParts) -> Result<Response, RestErr
         resource: None,
     };
     let reach = Reach {
-        records: admits(OperationClass::Clinical, &ehr_data(Permission::Read)),
+        records: reads_records(state),
         administrator: admits(OperationClass::Admin, &product),
         // A representative reads the log of each record they name and represent.
         access_log: access_log_query::standing(state) != LogStanding::Refused
