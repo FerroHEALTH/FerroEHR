@@ -48,7 +48,7 @@ const AUDIENCE: &str = "ferroehr-contact-point";
 /// The assigning authority of the TRC patients.
 const NAMESPACE: &str = "urn:oid:2.999.1";
 /// The point of care the contact point's tokens name.
-const PROVIDER: &str = "urn:oid:1.2.3.4";
+pub(crate) const PROVIDER: &str = "urn:oid:1.2.3.4";
 /// The issuing authority the contact point's table maps for the provider.
 const AUTHORITY: &str = "NCP-A Registry";
 /// The dispensation template.
@@ -69,7 +69,7 @@ fn certificate() -> ClientCertificate {
 
 /// The contact point's person agreement for ePrescription, reading and
 /// writing the dispensation, with a discard within `hours`.
-fn eprescription(hours: u32) -> Terms {
+pub(crate) fn eprescription(hours: u32) -> Terms {
     Terms::new(Accessor::Person, CONTACT_POINT)
         .text("read_scope", SCOPE)
         .text("template", DISPENSATION)
@@ -90,7 +90,7 @@ async fn serve(agreement: Terms) -> (testkit::TestDb, Arc<FerroEhrService>, Rout
 }
 
 /// [`serve`] over `svc`, the service on `pool`.
-async fn serve_over(
+pub(crate) async fn serve_over(
     agreement: Terms,
     pool: &sqlx::PgPool,
     svc: FerroEhrService,
@@ -185,9 +185,18 @@ pub(crate) async fn ehr_naming(svc: &FerroEhrService, namespace: &str, id: &str)
 }
 
 /// A contact-point token bound to [`certificate`], its `ehdsi` claims
-/// carrying the TRC patient `patient` and the point of care `provider`, with
-/// `extra` merged into the `professional` claims.
+/// carrying the TRC patient `patient` of [`NAMESPACE`] and the point of care `provider`,
+/// with `extra` merged into the `professional` claims.
 fn token(patient: Option<&str>, provider: &str, extra: &Value) -> String {
+    token_for((NAMESPACE, patient), provider, extra)
+}
+
+/// [`token`] for a TRC patient of the assigning authority `authority`.
+pub(crate) fn token_for(
+    (authority, patient): (&str, Option<&str>),
+    provider: &str,
+    extra: &Value,
+) -> String {
     let now = jiff::Timestamp::now().as_second();
     let mut professional = json!({
         "hp_identifier": NAME_ID,
@@ -207,7 +216,7 @@ fn token(patient: Option<&str>, provider: &str, extra: &Value) -> String {
         "home_community_id": "urn:oid:1.2.3"
     });
     if let Some(patient) = patient {
-        iua["person_id"] = json!(format!("{NAMESPACE}|{patient}"));
+        iua["person_id"] = json!(format!("{authority}|{patient}"));
     }
     let ehdsi = json!({
         "professional": professional,
@@ -234,7 +243,7 @@ fn token(patient: Option<&str>, provider: &str, extra: &Value) -> String {
 
 /// Sends `method` on `path` under the API base as `credential` over the
 /// bound connection, with `body`; the status and the body.
-async fn send(
+pub(crate) async fn send(
     app: &Router,
     method: &str,
     path: &str,
