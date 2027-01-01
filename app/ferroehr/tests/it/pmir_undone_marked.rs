@@ -12,7 +12,7 @@ use ferroehr::error::ServiceError;
 use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::identity_feed::not_on_copy::NotOnCopy;
-use ferroehr::service::demographic::identity_feed::undone::Review;
+use ferroehr::service::demographic::identity_feed::undone::{Review, State};
 use ferroehr::versioning::committer::with_committer;
 use sqlx::Connection as _;
 use uuid::Uuid;
@@ -22,7 +22,7 @@ use crate::pmir_doubt_marked::{MARKS, delays, sets};
 use crate::pmir_no_holder::{Known, announced};
 use crate::pmir_operator::operator;
 use crate::pmir_refusals::consumer;
-use crate::pmir_undone::{document, merge, relocate, review, revise, undo, write};
+use crate::pmir_undone::{document, leave, merge, relocate, review, revise, undo, write};
 
 /// The lock a move waits for before it keeps where the copy is.
 const STOPS: i64 = 8907;
@@ -173,7 +173,7 @@ async fn a_document_a_professional_holds_back_is_not_moved() {
 }
 
 #[tokio::test]
-async fn a_document_corrected_since_its_move_was_refused_is_moved_as_it_is() {
+async fn a_document_corrected_since_its_move_was_refused_can_be_left() {
     let db = testkit::db().await.expect("testkit database");
     let svc = consumer(&db, true).await;
     delays(&svc).await;
@@ -187,14 +187,17 @@ async fn a_document_corrected_since_its_move_was_refused_is_moved_as_it_is() {
 
     let read = listed.documents[0].versions[0].version_uid.clone();
     revise(&svc, b.ehr, &read).await;
-    svc.release_person_access(b.ehr, VoId(object))
-        .await
-        .expect("it is explained");
 
-    relocate(&svc, &review(&svc).await, &[object], false)
-        .await
-        .expect("the corrected one goes");
-    assert_eq!(documents_in(&db, a.ehr).await, 1, "one copy");
+    let left = leave(
+        &svc,
+        &review(&svc).await,
+        &[object],
+        "corrected where it stands",
+    )
+    .await
+    .expect("it is undecided");
+    assert_eq!(left.state, State::Decided);
+    assert_eq!(documents_in(&db, a.ehr).await, 0, "no copy is made");
 }
 
 /// How many documents `ehr` has.

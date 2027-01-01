@@ -877,7 +877,7 @@ who decided it, when and why.
 `undone-merges` and `undone-merge` say the same of the documents moved there, and the decision
 `dismiss` takes `objects`, `marks` and `reason`. Such a move takes a retention hold along and
 refuses a document that a professional holds back; that document stays undecided, so it can be
-corrected, and moved once the hold has ended or is released.
+left, or moved once the hold has ended or is released.
 
 Tell the restricted patient which document was moved and that their restriction stands
 (GDPR Art. 18(2)), and tell whoever had received the document from the wrong record

@@ -381,6 +381,7 @@ async fn a_hold_on_the_copy_ends_at_the_limit_of_the_copy() {
         .expect("it goes");
     let copy = copy_in(&record);
     sets(&svc, "access-delay", (own, copy)).await;
+    sets(&svc, "access-delay", (two.ehr, document)).await;
 
     svc.delay_person_access(two.ehr, VoId(document), None, Some("to explain first"))
         .await

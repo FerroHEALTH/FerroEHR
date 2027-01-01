@@ -70,7 +70,7 @@ pub(crate) async fn review(svc: &FerroEhrService) -> Review {
 }
 
 /// Leaves `objects` where they stand, as the operator.
-async fn leave(
+pub(crate) async fn leave(
     svc: &FerroEhrService,
     review: &Review,
     objects: &[Uuid],
