@@ -49,24 +49,24 @@ impl FerroEhrService {
     }
 
     /// Checks that every EHR `request` scopes exists, and answers what the caller is told of
-    /// the whole record of the one it names, read with that check; nothing for several EHRs or
-    /// none.
+    /// the whole record of the one it names, read with that check; `None` for several EHRs or
+    /// none, and when nothing holds.
     ///
     /// # Errors
     /// As [`Self::check_ehr_ids`].
     pub(super) async fn check_request_ehrs(
         &self,
         request: &AqlQueryRequest,
-    ) -> Result<RecordNotices, Failure> {
+    ) -> Result<Option<Box<RecordNotices>>, Failure> {
         if let (EhrScopeKind::Named, [named]) = (request.ehr_scope_kind, &*request.ehr_ids) {
-            return self
-                .named_ehr_notices(*named)
+            let notices = Box::pin(self.named_ehr_notices(*named))
                 .await
                 .map_err(Failure::analysis)?
-                .ok_or_else(|| no_such_ehr(*named));
+                .ok_or_else(|| no_such_ehr(*named))?;
+            return Ok((notices != RecordNotices::default()).then(|| Box::new(notices)));
         }
         self.check_ehr_ids(&request.ehr_ids).await?;
-        Ok(RecordNotices::default())
+        Ok(None)
     }
 
     /// What the running request is told of the whole record of the EHR `ehr_id` a query names,

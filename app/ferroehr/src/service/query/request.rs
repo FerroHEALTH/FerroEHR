@@ -148,8 +148,9 @@ pub struct QueryOutcome {
     /// query is filed under the demographic domain.
     pub domain: crate::aql::ir::QueryDomain,
     /// What holds of the whole record of the one EHR the request names, as its
-    /// caller is told it; nothing for a query over several EHRs or none named.
-    pub notices: crate::storage::ehr_repo::RecordNotices,
+    /// caller is told it; `None` when nothing holds, and for a query over
+    /// several EHRs or none named.
+    pub notices: Option<Box<crate::storage::ehr_repo::RecordNotices>>,
     /// The statement that ran, named by its stored name and the digest of its
     /// text, for the access log, which never carries the text.
     pub statement: Option<crate::system_log::event::QueryNaming>,
@@ -184,7 +185,7 @@ impl QueryOutcome {
             served_parties: Vec::new(),
             served_unnamed: false,
             domain: crate::aql::ir::QueryDomain::Clinical,
-            notices: crate::storage::ehr_repo::RecordNotices::default(),
+            notices: None,
             statement: None,
             log_read: None,
         }

@@ -279,8 +279,7 @@ impl FerroEhrService {
         let rows_name_no_record =
             ir.selects_constants() || (ir.aggregates() && result.served_ehrs.is_empty());
         let served = result.served_objects.take().unwrap_or_default();
-        let served_origins = result.served_origins.clone();
-        let origin_count = result.origin_count;
+        let (served_origins, origin_count) = (result.served_origins.clone(), result.origin_count);
         let (accessed, served_ehr_content) = accessed_content(&result);
         let mut outcome = QueryOutcome::plain(result_set_json(aql, &executed, name, result));
         outcome.served_ehrs = served_ehrs;
