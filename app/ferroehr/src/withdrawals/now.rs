@@ -17,7 +17,7 @@ use sqlx::{PgConnection, Row as _};
 use uuid::Uuid;
 
 use super::access::{
-    EMPTY, EhrAccess, Hold, MovedOn, POLICY, PartyAccess, PartyContent, Restriction, State,
+    EMPTY, EhrAccess, Hold, MovedOut, POLICY, PartyAccess, PartyContent, Restriction, State,
 };
 use crate::party_binding::BindingMapping;
 use crate::storage::error::StorageError;
@@ -50,12 +50,17 @@ pub(super) async fn ehr(
                JOIN undone_merge_decision u ON u.ehr_id = n.to_ehr_id \
                 AND u.vo_id::text = split_part(n.moved_to, '::', 1) \
                 AND u.decision = 'move' AND u.moved_to IS NOT NULL) \
-           SELECT COALESCE(jsonb_agg(jsonb_build_object('document', n.vo_id, \
-                    'to', n.to_ehr_id, 'became', n.moved_to) ORDER BY n.vo_id), '[]') FROM n \
+           SELECT COALESCE(jsonb_agg(jsonb_build_object('document', m.vo_id, \
+                    'to', m.to_ehr_id, 'became', m.moved_to) ORDER BY m.vo_id), '[]') FROM ( \
+           SELECT n.vo_id, n.to_ehr_id, n.moved_to FROM n \
             WHERE n.to_ehr_id <> ehr.id AND NOT EXISTS ( \
                   SELECT 1 FROM undone_merge_decision u WHERE u.ehr_id = n.to_ehr_id \
                      AND u.vo_id::text = split_part(n.moved_to, '::', 1) \
-                     AND u.decision = 'move' AND u.moved_to IS NOT NULL)) AS moved \
+                     AND u.decision = 'move' AND u.moved_to IS NOT NULL) \
+           UNION ALL \
+           SELECT b.vo_id, b.to_ehr_id, b.became FROM moved_document_back b \
+            WHERE b.ehr_id = ehr.id AND b.dismissed_at IS NULL \
+              AND NOT EXISTS (SELECT 1 FROM n WHERE n.vo_id = b.vo_id)) m) AS moved \
            FROM ehr WHERE id = $1",
     )
     .bind(object)
@@ -94,7 +99,7 @@ pub(super) async fn ehr(
     let subject = subjects.into_iter().next_back().flatten();
     let settings = attribute(tx, object, ("EHR_ACCESS", false), "settings").await?;
     // Where the last copy of each is: one that came back is not among them.
-    let Json(moved) = row.try_get::<Json<Vec<MovedOn>>, _>("moved")?;
+    let Json(moved) = row.try_get::<Json<Vec<MovedOut>>, _>("moved")?;
     Ok(State::Ehr(EhrAccess {
         created: instant(&row, "time_created")?,
         restrictions,

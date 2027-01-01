@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 use super::decision::{Decision, Said, Taken};
 use super::sorting::{DoubtfulDocument, REGISTER, SortedRecord};
-use super::{RecordInDoubt, ToDo};
+use super::{DocumentBack, RecordInDoubt, ToDo, Went};
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::ids::EhrId;
@@ -23,11 +23,19 @@ use crate::storage::error::StorageError;
 use crate::storage::moved_back::{self, Noted};
 use crate::system_log::event::EventActionCode;
 
+/// Where a document had gone, which a store without that record no longer says.
+fn went(to: Option<EhrId>, became: Option<String>) -> Option<Went> {
+    Some(Went {
+        went_to: to?,
+        became: became?,
+    })
+}
+
 impl FerroEhrService {
     /// Each record a moved document stands in again, with those documents.
     pub(super) async fn records_with_a_document_back(
         &self,
-    ) -> Result<Vec<RecordInDoubt>, ServiceError> {
+    ) -> Result<BTreeMap<EhrId, RecordInDoubt>, ServiceError> {
         let waiting = {
             let mut conn = acquire(&self.pool).await?;
             moved_back::waiting(&mut conn).await?
@@ -45,9 +53,12 @@ impl FerroEhrService {
                 documents: Vec::new(),
             });
             record.since = record.since.min(since);
-            record.documents.push(back.vo_id);
+            record.documents.push(DocumentBack {
+                object_id: back.vo_id,
+                went: went(back.to_ehr_id, back.became),
+            });
         }
-        Ok(records.into_values().collect())
+        Ok(records)
     }
 
     /// Notes on each of `documents` of the record `ehr_id` since when it stands there again,
@@ -60,13 +71,20 @@ impl FerroEhrService {
         decisions: &mut Vec<Taken>,
     ) -> Result<Option<ToDo>, ServiceError> {
         let noted = self.came_back_into(ehr_id).await?;
-        let back: BTreeMap<Uuid, jiff::Timestamp> = noted
+        let mut back: BTreeMap<Uuid, (jiff::Timestamp, Option<Went>)> = noted
             .iter()
             .filter(|one| one.waits)
-            .map(|one| (one.vo_id, one.since.to_jiff()))
+            .map(|one| {
+                let went = went(one.to_ehr_id, one.became.clone());
+                (one.vo_id, (one.since.to_jiff(), went))
+            })
             .collect();
+        let waits = !back.is_empty();
         for document in documents {
-            document.back_since = back.get(&document.object_id).copied();
+            if let Some((since, went)) = back.remove(&document.object_id) {
+                document.back_since = Some(since);
+                document.went = went;
+            }
         }
         decisions.extend(noted.into_iter().filter_map(|one| {
             let said = one.dismissed?;
@@ -82,7 +100,7 @@ impl FerroEhrService {
             })
         }));
         decisions.sort_by_key(|one| std::cmp::Reverse(one.at));
-        Ok((!back.is_empty()).then_some(ToDo::StandsAgain))
+        Ok(waits.then_some(ToDo::StandsAgain))
     }
 
     /// What is noted of the documents of `ehr_id` that came back.

@@ -799,17 +799,6 @@ first, and says `"truncated": true` when there are more. A document it does not 
 by the `uid` that `--document` prints all the same, and `empty` counts every document of the
 record.
 
-##### A document that stands again after a restore
-
-A backup of the clinical store from before a move has the document where it was. The replay of the
-journal of withdrawals names it, and the record is in doubt until you decide on each document in
-`documents`. The record stays with its patient meanwhile and takes new documents.
-
-- It is the other patient's: move it again with `"decision": "move"`, or write it into their
-  record and delete it here.
-- It belongs here: `{"decision": "dismiss", "objects": […], "decided_by": …, "reason": …}`. The
-  record keeps who said so and why, among its `decisions`.
-
 Under `decisions` it prints each decision on the record, the newest first: what was decided,
 by whom (`decided_by`), why, which operator carried it out and when. A later decision takes
 none of them away. The erasure of a patient the record can be of takes the reason and their
@@ -861,6 +850,22 @@ the move and the clinical times are the old ones, so sort results by their clini
 
 A document a connected system wrote is moved in that system
 (`written-by-a-connected-system`), or here with `"even_if_from_a_system": true`.
+
+##### A document that stands again after a restore
+
+A backup of the clinical store from before a move has the document where it was. The replay of the
+journal of withdrawals names it, and the record is in doubt until you decide on each document in
+`documents`. The record stays with its patient meanwhile and takes new documents.
+
+Each has `went_to`, the EHR it had gone to, and `became`, the version it was there, until that EHR
+is erased. Both are as of before the restore.
+
+- It is the other patient's, and the merge of the two was undone: decide on it again with
+  `ferroehr pmir decide MERGE_ID`, which `ferroehr pmir undone-merges` names.
+- It is the other patient's otherwise: move it again with `"decision": "move"`. Where `move_to` of
+  `record-in-doubt` is empty, write it into their record first, read it back, then delete it here.
+- It belongs here: `{"decision": "dismiss", "objects": […], "decided_by": …, "reason": …}`. The
+  record keeps who said so and why, among its `decisions`.
 
 ##### A document of both patients
 

@@ -13,6 +13,7 @@ use uuid::Uuid;
 
 use crate::ids::EhrId;
 use crate::storage::error::StorageError;
+use crate::withdrawals::access::MovedOut;
 
 /// A document that stands again in the record it was moved out of.
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -23,6 +24,10 @@ pub struct Back {
     pub vo_id: Uuid,
     /// Since when that is known.
     pub since: jiff_sqlx::Timestamp,
+    /// The record it had gone to; `None` once that one is erased.
+    pub to_ehr_id: Option<EhrId>,
+    /// The version it was there.
+    pub became: Option<String>,
 }
 
 /// What is noted of a document of one record.
@@ -32,6 +37,10 @@ pub struct Noted {
     pub vo_id: Uuid,
     /// Since when it is known that it came back.
     pub since: jiff_sqlx::Timestamp,
+    /// The record it had gone to; `None` once that one is erased.
+    pub to_ehr_id: Option<EhrId>,
+    /// The version it was there.
+    pub became: Option<String>,
     /// Whether it waits for a person: it is not deleted and nobody said that it belongs there.
     pub waits: bool,
     /// What a person said of it.
@@ -52,14 +61,17 @@ pub struct Dismissed {
     pub operator: String,
 }
 
-/// Those of `documents`, which the journal says were moved out of `ehr_id`, that stand in it
-/// with no move of them and that nothing notes yet.
+/// Those of `documents`, which the line `act` of the journal says were moved out of `ehr_id`,
+/// that stand in it with no move of them and that nothing notes yet.
+///
+/// One a person said belongs there is among them when another line told of it then: this one
+/// is of a later move.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn unnoted(
     conn: &mut PgConnection,
-    ehr_id: EhrId,
+    (act, ehr_id): (Uuid, EhrId),
     documents: &[Uuid],
 ) -> Result<Vec<Uuid>, StorageError> {
     Ok(sqlx::query_scalar(
@@ -67,30 +79,44 @@ pub async fn unnoted(
           WHERE h.vo_id = ANY ($2) AND h.ehr_id = $1 AND h.lifecycle_state <> '523' \
             AND NOT EXISTS (SELECT FROM undone_merge_decision u \
                   WHERE u.ehr_id = $1 AND u.vo_id = h.vo_id AND u.decision = 'move') \
-            AND NOT EXISTS (SELECT FROM moved_document_back b WHERE b.vo_id = h.vo_id) \
+            AND NOT EXISTS (SELECT FROM moved_document_back b WHERE b.vo_id = h.vo_id \
+                  AND (b.dismissed_at IS NULL OR b.act = $3)) \
           ORDER BY h.vo_id",
     )
     .bind(ehr_id)
     .bind(documents)
+    .bind(act)
     .fetch_all(conn)
     .await?)
 }
 
-/// Notes that `documents` stand again in `ehr_id`.
+/// Notes that `documents` stand again in `ehr_id`, as the line `act` of the journal tells.
+///
+/// What a person said of one before its later move no longer holds.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn note(
     conn: &mut PgConnection,
-    ehr_id: EhrId,
-    documents: &[Uuid],
+    (act, ehr_id): (Uuid, EhrId),
+    documents: &[&MovedOut],
 ) -> Result<(), StorageError> {
+    let ids: Vec<Uuid> = documents.iter().map(|one| one.document).collect();
+    let to: Vec<Option<Uuid>> = documents.iter().map(|one| one.to).collect();
+    let became: Vec<Option<&str>> = documents.iter().map(|one| one.became.as_deref()).collect();
     sqlx::query(
-        "INSERT INTO moved_document_back (vo_id, ehr_id) SELECT d, $1 FROM unnest($2::uuid[]) d \
-         ON CONFLICT (vo_id) DO NOTHING",
+        "INSERT INTO moved_document_back (vo_id, ehr_id, act, to_ehr_id, became) \
+         SELECT d.vo_id, $1, $2, d.to_ehr_id, d.became \
+           FROM unnest($3::uuid[], $4::uuid[], $5::text[]) AS d (vo_id, to_ehr_id, became) \
+         ON CONFLICT (vo_id) DO UPDATE SET ehr_id = EXCLUDED.ehr_id, act = EXCLUDED.act, \
+           to_ehr_id = EXCLUDED.to_ehr_id, became = EXCLUDED.became, since = now(), \
+           dismissed_at = NULL, said_by = NULL, reason = NULL, operator = NULL",
     )
     .bind(ehr_id)
-    .bind(documents)
+    .bind(act)
+    .bind(ids)
+    .bind(to)
+    .bind(became)
     .execute(conn)
     .await?;
     Ok(())
@@ -103,7 +129,7 @@ pub async fn note(
 /// [`StorageError::Database`] on a driver failure.
 pub async fn waiting(conn: &mut PgConnection) -> Result<Vec<Back>, StorageError> {
     Ok(sqlx::query_as(
-        "SELECT b.ehr_id, b.vo_id, b.since FROM moved_document_back b \
+        "SELECT b.ehr_id, b.vo_id, b.since, b.to_ehr_id, b.became FROM moved_document_back b \
            JOIN vo_head h ON h.vo_id = b.vo_id AND h.ehr_id = b.ehr_id \
           WHERE b.dismissed_at IS NULL AND h.lifecycle_state <> '523' \
           ORDER BY b.ehr_id, b.vo_id",
@@ -118,7 +144,8 @@ pub async fn waiting(conn: &mut PgConnection) -> Result<Vec<Back>, StorageError>
 /// [`StorageError::Database`] on a driver failure.
 pub async fn of_record(conn: &mut PgConnection, ehr_id: EhrId) -> Result<Vec<Noted>, StorageError> {
     Ok(sqlx::query_as(
-        "SELECT b.vo_id, b.since, b.dismissed_at IS NULL AND h.lifecycle_state <> '523' AS waits, \
+        "SELECT b.vo_id, b.since, b.to_ehr_id, b.became, \
+                b.dismissed_at IS NULL AND h.lifecycle_state <> '523' AS waits, \
                 CASE WHEN b.dismissed_at IS NOT NULL THEN jsonb_build_object('at', b.dismissed_at, \
                   'said_by', b.said_by, 'reason', b.reason, 'operator', b.operator) END AS dismissed \
            FROM moved_document_back b \

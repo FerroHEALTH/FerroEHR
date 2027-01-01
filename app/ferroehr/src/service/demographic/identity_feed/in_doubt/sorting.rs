@@ -109,6 +109,9 @@ pub struct DoubtfulDocument {
     /// a person; absent otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub back_since: Option<jiff::Timestamp>,
+    /// Where it had gone before that restore.
+    #[serde(flatten)]
+    pub went: Option<super::Went>,
 }
 
 /// A record two patients can be of, with its documents.

@@ -225,6 +225,7 @@ impl DoubtfulDocument {
             versions: document.versions,
             decided: document.decided,
             back_since: None,
+            went: None,
         }
     }
 }

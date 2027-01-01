@@ -133,12 +133,15 @@ pub async fn with_a_document_before(
 }
 
 /// Makes the rows those of `doubts`, and one for each record a moved document stands in again
-/// after a restore (`moved_back`, #8908), which stays with its patient. Returns how many of
-/// the latter there are.
+/// after a restore (`moved_back`, #8908), which stays with its patient. Returns the
+/// subjects of the latter.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
-pub async fn replace(tx: &mut PgConnection, doubts: &BTreeSet<Doubt>) -> Result<i64, StorageError> {
+pub async fn replace(
+    tx: &mut PgConnection,
+    doubts: &BTreeSet<Doubt>,
+) -> Result<BTreeSet<(String, String)>, StorageError> {
     let questions: Vec<Uuid> = doubts.iter().map(|one| one.question).collect();
     let namespaces: Vec<&str> = doubts.iter().map(|one| one.namespace.as_str()).collect();
     let values: Vec<&str> = doubts.iter().map(|one| one.value.as_str()).collect();
@@ -147,7 +150,7 @@ pub async fn replace(tx: &mut PgConnection, doubts: &BTreeSet<Doubt>) -> Result<
         .iter()
         .map(|one| jiff_sqlx::Timestamp::from(one.since))
         .collect();
-    Ok(sqlx::query_scalar(
+    let back: Vec<(String, String)> = sqlx::query_as(
         "WITH back AS MATERIALIZED (SELECT e.id, e.subject_namespace, lower(e.subject_id) AS value, \
                 min(b.since) AS since \
              FROM moved_document_back b \
@@ -166,15 +169,16 @@ pub async fn replace(tx: &mut PgConnection, doubts: &BTreeSet<Doubt>) -> Result<
          ON CONFLICT (question, namespace, value) DO UPDATE \
            SET standing = EXCLUDED.standing, since = EXCLUDED.since, told_at = now() \
            WHERE (d.standing, d.since) IS DISTINCT FROM (EXCLUDED.standing, EXCLUDED.since)) \
-         SELECT count(*) FROM back",
+         SELECT subject_namespace, value FROM back",
     )
     .bind(questions)
     .bind(namespaces)
     .bind(values)
     .bind(standings)
     .bind(since)
-    .fetch_one(&mut *tx)
-    .await?)
+    .fetch_all(&mut *tx)
+    .await?;
+    Ok(back.into_iter().collect())
 }
 
 /// Since when a record of the patient `(namespace, value)` names is in doubt; `None`

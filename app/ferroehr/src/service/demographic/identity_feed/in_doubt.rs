@@ -57,6 +57,25 @@ pub enum ToDo {
     StandsAgain,
 }
 
+/// A document that was moved out of a record and stands in it again after a restore.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DocumentBack {
+    /// The document.
+    pub object_id: Uuid,
+    /// Where it had gone before the restore; absent once that record is erased.
+    #[serde(flatten)]
+    pub went: Option<Went>,
+}
+
+/// Where a document had gone before a restore brought it back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Went {
+    /// The record.
+    pub went_to: EhrId,
+    /// The version it was there, which a restore of that record lost with it.
+    pub became: String,
+}
+
 /// A record whose pseudonym was taken from a patient and that waits for a person.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RecordInDoubt {
@@ -73,9 +92,10 @@ pub struct RecordInDoubt {
     /// Whether the record stays open for its patient while another one it can be of has a
     /// restriction in force.
     pub other_patient_restricted: bool,
-    /// The documents of it that were moved out and stand in it again after a restore.
+    /// The documents of it that were moved out and stand in it again after a restore, also of a
+    /// record that waits for something else first.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub documents: Vec<Uuid>,
+    pub documents: Vec<DocumentBack>,
 }
 
 /// The key of the advisory lock one look holds over all replicas.
@@ -303,34 +323,34 @@ impl FerroEhrService {
     }
 
     /// Sets the gauge of the records a person has to do something about: those of `rows` that
-    /// are among `held`, and the `back` records a moved document stands in again.
+    /// are among `held`, and those of `back`, which a moved document stands in again. One that
+    /// waits for both counts once.
     async fn count_what_waits(
         &self,
         rows: &[Row],
         held: &BTreeSet<SubjectRef>,
-        back: i64,
+        back: BTreeSet<SubjectRef>,
     ) -> Result<(), ServiceError> {
         let beside = {
             let mut conn = acquire(&self.pool).await?;
             record_doubt::beside_a_restriction(&mut conn).await?
         };
+        let waits = |row: &&Row| row.to_do().is_some() && held.contains(&row.subject());
+        let mut alone = back;
+        for row in rows.iter().filter(waits) {
+            alone.remove(&(row.namespace.clone(), row.value.to_lowercase()));
+        }
         for restricted in [false, true] {
             let waiting = rows
                 .iter()
-                .filter(|row| row.to_do().is_some() && held.contains(&row.subject()))
+                .filter(waits)
                 .filter(|row| row.is_among(&beside) == restricted)
                 .count();
-            let back = if restricted {
-                0
-            } else {
-                u64::try_from(back).unwrap_or(0)
-            };
+            let alone = if restricted { 0 } else { alone.len() };
             crate::telemetry::metrics::metrics()
                 .pmir_records_in_doubt
                 .record(
-                    u64::try_from(waiting)
-                        .unwrap_or(u64::MAX)
-                        .saturating_add(back),
+                    u64::try_from(waiting.saturating_add(alone)).unwrap_or(u64::MAX),
                     &[KeyValue::new(OTHER_PATIENT_RESTRICTED, restricted)],
                 );
         }
@@ -426,8 +446,8 @@ impl FerroEhrService {
             let mut conn = acquire(&self.pool).await?;
             record_doubt::beside_a_restriction(&mut conn).await?
         };
-        let back = self.records_with_a_document_back().await?;
-        Ok(rows
+        let mut back = self.records_with_a_document_back().await?;
+        let mut records: Vec<RecordInDoubt> = rows
             .into_iter()
             .zip(asked)
             .filter_map(|(row, subject)| {
@@ -441,7 +461,13 @@ impl FerroEhrService {
                     documents: Vec::new(),
                 })
             })
-            .chain(back)
-            .collect())
+            .collect();
+        for record in &mut records {
+            if let Some(both) = back.remove(&record.ehr_id) {
+                record.documents = both.documents;
+            }
+        }
+        records.extend(back.into_values());
+        Ok(records)
     }
 }
