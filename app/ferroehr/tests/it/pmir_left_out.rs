@@ -7,7 +7,8 @@
 //! a survivor stated without them is our own design.
 
 use std::cell::Cell;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use ferroehr::db::acquire::acquire;
 use ferroehr::ids::EhrId;
@@ -25,7 +26,7 @@ use ihe_iti::pmir::server::notification::Notice;
 use serde_json::json;
 use sqlx::{Connection, PgPool};
 use wiremock::matchers::{method, path};
-use wiremock::{Mock, ResponseTemplate};
+use wiremock::{Mock, Request, ResponseTemplate};
 
 use crate::access_path_metrics::{recorder, sample};
 use crate::fixtures::record_notices;
@@ -37,9 +38,9 @@ use crate::pmir_operator::operator;
 use crate::pmir_person::{Patient, consumer, reopened, states};
 use crate::pmir_read_back::{check, read_all};
 use crate::pmir_refusals::{apply, receive};
-use crate::pmir_registry::{decided, found, registry, searched, searches};
+use crate::pmir_registry::{decided, found, read, registry, searched, searches};
 use crate::pmir_signed_in::{carries, person, worked_in};
-use crate::pmir_subscription::created;
+use crate::pmir_subscription::{created, subscription_within};
 use crate::pmir_waiting::{Held, Pair, waiting};
 
 /// A store in which the merge of Ben, who has a sign-in, into Eva waits.
@@ -507,26 +508,26 @@ async fn a_number_that_came_off_while_the_registry_was_asked_is_still_kept_for_h
     let third = states(&cara.pix, &["NAT-CARA", "NAT-BEN"], &[&cara.pseudonym]);
     receive(&held.svc, "third", &[third]).await;
     decided(&held.ben_has_his(&["NAT-EVA"]));
-    let pool = held.db.pool();
-    let mut conn = acquire(&pool).await.expect("a connection");
-    let mut before = conn.begin().await.expect("a transaction");
-    // The lock an answer is stored under ("rimp" in ASCII).
-    let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid() FROM pg_advisory_xact_lock($1)")
-        .bind(0x7269_6d70_i64)
-        .fetch_one(&mut *before)
-        .await
-        .expect("the lock is held");
     let registry = registry().await;
-    let over = Cell::new(false);
-    let asking = async {
-        let round = Box::pin(held.svc.pmir_ask_left_out_next(&registry.subscription))
-            .await
-            .expect("the store answers");
-        over.set(true);
-        round.asked
-    };
+    let (asks, mut asked_now) = tokio::sync::mpsc::unbounded_channel();
+    let (lets_go, waits) = std::sync::mpsc::channel::<()>();
+    let waits = Mutex::new(waits);
+    // Eva is read last, after the search and after Ben, who still has his number. Each read of her
+    // waits until `lets_go` is gone.
+    Mock::given(method("GET"))
+        .and(path(format!("/fhir/Patient/{}", held.pair.eva.pix)))
+        .respond_with(move |request: &Request| {
+            let _told = asks.send(());
+            let _let_go = waits.lock().unwrap_or_else(PoisonError::into_inner).recv();
+            read(request)
+        })
+        .with_priority(1)
+        .mount(&registry.server)
+        .await;
+    let patient = subscription_within(&registry.server, Duration::from_secs(600));
+    let asking = Box::pin(held.svc.pmir_ask_left_out_next(&patient));
     let applying = async {
-        blocked(&pool, pid, &over).await;
+        asked_now.recv().await.expect("the Registry is asked");
         decided(&held.pair.merge(&["NAT-EVA"]));
         while apply(&held.svc).await.is_some() {}
         assert_eq!(
@@ -534,12 +535,12 @@ async fn a_number_that_came_off_while_the_registry_was_asked_is_still_kept_for_h
             ["login NAT-BEN"],
             "it came off"
         );
-        before.commit().await.expect("the lock is given back");
+        drop(lets_go);
     };
 
-    let (asked, ()) = tokio::join!(asking, applying);
+    let (round, ()) = tokio::join!(asking, applying);
 
-    assert_eq!(asked, 1);
+    assert_eq!(round.expect("the store answers").asked, 1);
     assert_eq!(held.rows().await, 1, "it is kept for him");
     let without = states(&cara.pix, &["NAT-CARA"], &[&cara.pseudonym]);
     let corrected = [without, held.eva(&["NAT-EVA", "NAT-BEN"])];
