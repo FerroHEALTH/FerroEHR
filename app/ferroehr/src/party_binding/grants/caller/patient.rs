@@ -41,7 +41,11 @@ macro_rules! carried_rows {
 const CARRYING: &str = concat!(
     "SELECT DISTINCT c.holder_id, \
        EXISTS (SELECT 1 FROM pmir_closed_number n WHERE n.person_id = c.holder_id \
-               AND n.opened_at IS NULL) FROM (",
+               AND n.opened_at IS NULL) \
+       OR EXISTS (SELECT 1 FROM pmir_left_out_number l \
+               JOIN pmir_waiting w ON w.person_id = l.person_id AND w.survivor_pix IS NOT NULL \
+               WHERE l.person_id = c.holder_id AND l.issuer = c.issuer AND l.value = c.value) \
+     FROM (",
     carried_rows!(),
     ") c WHERE NOT EXISTS (SELECT 1 FROM pmir_suppression s WHERE s.kind = 'identifier' \
        AND s.holder_id = c.holder_id AND s.namespace = c.issuer AND s.value = c.value) \
@@ -192,6 +196,7 @@ pub(crate) async fn erase(tx: &mut PgConnection, vo_ids: &[Uuid]) -> Result<(), 
     for statement in [
         "DELETE FROM binding_patient_identifier WHERE holder_id = ANY($1)",
         "DELETE FROM pmir_closed_number WHERE person_id = ANY($1)",
+        "DELETE FROM pmir_left_out_number WHERE person_id = ANY($1)",
     ] {
         sqlx::query(statement)
             .bind(vo_ids)

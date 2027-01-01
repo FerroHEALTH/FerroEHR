@@ -28,7 +28,7 @@ use super::in_doubt::answer::waits_for;
 use super::plan::{self, Identity};
 use super::receive::{Answer, Origin, identities, state};
 use super::subscribe::Subscription;
-use super::{ChangeKind, FeedEvent};
+use super::{ChangeKind, FeedEvent, left_out};
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
 use crate::storage::error::StorageError;
@@ -201,7 +201,7 @@ impl FerroEhrService {
 
     /// Stores `events` as a message found by reading back, unless an operator
     /// has the same one before them already and can retry it.
-    async fn store_read(
+    pub(super) async fn store_read(
         &self,
         tx: &mut PgConnection,
         registry: &Subscription,
@@ -265,6 +265,7 @@ impl FerroEhrService {
         let Answer::Stands(own) = self.read_patient(registry, patient).await? else {
             return Ok(Stated::Unanswered);
         };
+        left_out::put_in_question(tx, std::slice::from_ref(&own)).await?;
         let known = plan::identity(tx, patient).await?.unwrap_or_default();
         if !plan::differs(tx, &known, &own).await?
             && !self.fills(tx, &known, &own).await?

@@ -229,6 +229,7 @@ impl FerroEhrService {
         }
         tokio::spawn(super::ask::asker(Arc::clone(self), registry.clone()));
         tokio::spawn(super::closed::asker(Arc::clone(self), registry.clone()));
+        tokio::spawn(super::left_out::asker(Arc::clone(self), registry.clone()));
         tokio::spawn(applier(Arc::clone(self), replica, registry));
         true
     }
@@ -611,6 +612,8 @@ impl FerroEhrService {
         holders.extend(withheld);
         crate::party_binding::grants::caller::store::finish(&mut tx, holders).await?;
         Self::withhold_waiting(&mut tx, message).await?;
+        // A merge that waits since this message has the numbers it leaves out.
+        super::left_out::put_in_question(&mut tx, &message.events).await?;
         // NOTE: our own design (#8857), a number on a PERSON the feed did not make is for an
         // operator, so the message stays with them and what else it says holds already.
         let whole = untouched.is_empty() && left_out.is_empty();

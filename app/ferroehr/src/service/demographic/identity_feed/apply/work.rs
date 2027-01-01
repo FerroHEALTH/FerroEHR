@@ -24,6 +24,7 @@ use uuid::Uuid;
 
 use super::super::body::{self, SubjectRef, named};
 use super::super::demographics::Demographics;
+use super::super::left_out;
 use super::super::number::Claim;
 use super::super::owner::{self, Announced};
 use super::super::plan::{self, Row};
@@ -597,6 +598,9 @@ impl Work<'_> {
         event: &FeedEvent,
     ) -> Result<(), ApplyError> {
         self.merges_into(tx, event).await?;
+        for (waits, row) in left_out::take_withdrawn(tx, event).await? {
+            self.remove(waits, row).await?;
+        }
         let known = plan::identity(tx, &event.id).await?;
         let bound = known.as_ref().is_some_and(|known| known.person.is_some());
         let event = &self.settled(event);
