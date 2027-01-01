@@ -41,7 +41,19 @@ import { archivedSince, compositionHref, recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import { useWriter } from '@/lib/writer';
 import type { FrameProps } from '@/types/global';
-import type { About, Draft, Lacking, Order, Part, PatientRow, Problem, Reading, Sections, Statement, Writer } from '@/types/view';
+import type {
+    About,
+    Draft,
+    Lacking,
+    Order,
+    Part,
+    PatientRow,
+    Problem,
+    Reading,
+    Sections,
+    Statement,
+    Writer,
+} from '@/types/view';
 
 /** A composition of the recent list (`views::record::Recent`). */
 type Recent = {
