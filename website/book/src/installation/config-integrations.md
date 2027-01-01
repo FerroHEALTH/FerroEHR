@@ -864,7 +864,7 @@ is erased. Both are as of before the restore.
   `ferroehr pmir decide MERGE_ID`, which `ferroehr pmir undone-merges` names.
 - It is the other patient's otherwise: move it again with `"decision": "move"`. Where `move_to` of
   `record-in-doubt` is empty, write it into their record first, read it back, then delete it here.
-- It belongs here: `{"decision": "dismiss", "objects": […], "decided_by": …, "reason": …}`. The
+- It belongs here: `{"decision": "keep", "objects": […], "decided_by": …, "reason": …}`. The
   record keeps who said so and why, among its `decisions`.
 
 ##### A document of both patients

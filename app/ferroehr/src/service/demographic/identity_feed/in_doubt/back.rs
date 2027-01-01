@@ -89,7 +89,7 @@ impl FerroEhrService {
         decisions.extend(noted.into_iter().filter_map(|one| {
             let said = one.dismissed?;
             Some(Taken {
-                decision: Decision::Dismiss,
+                decision: Decision::Keep,
                 decided_by: said.said_by,
                 reason: said.reason,
                 operator: said.operator,
@@ -116,7 +116,7 @@ impl FerroEhrService {
     /// [`ServiceError::BadRequest`] for no document, an empty or overlong reason or decider,
     /// or outside a request naming its operator, and [`ServiceError::Conflict`] when one of
     /// them does not stand there again or was said to belong there before; none is kept then.
-    pub async fn dismiss_documents_back(
+    pub async fn keep_documents_back(
         &self,
         ehr_id: EhrId,
         objects: &[Uuid],

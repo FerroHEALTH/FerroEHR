@@ -192,7 +192,7 @@ async fn dismisses(
     objects: &[Uuid],
 ) -> Result<SortedRecord, ferroehr::error::ServiceError> {
     let why = (DECIDER, "it is this patient's after all");
-    let work = svc.dismiss_documents_back(ehr, objects, why);
+    let work = svc.keep_documents_back(ehr, objects, why);
     Box::pin(with_committer(Some(operator()), work)).await
 }
 
@@ -316,7 +316,7 @@ async fn the_doubt_ends_when_a_person_says_that_it_belongs_there() {
             said.decided_by.as_str(),
             said.reason.as_str()
         ),
-        (Decision::Dismiss, DECIDER, "it is this patient's after all")
+        (Decision::Keep, DECIDER, "it is this patient's after all")
     );
     assert_eq!(record.to_do, None);
     assert!(!told(&svc, one.ehr).await);

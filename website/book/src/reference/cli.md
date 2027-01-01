@@ -1818,7 +1818,7 @@ Options:
 ## `ferroehr pmir sort-record`
 
 ```text
-Move documents of a record two patients can be of, or say that a record nobody can place holds none any more, and print the record as it stands then. `move` writes each document into the record `to` and deletes it here, both or neither. `back` undoes such a move. `empty` ends the doubt about the record. See with `record-in-doubt` first what a move leaves behind. For an index that asked nothing and never answers, `answer` says whose the record is and `nobody` that nobody can tell; `withdraw` takes such an answer back. `dismiss` says that a document which was moved out and stands here again after a restore belongs here
+Move documents of a record two patients can be of, or say that a record nobody can place holds none any more, and print the record as it stands then. `move` writes each document into the record `to` and deletes it here, both or neither. `back` undoes such a move. `empty` ends the doubt about the record. See with `record-in-doubt` first what a move leaves behind. For an index that asked nothing and never answers, `answer` says whose the record is and `nobody` that nobody can tell; `withdraw` takes such an answer back. `keep` says that a document which was moved out and stands here again after a restore belongs here
 
 Usage: ferroehr pmir sort-record [OPTIONS] --operator <NAME> <EHR_ID>
 
@@ -1831,7 +1831,7 @@ Options:
           The TOML configuration file; unset, the product's `_CONFIG` variable names it
 
       --input <FILE>
-          The file with the decision, a JSON object of `decision` (`move`, `back`, `empty`, `answer`, `nobody`, `withdraw` or `dismiss`), `decided_by` (the name and role of who said whose the documents are) and `reason`; for a move `versions`, the `version_uid` of each document as it was read, and `to` (the EHR of the patient they are about); for a way back or `dismiss` `objects`, each `object_id` as `record-in-doubt` lists it; for a move also `even_if_from_a_system` and `even_if_signed`; and for an answer `patient`, one of `patients`. `-` reads standard input. The reason names no identifier
+          The file with the decision, a JSON object of `decision` (`move`, `back`, `empty`, `answer`, `nobody`, `withdraw` or `keep`), `decided_by` (the name and role of who said whose the documents are) and `reason`; for a move `versions`, the `version_uid` of each document as it was read, and `to` (the EHR of the patient they are about); for a way back or `keep` `objects`, each `object_id` as `record-in-doubt` lists it; for a move also `even_if_from_a_system` and `even_if_signed`; and for an answer `patient`, one of `patients`. `-` reads standard input. The reason names no identifier
           
           [default: -]
 

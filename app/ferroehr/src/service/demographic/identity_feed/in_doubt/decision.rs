@@ -40,7 +40,7 @@ pub enum Decision {
     /// No document stands in the record any more.
     Empty,
     /// A document that came back with a restore belongs there.
-    Dismiss,
+    Keep,
 }
 
 impl Decision {
@@ -53,7 +53,7 @@ impl Decision {
             Self::Nobody => "nobody",
             Self::Withdraw => "withdraw",
             Self::Empty => "empty",
-            Self::Dismiss => "dismiss",
+            Self::Keep => "keep",
         }
     }
 
