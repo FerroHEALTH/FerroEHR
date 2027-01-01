@@ -26,6 +26,7 @@ use uuid::Uuid;
 use super::apply::APPLY_LOCK;
 use super::apply::parts::overtaking;
 use super::approval::Waiting;
+use super::closed::Closed;
 use super::in_doubt::RecordInDoubt;
 use super::merged;
 use super::number::NumberOfTwo;
@@ -124,6 +125,8 @@ pub struct RefusedList {
     pub records_in_doubt: Vec<RecordInDoubt>,
     /// The numbers the Registry states for more than one patient.
     pub numbers_of_two: Vec<NumberOfTwo>,
+    /// The `PERSON`s whose numbers open nothing until the Registry was asked.
+    pub closed_numbers: Closed,
     /// Whether the feed is whole, and the last period it was not.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub feed: Option<Standing>,
@@ -232,6 +235,7 @@ impl FerroEhrService {
             several_pseudonyms: self.pmir_several_pseudonyms().await?,
             records_in_doubt: self.records_in_doubt().await?,
             numbers_of_two: self.numbers_of_two().await?,
+            closed_numbers: self.closed_numbers().await?,
             feed: self.pmir_standing().await?,
         })
     }
@@ -446,6 +450,8 @@ impl FerroEhrService {
 /// The prefix of the object id an operator's act on a message is recorded
 /// under.
 pub const OBJECT: &str = "pmir-message";
+/// The prefix of the object id an act on a `PERSON` with closed numbers is recorded under.
+pub(super) const OBJECT_CLOSED: &str = "pmir-closed-numbers";
 /// What the access record of a reading back names.
 const FEED: &str = "pmir-feed";
 /// The operation of a list of the refused messages.

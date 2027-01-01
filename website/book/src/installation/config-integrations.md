@@ -617,6 +617,7 @@ in the container the server runs in:
 | List the refused messages, and since when the feed is not whole. A message that names several patients is refused only for the ones FerroEHR cannot work in, with those a merge, a question, a number or a pseudonym ties to them; everybody else in it is applied. A further refused part has the id of its message with a number behind it, such as `<id>:2`. Each is listed with its refusal code, receipt and refusal time, apply attempts, the Registry's `Patient.id`s it names and the `PERSON`s it keeps split, as counts; no identifier value | `ferroehr pmir list --operator <name>` |
 | Retry a message once its cause is fixed, such as a `[[pix.identifier_domain]]` entry or a grant added: it goes back to its arrival position and a running instance applies it next | `ferroehr pmir retry <id> --operator <name>` |
 | Settle it without applying it: `discard` keeps its splits, `lift-splits` removes them so its identifiers and record subjects resolve as before the message; the reason is recorded | `ferroehr pmir settle <id> --decision <decision> --reason <text> --operator <name>` |
+| Open the numbers of a `PERSON` that [stay closed after a refill](#numbers-closed-after-a-refill), once you checked them at the Registry | `ferroehr pmir open-numbers <person> --reason <text> --operator <name>` |
 | Approve a merge or a pseudonym that waits (see below). Without `--yes` it prints what the approval does and approves nothing | `ferroehr pmir approve <id> --yes <digest> --operator <name>` |
 
 A retry is refused once a message received after it that names one of the same patients
@@ -987,6 +988,32 @@ within some ten seconds.
 After an erasure of the patient who has the number, the other one gets it, although the
 Registry can still state it for both. No notice and no row is left of it, since nothing is
 kept of an erased patient. Have the erased patient's number taken away at the Registry.
+
+#### Numbers closed after a refill
+
+A release up to v6.0.0-rc22 could lose the table in which patients are looked up by number
+([Upgrades](../upgrades.md)). What the Registry took away from a patient meanwhile was not taken
+out of their `PERSON`. So [`ferroehr party-binding refill`](config-cli.md#ferroehr-party-binding-refill)
+closes the numbers of each `PERSON` whose numbers it writes back in a store the feed has written
+to. A refill of a store that had them all closes none.
+
+- A look-up by a closed number is refused with an error, never with "no such patient". An EHR
+  id, a pseudonym and a care relationship open the record as before.
+- The Registry is asked who has each number (ITI-78), one patient after the other. They open
+  when it gives them to this patient and to nobody else. Where the feed ties the `PERSON` to no
+  patient, they open when it gives them to nobody.
+- The refill also has every tied patient read back, which takes a number out of the `PERSON` that
+  the Registry no longer gives them. A patient who stays closed is asked about again after ten
+  minutes.
+- The health page reads `DEGRADED` under `patient_numbers`, with how many are closed.
+
+`ferroehr pmir list --operator <name>` shows under `closed_numbers` how many are still to ask
+about (`to_ask`), and each `PERSON` that stays closed with the `answer`: `no-answer`,
+`another-patient` or `not-the-patient`. To open one by hand, compare each number in the `PERSON`
+with the Registry first. It must give the number to this patient and to nobody else. Take each
+other number out of the `PERSON`. Then run
+`ferroehr pmir open-numbers <person> --reason <text> --operator <name>`. The store keeps who did
+it and why.
 
 #### A patient with a sign-in or a representative
 

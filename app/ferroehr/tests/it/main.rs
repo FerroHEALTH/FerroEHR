@@ -242,6 +242,7 @@ mod pmir_approval;
 mod pmir_approval_shown;
 mod pmir_ask;
 mod pmir_chain;
+mod pmir_closed_numbers;
 mod pmir_consumer;
 mod pmir_demographics;
 pub(crate) mod pmir_doubt;

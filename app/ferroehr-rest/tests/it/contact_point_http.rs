@@ -691,6 +691,37 @@ async fn a_contact_point_opens_no_record_by_a_number_of_two_patients() {
     assert_eq!(status, StatusCode::OK, "{body}");
 }
 
+/// Closes the numbers of every `PERSON`, as a refill does for a store that had lost them.
+pub(crate) async fn close_numbers(pool: &sqlx::PgPool) {
+    sqlx::query(
+        "INSERT INTO party.pmir_closed_number (person_id) \
+         SELECT DISTINCT holder_id FROM party.binding_patient_identifier",
+    )
+    .execute(pool)
+    .await
+    .expect("the numbers close");
+}
+
+/// While the store cannot say whose the number is, a contact point is told that it cannot
+/// be answered now, and never that there is no such patient (#8881).
+#[tokio::test]
+async fn a_contact_point_is_not_told_nobody_while_the_number_is_closed() {
+    let (db, svc, app) = serve(eprescription(24)).await;
+    let mine = patient_ehr(&svc, "SYNTHETIC-1").await;
+    let pool = db.pool();
+    close_numbers(&pool).await;
+    let credential = token(Some("SYNTHETIC-1"), PROVIDER, &json!({}));
+    let (status, body) = send(&app, "GET", &format!("/ehr/{mine}"), &credential, None).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
+
+    sqlx::query("DELETE FROM party.pmir_closed_number")
+        .execute(&pool)
+        .await
+        .expect("the index says whose it is");
+    let (status, body) = send(&app, "GET", &format!("/ehr/{mine}"), &credential, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
 /// Whether the number is one of two patients costs a contact point's request one statement.
 #[tokio::test]
 async fn a_contact_points_request_reads_once_whether_its_number_is_of_two_patients() {

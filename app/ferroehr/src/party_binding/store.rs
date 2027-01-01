@@ -459,7 +459,8 @@ pub async fn refill(tx: &mut PgConnection, mapping: &BindingMapping) -> Result<(
 
 /// Rebuilds every grant row from the `ACTOR` and `ROLE` versions alone, on
 /// `tx`, and stamps every party's grants. `mapping` names the patient template,
-/// whose identifiers are rebuilt with them (#8881).
+/// whose identifiers are rebuilt with them (#8881). A `PERSON` that had none before is
+/// found by no number until the Patient Identity Registry was asked.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure, the unique violation of
@@ -469,6 +470,7 @@ pub async fn refill_grants(
     mapping: &BindingMapping,
 ) -> Result<(), StorageError> {
     crate::party_binding::fence::everyone(&mut *tx).await?;
+    grants::caller::closed::mark(tx).await?;
     grants::store::clear(tx).await?;
     for kind in grants::store::HOLDERS {
         let mut after = None;
@@ -482,6 +484,9 @@ pub async fn refill_grants(
                 grants::store::write(tx, kind, head.grant_head()).await?;
             }
         }
+    }
+    if grants::caller::closed::keep_written(tx).await? {
+        crate::service::demographic::identity_feed::standing::read_again(tx).await?;
     }
     grants::store::refilled(tx).await
 }

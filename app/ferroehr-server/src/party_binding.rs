@@ -296,11 +296,15 @@ pub async fn prepare(
         .copying_fences(service.store_memberships_apart())
         .await
         .context("storing the memberships party versions hold as relationships of their own")?;
-    let Some(lease) = service
+    let lease = service
         .take_binding_lease(uuid::Uuid::now_v7())
         .await
-        .context("preparing the party binding side table")?
-    else {
+        .context("preparing the party binding side table")?;
+    service
+        .look_for_lost_numbers()
+        .await
+        .context("looking whether the patients are found by their number")?;
+    let Some(lease) = lease else {
         return Ok(None);
     };
     service

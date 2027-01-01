@@ -598,14 +598,15 @@ fn forbidden(
 ) -> Response {
     // NOTE: our own design (#8857), such a caller has a number and nothing else to go by, so
     // they are told why the care they attest gives them no record.
-    let shared = matches!(code, Refusal::NoCareRelationship | Refusal::PolicyDenied)
-        && attested::shares_its_number();
-    let told = if shared {
+    let why = matches!(code, Refusal::NoCareRelationship | Refusal::PolicyDenied)
+        .then(attested::no_record)
+        .flatten();
+    let told = if let Some(why) = why {
         tracing::warn!(
-            reason = "refused-patient-number-shared",
-            "an attested caller holds no care relationship by a number of more than one patient"
+            reason = why.reason(),
+            "an attested caller holds no care relationship by the number they state"
         );
-        format!("{}; {}", reason(code), attested::SHARED_NUMBER)
+        format!("{}; {}", reason(code), why.said())
     } else {
         reason(code).to_owned()
     };

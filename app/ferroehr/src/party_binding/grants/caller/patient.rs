@@ -35,10 +35,13 @@ macro_rules! carried_rows {
 
 /// The patient `PERSON`s that carry the identifier `value` under `issuer`
 /// while their head is `complete` or `incomplete`, unless a received PMIR
-/// message has split the identifier off the `PERSON`: an indexed read of
+/// message has split the identifier off the `PERSON`, each with whether no
+/// number finds it for now ([`super::closed`]): an indexed read of
 /// `ix_binding_patient_identifier_value`.
 const CARRYING: &str = concat!(
-    "SELECT DISTINCT c.holder_id FROM (",
+    "SELECT DISTINCT c.holder_id, \
+       EXISTS (SELECT 1 FROM pmir_closed_number n WHERE n.person_id = c.holder_id \
+               AND n.opened_at IS NULL) FROM (",
     carried_rows!(),
     ") c WHERE NOT EXISTS (SELECT 1 FROM pmir_suppression s WHERE s.kind = 'identifier' \
        AND s.holder_id = c.holder_id AND s.namespace = c.issuer AND s.value = c.value) \
@@ -137,7 +140,7 @@ pub(crate) fn steps(head: GrantHead<'_>) -> (Step<'_>, Step<'_>) {
 }
 
 /// The patient `PERSON`s that carry the identifier `value` under `issuer`,
-/// read on `conn`, sorted.
+/// read on `conn`, sorted, each with whether no number finds it for now.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -145,8 +148,8 @@ pub(crate) async fn carrying(
     conn: &mut PgConnection,
     issuer: &str,
     value: &str,
-) -> Result<Vec<Uuid>, StorageError> {
-    Ok(sqlx::query_scalar(CARRYING)
+) -> Result<Vec<(Uuid, bool)>, StorageError> {
+    Ok(sqlx::query_as(CARRYING)
         .bind(issuer)
         .bind(value)
         .fetch_all(&mut *conn)
@@ -186,9 +189,14 @@ pub(crate) async fn carried(
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub(crate) async fn erase(tx: &mut PgConnection, vo_ids: &[Uuid]) -> Result<(), StorageError> {
-    sqlx::query("DELETE FROM binding_patient_identifier WHERE holder_id = ANY($1)")
-        .bind(vo_ids)
-        .execute(&mut *tx)
-        .await?;
+    for statement in [
+        "DELETE FROM binding_patient_identifier WHERE holder_id = ANY($1)",
+        "DELETE FROM pmir_closed_number WHERE person_id = ANY($1)",
+    ] {
+        sqlx::query(statement)
+            .bind(vo_ids)
+            .execute(&mut *tx)
+            .await?;
+    }
     Ok(())
 }

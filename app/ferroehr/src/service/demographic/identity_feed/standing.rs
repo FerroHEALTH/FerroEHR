@@ -175,7 +175,7 @@ async fn active(tx: &mut PgConnection) -> Result<(), StorageError> {
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
-pub(super) async fn read_again(tx: &mut PgConnection) -> Result<(), StorageError> {
+pub(crate) async fn read_again(tx: &mut PgConnection) -> Result<(), StorageError> {
     sqlx::query(
         "INSERT INTO pmir_feed (stopped_since, read_due) VALUES (now(), true) \
          ON CONFLICT (singleton) DO UPDATE SET read_due = true, \

@@ -196,14 +196,19 @@ How to move a running deployment to a new release, and how long a release is sup
 - **Patients not found by their number, up to v6.0.0-rc22.** `ferroehr party-binding refill`
   emptied the table in which a contact point's patient and the patient index's feed are looked
   up by number. So did a first start of v6.0.0-rc4 or later on a store that v6.0.0-rc1, rc2 or
-  rc3 wrote, and a first start after an archive load into a new store. The `PERSON`s kept their
+  rc3 wrote, a first start after an archive load into a new store, and the first start after you
+  added the first person or group template to a mapping that named only the patient. The `PERSON`s kept their
   numbers, and a lookup by EHR id went on.
 
-  **This release needs no step for it.** After its first start the server derives the lost rows
-  from the stored `PERSON`s, in the background and while it serves. A patient is found by their
-  number once their row is back, and the messages of the feed wait until all are. The log then
-  says `wrote back the patient identifiers a refill of the party binding had lost` with the
-  number of `PERSON`s. Until you upgrade, do not run the refill.
+  **If your store lost them, run the refill once under this release.** The start says so in the
+  log, and the health page reads `DEGRADED` under `patient_numbers`. Until the refill a look-up
+  by number is refused with an error, and no message of a patient index is applied. Stop every
+  replica, run `ferroehr party-binding refill`, and start them again. The refill writes the
+  numbers from the stored `PERSON`s. Until you upgrade, do not run it.
+
+  Where the feed of a patient index has sent messages, the restored numbers stay closed until
+  the index has said whose they are, because one it took away meanwhile still stands in the
+  `PERSON`. See [numbers closed after a refill](installation/config-integrations.md#numbers-closed-after-a-refill).
 
   This statement counts the live patients and those with a row, for the default patient
   template. A patient whose `PERSON` carries no number has no row either:

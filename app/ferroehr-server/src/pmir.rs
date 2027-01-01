@@ -30,7 +30,6 @@ use ferroehr::service::demographic::identity_feed::read_back::ReadBack;
 use ferroehr::service::demographic::identity_feed::subscribe::Subscription;
 use ferroehr::versioning::committer::with_committer;
 use ferrohealth_health::registry::HealthIndicator;
-use tokio::sync::watch;
 
 use crate::operator::{committer, os_account};
 
@@ -65,7 +64,8 @@ pub enum FeedCmd {
     /// pseudonyms that wait for `approve`, and `standing_merges` those that stand
     /// where a `PERSON` has a sign-in or a representation, with who approved each.
     /// `several_pseudonyms` lists every such `PERSON` that declares more than one
-    /// pseudonym. No identifier value is printed.
+    /// pseudonym. `closed_numbers` counts the patients no number finds until the
+    /// Registry was asked, and lists those that stay so. No identifier value is printed.
     List {
         /// The operator the access records name.
         #[arg(long, value_name = "NAME")]
@@ -108,6 +108,19 @@ pub enum FeedCmd {
         #[arg(long, value_name = "NAME")]
         operator: String,
     },
+    /// Open the numbers of a `PERSON` that stays under `closed_numbers` in `list` after
+    /// the Registry was asked, because you checked what `to_check` says there. Each look-up
+    /// by one of them finds the record again.
+    OpenNumbers {
+        /// The `person` in the list.
+        person: uuid::Uuid,
+        /// Why, 1 to 1000 characters naming no identifier.
+        #[arg(long, value_name = "TEXT")]
+        reason: String,
+        /// The operator the row and the access record name.
+        #[arg(long, value_name = "NAME")]
+        operator: String,
+    },
     /// Close a refused message without applying it: `discard` keeps its
     /// splits, `lift-splits` removes them so its identifiers and record
     /// subjects resolve as before the message. A discarded message may still
@@ -143,8 +156,9 @@ const IDLE: Duration = Duration::from_secs(10);
 /// Starts the subscription check, the reading back and the applier, and registers
 /// the `pmir_feed` and `pmir_refused_messages` indicators in `indicators`, when `[pix]` is set.
 ///
-/// The applier and the reading back compare a message with the patient identifiers, so
-/// both wait until `numbers` says that those a refill lost are written back (#8881).
+/// Both compare a message with the patient identifiers, and so does the asking of the
+/// Registry, so none of them starts in a store that lost those (#8881). Messages are
+/// received all the same, and applied after the refill.
 ///
 /// # Errors
 /// When the `[pix.endpoint]` table does not build the ITI-94 client.
@@ -152,7 +166,6 @@ pub(crate) fn start(
     service: &Arc<FerroEhrService>,
     config: &ferroehr::config::FerroEhrConfig,
     indicators: &mut Vec<Arc<dyn HealthIndicator>>,
-    numbers: &watch::Receiver<bool>,
 ) -> anyhow::Result<()> {
     let Some(pix) = &config.pix else {
         return Ok(());
@@ -163,11 +176,12 @@ pub(crate) fn start(
         .context("[pix] needs [server] public_base_url")?;
     let subscription = Subscription::new(pix, &root.at(FEED_PATH))
         .context("building the ITI-94 subscriber of [pix.endpoint]")?;
-    tokio::spawn(work_in(
-        Arc::clone(service),
-        subscription.clone(),
-        numbers.clone(),
-    ));
+    if service.grants().numbers_lost() {
+        tracing::error!("no message of the patient index is applied before the refill");
+    } else {
+        service.spawn_pmir_applier(uuid::Uuid::now_v7(), subscription.clone());
+        tokio::spawn(read_back(Arc::clone(service), subscription.clone()));
+    }
     // NOTE: our own design (#8867), the server starts all the same: the other domains are worked in.
     for domain in service.pmir_sign_in_domains() {
         tracing::warn!(
@@ -237,6 +251,7 @@ pub async fn run(
 async fn act(service: &FerroEhrService, cmd: &FeedCmd) -> anyhow::Result<String> {
     let (FeedCmd::List { operator }
     | FeedCmd::ReadBack { operator }
+    | FeedCmd::OpenNumbers { operator, .. }
     | FeedCmd::Approve { operator, .. }
     | FeedCmd::Retry { operator, .. }
     | FeedCmd::Settle { operator, .. }) = cmd;
@@ -277,6 +292,13 @@ async fn act(service: &FerroEhrService, cmd: &FeedCmd) -> anyhow::Result<String>
                 FeedCmd::ReadBack { .. } => {
                     let standing = service.pmir_read_back().await.context("reading back")?;
                     Ok(serde_json::to_string_pretty(&standing)?)
+                }
+                FeedCmd::OpenNumbers { person, reason, .. } => {
+                    let opened = service
+                        .pmir_open_numbers(*person, reason)
+                        .await
+                        .context("opening the numbers")?;
+                    Ok(serde_json::to_string_pretty(&opened)?)
                 }
                 FeedCmd::Settle {
                     message_id,
@@ -323,23 +345,6 @@ async fn keep_subscribed(service: Arc<FerroEhrService>, subscription: Subscripti
         };
         tokio::time::sleep(wait).await;
     }
-}
-
-/// Applies the stored messages and reads the tied patients back, once `numbers` reads `true`.
-async fn work_in(
-    service: Arc<FerroEhrService>,
-    registry: Subscription,
-    mut numbers: watch::Receiver<bool>,
-) {
-    if numbers.wait_for(|restored| *restored).await.is_err() {
-        tracing::error!(
-            "the patient identifiers a refill lost were not written back, so this replica applies \
-             no message of the feed until it starts again"
-        );
-        return;
-    }
-    service.spawn_pmir_applier(uuid::Uuid::now_v7(), registry.clone());
-    read_back(service, registry).await;
 }
 
 /// Reads the tied patients back whenever the feed was stopped, one every

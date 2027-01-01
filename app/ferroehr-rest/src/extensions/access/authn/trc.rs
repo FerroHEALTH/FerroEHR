@@ -268,8 +268,8 @@ fn mismatch(principal: &Principal, not_found: &'static str, why: Unheld) -> Resp
             "no data is available for the patient of the treatment relationship confirmation",
         ),
         Unheld::SharedNumber => (
-            "refused-patient-number-shared",
-            super::attested::SHARED_NUMBER,
+            super::attested::NoRecord::SharedNumber.reason(),
+            super::attested::NoRecord::SharedNumber.said(),
         ),
     };
     tracing::warn!(
@@ -288,7 +288,7 @@ fn mismatch(principal: &Principal, not_found: &'static str, why: Unheld) -> Resp
             .detail
             .insert("ehdsi-code".to_owned(), vec![not_found.to_owned()]);
         if why == Unheld::SharedNumber {
-            super::record::shared_number(&mut record);
+            super::record::no_record(&mut record, super::attested::NoRecord::SharedNumber);
         }
         resp.extensions_mut().insert(record);
     }

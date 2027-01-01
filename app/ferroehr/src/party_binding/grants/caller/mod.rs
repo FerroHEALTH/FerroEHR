@@ -49,6 +49,7 @@ pub mod attestation;
 pub(crate) mod bounds;
 pub mod care_of;
 pub mod care_ref;
+pub(crate) mod closed;
 pub mod facts;
 pub(crate) mod kin;
 pub(crate) mod member;

@@ -223,6 +223,7 @@ impl FerroEhrService {
     /// holds.
     pub fn spawn_pmir_applier(self: &Arc<Self>, replica: Uuid, registry: Subscription) {
         tokio::spawn(super::ask::asker(Arc::clone(self), registry.clone()));
+        tokio::spawn(super::closed::asker(Arc::clone(self), registry.clone()));
         tokio::spawn(applier(Arc::clone(self), replica, registry));
     }
 

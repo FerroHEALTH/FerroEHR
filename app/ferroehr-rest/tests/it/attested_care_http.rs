@@ -449,6 +449,24 @@ async fn an_attestation_by_a_number_of_two_patients_admits_nothing_and_says_so()
     assert_eq!(read(&app, &target, &attested).await, StatusCode::OK);
 }
 
+/// A number the store cannot place now admits nothing and says so. It is a refusal of this
+/// way to the record alone, so the evaluator still judges every other one (#8881).
+#[tokio::test]
+async fn an_attestation_by_a_closed_number_admits_nothing_and_says_so() {
+    let (_db, pool, svc, app) = Box::pin(serve(false)).await;
+    let target = patient_ehr(&svc, PATIENT).await;
+    let role = agreement_role(&pool).await;
+    commit(&svc, &policy(Some(naming(&role, Some(FEDERATION))))).await;
+    crate::contact_point_http::close_numbers(&pool).await;
+    let request = common::req("GET", format!("{BASE}/ehr/{target}"))
+        .auth(&token(&target, Some(PATIENT), 600))
+        .accept("application/json");
+    let (status, body) = common::send_body(&app, request.build()).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert!(body.contains("cannot be said now"), "{body}");
+    assert!(!body.contains(PATIENT), "no number in it: {body}");
+}
+
 /// The answers to an attested caller's `queries` in the EHR of [`PATIENT`], which holds no
 /// document, under `policy` over the agreement `ROLE` it names; `shared` when the patient
 /// index states the number for two others as well.

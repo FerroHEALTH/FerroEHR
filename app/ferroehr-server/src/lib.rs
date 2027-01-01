@@ -25,6 +25,7 @@ use ferroehr::ids::EhrId;
 use ferroehr::manufacturer::MANUFACTURER;
 use ferroehr::report::Report;
 use ferroehr::service::definition::lineage::ArchetypeLineageHealth;
+use ferroehr::service::demographic::patient_numbers::PatientNumbersHealth;
 use ferroehr::service::ehr_index::provider::EhrIndexProvider;
 use ferroehr::storage::ehr_repo::ehr_subject_columns;
 use ferroehr::support::{SupportPeriod, today_utc};
@@ -916,9 +917,10 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
     indicators.push(Arc::new(ArchetypeLineageHealth::new(Arc::clone(&service))));
     let upkeep = service.spawn_upkeep();
     let fence_copier = service.spawn_fence_copier();
-    let numbers = service.spawn_patient_identifier_restore();
-    pmir::start(&service, &config, &mut indicators, &numbers)
-        .context("starting the PMIR consumer")?;
+    if let Some(numbers) = PatientNumbersHealth::of(&service) {
+        indicators.push(Arc::new(numbers));
+    }
+    pmir::start(&service, &config, &mut indicators).context("starting the PMIR consumer")?;
     if let Some(watched) = &withdrawals {
         indicators.push(Arc::new(watched.health()));
     }

@@ -41,6 +41,9 @@ pub enum IndexError {
     /// `[privacy]` subject rule refuses, so it is no pseudonym.
     #[error("{NOT_PSEUDONYMOUS}")]
     NotPseudonymous,
+    /// Whose a patient number is cannot be said now, so it finds no EHR (#8881).
+    #[error("{NUMBER_UNSURE}")]
+    NumberUnsure,
 }
 
 /// What a service without an EHR index provider answers.
@@ -50,6 +53,10 @@ const UNCONFIGURED: &str = "no EHR index provider is installed: configure an IHE
 
 /// What a failed identity source answers.
 const SOURCE_FAILED: &str = "the IHE patient identity source failed";
+
+/// What a patient number answers while the store cannot say whose it is.
+const NUMBER_UNSURE: &str = "the store cannot say now whose a patient number is: the health of \
+    `patient_numbers` names what the deployment has to do";
 
 /// What a clinical identifier that is no pseudonym answers.
 const NOT_PSEUDONYMOUS: &str =
@@ -63,6 +70,7 @@ impl From<IndexError> for ServiceError {
             IndexError::Service(e) => e,
             IndexError::Unconfigured => ServiceError::fault(UNCONFIGURED),
             IndexError::NotPseudonymous => ServiceError::fault(NOT_PSEUDONYMOUS),
+            IndexError::NumberUnsure => ServiceError::overloaded(NUMBER_UNSURE, e),
             IndexError::IdentitySource(source) => ServiceError::fault_caused(SOURCE_FAILED, source),
         }
     }

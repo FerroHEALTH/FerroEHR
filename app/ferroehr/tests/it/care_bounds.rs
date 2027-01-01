@@ -252,8 +252,8 @@ async fn an_open_relationship_takes_the_default_period_of_the_policy_version_con
         ferroehr_pool.get(Domain::Party),
         &ferroehr::party_binding::BindingMapping::default(),
     )
-        .await
-        .expect("the caller facts refill");
+    .await
+    .expect("the caller facts refill");
     assert_eq!(
         kept(&pool, stay).await,
         (

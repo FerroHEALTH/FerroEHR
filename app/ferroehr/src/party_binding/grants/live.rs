@@ -63,7 +63,7 @@ pub mod revisions;
 #[cfg(test)]
 mod sharing;
 mod stamps;
-mod subjects;
+pub mod subjects;
 
 tokio::task_local! {
     /// Set when a commit of the running request changed a grant row.
@@ -239,6 +239,8 @@ pub struct LiveGrants {
     fence_forgets: AtomicU64,
     /// What a test runs between a fence read and its keeping.
     after_fence_read: std::sync::OnceLock<crate::service::seams::Step>,
+    /// Whether the store lost patient identifiers to a refill when this process looked.
+    numbers_lost: AtomicBool,
 }
 
 impl fmt::Debug for LiveGrants {
@@ -257,6 +259,7 @@ impl LiveGrants {
     pub fn new(pool: PgPool) -> Self {
         Self {
             care: Arc::new(CareCopy::new()),
+            numbers_lost: AtomicBool::new(false),
             pool,
             namespace: RwLock::new(Arc::from(
                 crate::config::binding::PartyBindingConfig::default()

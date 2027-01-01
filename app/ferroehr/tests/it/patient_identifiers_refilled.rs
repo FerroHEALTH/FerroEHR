@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! A patient is found by their number after each way to a refill of the party
-//! binding, and a store that lost the numbers gets them back (#8881). No
+//! binding, and a store that lost the numbers says so and answers no look-up by one (#8881). No
 //! specification governs the table: our own design.
 
 use std::time::Duration;
@@ -11,16 +11,18 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::ehr_index_ihe::CLINICAL;
-use crate::fixtures::create_ehr_subject;
+use crate::fixtures::{create_ehr_subject, if_match, object};
 use crate::party_binding_source::side_rows;
 use crate::patient_index::{NATIONAL, PATIENT, identifier, patient, replica, revise};
-use crate::policy_fixtures::create;
+use crate::policy_fixtures::{as_admin, create, delete};
 use ferroehr::ids::EhrId;
 use ferroehr::party_binding::BindingMapping;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::types::PartyKind;
+use ferroehr::service::ehr_index::IndexError;
 use ferroehr::service::ehr_index::provider::EhrIndexProvider;
 use ferroehr::service::ehr_index::types::SubjectRef;
+use ferroehr::service::version_update::WriteRequest;
 
 /// The issuer of the patients' sign-ins.
 const LOGIN: &str = "https://login.example";
@@ -37,6 +39,7 @@ struct Store {
     db: testkit::TestDb,
     svc: FerroEhrService,
     ehr: EhrId,
+    pseudonym: String,
     written: Rows,
 }
 
@@ -92,6 +95,7 @@ impl Store {
             db,
             svc,
             ehr,
+            pseudonym,
             written,
         }
     }
@@ -128,44 +132,20 @@ impl Store {
         );
     }
 
-    /// Empties the table as a refill by an earlier release candidate does, and runs the
-    /// migration.
+    /// Empties the table as a refill by an earlier release candidate does, and looks for
+    /// the loss as a start does.
     async fn loses_the_numbers(&self) {
         self.run("DELETE FROM party.binding_patient_identifier")
             .await;
-        assert_eq!(self.found().await, Vec::new(), "the number finds nobody");
-        self.migrates().await;
+        assert!(self.looks_for_a_loss().await, "the start sees the loss");
     }
 
-    /// Runs the migration that looks for lost numbers.
-    async fn migrates(&self) {
-        let mut conn = ferroehr::db::acquire::acquire(&self.db.pool())
+    /// Whether a start sees that numbers are lost.
+    async fn looks_for_a_loss(&self) -> bool {
+        self.svc
+            .look_for_lost_numbers()
             .await
-            .expect("a connection");
-        let mut tx = sqlx::Connection::begin(&mut *conn)
-            .await
-            .expect("a transaction");
-        for script in [
-            "SET LOCAL search_path = party, ext, public",
-            include_str!("../../migrations/party/0047_patient_identifiers_lost.sql"),
-        ] {
-            sqlx::raw_sql(script)
-                .execute(&mut *tx)
-                .await
-                .expect("the migration runs");
-        }
-        tx.commit().await.expect("the commit");
-    }
-
-    /// Whether the step that writes the numbers back is open.
-    async fn step_is_open(&self) -> bool {
-        sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM party.party_pending_step \
-                             WHERE step = 'patient_identifiers')",
-        )
-        .fetch_one(&self.db.pool())
-        .await
-        .expect("the step reads")
+            .expect("the store reads")
     }
 }
 
@@ -186,6 +166,17 @@ async fn the_refill_command_keeps_the_numbers() {
         .expect("the refill runs");
     store.keeps_the_numbers().await;
     assert_eq!(side_rows(&store.db.pool()).await, store.written);
+}
+
+#[tokio::test]
+async fn the_refill_of_the_table_alone_keeps_the_numbers() {
+    let store = Box::pin(Store::new()).await;
+    store
+        .svc
+        .refill_binding_table()
+        .await
+        .expect("the refill runs");
+    store.keeps_the_numbers().await;
 }
 
 #[tokio::test]
@@ -225,40 +216,164 @@ async fn the_first_start_without_a_grant_stamp_keeps_the_numbers() {
 
 // The store that lost them.
 
-#[tokio::test]
-async fn a_store_that_lost_the_numbers_gets_them_back() {
-    let store = Box::pin(Store::new()).await;
-    store.loses_the_numbers().await;
-    assert!(store.step_is_open().await, "the migration saw the loss");
-    let restored = store
-        .svc
-        .restore_patient_identifiers()
-        .await
-        .expect("the step runs");
-    assert_eq!(restored, 2, "both patients");
-    store.keeps_the_numbers().await;
-    assert!(!store.step_is_open().await, "the step is done");
+/// A look-up by patient A's number, which the store cannot answer.
+async fn unsure(svc: &FerroEhrService) {
+    let found = svc
+        .patient_ehrs(&SubjectRef::person("NAT-A", NATIONAL))
+        .await;
+    assert!(
+        matches!(found, Err(IndexError::NumberUnsure)),
+        "an error, and never nobody: {found:?}"
+    );
 }
 
 #[tokio::test]
-async fn without_a_patient_template_the_lost_numbers_wait() {
+async fn a_store_that_lost_the_numbers_answers_no_look_up_until_the_refill() {
+    let store = Box::pin(Store::new()).await;
+    store.loses_the_numbers().await;
+    unsure(&store.svc).await;
+    let subject = store
+        .svc
+        .ehr_ids_for_person(&store.pseudonym, CLINICAL)
+        .await
+        .expect("the subject resolves");
+    assert_eq!(subject, [store.ehr], "a record subject finds the record");
+
+    store
+        .svc
+        .refill_binding(Duration::ZERO)
+        .await
+        .expect("the refill runs");
+    assert!(!store.looks_for_a_loss().await, "the next start");
+    store.keeps_the_numbers().await;
+}
+
+/// A commit after the loss writes the rows of one `PERSON`, so the table is not empty and
+/// the rest is still missing.
+#[tokio::test]
+async fn a_loss_is_seen_beside_the_rows_of_a_later_commit() {
+    let store = Box::pin(Store::new()).await;
+    store
+        .run(
+            "DELETE FROM party.binding_patient_identifier b \
+              USING party.binding_patient_identifier n \
+              WHERE n.holder_id = b.holder_id AND n.value = 'NAT-A'",
+        )
+        .await;
+    assert!(store.looks_for_a_loss().await);
+    unsure(&store.svc).await;
+}
+
+#[tokio::test]
+async fn a_store_that_holds_every_number_lost_none() {
+    let store = Box::pin(Store::new()).await;
+    let without = patient("C", &[], &[identifier(CLINICAL, "no-number", "PI")]);
+    create(&store.svc, PartyKind::Person, &without)
+        .await
+        .expect("a patient without a number commits");
+    assert!(!store.looks_for_a_loss().await);
+    assert_eq!(store.found().await, [store.ehr]);
+}
+
+#[tokio::test]
+async fn without_a_patient_template_no_number_is_missed() {
     let mut store = Box::pin(Store::new()).await;
     store.loses_the_numbers().await;
     store.svc = store.svc.with_binding_mapping(BindingMapping::default());
-    let restored = store
-        .svc
-        .restore_patient_identifiers()
-        .await
-        .expect("the step is looked at");
-    assert_eq!(restored, 0, "no template says where a number is");
-    assert!(store.step_is_open().await, "a later start with one goes on");
+    assert!(!store.looks_for_a_loss().await);
 }
 
+/// A deleted, an inactive and a second `PERSON` with a number of another one have the rows
+/// their commits wrote, and their numbers find what they found before.
 #[tokio::test]
-async fn a_store_that_holds_every_number_opens_no_step() {
+async fn a_refill_writes_for_every_state_what_its_commit_wrote() {
     let store = Box::pin(Store::new()).await;
-    store.migrates().await;
-    assert!(!store.step_is_open().await);
+    let numbered = |name: &str, number: &str| {
+        let pseudonym = Uuid::now_v7().to_string();
+        patient(
+            name,
+            &[identifier(NATIONAL, number, "NI")],
+            &[identifier(CLINICAL, &pseudonym, "PI")],
+        )
+    };
+    let commits = async |name: &str, number: &str| {
+        create(&store.svc, PartyKind::Person, &numbered(name, number))
+            .await
+            .expect("the PERSON commits")
+    };
+    let (_, uid) = commits("C", "NAT-DELETED").await;
+    delete(&store.svc, PartyKind::Person, &uid).await;
+    for (name, number, first, state) in [
+        ("D", "NAT-INACTIVE", "532", "800"),
+        ("E", "NAT-ABANDONED", "553", "801"),
+    ] {
+        let mut write = WriteRequest::new(crate::typed_body::typed(&numbered(name, number)));
+        write.lifecycle_state = Some(first.to_owned());
+        let created = as_admin(Box::pin(store.svc.party_create(PartyKind::Person, write)))
+            .await
+            .expect("the PERSON commits");
+        let uid = created.meta.as_ref().expect("a version").uid.clone();
+        let mut write = WriteRequest::new(crate::typed_body::typed(&numbered(name, number)));
+        write.lifecycle_state = Some(state.to_owned());
+        write.preceding = Some(uid.parse().expect("an OBJECT_VERSION_ID"));
+        let vo = uid.split("::").next().expect("the container").to_owned();
+        as_admin(Box::pin(store.svc.party_update(
+            PartyKind::Person,
+            object(vo),
+            if_match(&uid),
+            write,
+        )))
+        .await
+        .expect("the PERSON leaves");
+    }
+    commits("F", "NAT-TWICE").await;
+    commits("G", "NAT-TWICE").await;
+    let written = side_rows(&store.db.pool()).await;
+
+    store.loses_the_numbers().await;
+    store
+        .svc
+        .refill_binding(Duration::ZERO)
+        .await
+        .expect("the refill runs");
+    assert!(!store.looks_for_a_loss().await);
+    assert_eq!(
+        numbers(&side_rows(&store.db.pool()).await),
+        numbers(&written)
+    );
+    for number in ["NAT-DELETED", "NAT-INACTIVE", "NAT-ABANDONED", "NAT-TWICE"] {
+        let found = store
+            .svc
+            .patient_ehrs(&SubjectRef::person(number, NATIONAL))
+            .await
+            .expect("the number resolves");
+        assert_eq!(found, Vec::new(), "{number}");
+    }
+    assert_eq!(store.found().await, [store.ehr]);
+}
+
+/// A commit under way ends before the refill reads, so the refill never writes the rows of
+/// an older version over those of a newer one.
+#[tokio::test]
+async fn a_refill_waits_for_a_commit_under_way() {
+    let store = Box::pin(Store::new()).await;
+    let pool = store.db.pool();
+    let mut commit = pool.begin().await.expect("a transaction");
+    sqlx::query("LOCK TABLE party.vo_head IN ROW EXCLUSIVE MODE")
+        .execute(&mut *commit)
+        .await
+        .expect("the lock a commit takes");
+    let refill = store.svc.refill_binding(Duration::ZERO);
+    let held = async {
+        assert!(
+            crate::erasure_beside_commit::wait(&pool, 1).await,
+            "it waits"
+        );
+        commit.commit().await.expect("the commit ends");
+    };
+    let (refilled, ()) = tokio::join!(refill, held);
+    refilled.expect("the refill runs");
+    store.keeps_the_numbers().await;
 }
 
 #[tokio::test]
@@ -280,6 +395,8 @@ async fn the_statement_of_the_upgrade_page_shows_the_loss() {
             .expect("the statement runs")
     };
     assert_eq!(counted().await, (2, 2));
-    store.loses_the_numbers().await;
+    store
+        .run("DELETE FROM party.binding_patient_identifier")
+        .await;
     assert_eq!(counted().await, (2, 0));
 }
