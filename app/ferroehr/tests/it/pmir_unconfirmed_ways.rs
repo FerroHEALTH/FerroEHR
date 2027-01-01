@@ -326,43 +326,43 @@ async fn merged_beside(pool: &PgPool, other: Uuid) -> Uuid {
     .expect("one more merge stands")
 }
 
-/// Ben into Eva was approved. The message of the approval works in Dan into Fay as well, which
-/// the administrator never saw.
+/// Ben into Eva was approved. By the time it is worked in the Registry has merged Eva into Fay
+/// as well, which the message takes along and the administrator never saw.
 #[tokio::test]
 async fn an_approval_confirms_the_merge_that_was_looked_at_and_no_other() {
     let db = testkit::db().await.expect("testkit database");
     let svc = consumer(&db).await;
-    let pair = Pair::known(&db, &svc, (Held::SignIn, Held::Nothing)).await;
-    let other = dan_into_fay(&svc).await;
+    let pair = Pair::known(&db, &svc, (Held::Nothing, Held::SignIn)).await;
+    let fay = Patient::registered(&svc).await;
+    let known = [states(&fay.pix, &["NAT-FAY"], &[&fay.pseudonym])];
+    worked_in(&svc, "fay", &known).await;
     worked_in(&svc, "merge", &pair.merge(&["NAT-EVA", "NAT-BEN"])).await;
     let one = crate::pmir_approval_shown::shown(&svc).await;
     crate::pmir_approval_shown::approve(&svc, &one)
         .await
         .expect("approved");
-    receive(&svc, "other", &other).await;
+    crate::pmir_registry::decided(&[
+        crate::pmir_apart::merges(&pair.eva.pix, &fay.pix),
+        states(
+            &fay.pix,
+            &["NAT-FAY", "NAT-EVA", "NAT-BEN"],
+            &[&fay.pseudonym, &pair.eva.pseudonym, &pair.ben.pseudonym],
+        ),
+    ]);
+
+    let applied = apply(&svc).await;
+
     let pool = db.pool();
-    let moved = sqlx::query(
-        "UPDATE party.pmir_message a SET events = a.events || o.events, \
-                identities = a.identities || o.identities \
-           FROM party.pmir_message o WHERE a.origin = 'approval' AND o.message_id = 'other'",
-    )
-    .execute(&pool)
-    .await
-    .expect("the approval works in both");
-    assert_eq!(moved.rows_affected(), 1);
-    sqlx::query("DELETE FROM party.pmir_message WHERE message_id = 'other'")
-        .execute(&pool)
-        .await
-        .expect("and nothing else does");
-
-    apply(&svc).await;
-
-    let dan = merged_beside(&pool, pair.ben_person).await;
+    assert_eq!(standing(&db).await.len(), 2, "both are made: {applied:?}");
     assert_eq!(
         confirmed(&pool, pair.ben_person).await,
         Some(operator().subject)
     );
-    assert_eq!(confirmed(&pool, dan).await, None, "nobody looked at it");
+    assert_eq!(
+        confirmed(&pool, pair.eva_person).await,
+        None,
+        "nobody looked at it"
+    );
 }
 
 /// The store of an earlier candidate: a merge that was approved, one nobody was asked about,
