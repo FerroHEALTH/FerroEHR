@@ -8,7 +8,6 @@
 
 use std::cell::Cell;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
 
 use ferroehr::db::acquire::acquire;
 use ferroehr::ids::EhrId;
@@ -20,6 +19,7 @@ use ferroehr::service::ehr_index::IndexError;
 use ferroehr::service::ehr_index::types::SubjectRef;
 use ferroehr::telemetry::metrics::PMIR_NUMBERS_TO_ASK;
 use ferroehr::versioning::committer::with_committer;
+use ferrohealth_config::units::Duration;
 use ferrohealth_health::document::State;
 use ferrohealth_health::registry::HealthIndicator;
 use ihe_iti::pmir::server::notification::Notice;
@@ -524,7 +524,7 @@ async fn a_number_that_came_off_while_the_registry_was_asked_is_still_kept_for_h
         .with_priority(1)
         .mount(&registry.server)
         .await;
-    let patient = subscription_within(&registry.server, Duration::from_secs(600));
+    let patient = subscription_within(&registry.server, Duration::from_mins(10));
     let asking = Box::pin(held.svc.pmir_ask_left_out_next(&patient));
     let applying = async {
         asked_now.recv().await.expect("the Registry is asked");
