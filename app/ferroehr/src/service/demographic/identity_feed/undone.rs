@@ -27,7 +27,7 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use self::moving::Barrier;
-use self::source::Source;
+use self::source::{Source, Stated};
 use super::body::SubjectRef;
 use super::operator::{REASON_LIMIT, operator};
 use crate::db::acquire::acquire;
@@ -137,6 +137,12 @@ pub struct ReceivedFor {
 pub struct Written {
     /// Its `OBJECT_VERSION_ID`.
     pub version_uid: String,
+    /// The name it has.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// The template it was written with.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub template_id: Option<String>,
     /// When it was committed.
     pub committed_at: jiff::Timestamp,
     /// The `VERSION.lifecycle_state` code.
@@ -747,12 +753,16 @@ pub(in crate::service::demographic::identity_feed) fn documents(
         };
         let (trunk, branch_number, branch_version) = version.tree;
         let tree = TreeId::from_columns(trunk, branch_number, branch_version);
-        let source = match &version.body {
-            Some(body) => Source::read(body.text()?),
-            None => None,
+        let mut stated = match &version.body {
+            Some(body) => Stated::read(body.text()?),
+            None => Stated::default(),
         };
+        let (name, template_id) = (stated.name(), stated.template_id());
+        let source = stated.source();
         let written = Written {
             version_uid: object_version_id(version.vo_id, &version.creating_system_id, tree),
+            name,
+            template_id,
             committed_at: version.committed_at.to_jiff(),
             lifecycle_state: version.lifecycle_state,
             change_type: version.change_type,
