@@ -52,7 +52,7 @@ export const accessLog: typeof en.accessLog = {
     tombstone: 'Vermelding verwijderd',
     person: 'De persoon',
     unbound: 'Login {login}',
-    bound: 'Een gekoppelde partij',
+    unnamed: { hidden: 'Geen naam die u mag lezen', failed: 'De naam kon niet worden gelezen' },
     whole: 'Heel dossier',
     withheld: 'achtergehouden',
     more: { one: 'nog {count}', other: 'nog {count}' },

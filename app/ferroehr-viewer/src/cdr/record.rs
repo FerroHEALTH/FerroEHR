@@ -42,7 +42,8 @@ pub const MOST_RECENT: usize = 4;
 /// The record's latest compositions, newest first.
 pub const RECENT: &str = "SELECT c/uid/value, \
      v/lifecycle_state/defining_code/code_string, \
-     c/name/value, c/composer, c/context/start_time/value \
+     c/name/value, c/composer, c/context/start_time/value, \
+     v/commit_audit/time_committed/value \
      FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c \
      WHERE e/ehr_id/value = $ehr_id \
      ORDER BY c/context/start_time/value DESC LIMIT 4";

@@ -12,6 +12,7 @@ test('the access log of a record and one entry', async ({ page }) => {
     await page.locator('#main').getByRole('link', { name: 'Access log', exact: true }).click();
     await expect(page.getByText('7 of 8 accesses, last 30 days')).toBeVisible();
     await expect(page.getByText('Dr Alex Mock').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('No name you may read').filter({ visible: true }).first()).toBeVisible();
     await capture(page, 'record-access-log');
     const saved = page.waitForEvent('download');
     const asked = page.waitForRequest((request) => request.method() === 'POST');

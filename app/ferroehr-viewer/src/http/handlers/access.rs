@@ -39,7 +39,7 @@ fn forbidden(error: &CdrError) -> bool {
 
 /// The names `read` answered, or none and how the read failed: a party
 /// goes unnamed and the page says why.
-fn named(
+pub(super) fn named(
     read: Result<BTreeMap<String, String>, CdrError>,
 ) -> (BTreeMap<String, String>, Option<Failure>) {
     match Part::of("party names", read, std::convert::identity) {
