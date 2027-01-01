@@ -199,7 +199,13 @@ GET /query/aql?q=SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c&ehr_id=7d4
 ```
 
 The answer carries the same `ferroehr-notices`, with no row too. A query that names its EHR only in
-the AQL text (`EHR e[ehr_id/value=$ehr_id]`), and one over several EHRs, carries none.
+the AQL text (`EHR e[ehr_id/value=$ehr_id]`), one over several EHRs, and one over the access log
+carry none.
+
+**A token whose `composition-` scopes cover only some templates hears it from the query alone**:
+`GET /ehr/{ehr_id}` answers it `403`. The query shows it documents of that record, which can be
+another patient's. A token that may read no template is refused the query as well, and is told
+nothing.
 
 The header is absent when none holds. Whoever may read the answer gets it, and it
 names nobody. An application in a browser on another origin sees it only when `expose_headers` of

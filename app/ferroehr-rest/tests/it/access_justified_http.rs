@@ -601,8 +601,14 @@ async fn who_a_justification_admits_is_told_that_the_record_is_in_doubt() {
             assert_eq!(status, StatusCode::OK, "{stated} at {route}: {body}");
             assert_eq!(notices, told, "{stated} at {route}");
         }
-        let (_, notices, body) = asked(route, None).await;
+        let (status, notices, body) = asked(route, None).await;
         assert_eq!(notices, None, "no justification at {route}: {body}");
+        // A query leaves out what its caller may not read; opening the record is refused.
+        assert_eq!(
+            status == StatusCode::OK,
+            route.starts_with("/query"),
+            "no justification at {route}: {status} {body}"
+        );
     }
 
     let ehr = fx.ehr.parse().expect("the EHR's id");
