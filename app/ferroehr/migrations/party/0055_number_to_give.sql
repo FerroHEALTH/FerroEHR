@@ -16,7 +16,7 @@ ALTER TABLE pmir_number_claim
     -- patient still waits.
     ADD COLUMN asked  integer NOT NULL DEFAULT 0,
     ADD COLUMN ask_at timestamptz NOT NULL DEFAULT now(),
-    ADD COLUMN held   text,
-    ADD CONSTRAINT ck_pmir_number_claim_held
-        CHECK (held IN ('registry-silent', 'patient-unknown', 'read-back-refused'));
-COMMENT ON COLUMN pmir_number_claim.held IS 'Why the patient does not have the number yet although nobody else has it: the Registry did not answer, it stated nothing of the patient or of one they lead to, or what it stated was refused here. NULL before it was asked. Our own design (#8863).';
+    ADD COLUMN reason text,
+    ADD CONSTRAINT ck_pmir_number_claim_reason
+        CHECK (reason IN ('registry-silent', 'patient-unknown', 'read-back-refused'));
+COMMENT ON COLUMN pmir_number_claim.reason IS 'Why the patient does not have the number yet although nobody else has it: the Registry did not answer, it stated nothing of the patient or of one they lead to, or what it stated was refused here. NULL before it was asked. Our own design (#8863).';
