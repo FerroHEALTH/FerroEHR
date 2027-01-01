@@ -138,7 +138,8 @@ async fn a_count_over_several_ehrs_records_the_override_of_each_opted_out_one() 
 }
 
 /// The answer of the access service's emergency query `aql`, its headers by name and its body,
-/// without the moment either was made.
+/// without the moment it was made. That moment is written with as many digits as it needs, so
+/// the length of the body goes with it.
 async fn told(app: &Router, aql: &str) -> (Vec<(String, String)>, Value) {
     let request = common::req("POST", format!("{BASE}/query/aql"))
         .auth(basic("service"))
@@ -155,7 +156,9 @@ async fn told(app: &Router, aql: &str) -> (Vec<(String, String)>, Value) {
     let mut named: Vec<(String, String)> = headers
         .iter()
         .map(|(name, value)| (name.to_string(), format!("{value:?}")))
-        .filter(|(name, _)| !["date", "x-request-id", "traceparent"].contains(&name.as_str()))
+        .filter(|(name, _)| {
+            !["content-length", "date", "x-request-id", "traceparent"].contains(&name.as_str())
+        })
         .collect();
     named.sort();
     (named, body)
