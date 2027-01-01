@@ -275,6 +275,11 @@ How to move a running deployment to a new release, and how long a release is sup
   **The way back to v6.0.0-rc21** is the backup from before the upgrade together with that copy
   of the journal: neither works with the other's newer half. Keep the newer journal, since it alone says what
   was withdrawn after the upgrade: do each of these acts again by hand before you let people in.
+- **The same holds for the way back to v6.0.0-rc23 or earlier, once a document was moved out of a
+  record.** The journal then names that document, in a line those releases cannot read: they say
+  that it is damaged and do not start (read in the code, not tried). So stop every one of their
+  servers before the upgrade and copy the journal directory with the backup. Go back with those
+  two together, and never run `recovery accept-gap` because of such a line: it would give up a good journal.
 - **The upgrade itself erases content, and only the backup brings it back.** Where a document was
   moved twice after undone merges and the last record was erased, v6.0.0-rc21 left its content in the
   first one. The migration empties it there, also under a restriction of processing. When you offload

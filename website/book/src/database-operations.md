@@ -955,7 +955,8 @@ has one under a digest of the Registry's id, which is not the id itself. Of the 
   the objection to research, the two flags of
   the `EHR_STATUS`, the access settings, and the subject only once somebody changed it,
   and each document that was moved out of it, with the EHR it went to and the version it is there,
-  until that EHR is erased. Older lines keep both until `keep_days`;
+  until that EHR is erased. A new line removes the sealed content of the one it replaces, so after
+  that only copies of the journal directory hold both: keep none longer than `keep_days`;
 - **a person:** the lifecycle state, the template, the identifiers that bind a login, a client,
   a patient or a record, the ids of their roles, and the relationships that carry an access.
   No name, no birth date, no address and no other number;
@@ -1204,7 +1205,8 @@ restores a backup for these, which follow from reading the code. Do this for eac
 
 | What the server or the command says | What you do |
 |---|---|
-| The journal ends before the line this database names, or a line is damaged | Put the newest whole copy of the directory it names back. Without one, move that directory away, keep it, and run `ferroehr recovery accept-gap --apply --operator NAME`. The new journal begins with what the database still names. When the database was restored as well, nothing holds what was withdrawn since the backup: ask the audit repository, as below |
+| The journal ends before the line this database names, or a line is damaged | After you went back to an older release, see the next row first. Put the newest whole copy of the directory it names back. Without one, move that directory away, keep it, and run `ferroehr recovery accept-gap --apply --operator NAME`. The new journal begins with what the database still names. When the database was restored as well, nothing holds what was withdrawn since the backup: ask the audit repository, as below |
+| An older release says that a line is damaged, after a newer one wrote to the journal | The line is whole: an older release cannot read the lines of a newer one. Never run `recovery accept-gap` for this, which gives up a good journal. Start the newer release again, or go back with the backup and the copy of the journal from before the upgrade, [both together](upgrades.md) |
 | The plan has `silent_until`, and `--apply` asks for `--accept-gap` | The backup is older than the journal. Look in the audit repository for what was withdrawn between `silent_from` and `silent_until`, as below, and add `--accept-gap` to the command with `--apply` |
 | No journal is kept for this database, which holds records | After a restore, ask the audit repository first. Then run `ferroehr recovery accept-gap --apply --operator NAME`, in an empty directory |
 | This database keeps a journal and there is no `[recovery]` table | Put the table back, with the journal and the key it had. After a restore on a new machine this is the first thing to look for |
