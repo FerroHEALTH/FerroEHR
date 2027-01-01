@@ -29,7 +29,7 @@ use super::holders::Holders;
 use super::owner::{self, Announced};
 use super::plan::{self, Identity};
 use super::read_back::RECEIPT_LOCK;
-use super::{ChangeKind, FeedEvent, FeedSender, Identifier, question, waiting};
+use super::{ChangeKind, FeedEvent, FeedSender, Identifier, left_out, question, waiting};
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
 use crate::storage::error::StorageError;
@@ -407,6 +407,7 @@ impl FerroEhrService {
             .await
             .map_err(StorageError::from)?;
         }
+        left_out::put_in_question(tx, events).await?;
         let holders = splits.iter().map(|split| split.holder).collect();
         crate::party_binding::grants::caller::store::finish(tx, holders).await?;
         Ok(())

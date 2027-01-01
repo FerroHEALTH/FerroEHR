@@ -75,11 +75,8 @@ impl Work<'_> {
                 self.unmerge(tx, &event.id).await?;
             }
             // NOTE: our own design (#8867), a merge that waits moved nothing, so its undoing takes it
-            // off the list and no more.
-            let survivor = waiting::survivor_of(tx, &event.id).await?;
-            let elsewhere =
-                event.kind == ChangeKind::Merge && event.replaced_by.as_ref() != survivor.as_ref();
-            if survivor.is_some() && (undoes || elsewhere || event.kind == ChangeKind::Delete) {
+            // off the list and no more. One into another survivor takes its place (Self::merge).
+            if undoes || event.kind == ChangeKind::Delete {
                 waiting::end_merge(tx, &event.id).await?;
             }
         }

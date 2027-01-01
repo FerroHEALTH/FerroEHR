@@ -24,6 +24,7 @@ use uuid::Uuid;
 
 use super::super::body::{self, SubjectRef, named};
 use super::super::demographics::Demographics;
+use super::super::left_out;
 use super::super::number::Claim;
 use super::super::owner::{self, Announced};
 use super::super::plan::{self, Row};
@@ -386,7 +387,10 @@ impl Work<'_> {
             // NOTE: our own design (#8867), a merge that waits stays as it is when its survivor
             // is merged on and the Registry states it once more.
             if waiting::is_restated(tx, event).await? {
-                return Ok(());
+                return match known.and_then(|known| known.person) {
+                    Some(waits) => self.come_back(tx, (waits, event)).await,
+                    None => Ok(()),
+                };
             }
             return Err(ApplyError::Refused(Refusal::Survivor));
         }
@@ -420,8 +424,8 @@ impl Work<'_> {
                     .await?
             }
         };
-        // NOTE: PMIR 1.6.0 §2:3.93.4.1.2.4, the deprecated Patient may carry none of its former
-        // identifiers; the survivor's announcement does, on a PERSON other than the survivor's.
+        // NOTE: PMIR 1.6.0 §2:3.93.4.1.2.4 says nothing of the identifiers of either Patient, so one
+        // without its former ones is known by the survivor's, on a PERSON other than theirs.
         let merged = match (identified, survivor_person) {
             (None, Some(person)) => {
                 let merged = Announced {
@@ -438,9 +442,10 @@ impl Work<'_> {
         {
             let pair = [(event.id.as_str(), from), (survivor.as_str(), to)];
             if self.merge_waits(tx, pair).await? {
-                return Ok(());
+                return self.come_back(tx, (from, event)).await;
             }
             let Some(moved) = self.bring(tx, from, to).await? else {
+                waiting::end_merge(tx, &event.id).await?;
                 return Ok(());
             };
             subjects = moved;
@@ -449,6 +454,21 @@ impl Work<'_> {
         let own = self.own_subjects(survivor_person, &subjects).await?;
         Self::bind(tx, &survivor, survivor_person, None).await?;
         Self::bind(tx, &event.id, merged, Some(&survivor)).await?;
+        let pair = [
+            (event.id.as_str(), merged),
+            (survivor.as_str(), survivor_person),
+        ];
+        self.keep_made(tx, pair, (&subjects, own)).await
+    }
+
+    /// Records the merge of the first of `pair` into the second, each with their `PERSON`: the
+    /// record subjects it moved, and those the survivor declared of its own.
+    async fn keep_made(
+        &self,
+        tx: &mut PgConnection,
+        [(merged_pix, merged), (survivor_pix, survivor)]: [(&str, Option<Uuid>); 2],
+        (moved, own): (&[SubjectRef], Option<Vec<SubjectRef>>),
+    ) -> Result<(), ApplyError> {
         sqlx::query(
             "INSERT INTO pmir_merge (id, message_id, merged_pix, survivor_pix, merged_person, \
              survivor_person, subjects, survivor_subjects, stood_from) \
@@ -459,11 +479,11 @@ impl Work<'_> {
         )
         .bind(Uuid::now_v7())
         .bind(&self.message.message_id)
-        .bind(&event.id)
-        .bind(&survivor)
+        .bind(merged_pix)
+        .bind(survivor_pix)
         .bind(merged)
-        .bind(survivor_person)
-        .bind(sqlx::types::Json(&subjects))
+        .bind(survivor)
+        .bind(sqlx::types::Json(moved))
         .bind(own.map(sqlx::types::Json))
         // NOTE: our own design (#8332), a merge read back stood since some moment after the last
         // check that found the feed whole; the Registry does not say when.
@@ -597,6 +617,9 @@ impl Work<'_> {
         event: &FeedEvent,
     ) -> Result<(), ApplyError> {
         self.merges_into(tx, event).await?;
+        for (waits, row) in left_out::take_withdrawn(tx, event).await? {
+            self.remove(waits, row).await?;
+        }
         let known = plan::identity(tx, &event.id).await?;
         let bound = known.as_ref().is_some_and(|known| known.person.is_some());
         let event = &self.settled(event);

@@ -975,7 +975,8 @@ typing error at one source. FerroEHR then applies the message without that numbe
   the answer the number opens that record without the notice. No message waits for the
   asking. After three patients in a row without an answer the Registry is left alone for a
   minute. One patient it has no answer for is asked about again in the next round. The
-  `pmir_numbers_to_ask` gauge counts the patients still to ask about, and
+  `pmir_numbers_to_ask` gauge counts the patients still to ask about, one whose number the
+  index left out while a merge waits among them, and
   `pmir_numbers_to_ask_age_seconds` says for how long the first one waits. Both are written
   every minute while the asking goes on. The count falls as the Registry answers, and one that
   stays the same means that it does not. The age says less after an upgrade, since everybody
@@ -1117,6 +1118,33 @@ moment the merge is made is not compared: it counts as one written just after it
 
 When the Registry undoes a merge that waits, it leaves the list. When it undoes an approved one,
 each record goes back to its patient without an administrator.
+
+**A number the Registry states the survivor without.** PMIR does not say whether the survivor of a
+merge is stated with the numbers of the merged patient. A Registry may leave them out at the
+merge, and it may withdraw one later: the message reads the same. So
+while the merge waits, FerroEHR closes each such number and asks the Registry who has it (ITI-78):
+
+| The Registry names | The number of the patient who waits |
+|---|---|
+| the patient or the survivor | finds their record again |
+| nobody, or a third patient | comes off their `PERSON`, without an administrator |
+| nobody, while it still states the number for the patient or the survivor, or does not know its domain | stays closed, and FerroEHR asks again |
+| no answer | stays closed; FerroEHR asks again after a minute, then each time twice as long, up to an hour, and at once when the Registry answers the check of the subscription or a question about another number |
+
+When the Registry states a number that came off again before the merge is decided, for either of the
+two, it goes back to the patient who waits. It never goes to the survivor, whose record it would open.
+
+When the search of the Registry never names a merged patient, and the Registry states the number for that
+patient alone, the number can stay closed until the merge is decided. Only the look-up by that number is
+closed: the record opens by everything else, and the health page and the list tell of it.
+
+A closed number answers that the store cannot say now whose it is, never that it is nobody's.
+`number_unsure_since` in the list says since when, and the health page reads `DEGRADED` under
+`patient_numbers` until the answer. When that is long ago, check that the Registry answers a search
+by identifier. Nothing else changes: the record stays the
+patient's and opens by its pseudonym, for their sign-in and for their care, the merge goes on
+waiting and both records go on saying `record-in-doubt`. The `digest` is another one once a
+number went, so an approval of the list as it was moves nothing.
 
 When the patient somebody waits for is merged into a third one meanwhile, the numbers of the one
 who waits stay where they were, and `approve` refuses and names the third one. Have the Registry

@@ -2584,7 +2584,11 @@ the same rows in its own transaction, while commits wait. A start that finds a `
 number and no row answers every look-up by number with an error and applies no message of the
 feed (`patient_numbers`). A refill that writes back a number the store lost, and not one a changed patient
 mapping adds (`binding_patient_mapping`), closes every `PERSON` with one in a store the feed has written to
-(`pmir_closed_number`), and `identity_feed::closed` opens it once the Registry gives its numbers to nobody else (#8881). Then the `PERSON`'s references
+(`pmir_closed_number`), and `identity_feed::closed` opens it once the Registry gives its numbers to nobody else (#8881).
+A number of a patient whose merge waits that the Registry states the survivor without finds
+nobody either (`pmir_left_out_number`), until `identity_feed::left_out` has asked whose it is
+(#8878): one the merge left out stays, and one that is nobody's or a third patient's comes off
+the `PERSON`. Stated again before the merge is decided, it goes back there and never to the survivor. Then the `PERSON`'s references
 name its EHRs. Under `local` the identifier also names the EHR whose
 `EHR_STATUS` carries it. An identifier no `PERSON`, or more than one,
 carries finds nothing, and the request is refused with `trc-patient-mismatch`. So does one

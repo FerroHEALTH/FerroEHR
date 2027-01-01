@@ -23,6 +23,7 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::apply::{APPLY_LOCK, IDLE};
+use super::holders::Holding;
 use super::operator::{OBJECT_CLOSED, REASON_LIMIT, operator};
 use super::plan;
 use super::read_back::ReadBackError;
@@ -46,6 +47,23 @@ const AT_ONCE: i64 = 8;
 /// What an operator has to have checked before they open a `PERSON` by hand.
 const TO_CHECK: &str = "the Registry must give each number in this PERSON to this patient and to \
      nobody else: compare them there, and take out of the PERSON each number it does not";
+
+/// What they have to do instead while a merge of the patient waits.
+const TO_DECIDE: &str = "a merge of this patient waits for an administrator, and until then the \
+     Registry can name the other patient of it for a number that is theirs: take no number out of \
+     the PERSON for that, and decide the merge first, which `ferroehr pmir list` shows";
+
+/// What an operator has to do before they open the closed `PERSON` `person` by hand, read on
+/// `conn`.
+async fn to_check(conn: &mut PgConnection, person: Uuid) -> Result<&'static str, StorageError> {
+    let waits: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM pmir_waiting WHERE person_id = $1 AND survivor_pix IS NOT NULL)",
+    )
+    .bind(person)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(if waits { TO_DECIDE } else { TO_CHECK })
+}
 
 /// What the Registry says of the numbers of a closed `PERSON`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, sqlx::Type)]
@@ -206,7 +224,7 @@ impl FerroEhrService {
     ) -> Result<Judged, ReadBackError> {
         let mut found = BTreeSet::new();
         for row in &seen.rows {
-            let Some(patients) = self.patients_with(registry, row).await? else {
+            let Some(Holding { patients, .. }) = self.patients_with(registry, row).await? else {
                 return Ok(Judged::Said(RegistryAnswer::NoAnswer));
             };
             if seen.patients.is_empty() {
@@ -264,7 +282,6 @@ impl FerroEhrService {
         .fetch_all(&mut *conn)
         .await
         .map_err(StorageError::from)?;
-        drop(conn);
         let mut stay_closed = Vec::with_capacity(rows.len());
         for (person, patients, since, asked_at, answer) in rows {
             self.record_party_access(
@@ -279,7 +296,7 @@ impl FerroEhrService {
                 since: since.to_jiff(),
                 asked_at: asked_at.to_jiff(),
                 answer,
-                to_check: TO_CHECK,
+                to_check: to_check(&mut conn, person).await?,
             });
         }
         Ok(Closed {
@@ -342,6 +359,7 @@ impl FerroEhrService {
             .await
             .map_err(StorageError::from)?;
         let before = last_answer(&mut tx, person).await?;
+        let to_check = to_check(&mut tx, person).await?;
         let mut answer = before;
         if let Some((seen, judged)) = asked {
             if held_by(&mut tx, person).await? != seen {
@@ -363,7 +381,7 @@ impl FerroEhrService {
                 self.commit_act_recorded(tx, Vec::new()).await?;
                 return Err(ServiceError::conflict(format!(
                     "the Registry was asked about the PERSON {person} just now and does not give \
-                     it each number: {TO_CHECK}. Then run it again, which opens them"
+                     it each number: {to_check}. Then run it again, which opens them"
                 )));
             }
         }
@@ -392,7 +410,7 @@ impl FerroEhrService {
         Ok(Opened {
             person,
             answer,
-            to_check: (answer != Some(RegistryAnswer::ThePatient)).then_some(TO_CHECK),
+            to_check: (answer != Some(RegistryAnswer::ThePatient)).then_some(to_check),
         })
     }
 

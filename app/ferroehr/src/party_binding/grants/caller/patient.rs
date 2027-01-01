@@ -41,7 +41,11 @@ macro_rules! carried_rows {
 const CARRYING: &str = concat!(
     "SELECT DISTINCT c.holder_id, \
        EXISTS (SELECT 1 FROM pmir_closed_number n WHERE n.person_id = c.holder_id \
-               AND n.opened_at IS NULL) FROM (",
+               AND n.opened_at IS NULL) \
+       OR EXISTS (SELECT 1 FROM pmir_left_out_number l \
+               JOIN pmir_waiting w ON w.id = l.waiting_id \
+               WHERE w.person_id = c.holder_id AND l.issuer = c.issuer AND l.value = c.value) \
+     FROM (",
     carried_rows!(),
     ") c WHERE NOT EXISTS (SELECT 1 FROM pmir_suppression s WHERE s.kind = 'identifier' \
        AND s.holder_id = c.holder_id AND s.namespace = c.issuer AND s.value = c.value) \

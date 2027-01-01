@@ -13,7 +13,7 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::body::{SubjectRef, named};
-use super::{ChangeKind, FeedEvent};
+use super::{ChangeKind, FeedEvent, left_out};
 use crate::storage::access_projection::EhrSubject;
 use crate::storage::error::StorageError;
 
@@ -186,21 +186,38 @@ pub(super) async fn keep_merge(
 ) -> Result<(), StorageError> {
     sqlx::query(
         "DELETE FROM pmir_waiting WHERE pix_id = $1 AND survivor_pix IS NOT NULL \
-           AND (person_id, survivor_pix, survivor_person) IS DISTINCT FROM ($2, $3, $4)",
+           AND person_id <> $2",
     )
     .bind(merged.0)
     .bind(merged.1)
-    .bind(survivor.0)
-    .bind(survivor.1)
     .execute(&mut *conn)
     .await?;
+    let id = Uuid::now_v7();
+    // The numbers left out (#8878) stay those of this patient, whoever they are merged into.
+    let other = sqlx::query(
+        "UPDATE pmir_waiting SET id = $1, survivor_pix = $3, survivor_person = $4, \
+                message_id = $5, since = now(), seal = gen_random_uuid() \
+          WHERE pix_id = $2 AND survivor_pix IS NOT NULL \
+            AND (survivor_pix, survivor_person) IS DISTINCT FROM ($3, $4)",
+    )
+    .bind(id)
+    .bind(merged.0)
+    .bind(survivor.0)
+    .bind(survivor.1)
+    .bind(message_id)
+    .execute(&mut *conn)
+    .await?
+    .rows_affected();
+    if other > 0 {
+        return left_out::ask_anew(conn, id).await;
+    }
     sqlx::query(
         "INSERT INTO pmir_waiting \
            (id, pix_id, person_id, survivor_pix, survivor_person, message_id) \
          VALUES ($1, $2, $3, $4, $5, $6) \
          ON CONFLICT (pix_id) WHERE survivor_pix IS NOT NULL DO NOTHING",
     )
-    .bind(Uuid::now_v7())
+    .bind(id)
     .bind(merged.0)
     .bind(merged.1)
     .bind(survivor.0)
@@ -268,19 +285,22 @@ pub(super) async fn keep_pseudonyms(
     Ok(())
 }
 
-/// The `PERSON`s of the patients who wait to be merged into the patient `pix`, also when the
-/// one they wait for is merged on into that one or waits for them.
+/// The merges into the patient `pix` that wait, each by its id and the `PERSON` of its merged
+/// patient, also when the one they wait for is merged on into that one or waits for them.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
-async fn waiting_into(conn: &mut PgConnection, pix: &str) -> Result<Vec<Uuid>, StorageError> {
-    Ok(sqlx::query_scalar(
+pub(super) async fn waiting_into(
+    conn: &mut PgConnection,
+    pix: &str,
+) -> Result<Vec<(Uuid, Uuid)>, StorageError> {
+    Ok(sqlx::query_as(
         "WITH RECURSIVE step (pix_id, next) AS ( \
            SELECT pix_id, merged_into FROM pmir_identity WHERE merged_into IS NOT NULL \
            UNION ALL SELECT pix_id, survivor_pix FROM pmir_waiting WHERE survivor_pix IS NOT NULL), \
          line (pix_id) AS (SELECT $1::text \
            UNION SELECT s.pix_id FROM line l JOIN step s ON s.next = l.pix_id) \
-         SELECT p.person_id FROM pmir_waiting p JOIN line l ON l.pix_id = p.survivor_pix",
+         SELECT p.id, p.person_id FROM pmir_waiting p JOIN line l ON l.pix_id = p.survivor_pix",
     )
     .bind(pix)
     .fetch_all(&mut *conn)
@@ -300,7 +320,8 @@ pub(super) async fn without_waiting(
     if is_restated(conn, stated).await? {
         return Ok(None);
     }
-    let persons = waiting_into(conn, &stated.id).await?;
+    let merges = waiting_into(conn, &stated.id).await?;
+    let persons: Vec<Uuid> = merges.into_iter().map(|(_, person)| person).collect();
     let numbers: Vec<SubjectRef> = sqlx::query_as(
         "SELECT issuer, value FROM binding_patient_identifier \
          WHERE holder_id = ANY($1) AND sign_in IS NOT TRUE",
