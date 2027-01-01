@@ -71,7 +71,7 @@ const TIED: &str = "WITH RECURSIVE line (pix_id, merged_into) AS ( \
 /// Whether the `PERSON` `$1` carries an identifier that no message refused or
 /// discarded for `$2` keeps split.
 const OPEN: &str = "SELECT EXISTS (SELECT 1 FROM binding_patient_identifier b \
-     WHERE b.holder_id = $1 AND NOT EXISTS (SELECT 1 FROM pmir_suppression s \
+     WHERE b.holder_id = $1 AND b.sign_in IS NOT TRUE AND NOT EXISTS (SELECT 1 FROM pmir_suppression s \
        JOIN pmir_message m ON m.message_id = s.message_id \
        WHERE s.holder_id = b.holder_id AND s.kind = 'identifier' \
          AND s.namespace = b.issuer AND s.value = b.value \

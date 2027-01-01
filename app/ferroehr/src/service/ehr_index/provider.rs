@@ -20,6 +20,7 @@ use std::sync::Arc;
 
 use crate::ids::EhrId;
 use crate::service::FerroEhrService;
+use crate::service::demographic::identity_feed::number;
 use crate::service::ehr_index::IndexError;
 use crate::service::ehr_index::config::{PixmConfig, SubjectIndex};
 use crate::service::ehr_index::ihe::{IdentitySourceError, IheIdentitySource};
@@ -111,6 +112,15 @@ impl EhrIndexProvider {
             Self::Ihe(_) => "ihe",
         }
     }
+}
+
+/// What a patient's number finds for a caller who has nothing else to know them by.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StatedPatient {
+    /// Their EHRs, none for a number that names no patient here.
+    Ehrs(Vec<EhrId>),
+    /// No EHR: the Patient Identity Registry states the number for more than one patient.
+    NumberOfMoreThanOne,
 }
 
 impl FerroEhrService {
@@ -209,6 +219,30 @@ impl FerroEhrService {
             }
         }
         Ok(found)
+    }
+
+    /// The patient a caller names who has their number and nothing else: the contact
+    /// point's treatment relationship confirmation and the context a credential attests.
+    ///
+    /// Such a caller cannot check whose record they get, so a number the Patient Identity
+    /// Registry states for more than one patient finds no EHR until it is one patient's
+    /// again. No specification governs it: our own design (#8857).
+    ///
+    /// # Errors
+    /// As [`Self::patient_ehrs`].
+    pub async fn stated_patient(&self, patient: &SubjectRef) -> Result<StatedPatient, IndexError> {
+        let shared = {
+            let mut conn = crate::db::acquire::acquire(&self.demographic_pool)
+                .await
+                .map_err(crate::error::ServiceError::from)?;
+            number::is_of_more_than_one(&mut conn, &patient.namespace, &patient.id)
+                .await
+                .map_err(crate::error::ServiceError::from)?
+        };
+        if shared {
+            return Ok(StatedPatient::NumberOfMoreThanOne);
+        }
+        Ok(StatedPatient::Ehrs(self.patient_ehrs(patient).await?))
     }
 
     /// The EHRs of the patient a treatment relationship confirmation names by

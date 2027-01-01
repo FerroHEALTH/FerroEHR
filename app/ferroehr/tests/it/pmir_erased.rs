@@ -18,8 +18,11 @@ use crate::ehr_index_ihe::CLINICAL;
 use crate::fixtures::object;
 use crate::patient_index::{NATIONAL, identifier, patient};
 use crate::pmir_no_holder::{announced, applied, receive_merge, receive_revert};
+use crate::pmir_one_number::{both, given};
 use crate::pmir_person::{Patient, declared, states, versions};
-use crate::pmir_refusals::{apply, consumer, merged, national, receive, refused, trc};
+use crate::pmir_refusals::{
+    apply, consumer, fhir_patient, merged, national, receive, refused, trc,
+};
 use crate::policy_fixtures::create;
 
 /// Erases the one PERSON the store holds.
@@ -79,14 +82,18 @@ async fn a_refused_message_says_nothing_of_an_erased_person() {
     let db = testkit::db().await.expect("testkit database");
     let svc = consumer(&db, true).await;
     let [a, b] = announced(&svc).await;
-    let taken = [Notice::Updated(Box::new(national(
+    let taken = [Notice::Updated(Box::new(fhir_patient(
         &a.pix,
-        &["NAT-A", "NAT-B"],
+        &[
+            (NATIONAL, "NAT-A"),
+            (NATIONAL, "NAT-B"),
+            ("urn:oid:2.999.8857", "OTHER-1"),
+        ],
     )))];
     receive(&svc, "taken", &taken).await;
     assert_eq!(
         apply(&svc).await,
-        Some(refused("taken", Refusal::Contested))
+        Some(refused("taken", Refusal::UnknownDomainType))
     );
     svc.physical_party_delete(object(&a.uid))
         .await
@@ -172,8 +179,8 @@ async fn retried(svc: &FerroEhrService, id: &str) {
     applied(svc).await;
 }
 
-/// A refused message disputes an identifier of the erased person: the patient it is about
-/// is another, who gets their PERSON.
+/// A message disputes an identifier of the erased person: the patient it is about is
+/// another, who gets their PERSON, and the number once the erased one has it no more.
 #[tokio::test]
 async fn a_patient_who_disputes_an_identifier_with_the_erased_gets_their_person() {
     let db = testkit::db().await.expect("testkit database");
@@ -187,13 +194,29 @@ async fn a_patient_who_disputes_an_identifier_with_the_erased_gets_their_person(
     applied(&svc).await;
     let disputed = [states(&other.pix, &["NAT-A"], &[&other.pseudonym])];
     receive(&svc, "disputed", &disputed).await;
-    let turn = apply(&svc).await;
-    assert!(matches!(turn, Some(Applied::Refused(..))), "{turn:?}");
-    erase_the_one(&db, &svc).await;
-    retried(&svc, "disputed").await;
+    applied(&svc).await;
+    let record = trc(&svc, NATIONAL, "NAT-A").await;
+    assert_eq!(
+        both(&svc).await,
+        [(Some(gone.pix), vec![other.pix.clone()])]
+    );
+    let person: VoId = sqlx::query_scalar(
+        "SELECT holder_id FROM party.binding_record_subject WHERE subject_id = $1",
+    )
+    .bind(&gone.pseudonym)
+    .fetch_one(&db.pool())
+    .await
+    .expect("their PERSON");
+    svc.physical_party_delete(person).await.expect("erased");
+    assert_eq!(declared(&db).await, [vec![other.pseudonym.clone()]]);
+    given(&svc).await;
+    let others = trc(&svc, NATIONAL, "NAT-A").await;
+    assert_eq!(others.len(), 1, "the other one's record");
+    assert_ne!(others, record);
     receive(&svc, "again", &disputed).await;
     applied(&svc).await;
     assert_eq!(declared(&db).await, [vec![other.pseudonym.clone()]]);
+    assert_eq!(both(&svc).await, []);
 }
 
 /// A refused message gives another identity the record subject of the erased person: it is

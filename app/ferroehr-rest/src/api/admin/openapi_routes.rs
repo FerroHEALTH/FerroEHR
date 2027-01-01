@@ -13,8 +13,8 @@
 //! /admin/ehr/{ehr_id}` and `DELETE /admin/ehr/all{?ehr_id*}`.
 //!
 //! - No released admin response carries a `headers:` block at all, so none is
-//!   declared. The one response header this group emits is the `Allow` on the
-//!   config-gate `405`, which comes from RFC 9110 rather than the openEHR text.
+//!   declared but two: the `Allow` on the config-gate `405`, which RFC 9110 asks
+//!   for, and our own `ferroehr-notices` on the `204` of one EHR (#8847).
 //! - `Location` is never declared on any route of the group: §"Deprecated
 //!   headers" deprecates it on both `GET` and `DELETE` responses, and every
 //!   route here is one or the other.
@@ -181,12 +181,20 @@ guarded_handler! {
                                           parameters has been physically deleted \
                                           (i.e. hard-delete).\" \
                                           (`responses/204_deleted_hard.yaml`) — \
-                                          synchronous and bodyless. No response \
-                                          header: the released response file \
+                                          synchronous and bodyless. No released \
+                                          response header: the released response file \
                                           declares none, a physically deleted EHR \
                                           has no surviving version to tag, and \
                                           §\"Deprecated headers\" deprecates \
-                                          `Location` on `DELETE`."),
+                                          `Location` on `DELETE`.",
+             headers(
+                 ("ferroehr-notices" = String,
+                  description = "OUR EXTENSION: `record-in-doubt=<date>`: nobody knew \
+                                 since then which of two patients this EHR, or another \
+                                 one, is of. Documents of this patient can stand in \
+                                 the other one, which is not erased. Absent when that \
+                                 does not hold.")
+             )),
             (status = 400, description = "`ehr_id` is not a well-formed UUID \
                                           (rejected before any deletion). The \
                                           released operation declares no `400`, so \

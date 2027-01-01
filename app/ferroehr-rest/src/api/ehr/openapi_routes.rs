@@ -127,8 +127,12 @@ guarded_handler! {
                                  part, and AQL answers none of that. \
                                  `undone-merge=<instant>`: a merge of this patient \
                                  with another was undone, and nobody has decided yet \
-                                 whose the documents written meanwhile are. Both are \
-                                 separated by `, `; absent when neither holds."),
+                                 whose the documents written meanwhile are. \
+                                 `record-in-doubt=<date>`: some documents here, \
+                                 new ones as well as older ones, can be another \
+                                 patient's, and documents of this patient can be \
+                                 missing. They are separated by `, `; \
+                                 absent when none holds."),
                  ("Link" = String,
                   description = "One `<{base}/ehr/{ehr_id}>; rel=\"related\"` (RFC \
                                  8288) for each other EHR of the same person that the \
@@ -284,8 +288,12 @@ guarded_handler! {
                                  part, and AQL answers none of that. \
                                  `undone-merge=<instant>`: a merge of this patient \
                                  with another was undone, and nobody has decided yet \
-                                 whose the documents written meanwhile are. Both are \
-                                 separated by `, `; absent when neither holds."),
+                                 whose the documents written meanwhile are. \
+                                 `record-in-doubt=<date>`: some documents here, \
+                                 new ones as well as older ones, can be another \
+                                 patient's, and documents of this patient can be \
+                                 missing. They are separated by `, `; \
+                                 absent when none holds."),
              ),
              example = json!(examples::ehr())),
             (status = 400, description = "`ehr_id` is malformed — it is not a UUID \
@@ -520,10 +528,14 @@ guarded_handler! {
                                  part, and AQL answers none of that. \
                                  `undone-merge=<instant>`: a merge of this patient \
                                  with another was undone, and nobody has decided yet \
-                                 whose the documents written meanwhile are. `image-missing=<count>` \
-                                 counts, on a read with `expand_multimedia=true`, the images \
-                                 the object store has lost. All are separated by `, `; absent \
-                                 when none holds."),
+                                 whose the documents written meanwhile are. \
+                                 `record-in-doubt=<date>`: some documents here, \
+                                 new ones as well as older ones, can be another \
+                                 patient's, and documents of this patient can be \
+                                 missing. `image-missing=<count>` counts, on a read with \
+                                 `expand_multimedia=true`, the images the object \
+                                 store has lost. All are separated by `, `; \
+                                 absent when none holds."),
              ),
              example = json!(stored(examples::ehr_status(true), examples::EHR_STATUS, 2))),
             answers::MalformedVersionAtTime,
@@ -1143,8 +1155,10 @@ guarded_handler! {
                      description = "OUR EXTENSION (no openEHR spec governs it): what the \
                                     commit accepted and tells its client of, each kind \
                                     with its count, such as `not-checked=2` for \
-                                    codes nobody could check; absent when there is \
-                                    none."),
+                                    codes nobody could check, and \
+                                    `record-in-doubt=<date>` for a record in which \
+                                    some documents can be another patient's; \
+                                    absent when there is none."),
                     ("Link" = String,
                      description = "OUR EXTENSION: one link per version with \
                                     notices, to their list, with \
@@ -1566,8 +1580,10 @@ guarded_handler! {
                      description = "OUR EXTENSION (no openEHR spec governs it): what the \
                                     commit accepted and tells its client of, each kind \
                                     with its count, such as `not-checked=2` for \
-                                    codes nobody could check; absent when there is \
-                                    none."),
+                                    codes nobody could check, and \
+                                    `record-in-doubt=<date>` for a record in which \
+                                    some documents can be another patient's; \
+                                    absent when there is none."),
                     ("Link" = String,
                      description = "OUR EXTENSION: one link per version with \
                                     notices, to their list, with \
@@ -1634,8 +1650,10 @@ guarded_handler! {
                   description = "OUR EXTENSION (no openEHR spec governs it): what the \
                                  commit accepted and tells its client of, each kind \
                                  with its count, such as `not-checked=2` for \
-                                 codes nobody could check; absent when there is \
-                                 none."),
+                                 codes nobody could check, and \
+                                 `record-in-doubt=<date>` for a record in which \
+                                 some documents can be another patient's; \
+                                 absent when there is none."),
                  ("Link" = String,
                   description = "OUR EXTENSION: one link per version with \
                                  notices, to their list, with \
@@ -3301,8 +3319,10 @@ guarded_handler! {
                      description = "OUR EXTENSION (no openEHR spec governs it): what the \
                                     commit accepted and tells its client of, each kind \
                                     with its count, such as `not-checked=2` for \
-                                    codes nobody could check; absent when there is \
-                                    none."),
+                                    codes nobody could check, and \
+                                    `record-in-doubt=<date>` for a record in which \
+                                    some documents can be another patient's; \
+                                    absent when there is none."),
                     ("covers-nothing" = String,
                      description = "OUR EXTENSION: the directives of the EHR_ACCESS \
                                     this CONTRIBUTION commits that name a category of \

@@ -77,6 +77,8 @@ pub struct Head {
     /// Since when a merge of the patient with another is undone while nobody has
     /// decided whose the documents written meanwhile are.
     pub undone_merge_since: Option<String>,
+    /// The day since when nobody knows whether another record is the patient's too.
+    pub in_doubt_since: Option<String>,
     /// The other records of the same person the user may read, newest first.
     pub others: Vec<OtherRecord>,
     /// Whether one that is archived or not queryable is not among them.
@@ -107,6 +109,7 @@ impl From<RecordSubject> for Head {
             modifiable: about.is_modifiable,
             archived_at: about.archived_at,
             undone_merge_since: about.undone_merge_since,
+            in_doubt_since: about.in_doubt_since,
             others: about.others,
             others_untold: about.others_untold,
         }

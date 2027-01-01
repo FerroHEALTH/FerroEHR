@@ -228,7 +228,7 @@ pub(crate) async fn rerelate_as_adt(
 
 /// The answer `access` gives on `ehr_id`, the composition `vo` read, and the
 /// compositions a query reads, all as one request.
-async fn decided(
+pub(crate) async fn decided(
     svc: &FerroEhrService,
     access: Arc<RequestAccess>,
     ehr_id: EhrId,
@@ -330,7 +330,7 @@ pub(crate) fn policy(members: &Value) -> AccessPolicy {
 }
 
 /// `day` at noon UTC.
-fn noon(day: &str) -> jiff::Timestamp {
+pub(crate) fn noon(day: &str) -> jiff::Timestamp {
     format!("{day}T12:00:00Z").parse().expect("an instant")
 }
 
@@ -469,11 +469,11 @@ async fn hiv_results() {
 
 /// The pseudonymisation domain an identity source issues the clinical
 /// domain's subject pseudonyms in, as `[pixm] assigning_authority` names it.
-const PIXM: &str = "urn:oid:2.999.7.1";
+pub(crate) const PIXM: &str = "urn:oid:2.999.7.1";
 
 /// `body` declaring `subjects`, each `(namespace, id)`, as record subject
 /// elements of its details (#5634).
-fn declaring(mut body: Value, subjects: &[(&str, &str)]) -> Value {
+pub(crate) fn declaring(mut body: Value, subjects: &[(&str, &str)]) -> Value {
     let items: Vec<Value> = subjects
         .iter()
         .map(|(namespace, id)| {
@@ -489,7 +489,7 @@ fn declaring(mut body: Value, subjects: &[(&str, &str)]) -> Value {
 
 /// Cardiology and nephrology with Dr D a member of the first and Dr F of the
 /// second, written by the ADT system: the two teams and the two doctors.
-async fn two_wards(svc: &FerroEhrService) -> ([VoId; 2], [VoId; 2]) {
+pub(crate) async fn two_wards(svc: &FerroEhrService) -> ([VoId; 2], [VoId; 2]) {
     granted(svc, "adt", &[care_writer()]).await;
     let group = |name: &str| party("GROUP", "openEHR-DEMOGRAPHIC-GROUP.ward.v1", name, &[]);
     let provider = care_provider(svc, CARE_PROVIDER).await;
@@ -509,7 +509,7 @@ async fn two_wards(svc: &FerroEhrService) -> ([VoId; 2], [VoId; 2]) {
 }
 
 /// An EHR whose subject is `id` under `namespace`, with one composition.
-async fn ehr_of(svc: &FerroEhrService, id: &str, namespace: &str) -> (EhrId, VoId) {
+pub(crate) async fn ehr_of(svc: &FerroEhrService, id: &str, namespace: &str) -> (EhrId, VoId) {
     let subject = ferroehr::service::ehr_index::types::SubjectRef::person(id, namespace);
     let ehr_id = crate::fixtures::create_ehr_subject(svc, &subject).await;
     let vo = svc

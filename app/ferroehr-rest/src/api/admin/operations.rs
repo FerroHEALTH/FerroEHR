@@ -45,11 +45,13 @@ pub(crate) async fn ehr_delete(
     )?;
     // Physical EHR delete → 204 No Content; unknown EHR → 404
     // (the service maps `ehr_id_does_not_exist` to NotFound).
-    state
+    let in_doubt_since = state
         .backend()
         .admin_ehr_delete(parse_ehr_id(&p.ehr_id)?)
         .await?;
-    Ok(negotiate::body::empty(StatusCode::NO_CONTENT))
+    let mut resp = negotiate::body::empty(StatusCode::NO_CONTENT);
+    negotiate::notices::set_erasure_notices(&mut resp, in_doubt_since);
+    Ok(resp)
 }
 
 /// The `admin_ehr_delete_all` operation.

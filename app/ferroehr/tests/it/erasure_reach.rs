@@ -68,6 +68,10 @@ const NOT_OF_AN_EHR: &[(&str, &str)] = &[
     ("instance", "a server process"),
     ("policy_register", "the policies in force"),
     ("policy_revision", "a counter"),
+    (
+        "record_doubt",
+        "a pseudonym in question; goes with the question of the party domain",
+    ),
     ("retention_policy", "a definition"),
     ("stored_query", "a definition"),
     ("template_ref", "a definition"),
@@ -202,7 +206,17 @@ const OF_THE_PERSON: &[&str] = &[
      VALUES ($1, gen_random_uuid(), '{(,)}', gen_random_uuid(), 'local', 'parent', \
          'urn:example', 'two')",
     "INSERT INTO party.scim_contact_erasure (party_id, erased_at) VALUES ($1, now())",
-    "INSERT INTO party.pmir_identity (pix_id, person_id) VALUES ('theirs', $1), ('another', NULL)",
+    "INSERT INTO party.pmir_identity (pix_id, person_id, announced) \
+     VALUES ('theirs', $1, '[[\"patients\", \"subject-of-8686\"]]'), ('another', NULL, '[]')",
+    "INSERT INTO party.pmir_question (id, namespace, value, state, patients, without, since, stated) \
+     SELECT gen_random_uuid(), 'patients', b.subject_id, 'open', '{theirs}', '{}', now(), true \
+     FROM party.binding_record_subject b WHERE b.holder_id = $1 AND b.ordinal = 900",
+    "INSERT INTO party.pmir_question_decision (id, question, decision, patient, decided_by, reason, \
+         operator) \
+     SELECT gen_random_uuid(), q.id, 'answer', 'theirs', 'a clinician', 'subject-of-8686 is theirs', \
+         'an operator' FROM party.pmir_question q WHERE q.patients = '{theirs}' AND $1 IS NOT NULL",
+    "INSERT INTO party.pmir_number_claim (id, issuer, value, identifier_type, pix_id) \
+     SELECT gen_random_uuid(), 'urn:example', 'number-of-8686', 'number', 'theirs' WHERE $1 IS NOT NULL",
     "INSERT INTO party.pmir_message (message_id, issuer, client_id, state, reason, identities, events) \
      SELECT 'refused', 'an issuer', 'a client', 'refused', 'contested', '{theirs}', \
          jsonb_build_array(jsonb_build_object('kind', 'update', 'id', 'theirs', 'identifiers', \
@@ -214,6 +228,10 @@ const OF_THE_PERSON: &[&str] = &[
          '[[\"patients\", \"subject-of-8686\"]]', '[]')",
     "INSERT INTO party.pmir_suppression (message_id, holder_id, kind, namespace, value) \
      VALUES ('refused', $1, 'identifier', 'urn:example', 'number-of-8686')",
+    "INSERT INTO party.pmir_waiting (id, pix_id, person_id, survivor_pix, survivor_person, namespace, \
+         value, message_id) \
+     VALUES (gen_random_uuid(), 'theirs', $1, 'another', gen_random_uuid(), NULL, NULL, 'refused'), \
+         (gen_random_uuid(), 'theirs', $1, NULL, NULL, 'patients', 'subject-of-8686', 'refused')",
     "INSERT INTO party.access_fence_party (party_id, revision, xact) \
      VALUES ($1, 1, pg_current_xact_id()) ON CONFLICT DO NOTHING",
 ];

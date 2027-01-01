@@ -63,9 +63,9 @@ pub async fn lock_objects(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), 
 /// more statement for every EHR. A move into an erased EHR, one that stopped half way too,
 /// stays decided in every record its document passed, unnamed, which empties the document
 /// there (`moved_document_erased`) and names it for the journal. The move of one that went on
-/// to an EHR that stays names that EHR from then on (`moved_through`) and has ended. The
-/// statement also writes the deletion register, reads whether the journal takes a line and
-/// whether a restriction is in force, and answers the commit audits.
+/// to an EHR that stays, and into no erased one after, names that EHR (`moved_through`).
+/// The statement also writes the deletion register, reads whether the journal takes a line
+/// and whether a restriction is in force, and answers the commit audits.
 macro_rules! delete_ehrs {
     () => {
         // NOTE: our own design (#8670), an EHR restored and erased again has its row; ON CONFLICT
@@ -84,25 +84,28 @@ macro_rules! delete_ehrs {
               l AS (DELETE FROM version_without_template l USING vo_head h, e \
                  WHERE h.ehr_id = e.id AND l.vo_id = h.vo_id), \
               w AS (DELETE FROM event_outbox_withheld w USING e WHERE w.ehr_id = e.id), \
+              i AS MATERIALIZED (SELECT i.merge_id, i.vo_id, i.ehr_id FROM moved_into($1) i), \
+              m AS MATERIALIZED (SELECT m.merge_id, m.vo_id, m.to_ehr_id, m.moved_to \
+                 FROM moved_through($1) m WHERE NOT EXISTS (SELECT 1 FROM i \
+                 WHERE i.merge_id = m.merge_id AND i.vo_id = m.vo_id)), \
               u AS (DELETE FROM undone_merge_decision u USING e \
-                 WHERE u.ehr_id = e.id AND NOT EXISTS (SELECT 1 FROM moved_through($1) m \
+                 WHERE u.ehr_id = e.id AND NOT EXISTS (SELECT 1 FROM m \
                  WHERE m.merge_id = u.merge_id AND m.vo_id = u.vo_id)), \
-              o AS (UPDATE undone_merge_decision o SET to_ehr_id = m.to_ehr_id, \
-                 moved_to = m.moved_to, reason = '', \
-                 done_at = CASE WHEN o.ehr_id = ANY($1) THEN COALESCE(o.done_at, now()) \
-                     ELSE o.done_at END \
-                 FROM moved_through($1) m WHERE o.merge_id = m.merge_id AND o.vo_id = m.vo_id \
-                 RETURNING o.ehr_id), \
-              f AS (UPDATE undone_merge_decision f \
-                 SET decision = 'leave', done_at = COALESCE(f.done_at, now()), reason = '', \
-                     to_ehr_id = NULL, moved_to = NULL, leased_until = NULL \
-                 FROM moved_into($1) m WHERE f.merge_id = m.merge_id AND f.vo_id = m.vo_id \
-                 AND f.ehr_id <> ALL($1) RETURNING f.vo_id, f.ehr_id), \
-              s AS (SELECT f.vo_id FROM f JOIN ehr s ON s.id = f.ehr_id), \
+              g AS (UPDATE undone_merge_decision g SET reason = '', \
+                 decision = CASE WHEN k.erased THEN 'leave' ELSE g.decision END, \
+                 to_ehr_id = k.to_ehr_id, moved_to = k.moved_to, \
+                 done_at = CASE WHEN k.erased OR g.ehr_id = ANY($1) \
+                     THEN COALESCE(g.done_at, now()) ELSE g.done_at END, \
+                 leased_until = CASE WHEN k.erased THEN NULL ELSE g.leased_until END \
+                 FROM (SELECT m.merge_id, m.vo_id, m.to_ehr_id, m.moved_to, false AS erased FROM m \
+                     UNION ALL SELECT i.merge_id, i.vo_id, NULL, NULL, true FROM i \
+                      WHERE i.ehr_id <> ALL($1)) k \
+                 WHERE g.merge_id = k.merge_id AND g.vo_id = k.vo_id \
+                 RETURNING g.vo_id, g.ehr_id, k.erased), \
+              s AS (SELECT g.vo_id FROM g JOIN ehr s ON s.id = g.ehr_id WHERE g.erased), \
               j AS (INSERT INTO withdrawal_note (object_id) \
                  SELECT s.vo_id FROM s CROSS JOIN withdrawal_head h WHERE h.kept UNION \
-                 SELECT g.ehr_id FROM (SELECT f.ehr_id FROM f UNION SELECT o.ehr_id FROM o) g \
-                 CROSS JOIN withdrawal_head h WHERE h.kept \
+                 SELECT g.ehr_id FROM g CROSS JOIN withdrawal_head h WHERE h.kept \
                  AND NOT EXISTS (SELECT 1 FROM ehr s WHERE s.id = g.ehr_id)), \
               x AS (DELETE FROM ehr x USING e WHERE x.id = e.id RETURNING x.id), \
               r AS (UPDATE ehr_deletion r SET deleted_at = now(), \
@@ -119,7 +122,10 @@ macro_rules! delete_ehrs {
                  ) r GROUP BY r.ehr_id) \
          SELECT x.id, CASE WHEN h.refusing THEN 'refusing' WHEN EXISTS (SELECT 1 \
                  FROM restriction c WHERE c.ehr_id = ANY($1) AND c.lifted_at IS NULL) \
-                 THEN 'restricted' WHEN EXISTS (SELECT 1 FROM s) THEN 'moved' ELSE '' END, a.ids FROM x CROSS JOIN withdrawal_head h \
+                 THEN 'restricted' WHEN EXISTS (SELECT 1 FROM s) THEN 'moved' ELSE '' END, a.ids, \
+                (SELECT min(b.since) FROM ehr y JOIN record_doubt b ON b.value = lower(y.subject_id) \
+                   AND b.namespace = y.subject_namespace \
+                  WHERE y.id = x.id AND b.standing IN ('own', 'kept', 'closed', 'nobody')) FROM x CROSS JOIN withdrawal_head h \
               LEFT JOIN a ON a.ehr_id = x.id"
     };
 }
@@ -148,6 +154,7 @@ pub async fn delete_ehrs(
         commit_audits: Vec::new(),
         restricted: false,
         moved: false,
+        in_doubt_since: None,
     };
     for row in &rows {
         match row.try_get(1)? {
@@ -158,6 +165,9 @@ pub async fn delete_ehrs(
         deleted.ehr_ids.push(row.try_get(0)?);
         let audits: Option<Vec<Uuid>> = row.try_get(2)?;
         deleted.commit_audits.extend(audits.unwrap_or_default());
+        let since: Option<jiff_sqlx::Timestamp> = row.try_get(3)?;
+        let since = since.map(jiff_sqlx::Timestamp::to_jiff);
+        deleted.in_doubt_since = deleted.in_doubt_since.into_iter().chain(since).min();
     }
     Ok(deleted)
 }
@@ -175,6 +185,8 @@ pub struct Deleted {
     pub restricted: bool,
     /// Whether a move into one of them was settled, where none was `restricted`.
     pub moved: bool,
+    /// Since when one of them, or another record of its patient, was in doubt.
+    pub in_doubt_since: Option<jiff::Timestamp>,
 }
 
 /// How many restrictions of processing are in force in `ehr_ids` and on the documents that

@@ -279,6 +279,15 @@ request runs with a sender-constrained token
   the route's `{ehr_id}`, or a query's `ehr_id`. The EHR stands in for the
   launch context the token does not carry (eHDSI XCA Profile 8.0.1 §4.2.1).
   An identifier no `PERSON`, or more than one, carries finds no EHR.
+- An identifier the patient index states for more than one patient finds no EHR either,
+  whichever EHR the request names: the contact point knows the patient by it alone, and
+  the record could be another person's. The answer is the same `404`, and its `detail` says
+  that the patient index states the number for more than one patient. The contact point may
+  show only "No Data", so tell its operator about the `detail`: it does not mean that
+  nothing is recorded. The security event has `patient-number` = `shared`,
+  and the server log the reason `refused-patient-number-shared`. It ends once the index
+  states the number for one patient
+  ([a number of two patients](installation/config-integrations.md#a-number-of-two-patients)).
 - Another patient's EHR, an EHR the server does not hold, an EHR an
   opted-out patient's record keeps out of reach, a TRC patient no EHR
   belongs to, and a request that names no EHR all get one answer, `404` of

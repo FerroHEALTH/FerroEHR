@@ -860,7 +860,8 @@ config:
     #     feed_issuer: https://idp.example.org     # who signs FerroPIX's token
     #     feed_client_id: ferropix
     #     endpoint: {url: https://pix.example.org/fhir}
-    # with its credential beside it, as the book's [pix] section has it.
+    # with its credential beside it, as the book's [pix] section has it. Name its client in
+    # FerroPIX's subscriber_client_ids too, or the feed brings no pseudonym.
     # A FerroEHR run on its own: `ferropix.enabled: false` and subject_index
     # "local". With neither the render is refused, as the server's boot would
     # be.
@@ -1975,7 +1976,7 @@ bridge:
 #       trust:
 #         issuer: [{issuer: idp, clients: [hospital-source]}]
 #       pseudonym_domain:
-#         - {namespace: urn:oid:2.999.7.1, name: Clinical domain, consumer_client_ids: [ferroehr]}
+#         - {namespace: urn:oid:2.999.7.1, name: Clinical domain, consumer_client_ids: [ferroehr], subscriber_client_ids: [ferroehr]}
 # Any conformant PIX Manager can serve instead: set `enabled: false` and
 # config.pixm.endpoint.url.
 # ─────────────────────────────────────────────────────────────────────────────

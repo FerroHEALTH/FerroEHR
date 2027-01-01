@@ -166,6 +166,14 @@ impl SelectValue {
             SelectValue::Aggregate { arg: None, .. } | SelectValue::Literal(_) => {}
         }
     }
+
+    /// Whether this column holds something of what its row was read from.
+    #[must_use]
+    pub fn reads_a_path(&self) -> bool {
+        let mut reads = false;
+        self.for_each_path(&mut |_| reads = true);
+        reads
+    }
 }
 
 impl QueryIr {
@@ -177,6 +185,12 @@ impl QueryIr {
         self.select
             .iter()
             .any(|column| matches!(column.value, SelectValue::Aggregate { .. }))
+    }
+
+    /// Whether every SELECT column is a constant, so a row names nothing it was read from.
+    #[must_use]
+    pub fn selects_constants(&self) -> bool {
+        !self.aggregates() && !self.select.iter().any(|column| column.value.reads_a_path())
     }
 
     /// Calls `f` on every identified path the query reads: the SELECT

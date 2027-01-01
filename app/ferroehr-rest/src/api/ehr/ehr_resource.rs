@@ -23,6 +23,7 @@ use ferroehr::ids::EhrId;
 use ferroehr::service::content::Content;
 use ferroehr::service::response::{ResourceMeta, ServiceResponse};
 use ferroehr::storage::access_projection::EhrSubject;
+use ferroehr::storage::ehr_repo::RecordNotices;
 
 use crate::api::RequestParts;
 use crate::extensions::access::admission;
@@ -67,7 +68,15 @@ pub(crate) async fn get_by_subject(
     // EHR.ehr_id.value"). No Location on a GET (§Location).
     let mut out = match read {
         Ok(read) => ehr_read_response(h, ok, &read),
-        Err(error) => RestError::from(error).into_response(),
+        Err(error) => {
+            let mut missing = RestError::from(error).into_response();
+            let notices = RecordNotices {
+                in_doubt_since: backend.doubt_without_a_record(&subject).await?,
+                ..RecordNotices::default()
+            };
+            negotiate::notices::set_record_notices(&mut missing, notices);
+            missing
+        }
     };
     relate(&mut out, &state.config().api.base_path, &others)?;
     Ok(out)

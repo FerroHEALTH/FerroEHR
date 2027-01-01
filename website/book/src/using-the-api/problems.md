@@ -173,3 +173,6 @@ agreement service's MyHealth@EU `*_NOT_FOUND` code, such as
 `ERROR_PS_NOT_FOUND`, which the contact point answers as "No Data", and the
 server records the request as a `refused-trc-patient-mismatch` security event
 ([Identity providers](../identity-providers.md#the-myhealtheu-contact-point-route)).
+
+When the patient index states the patient's number for more than one patient, every EHR the
+request names gets this answer, and `detail` says so. Contact the holder of the record.

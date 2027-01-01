@@ -163,7 +163,7 @@ async fn patient_ehr(svc: &FerroEhrService, id: &str) -> String {
 }
 
 /// Creates the EHR whose `EHR_STATUS` names `id` under `namespace`.
-async fn ehr_naming(svc: &FerroEhrService, namespace: &str, id: &str) -> String {
+pub(crate) async fn ehr_naming(svc: &FerroEhrService, namespace: &str, id: &str) -> String {
     let status = json!({
         "_type": "EHR_STATUS",
         "archetype_node_id": "openEHR-EHR-EHR_STATUS.generic.v1",
@@ -635,4 +635,77 @@ async fn under_pixm_a_contact_points_request_makes_no_pix_call() {
         0,
         "no request of a contact point waits on the PIX Manager"
     );
+}
+
+/// What a caller is told whose number is one of more than one patient.
+pub(crate) const SHARED: &str = "states this patient number for more than one patient";
+
+/// The patient index states the number `id` of the domain `issuer` for each of `patients`
+/// as well.
+pub(crate) async fn stated_for(pool: &sqlx::PgPool, (issuer, id): (&str, &str), patients: &[&str]) {
+    for patient in patients {
+        sqlx::query(
+            "INSERT INTO party.pmir_number_claim (id, issuer, value, identifier_type, pix_id) \
+             VALUES ($1, $2, $3, 'NI', $4)",
+        )
+        .bind(uuid::Uuid::now_v7())
+        .bind(issuer)
+        .bind(id)
+        .bind(patient)
+        .execute(pool)
+        .await
+        .expect("the claim is stored");
+    }
+}
+
+/// A contact point knows its patient by the number alone, so one the patient index states
+/// for two patients opens no record, and the answer says why, the same for every EHR it
+/// names. It ends once the index states the number for one (#8857).
+#[tokio::test]
+async fn a_contact_point_opens_no_record_by_a_number_of_two_patients() {
+    let (db, svc, app) = serve(eprescription(24)).await;
+    let mine = patient_ehr(&svc, "SYNTHETIC-1").await;
+    let theirs = patient_ehr(&svc, "SYNTHETIC-2").await;
+    let pool = db.pool();
+    stated_for(&pool, (NAMESPACE, "SYNTHETIC-1"), &["pix-a", "pix-b"]).await;
+    let credential = token(Some("SYNTHETIC-1"), PROVIDER, &json!({}));
+    for ehr in [&mine, &theirs] {
+        let (status, body) = send(&app, "GET", &format!("/ehr/{ehr}"), &credential, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+        assert!(body.contains(SHARED), "{body}");
+        assert!(body.contains("ERROR_EP_NOT_FOUND"), "{body}");
+        let problem: Value = serde_json::from_str(&body).expect("a problem document");
+        let said = problem["detail"].as_str().expect("a detail");
+        for hidden in [mine.as_str(), "SYNTHETIC", "pix-", "two"] {
+            assert!(!said.contains(hidden), "{hidden} is named: {said}");
+        }
+    }
+    crate::party_binding_http::refusal_rows(&pool, "refused-trc-patient-mismatch", 2).await;
+    crate::party_binding_http::shared_number_rows(&pool, 2).await;
+
+    sqlx::query("DELETE FROM party.pmir_number_claim")
+        .execute(&pool)
+        .await
+        .expect("the index states it for one");
+    let (status, body) = send(&app, "GET", &format!("/ehr/{mine}"), &credential, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+/// Whether the number is one of two patients costs a contact point's request one statement.
+#[tokio::test]
+async fn a_contact_points_request_reads_once_whether_its_number_is_of_two_patients() {
+    let (db, svc, app) = serve(eprescription(24)).await;
+    let mine = patient_ehr(&svc, "SYNTHETIC-1").await;
+    let pool = db.pool();
+    sqlx::query("CREATE EXTENSION IF NOT EXISTS pg_stat_statements")
+        .execute(&pool)
+        .await
+        .expect("pg_stat_statements: the testkit server loads it");
+    let read = "SELECT EXISTS (SELECT FROM pmir_number_claim c";
+    let before = crate::cold_start_burst::calls(&pool, read).await;
+    let credential = token(Some("SYNTHETIC-1"), PROVIDER, &json!({}));
+    let (status, body) = send(&app, "GET", &format!("/ehr/{mine}"), &credential, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let after = crate::cold_start_burst::calls(&pool, read).await;
+    assert_eq!(after - before, 1, "one read of the claims");
 }

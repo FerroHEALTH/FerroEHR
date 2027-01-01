@@ -13,25 +13,30 @@
 )]
 
 mod apart;
+mod number;
 mod pseudonym;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use openehr_rm::prelude::DvIdentifier;
 use serde_json::Value;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::super::body::{self, SubjectRef, named};
 use super::super::demographics::Demographics;
+use super::super::number::Claim;
 use super::super::owner::{self, Announced};
-use super::super::plan;
+use super::super::plan::{self, Row};
+use super::super::question::{self, Placed};
 use super::super::receive::Origin;
-use super::super::{ChangeKind, FeedEvent, Identifier, Refusal};
+use super::super::waiting::{self, Wait};
+use super::super::{ChangeKind, FeedEvent, Identifier, LeftOut, Refusal};
 use super::{ApplyError, Claimed};
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::ids::{AllocatedVoId, VoId};
+use crate::party_binding::policy_mark;
+use crate::party_binding::protect::fed::Fed;
 use crate::service::FerroEhrService;
 use crate::service::demographic::held::Held;
 use crate::service::demographic::types::PartyKind;
@@ -67,15 +72,36 @@ pub(super) struct Work<'a> {
     message: &'a Claimed,
     path: String,
     persons: BTreeMap<Uuid, Person>,
-    removed: BTreeSet<(Uuid, String, String)>,
+    removed: BTreeSet<(Uuid, Row)>,
     added: BTreeSet<(Uuid, String, String)>,
     released_types: BTreeMap<String, String>,
     withheld: Vec<Uuid>,
+    /// The pseudonyms whose patient the Registry changed, of the patients of the message.
+    held: Vec<Placed>,
     /// Whether this apply undid a merge.
     undid: bool,
     /// For an identity this apply unmerged that had no `PERSON` when it was
     /// merged: the identities its pseudonyms may stand with.
     freed: BTreeMap<String, BTreeSet<String>>,
+    /// The numbers of another patient the message states for one of its own.
+    claims: BTreeSet<Claim>,
+    /// The `PERSON`s of nobody the Registry named that carry a number of the message.
+    nobodys: BTreeSet<Uuid>,
+    /// What the message says that the feed may not write.
+    left_out: BTreeSet<LeftOut>,
+    /// The protected `PERSON`s that keep a pseudonym the Registry says is another's.
+    astray: BTreeSet<Uuid>,
+    /// What an administrator approved, in a message that is an approval.
+    approved: Option<Wait>,
+    /// Whether what was approved is no longer what the administrator was shown.
+    outdated: bool,
+    /// The pseudonyms the patient announced here waits for.
+    waits: Vec<SubjectRef>,
+    /// What the commit may write on a protected `PERSON` beside numbers.
+    fed: Fed,
+    /// The numbers this apply took off a `PERSON`, each with the patient who had it once the
+    /// merges of the message are made.
+    given_up: BTreeSet<(String, String, String)>,
 }
 
 impl<'a> Work<'a> {
@@ -91,8 +117,18 @@ impl<'a> Work<'a> {
             added: BTreeSet::new(),
             released_types: BTreeMap::new(),
             withheld: Vec::new(),
+            held: Vec::new(),
             undid: false,
             freed: BTreeMap::new(),
+            claims: BTreeSet::new(),
+            nobodys: BTreeSet::new(),
+            left_out: BTreeSet::new(),
+            astray: BTreeSet::new(),
+            approved: None,
+            outdated: false,
+            waits: Vec::new(),
+            fed: Fed::default(),
+            given_up: BTreeSet::new(),
         }
     }
 }
@@ -156,7 +192,9 @@ impl Work<'_> {
         }
         match event.kind {
             ChangeKind::Merge => self.merge(tx, event).await,
-            ChangeKind::Unanswered => Err(ApplyError::Refused(Refusal::Unanswered)),
+            ChangeKind::Unanswered | ChangeKind::Approved => {
+                Err(ApplyError::Refused(Refusal::Unanswered))
+            }
             ChangeKind::Create | ChangeKind::Update | ChangeKind::Delete => {
                 let known = plan::identity(tx, &event.id).await?;
                 if let Some(survivor) = known.as_ref().and_then(|k| k.merged_into.clone()) {
@@ -165,6 +203,12 @@ impl Work<'_> {
                         (Some(true), None) => self.unmerge(tx, &event.id).await?,
                         _ => return Err(ApplyError::Refused(Refusal::MergedStateMissing)),
                     }
+                }
+                if waiting::is_restated(tx, event).await? {
+                    return Ok(());
+                }
+                if waiting::survivor_of(tx, &event.id).await?.is_some() {
+                    return Err(ApplyError::Refused(Refusal::MergedStateMissing));
                 }
                 self.announce(tx, event).await
             }
@@ -181,12 +225,18 @@ impl Work<'_> {
         merged_into: Option<&str>,
     ) -> Result<(), ApplyError> {
         sqlx::query(
-            "INSERT INTO pmir_identity (pix_id, person_id, merged_into, erased_at) \
+            "INSERT INTO pmir_identity \
+               (pix_id, person_id, merged_into, erased_at, numbers_to_ask_since) \
              VALUES ($1, $2, $3, CASE WHEN $2 IS NULL THEN (SELECT d.deleted_at \
-               FROM party_deletion d WHERE d.vo_id = pmir_identity_digest($1)) END) \
+               FROM party_deletion d WHERE d.vo_id = pmir_identity_digest($1)) END, \
+               CASE WHEN $2 IS NOT NULL THEN now() END) \
              ON CONFLICT (pix_id) DO UPDATE SET \
                person_id = COALESCE(EXCLUDED.person_id, pmir_identity.person_id), \
                merged_into = EXCLUDED.merged_into, updated_at = now(), \
+               numbers_to_ask_since = CASE \
+                 WHEN EXCLUDED.person_id IS DISTINCT FROM pmir_identity.person_id \
+                 THEN COALESCE(pmir_identity.numbers_to_ask_since, EXCLUDED.numbers_to_ask_since) \
+                 ELSE pmir_identity.numbers_to_ask_since END, \
                erased_at = CASE WHEN EXCLUDED.person_id IS NULL THEN pmir_identity.erased_at END",
         )
         .bind(pix)
@@ -272,6 +322,41 @@ impl Work<'_> {
         std::mem::take(&mut self.withheld)
     }
 
+    /// What this apply left out for the feed may not write it.
+    pub(super) fn left_out(&self) -> Vec<&'static str> {
+        let astray = (!self.astray.is_empty()).then_some(LeftOut::Pseudonym);
+        let kinds = self.left_out.iter().copied().chain(astray);
+        kinds.map(LeftOut::code).collect()
+    }
+
+    /// Whether `person` is a policy party, which only an administrator writes: what the
+    /// message says of it is left out, and what it splits there stays split.
+    async fn is_policy_party(
+        &mut self,
+        tx: &mut PgConnection,
+        person: Uuid,
+    ) -> Result<bool, ApplyError> {
+        let marked = policy_mark::marked(tx, VoId(person)).await?;
+        if marked {
+            self.left_out.insert(LeftOut::PolicyParty);
+            self.nobodys.insert(person);
+        }
+        Ok(marked)
+    }
+
+    /// What the commit of this apply may write on a protected `PERSON` beside numbers.
+    pub(super) fn fed(&mut self) -> Fed {
+        std::mem::take(&mut self.fed)
+    }
+
+    /// Lets the commit move `subjects` between `persons`.
+    fn may_move(&mut self, persons: [Uuid; 2], subjects: &[SubjectRef]) {
+        for person in persons {
+            let own = self.fed.subjects.entry(person).or_default();
+            own.extend_from_slice(subjects);
+        }
+    }
+
     /// Whether this apply undid a merge.
     pub(super) const fn undid(&self) -> bool {
         self.undid
@@ -298,6 +383,11 @@ impl Work<'_> {
             .as_ref()
             .is_some_and(|k| k.merged_into.is_some())
         {
+            // NOTE: our own design (#8867), a merge that waits stays as it is when its survivor
+            // is merged on and the Registry states it once more.
+            if waiting::is_restated(tx, event).await? {
+                return Ok(());
+            }
             return Err(ApplyError::Refused(Refusal::Survivor));
         }
         if known.as_ref().is_some_and(|k| k.merged_into.is_some()) {
@@ -346,18 +436,16 @@ impl Work<'_> {
         if let (Some(from), Some(to)) = (merged, survivor_person)
             && from != to
         {
-            let own = self
-                .person(to)
-                .await?
-                .map_or_default(|person| body::record_subjects(&person.body));
-            subjects = self
-                .person(from)
-                .await?
-                .map_or_default(|person| body::record_subjects(&person.body));
-            subjects.retain(|subject| !named(&own, subject));
-            self.rehome(from, to, &subjects, &subjects).await?;
-            self.withhold(tx, (from, to), &subjects).await?;
+            let pair = [(event.id.as_str(), from), (survivor.as_str(), to)];
+            if self.merge_waits(tx, pair).await? {
+                return Ok(());
+            }
+            let Some(moved) = self.bring(tx, from, to).await? else {
+                return Ok(());
+            };
+            subjects = moved;
         }
+        waiting::end_merge(tx, &event.id).await?;
         let own = self.own_subjects(survivor_person, &subjects).await?;
         Self::bind(tx, &survivor, survivor_person, None).await?;
         Self::bind(tx, &event.id, merged, Some(&survivor)).await?;
@@ -383,6 +471,105 @@ impl Work<'_> {
         .execute(&mut *tx)
         .await?;
         Ok(())
+    }
+
+    /// Whether the patient `own` waits to be merged into `pix`, also when the one they wait
+    /// for is merged on into `pix`, by now or in this message, or waits for them.
+    async fn waits_into(
+        &self,
+        tx: &mut PgConnection,
+        own: &str,
+        pix: &str,
+    ) -> Result<bool, ApplyError> {
+        let mut seen = BTreeSet::new();
+        let mut next = waiting::survivor_of(tx, own).await?;
+        while let Some(one) = next {
+            if one == pix {
+                return Ok(true);
+            }
+            let here = owner::line(&self.message.events, &one).next();
+            next = match here {
+                Some(survivor) => Some(survivor.to_owned()),
+                None => match plan::identity(tx, &one).await?.and_then(|k| k.merged_into) {
+                    Some(survivor) => Some(survivor),
+                    None => waiting::survivor_of(tx, &one).await?,
+                },
+            };
+            if !seen.insert(one) {
+                break;
+            }
+        }
+        Ok(false)
+    }
+
+    /// Whether the merge of the first of `pair` into the second, each with their `PERSON`,
+    /// waits for an administrator: one of the two has a sign-in or a representation, and
+    /// nobody approved it. Both are bound to their own `PERSON` then, and nothing moves.
+    ///
+    /// # Errors
+    /// [`Refusal::ApprovalOutdated`] when it was approved as it no longer is.
+    async fn merge_waits(
+        &mut self,
+        tx: &mut PgConnection,
+        pair: [(&str, Uuid); 2],
+    ) -> Result<bool, ApplyError> {
+        let [merged, survivor] = pair;
+        let persons = [merged.1, survivor.1];
+        if self
+            .approved
+            .as_ref()
+            .is_some_and(|wait| wait.is_merge(merged, survivor))
+            || !waiting::is_protected(tx, &persons).await?
+            || self.is_policy_party(tx, merged.1).await?
+            || self.is_policy_party(tx, survivor.1).await?
+        {
+            return Ok(false);
+        }
+        if self.outdated {
+            return Err(ApplyError::Refused(Refusal::ApprovalOutdated));
+        }
+        for (pix, person) in pair {
+            Self::bind(tx, pix, Some(person), None).await?;
+        }
+        waiting::keep_merge(tx, &self.message.message_id, merged, survivor).await?;
+        tracing::warn!(
+            "a merge of the patient identity feed waits for an administrator, since a PERSON of it \
+             has a sign-in or a representation: see `ferroehr pmir list`"
+        );
+        Ok(true)
+    }
+
+    /// Moves the record subjects the `PERSON` `from` of a merged patient declares onto `to`,
+    /// the survivor's, but for one both declare; `None` when either is a policy party, which
+    /// takes no part in a merge of the feed.
+    async fn bring(
+        &mut self,
+        tx: &mut PgConnection,
+        from: Uuid,
+        to: Uuid,
+    ) -> Result<Option<Vec<SubjectRef>>, ApplyError> {
+        if self.is_policy_party(tx, from).await? || self.is_policy_party(tx, to).await? {
+            return Ok(None);
+        }
+        let own = self
+            .person(to)
+            .await?
+            .map_or_default(|person| body::record_subjects(&person.body));
+        let mut subjects = self
+            .person(from)
+            .await?
+            .map_or_default(|person| body::record_subjects(&person.body));
+        subjects.retain(|subject| !named(&own, subject));
+        if self
+            .approved
+            .as_ref()
+            .is_some_and(|wait| wait.person_id == from && wait.survivor_person == Some(to))
+        {
+            self.may_move([from, to], &subjects);
+        }
+        self.rehome(from, to, &subjects, &subjects).await?;
+        self.withhold(tx, (from, to), &subjects).await?;
+        Ok(Some(subjects))
     }
 
     /// The record subjects `survivor` declares of its own, without `moved`, which a
@@ -412,10 +599,8 @@ impl Work<'_> {
         self.merges_into(tx, event).await?;
         let known = plan::identity(tx, &event.id).await?;
         let bound = known.as_ref().is_some_and(|known| known.person.is_some());
-        let pseudonyms: &[Identifier] = match event.kind {
-            ChangeKind::Delete => &[],
-            _ => &event.pseudonyms,
-        };
+        let event = &self.settled(event);
+        let pseudonyms = event.pseudonyms.as_slice();
         self.admit(pseudonyms)?;
         let holder = if bound || pseudonyms.is_empty() {
             let announced = Announced::by(event, &self.message.events, &self.message.holders);
@@ -431,19 +616,28 @@ impl Work<'_> {
             Self::bind(tx, &event.id, None, None).await?;
             return Ok(());
         };
+        if self.is_policy_party(tx, holder).await? {
+            return Ok(());
+        }
         for pseudonym in pseudonyms {
             self.declare(tx, holder, event, pseudonym).await?;
+        }
+        let waits = std::mem::take(&mut self.waits);
+        // NOTE: our own design (#8867), a Registry may send the pseudonyms in the feed alone, so an
+        // answer without one leaves what waits as it is.
+        if event.kind == ChangeKind::Delete || !pseudonyms.is_empty() {
+            let patient = (event.id.as_str(), holder);
+            waiting::keep_pseudonyms(tx, &self.message.message_id, patient, &waits).await?;
         }
         let announced: &[Identifier] = match event.kind {
             ChangeKind::Delete => &[],
             _ => &event.identifiers,
         };
         for row in plan::unannounced(tx, holder, announced).await? {
-            self.remove(holder, &row.issuer, &row.value, &row.identifier_type)
-                .await?;
+            self.remove(holder, row).await?;
         }
         for identifier in announced {
-            self.gain(tx, holder, identifier).await?;
+            self.gain(tx, (holder, &event.id), identifier).await?;
         }
         if let Some(stated) = &event.demographics {
             self.fill(holder, stated).await?;
@@ -457,6 +651,9 @@ impl Work<'_> {
             .await?;
         } else {
             Self::bind(tx, &event.id, Some(holder), None).await?;
+            if !pseudonyms.is_empty() {
+                question::keep_announced(tx, &event.id, pseudonyms).await?;
+            }
         }
         Ok(())
     }
@@ -475,138 +672,23 @@ impl Work<'_> {
             person.body = service
                 .mapped_party_body(Some(&person.body), &person.template, &values)
                 .await?;
+            self.fed.filled.insert(holder);
         }
         Ok(())
     }
 
-    /// Removes the identifier `issuer` `value` (as stored) from `holder`.
-    async fn remove(
-        &mut self,
-        holder: Uuid,
-        issuer: &str,
-        value: &str,
-        identifier_type: &str,
-    ) -> Result<(), ApplyError> {
-        if !self
-            .removed
-            .insert((holder, issuer.to_owned(), value.to_owned()))
-        {
+    /// Removes the identifier `row` names from `holder`.
+    async fn remove(&mut self, holder: Uuid, row: Row) -> Result<(), ApplyError> {
+        if !self.removed.insert((holder, row.clone())) {
             return Ok(());
         }
         self.released_types
-            .insert(issuer.to_owned(), identifier_type.to_owned());
+            .insert(row.issuer.clone(), row.identifier_type.clone());
         let path = self.path.clone();
         if let Some(person) = self.person(holder).await? {
-            person.removes |= body::remove_identifier(&mut person.body, &path, issuer, value);
+            person.removes |= body::remove_identifier(&mut person.body, &path, &row);
         }
         Ok(())
-    }
-
-    /// Makes `holder` carry `identifier`: moved from the one `PERSON` whose
-    /// identity gave it up, or written when no `PERSON` carries it.
-    ///
-    /// # Errors
-    /// [`Refusal::NoHolder`] when `holder` is deleted, [`Refusal::Contested`]
-    /// and [`Refusal::UnknownDomainType`] as they say; a failure of the reads.
-    async fn gain(
-        &mut self,
-        tx: &mut PgConnection,
-        holder: Uuid,
-        identifier: &Identifier,
-    ) -> Result<(), ApplyError> {
-        let key = (holder, identifier.system.clone(), identifier.value.clone());
-        if self.added.contains(&key) {
-            return Ok(());
-        }
-        let rows: Vec<_> = plan::carried(tx, identifier)
-            .await?
-            .into_iter()
-            .filter(|row| {
-                !self
-                    .removed
-                    .contains(&(row.holder, row.issuer.clone(), row.value.clone()))
-            })
-            .collect();
-        if rows.iter().any(|row| row.holder == holder) {
-            return Ok(());
-        }
-        if self.person(holder).await?.is_none() {
-            return Err(ApplyError::Refused(Refusal::NoHolder));
-        }
-        let identifier_type = match rows.as_slice() {
-            [] => match (
-                self.service.pmir_domains.get(&identifier.system),
-                self.released_types.get(&identifier.system),
-            ) {
-                (Some(named), _) => Some(named.clone()),
-                (None, Some(released)) => Some(released.clone()),
-                (None, None) => plan::domain_type(tx, &identifier.system).await?,
-            },
-            [row] => {
-                if !self.gives_up(tx, row.holder, identifier).await? {
-                    return Err(ApplyError::Refused(Refusal::Contested));
-                }
-                let (from, issuer, value, kind) = (
-                    row.holder,
-                    row.issuer.clone(),
-                    row.value.clone(),
-                    row.identifier_type.clone(),
-                );
-                self.remove(from, &issuer, &value, &kind).await?;
-                Some(kind)
-            }
-            _ => return Err(ApplyError::Refused(Refusal::Contested)),
-        };
-        let Some(identifier_type) = identifier_type else {
-            tracing::error!(
-                issuer = %identifier.system,
-                "an ITI-93 message links an identifier of a domain with no DV_IDENTIFIER type: \
-                 name the domain in [[pix.identifier_domain]] and retry the message"
-            );
-            return Err(ApplyError::Refused(Refusal::UnknownDomainType));
-        };
-        let value = openehr_its::json::to_canonical_value(&DvIdentifier {
-            issuer: Some(identifier.system.clone()),
-            assigner: None,
-            id: identifier.value.clone(),
-            r#type: (!identifier_type.is_empty()).then_some(identifier_type),
-        });
-        let path = self.path.clone();
-        let service = self.service;
-        if let Some(person) = self.person(holder).await?
-            && !body::push_identifier(&mut person.body, &path, &value)
-        {
-            person.body = service
-                .mapped_party_body(Some(&person.body), &person.template, &[(path, value)])
-                .await?;
-        }
-        self.added.insert(key);
-        Ok(())
-    }
-
-    /// Whether the identity `from`'s `PERSON` is bound to gives up
-    /// `identifier` in this message: it is merged, merged here, deleted, or
-    /// announced without it.
-    async fn gives_up(
-        &self,
-        tx: &mut PgConnection,
-        from: Uuid,
-        identifier: &Identifier,
-    ) -> Result<bool, ApplyError> {
-        let Some(pix) = owner::of(tx, from).await? else {
-            return Ok(false);
-        };
-        if plan::identity(tx, &pix)
-            .await?
-            .is_some_and(|identity| identity.merged_into.is_some())
-        {
-            return Ok(true);
-        }
-        Ok(self.message.events.iter().any(|event| {
-            event.id == pix
-                && (matches!(event.kind, ChangeKind::Merge | ChangeKind::Delete)
-                    || !event.identifiers.contains(identifier))
-        }))
     }
 
     /// The versions the apply commits, the `PERSON`s that give something up

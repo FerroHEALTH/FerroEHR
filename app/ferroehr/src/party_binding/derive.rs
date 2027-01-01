@@ -109,6 +109,9 @@ pub(crate) struct Facts {
     /// The identifiers of a `PERSON` of the patient template, distinct by
     /// issuer, type and id, in document order.
     pub(crate) patient_identifiers: Vec<Identifier>,
+    /// The types at the patient identifier path that are a sign-in's
+    /// ([`BindingMapping::sign_in_types`]).
+    pub(crate) sign_in_types: Vec<String>,
     /// The `externalId`s of a `GROUP` of the group template, distinct by
     /// issuer and id.
     pub(crate) group_external_ids: Vec<Identifier>,
@@ -233,6 +236,7 @@ impl Facts {
             .as_ref()
             .filter(|patient| self.template.as_ref() == Some(&patient.template))
         {
+            self.sign_in_types = mapping.sign_in_types();
             for identifier in patient.identifiers(body) {
                 if !self.patient_identifiers.contains(&identifier) {
                     self.patient_identifiers.push(identifier);

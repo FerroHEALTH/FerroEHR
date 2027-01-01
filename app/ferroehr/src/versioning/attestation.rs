@@ -168,6 +168,7 @@ pub(crate) async fn attest(
         deleted: None,
         subject_moved: false,
         notices: crate::versioning::notice::CommitNotices::default(),
+        in_doubt_since: None,
     })
 }
 

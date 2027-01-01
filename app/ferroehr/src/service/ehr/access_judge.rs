@@ -26,6 +26,19 @@ use crate::ids::EhrId;
 use crate::service::FerroEhrService;
 use crate::storage::access_projection::{EhrSubject, Revision};
 
+/// An EHR that names `subject` and was not written yet, as the evaluator reads it.
+pub(super) fn unwritten(subject: Option<&EhrSubject>) -> EhrEntry {
+    EhrEntry {
+        settings: Arc::new(None),
+        subject: subject.cloned(),
+        version: None,
+        revision: Revision {
+            settings: None,
+            subject: subject.cloned(),
+        },
+    }
+}
+
 impl FerroEhrService {
     /// The facts a request that begins now is judged under, an EHR with no
     /// settings taking `server_default`, with the uid of the access policy
@@ -138,15 +151,7 @@ impl FerroEhrService {
         let Some(access) = current() else {
             return Ok(());
         };
-        let entry = EhrEntry {
-            settings: Arc::new(None),
-            subject: subject.cloned(),
-            version: None,
-            revision: Revision {
-                settings: None,
-                subject: subject.cloned(),
-            },
-        };
+        let entry = unwritten(subject);
         Ok(access.judge_ahead(ehr_id, &Arc::new(entry)).await?)
     }
 

@@ -598,13 +598,17 @@ async fn in_party(pool: &sqlx::PgPool, sql: &str) -> Result<(), sqlx::Error> {
 /// The migration under test.
 const ERASED_PERSON: &str = include_str!("../../migrations/party/0040_erased_person.sql");
 
-/// Takes what [`ERASED_PERSON`] makes out of the store, with the stamps' function as the
+/// Takes what [`ERASED_PERSON`] makes out of the store, and the later triggers that
+/// read its column, with the stamps' function as the
 /// last file before it that declares it left it.
 async fn before_erased_person(pool: &sqlx::PgPool) {
     in_party(
         pool,
         concat!(
-            "DROP TRIGGER pmir_identity_erased ON pmir_identity; \
+            "DROP TRIGGER pmir_identity_forgotten ON pmir_identity; \
+             DROP TRIGGER pmir_number_claim_forgotten ON pmir_identity; \
+             DROP TRIGGER pmir_waiting_forgotten ON pmir_identity; \
+             DROP TRIGGER pmir_identity_erased ON pmir_identity; \
              DROP TRIGGER head_follows_a_version ON vo_head; \
              DROP FUNCTION head_follows_a_version(), pmir_forget(uuid[]), \
                binding_key_number(text, text, text); \

@@ -7,9 +7,9 @@
 //! A **retry** puts the message back at its own arrival position, so the one
 //! apply path applies it next under its lease, with the configuration and
 //! grants then in force. It is refused when a message received after it
-//! that names one of its identities has applied since: each announcement
-//! states an identity's whole identifier set, so applying the older one
-//! would roll the identity back. A **settlement** closes the message without
+//! that names one of its patients was applied, refused or settled since: each
+//! announcement states a patient's whole identifier set, so applying the older
+//! one could roll the patient back. A **settlement** closes the message without
 //! applying it, by an explicit decision with a reason: `discard` keeps its
 //! splits, so what the Registry announced as split stays unresolved, and
 //! `lift-splits` removes them, so those identifiers and record subjects
@@ -23,10 +23,15 @@
 use serde::Serialize;
 use uuid::Uuid;
 
-use super::Refusal;
 use super::apply::APPLY_LOCK;
+use super::apply::parts::overtaking;
+use super::approval::Waiting;
+use super::in_doubt::RecordInDoubt;
+use super::merged;
+use super::number::NumberOfTwo;
 use super::receive::CHANNEL;
 use super::standing::Standing;
+use super::{ChangeKind, FeedEvent};
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
@@ -45,6 +50,9 @@ pub struct RefusedMessage {
     pub message_id: String,
     /// The refusal's code ([`super::Refusal::code`]).
     pub reason: String,
+    /// The kinds of what it says that the feed may not write, while the rest of it is
+    /// applied ([`super::LeftOut::code`]).
+    pub left_out: Vec<String>,
     /// When it was received.
     pub received_at: jiff::Timestamp,
     /// When its newest attempt refused it.
@@ -105,6 +113,17 @@ impl Decision {
 pub struct RefusedList {
     /// The refused messages still to settle, oldest first.
     pub messages: Vec<RefusedMessage>,
+    /// The merges and pseudonyms that wait for an administrator, oldest first.
+    pub waiting: Vec<Waiting>,
+    /// The merges that stand with a sign-in or a representation on a `PERSON` of theirs,
+    /// oldest first.
+    pub standing_merges: Vec<merged::Standing>,
+    /// The `PERSON`s with a sign-in or a representation that declare more than one pseudonym.
+    pub several_pseudonyms: Vec<merged::Several>,
+    /// The records whose pseudonym was in question and that wait for a person.
+    pub records_in_doubt: Vec<RecordInDoubt>,
+    /// The numbers the Registry states for more than one patient.
+    pub numbers_of_two: Vec<NumberOfTwo>,
     /// Whether the feed is whole, and the last period it was not.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub feed: Option<Standing>,
@@ -134,10 +153,20 @@ pub struct Settled {
 type RefusedRow = (
     String,
     Option<String>,
+    Vec<String>,
     jiff_sqlx::Timestamp,
     Option<jiff_sqlx::Timestamp>,
     i32,
     Vec<String>,
+);
+
+/// The state, the sequence, the identities and the events of a stored message, which one that
+/// is done with keeps no more.
+type Stored = (
+    String,
+    i64,
+    Vec<String>,
+    Option<sqlx::types::Json<Vec<FeedEvent>>>,
 );
 
 impl FerroEhrService {
@@ -150,8 +179,8 @@ impl FerroEhrService {
     pub async fn pmir_refused(&self) -> Result<RefusedList, ServiceError> {
         let mut conn = acquire(&self.demographic_pool).await?;
         let rows: Vec<RefusedRow> = sqlx::query_as(
-            "SELECT message_id, reason, received_at, refused_at, attempts, identities \
-             FROM pmir_message WHERE state = 'refused' ORDER BY sequence",
+            "SELECT message_id, reason, left_out, received_at, refused_at, attempts, identities \
+             FROM pmir_message WHERE state = 'refused' ORDER BY sequence, part",
         )
         .fetch_all(&mut *conn)
         .await
@@ -168,7 +197,7 @@ impl FerroEhrService {
         .await
         .map_err(StorageError::from)?;
         let mut listed = Vec::with_capacity(rows.len());
-        for (message_id, reason, received_at, refused_at, attempts, identities) in rows {
+        for (message_id, reason, left_out, received_at, refused_at, attempts, identities) in rows {
             let splits = held
                 .iter()
                 .filter(|(id, ..)| *id == message_id)
@@ -187,6 +216,7 @@ impl FerroEhrService {
             listed.push(RefusedMessage {
                 message_id,
                 reason: reason.unwrap_or_default(),
+                left_out,
                 received_at: received_at.to_jiff(),
                 refused_at: refused_at.map(jiff_sqlx::Timestamp::to_jiff),
                 attempts,
@@ -197,6 +227,11 @@ impl FerroEhrService {
         drop(conn);
         Ok(RefusedList {
             messages: listed,
+            waiting: self.waiting_rows(None).await?,
+            standing_merges: self.pmir_standing_merges().await?,
+            several_pseudonyms: self.pmir_several_pseudonyms().await?,
+            records_in_doubt: self.records_in_doubt().await?,
+            numbers_of_two: self.numbers_of_two().await?,
             feed: self.pmir_standing().await?,
         })
     }
@@ -226,7 +261,7 @@ impl FerroEhrService {
     /// # Errors
     /// [`ServiceError::NotFound`] for no such message,
     /// [`ServiceError::Conflict`] for a message that is not refused or that a
-    /// later applied message about one of its identities supersedes,
+    /// later one supersedes, which names one of its patients and is not still to apply,
     /// [`ServiceError::BadRequest`] outside a request naming its operator,
     /// and [`ServiceError`] when the store or the audit trail refuses.
     pub async fn pmir_retry(&self, message_id: &str) -> Result<Retried, ServiceError> {
@@ -240,44 +275,39 @@ impl FerroEhrService {
             .execute(&mut *tx)
             .await
             .map_err(StorageError::from)?;
-        let row: Option<(String, i64, Vec<String>)> = sqlx::query_as(
-            "SELECT state, sequence, identities FROM pmir_message \
+        let row: Option<Stored> = sqlx::query_as(
+            "SELECT state, sequence, identities, events FROM pmir_message \
              WHERE message_id = $1 FOR UPDATE",
         )
         .bind(message_id)
         .fetch_optional(&mut *tx)
         .await
         .map_err(StorageError::from)?;
-        let (state, sequence, identities) = row.ok_or_else(|| missing(message_id))?;
+        let (state, sequence, identities, events) = row.ok_or_else(|| missing(message_id))?;
         if state != "refused" {
             return Err(ServiceError::conflict(format!(
                 "the ITI-93 message {message_id} is {state}, not refused: only a refused message \
                  is retried"
             )));
         }
-        let superseding: Option<String> = sqlx::query_scalar(
-            "SELECT message_id FROM pmir_message WHERE state = 'applied' AND sequence > $1 \
-               AND identities && $2 \
-               AND NOT EXISTS (SELECT 1 FROM pmir_message own WHERE own.message_id = $3 \
-                 AND own.reason = $4) \
-             ORDER BY sequence LIMIT 1",
-        )
-        .bind(sequence)
-        .bind(&identities)
-        .bind(message_id)
-        .bind(Refusal::Unanswered.code())
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(StorageError::from)?;
-        if let Some(later) = superseding {
-            return Err(ServiceError::conflict(format!(
-                "the ITI-93 message {later}, received after {message_id}, has applied a newer \
-                 state of one of its identities: applying {message_id} now would roll that \
-                 identity back, so settle it"
-            )));
+        // NOTE: our own design (#8342), a retry of the patients without an answer reads every tied
+        // patient back and applies nothing the message says, so no later one supersedes it.
+        let reads_back = events.as_ref().is_some_and(|events| {
+            let mut events = events.0.iter();
+            events.any(|event| event.kind == ChangeKind::Unanswered)
+        });
+        if !reads_back
+            && let Some((later, state)) = overtaking(&mut tx, sequence, &identities).await?
+        {
+            return Err(overtaken(message_id, &later, &state));
+        }
+        // NOTE: our own design (#8840), an answer v6.0.0-rc21 refused is held from here on, so its
+        // restriction is in force before it opens a record (GDPR Art. 18).
+        if let Some(events) = events {
+            Self::withhold_splits(&mut tx, message_id, &events.0).await?;
         }
         sqlx::query(
-            "UPDATE pmir_message SET state = 'received', reason = NULL, \
+            "UPDATE pmir_message SET state = 'received', reason = NULL, stopped = 0, left_out = '{}', \
              leased_by = NULL, leased_until = NULL WHERE message_id = $1",
         )
         .bind(message_id)
@@ -444,6 +474,28 @@ fn missing(message_id: &str) -> ServiceError {
         Missing::VersionedObject,
         format!("no ITI-93 message {message_id} is stored"),
     )
+}
+
+/// The conflict of a retry of `message_id`, which the message `later` in `state` overtook,
+/// with what works its patients in all the same.
+fn overtaken(message_id: &str, later: &str, state: &str) -> ServiceError {
+    let again = "`ferroehr pmir read-back` reads every patient tied here, and the Registry has \
+                 to announce anybody else again";
+    let next = match state {
+        "refused" => format!(
+            "retry {later} first; when it is refused again, {again}: settle {message_id} only \
+             after that"
+        ),
+        "settled" => format!("{again}: settle {message_id} only after that"),
+        _ => format!(
+            "when {message_id} names somebody else too, have the Registry announce them again; \
+             then settle {message_id}"
+        ),
+    };
+    ServiceError::conflict(format!(
+        "the ITI-93 message {later}, received after {message_id}, names one of its patients and \
+         is {state}: applying {message_id} now could put back what changed since. To go on: {next}"
+    ))
 }
 
 #[cfg(test)]

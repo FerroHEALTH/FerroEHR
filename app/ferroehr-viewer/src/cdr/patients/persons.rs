@@ -123,6 +123,7 @@ impl Persons {
             sex: held.as_ref().and_then(sex),
             archived_at: None,
             undone_merge_since: None,
+            in_doubt_since: None,
             others: Vec::new(),
             others_untold: false,
         }

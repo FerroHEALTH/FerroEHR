@@ -29,10 +29,11 @@ use crate::ids::{EhrId, VoId};
 use crate::service::ehr::scope::ScopeJudge;
 use crate::storage::ehr_repo::{ehr_is_modifiable_locked, restriction_and_revision};
 use crate::storage::marks::restricted_among;
+use crate::storage::version_repo::gate::Closed;
 use crate::storage::version_repo::meta::object_owners;
 use crate::storage::version_repo::placement::tx_now;
 use crate::versioning::Kind;
-use crate::versioning::change::precondition::not_modifiable_error;
+use crate::versioning::change::precondition::{closed_error, not_modifiable_error};
 use crate::versioning::episode::placed;
 use crate::versioning::import::{ImportContainer, ImportVersion};
 use crate::versioning::origins::origins;
@@ -84,7 +85,8 @@ pub(super) async fn judge_into(
 ///
 /// # Errors
 /// - [`ServiceError::Conflict`] (`409`) for content into an EHR that is not
-///   `modifiable`, unless the extract makes it modifiable again.
+///   `modifiable`, unless the extract makes it modifiable again, and for a new object
+///   in a record of which nobody knows whose it is (#8840).
 /// - [`ServiceError::Restricted`] (`403`) when the EHR or an object is under a
 ///   restriction of processing.
 /// - [`ServiceError::NotFound`] (`404`) and [`ServiceError::Forbidden`] (`403`) of
@@ -101,11 +103,22 @@ async fn check_writes(
     }
     let ids: Vec<VoId> = containers.iter().map(|container| container.vo_id).collect();
     let owners: HashMap<VoId, Option<EhrId>> = object_owners(tx, &ids).await?.into_iter().collect();
+    let new = containers.iter().any(|container| {
+        owners.get(&container.vo_id) != Some(&Some(ehr_id))
+            && container
+                .versions
+                .iter()
+                .any(|version| !version.data.is_null())
+    });
+    if new && let Some(closed) = Closed::read(tx, ehr_id).await? {
+        return Err(closed_error(ehr_id, closed));
+    }
     let restricted: BTreeSet<VoId> = restricted_among(tx, &ids).await?.into_iter().collect();
     let known = Known {
         now: None,
         restriction: Some(restriction_and_revision(tx, ehr_id).await?),
         object_restricted: None,
+        in_doubt_since: None,
     };
     if containers.is_empty() {
         let gate = ensure_not_restricted_tx(tx, Some(ehr_id), None, &known);
