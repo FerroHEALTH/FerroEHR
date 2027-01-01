@@ -1,0 +1,85 @@
+{
+  "kept": {
+    "day": -25,
+    "time": "13:00",
+    "by": "Alice Bloom"
+  },
+  "problems": [
+    {
+      "name": "Atopic dermatitis",
+      "onset": -120,
+      "severity": "Mild"
+    }
+  ],
+  "allergy": {
+    "substance": "Cow's milk protein",
+    "reaction": "Eczema flare and vomiting",
+    "severity": "Mild",
+    "status": "Suspected",
+    "criticality": "Low"
+  },
+  "medicines": [
+    {
+      "name": "Hydrocortisone 1 % cream",
+      "dose": "A thin layer on the red skin once daily, at most 7 days",
+      "route": "Cutaneous",
+      "for": "Atopic dermatitis",
+      "since": -25
+    },
+    {
+      "name": "Colecalciferol 10 micrograms oral drops",
+      "dose": "1 dose once daily",
+      "route": "Oral",
+      "for": "Prevention of vitamin D deficiency",
+      "since": -205
+    }
+  ],
+  "vital_signs": [
+    {
+      "day": -150,
+      "time": "10:30",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "pulse": 136,
+      "temperature": 36.8,
+      "respiration": 36,
+      "oxygen": 99,
+      "weight": 5.9,
+      "height": 60
+    },
+    {
+      "day": -90,
+      "time": "10:40",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "pulse": 130,
+      "temperature": 36.7,
+      "respiration": 34,
+      "oxygen": 99,
+      "weight": 7.1,
+      "height": 65
+    },
+    {
+      "day": -25,
+      "time": "10:20",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "pulse": 124,
+      "temperature": 36.9,
+      "respiration": 32,
+      "oxygen": 99,
+      "weight": 8.1,
+      "height": 69
+    }
+  ],
+  "laboratory": [],
+  "letters": [
+    {
+      "day": -24,
+      "time": "09:45",
+      "by": "Alice Bloom",
+      "title": "Referral letter to the dietitian",
+      "text": "Infant with mild eczema since three months of age. His mother sees flares and vomiting after formula with cow's milk. Weight 8.1 kg, growing along his line. Please advise on a cow's milk-free trial of four weeks and a planned reintroduction."
+    }
+  ]
+}

@@ -64,7 +64,8 @@ pub enum FeedCmd {
     /// pseudonyms that wait for `approve`, and `standing_merges` those that stand
     /// where a `PERSON` has a sign-in or a representation, with who approved each.
     /// `several_pseudonyms` lists every such `PERSON` that declares more than one
-    /// pseudonym. No identifier value is printed.
+    /// pseudonym. `closed_numbers` counts the patients no number finds until the
+    /// Registry was asked, and lists those that stay so. No identifier value is printed.
     List {
         /// The operator the access records name.
         #[arg(long, value_name = "NAME")]
@@ -107,6 +108,20 @@ pub enum FeedCmd {
         #[arg(long, value_name = "NAME")]
         operator: String,
     },
+    /// Open the closed numbers of a `PERSON`, each look-up by which finds the record again.
+    /// The Registry is asked at once. They open when it gives them to this patient, or on
+    /// your reason when no answer comes, and `to_check` says what you have to check then. A
+    /// number of somebody else is told first: run it again once you checked it.
+    OpenNumbers {
+        /// The container id of the `PERSON`, `person` in the list.
+        person: uuid::Uuid,
+        /// Why, 1 to 1000 characters naming no identifier.
+        #[arg(long, value_name = "TEXT")]
+        reason: String,
+        /// The operator the row and the access record name.
+        #[arg(long, value_name = "NAME")]
+        operator: String,
+    },
     /// Close a refused message without applying it: `discard` keeps its
     /// splits, `lift-splits` removes them so its identifiers and record
     /// subjects resolve as before the message. A discarded message may still
@@ -142,6 +157,10 @@ const IDLE: Duration = Duration::from_secs(10);
 /// Starts the subscription check, the reading back and the applier, and registers
 /// the `pmir_feed` and `pmir_refused_messages` indicators in `indicators`, when `[pix]` is set.
 ///
+/// Both compare a message with the patient identifiers, and so does the asking of the
+/// Registry, so none of them starts in a store that misses those (#8881). Messages are
+/// received all the same, and applied after the refill.
+///
 /// # Errors
 /// When the `[pix.endpoint]` table does not build the ITI-94 client.
 pub(crate) fn start(
@@ -152,12 +171,12 @@ pub(crate) fn start(
     let Some(pix) = &config.pix else {
         return Ok(());
     };
-    let root = config
-        .server
-        .public_root()
-        .context("[pix] needs [server] public_base_url")?;
-    let subscription = Subscription::new(pix, &root.at(FEED_PATH))
-        .context("building the ITI-94 subscriber of [pix.endpoint]")?;
+    let subscription = registry(pix, config)?;
+    if service.spawn_pmir_applier(uuid::Uuid::now_v7(), subscription.clone()) {
+        tokio::spawn(read_back(Arc::clone(service), subscription.clone()));
+    } else {
+        tracing::error!("no message of the patient index is applied before the refill");
+    }
     // NOTE: our own design (#8867), the server starts all the same: the other domains are worked in.
     for domain in service.pmir_sign_in_domains() {
         tracing::warn!(
@@ -166,8 +185,6 @@ pub(crate) fn start(
              ([authz.party_binding]), so no number of it is written: give one of them another type"
         );
     }
-    service.spawn_pmir_applier(uuid::Uuid::now_v7(), subscription.clone());
-    tokio::spawn(read_back(Arc::clone(service), subscription.clone()));
     tokio::spawn(keep_subscribed(Arc::clone(service), subscription));
     indicators.push(Arc::new(FeedHealth::new(Arc::clone(service))));
     indicators.push(Arc::new(RefusedMessagesHealth::new(
@@ -175,6 +192,22 @@ pub(crate) fn start(
         pix.refused_degraded_at,
     )));
     Ok(())
+}
+
+/// The Patient Identity Registry of `pix`, as its subscriber and the one who asks it.
+///
+/// # Errors
+/// When `[server]` names no public address, or `[pix.endpoint]` does not build the client.
+fn registry(
+    pix: &ferroehr::service::demographic::identity_feed::config::PixConfig,
+    config: &ferroehr::config::FerroEhrConfig,
+) -> anyhow::Result<Subscription> {
+    let root = config
+        .server
+        .public_root()
+        .context("[pix] needs [server] public_base_url")?;
+    Subscription::new(pix, &root.at(FEED_PATH))
+        .context("building the ITI-94 subscriber of [pix.endpoint]")
 }
 
 /// Runs one `ferroehr pmir …` subcommand as its operator, with the configured
@@ -202,6 +235,10 @@ pub async fn run(
     };
     let config = ferroehr::config::load(file, sets)?;
     config.validate()?;
+    let registry = match (&config.pix, cmd) {
+        (Some(pix), FeedCmd::OpenNumbers { .. }) => Some(registry(pix, &config)?),
+        _ => None,
+    };
     let pools = crate::pools::connect(&config, crate::pools::Opening::OneShot).await?;
     let journals = crate::withdrawals::even(&config, &pools).await?;
     let (sender, handle) =
@@ -212,7 +249,7 @@ pub async fn run(
     if let Some(sender) = sender {
         service = service.with_audit(sender);
     }
-    let answer = Box::pin(act(&service, cmd)).await;
+    let answer = Box::pin(act(&service, cmd, registry.as_ref())).await;
     crate::withdrawals::copied(journals.as_ref()).await;
     drop(service);
     if let Some(handle) = handle {
@@ -222,13 +259,18 @@ pub async fn run(
     Ok(())
 }
 
-/// Runs `cmd` on `service` as its operator; the JSON answer.
+/// Runs `cmd` on `service` as its operator, which asks `registry`; the JSON answer.
 ///
 /// # Errors
 /// As [`run`].
-async fn act(service: &FerroEhrService, cmd: &FeedCmd) -> anyhow::Result<String> {
+async fn act(
+    service: &FerroEhrService,
+    cmd: &FeedCmd,
+    registry: Option<&Subscription>,
+) -> anyhow::Result<String> {
     let (FeedCmd::List { operator }
     | FeedCmd::ReadBack { operator }
+    | FeedCmd::OpenNumbers { operator, .. }
     | FeedCmd::Approve { operator, .. }
     | FeedCmd::Retry { operator, .. }
     | FeedCmd::Settle { operator, .. }) = cmd;
@@ -269,6 +311,13 @@ async fn act(service: &FerroEhrService, cmd: &FeedCmd) -> anyhow::Result<String>
                 FeedCmd::ReadBack { .. } => {
                     let standing = service.pmir_read_back().await.context("reading back")?;
                     Ok(serde_json::to_string_pretty(&standing)?)
+                }
+                FeedCmd::OpenNumbers { person, reason, .. } => {
+                    let opened = service
+                        .pmir_open_numbers(*person, reason, registry)
+                        .await
+                        .context("opening the numbers")?;
+                    Ok(serde_json::to_string_pretty(&opened)?)
                 }
                 FeedCmd::Settle {
                     message_id,

@@ -50,7 +50,7 @@ export const accessLog = {
     tombstone: 'Entry removed',
     person: 'The person',
     unbound: 'Login {login}',
-    bound: 'A bound party',
+    unnamed: { hidden: 'No name you may read', failed: 'The name could not be read' },
     whole: 'Whole record',
     withheld: 'withheld',
     more: { one: '{count} more', other: '{count} more' },

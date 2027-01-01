@@ -19,6 +19,7 @@ use ferroehr::error::ServiceError;
 use ferroehr::party_binding::grants::caller::attestation::{
     Attestation, AttestedRole, AttestingAgreement,
 };
+use ferroehr::service::ehr_index::IndexError;
 use ferroehr::service::ehr_index::provider::StatedPatient;
 use ferroehr::service::ehr_index::types::SubjectRef;
 use ferrohealth_smart::federation::{Attribute, Code, External, Field};
@@ -35,27 +36,63 @@ use super::{AuthError, AuthLayer, Principal};
 pub(crate) struct Attested {
     /// The context.
     pub(crate) attestation: Arc<Attestation>,
-    /// Whether its patient's number is one of more than one patient, so it holds no EHR.
-    pub(crate) shared_number: bool,
+    /// Why its patient's number gives it no EHR, when the number names somebody.
+    pub(crate) no_record: Option<NoRecord>,
+}
+
+/// Why a number that names a patient opens no record (our own design, #8857, #8881).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NoRecord {
+    /// The patient index states it for more than one patient.
+    SharedNumber,
+    /// The store cannot say now whose it is.
+    UnsureNumber,
+}
+
+impl NoRecord {
+    /// What the caller is told. It names nobody and no record.
+    pub(crate) const fn said(self) -> &'static str {
+        match self {
+            Self::SharedNumber => SHARED_NUMBER,
+            Self::UnsureNumber => UNSURE_NUMBER,
+        }
+    }
+
+    /// The reason the log and the refusal carry.
+    pub(crate) const fn reason(self) -> &'static str {
+        match self {
+            Self::SharedNumber => "refused-patient-number-shared",
+            Self::UnsureNumber => "refused-patient-number-unsure",
+        }
+    }
+
+    /// What the access record says of the number.
+    pub(crate) const fn recorded(self) -> &'static str {
+        match self {
+            Self::SharedNumber => "shared",
+            Self::UnsureNumber => "unsure",
+        }
+    }
 }
 
 /// What a caller is told who knows a patient by a number of more than one patient. It
 /// names nobody and no record (our own design, #8857).
-pub(crate) const SHARED_NUMBER: &str = "the patient index states this patient number for more \
+const SHARED_NUMBER: &str = "the patient index states this patient number for more \
      than one patient, so no record can be opened by it now; contact the holder of the record";
 
-/// Whether the running request's caller attests care of a patient by such a number, and
-/// states no reason that could justify the access without that care.
-pub(crate) fn shares_its_number() -> bool {
-    let shared = super::current_principal().is_some_and(|principal| {
-        principal
-            .access
-            .extension::<Attested>()
-            .is_some_and(|attested| attested.shared_number)
-    });
-    shared
-        && ferroehr::access_eval::condition::current()
-            .is_none_or(|access| access.reason().is_none())
+/// What a caller is told who knows a patient by a number the store cannot place now.
+const UNSURE_NUMBER: &str = "whose this patient number is cannot be said now, so no record can \
+     be opened by it; contact the holder of the record";
+
+/// Why the number by which the running request's caller attests care gives them no record,
+/// when they state no reason that could justify the access without that care.
+pub(crate) fn no_record() -> Option<NoRecord> {
+    super::current_principal()
+        .and_then(|principal| principal.access.extension::<Attested>()?.no_record)
+        .filter(|_| {
+            ferroehr::access_eval::condition::current()
+                .is_none_or(|access| access.reason().is_none())
+        })
 }
 
 /// The uid of the access policy version an external caller's attestation was
@@ -136,9 +173,13 @@ async fn attestation(
     let Some(context) = Context::of(external) else {
         return Ok(None);
     };
-    let (ehrs, shared_number) = match layer.service.stated_patient(&context.patient).await? {
-        StatedPatient::Ehrs(ehrs) => (ehrs, false),
-        StatedPatient::NumberOfMoreThanOne => (Vec::new(), true),
+    // NOTE: our own design (#8881), such a caller can reach the record another way, so a number
+    // the store cannot place takes this way from them and no other.
+    let (ehrs, no_record) = match layer.service.stated_patient(&context.patient).await {
+        Ok(StatedPatient::Ehrs(ehrs)) => (ehrs, None),
+        Ok(StatedPatient::NumberOfMoreThanOne) => (Vec::new(), Some(NoRecord::SharedNumber)),
+        Err(IndexError::NumberUnsure) => (Vec::new(), Some(NoRecord::UnsureNumber)),
+        Err(error) => return Err(error.into()),
     };
     let mut attestation = Attestation {
         agreement,
@@ -158,7 +199,7 @@ async fn attestation(
         .await;
     Ok(Some(Attested {
         attestation: Arc::new(attestation),
-        shared_number,
+        no_record,
     }))
 }
 

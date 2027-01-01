@@ -1,0 +1,3 @@
+- The viewer's access log names the person, organisation or system behind each access: the log holds a reference to the party, and the viewer reads the names of the parties the reader may read. An access without a name says whether the reader may not read the party or the read of the names failed. The log itself holds no more than before.
+- A number whose template allows several units asks for its unit in the viewer's form, and a composition without it is refused at that unit before it is sent.
+- The viewer's summary and composition list say what kind of party composed a document that gives no name, and when it was committed if it has no start time.

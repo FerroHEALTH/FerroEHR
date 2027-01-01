@@ -68,6 +68,7 @@
 pub mod apply;
 pub mod approval;
 pub mod ask;
+pub mod closed;
 pub mod config;
 pub mod health;
 pub mod in_doubt;

@@ -178,6 +178,7 @@ impl Lease {
             Some(stored) if stored == running => false,
             Some(stored) => return Err(FillError::Digest { stored, running }),
             None => {
+                hold_commits(&mut tx).await?;
                 fill(&mut tx, mapping).await?;
                 store_digest(&mut tx, &running).await?;
                 key_space::reset(&mut tx, mapping).await?;
@@ -379,6 +380,7 @@ pub async fn refill(
     sqlx::query("DELETE FROM binding_lease")
         .execute(&mut *tx)
         .await?;
+    hold_commits(&mut tx).await?;
     fill(&mut tx, mapping).await?;
     store_digest(&mut tx, &mapping.digest()).await?;
     key_space::reset(&mut tx, mapping).await?;
@@ -388,17 +390,18 @@ pub async fn refill(
 }
 
 /// Rebuilds the grant rows from the `AGENT` and `ROLE` versions under the
-/// advisory lock: the refill of a deployment with no party mapping, which
-/// takes no lease and stores no digest.
+/// advisory lock: the refill of a deployment whose `mapping` derives no
+/// binding row, which takes no lease and stores no digest.
 ///
 /// # Errors
 /// [`FillError::Storage`] when the party store fails, two `AGENT`s naming
 /// one client included.
-pub async fn refill_grants(pool: &PgPool) -> Result<(), FillError> {
+pub async fn refill_grants(pool: &PgPool, mapping: &BindingMapping) -> Result<(), FillError> {
     let mut conn = acquire(pool).await?;
     let mut tx = conn.begin().await?;
     lock(&mut tx).await?;
-    store::refill_grants(&mut tx).await?;
+    hold_commits(&mut tx).await?;
+    store::refill_grants(&mut tx, mapping).await?;
     // NOTE: our own design (#5762), the binding fill, which runs at boot and in the background.
     tx.commit().await?;
     Ok(())
@@ -411,12 +414,13 @@ pub async fn refill_grants(pool: &PgPool) -> Result<(), FillError> {
 ///
 /// # Errors
 /// As [`refill_grants`].
-pub async fn fill_grants_once(pool: &PgPool) -> Result<(), FillError> {
+pub async fn fill_grants_once(pool: &PgPool, mapping: &BindingMapping) -> Result<(), FillError> {
     let mut conn = acquire(pool).await?;
     let mut tx = conn.begin().await?;
     lock(&mut tx).await?;
     if !crate::party_binding::grants::store::stamped(&mut tx).await? {
-        store::refill_grants(&mut tx).await?;
+        hold_commits(&mut tx).await?;
+        store::refill_grants(&mut tx, mapping).await?;
     }
     // NOTE: our own design (#5762), the binding fill, which runs at boot and in the background.
     tx.commit().await?;
@@ -436,6 +440,22 @@ pub async fn digest(pool: &PgPool) -> Result<Option<String>, FillError> {
 async fn lock(tx: &mut PgConnection) -> Result<(), FillError> {
     sqlx::query("SELECT pg_advisory_xact_lock($1)")
         .bind(LOCK)
+        .execute(&mut *tx)
+        .await?;
+    Ok(())
+}
+
+/// Has every commit of a party wait until the refill on `tx` ends, so none writes rows
+/// the refill then replaces with older ones; a read goes on. What a request may take
+/// bounds no statement of the refill.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(crate) async fn hold_commits(tx: &mut PgConnection) -> Result<(), StorageError> {
+    sqlx::query("LOCK TABLE vo_head IN SHARE MODE")
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("SET LOCAL statement_timeout = 0")
         .execute(&mut *tx)
         .await?;
     Ok(())
