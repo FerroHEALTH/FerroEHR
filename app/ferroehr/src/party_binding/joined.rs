@@ -72,13 +72,18 @@ const OF_PERSON: &str = concat!(
 
 /// The merges the `PERSON` `$1` holds a record by that nobody confirmed, when the
 /// representation by `$2` for the provider `$3`, `$4`, valid as `$5`, has not ended and
-/// none of theirs reaches the record as early already.
+/// none of theirs reaches the record as early already. It holds the head of the `PERSON`, and
+/// says whether that is the head its own snapshot saw: a merge it waited for moved it on, and
+/// then it is asked again (<https://www.postgresql.org/docs/18/transaction-iso.html#XACT-READ-COMMITTED>).
 const OF_REPRESENTED: &str = concat!(
-    "WITH given AS (SELECT datemultirange(party.binding_validity($5::jsonb)) AS validity), \
+    "WITH head AS MATERIALIZED (SELECT head_sys_version FROM vo_head WHERE vo_id = $1 FOR SHARE), \
+     given AS (SELECT datemultirange(party.binding_validity($5::jsonb)) AS validity), \
      declared AS (SELECT holder_id, namespace, subject_id FROM binding_record_subject \
                    WHERE holder_id = $1), ",
     joined_holds!(),
-    " SELECT m.id FROM holds h JOIN pmir_merge m ON m.id = h.id CROSS JOIN given g \
+    " SELECT (SELECT head_sys_version FROM head) IS NOT DISTINCT FROM \
+             (SELECT head_sys_version FROM vo_head WHERE vo_id = $1) AS seen, \
+       ARRAY(SELECT m.id FROM holds h JOIN pmir_merge m ON m.id = h.id CROSS JOIN given g \
       WHERE h.holder_id = $1 AND m.confirmed_by IS NULL AND NOT isempty(g.validity) \
         AND (upper_inf(g.validity) OR upper(g.validity) > CURRENT_DATE) \
         AND NOT EXISTS (SELECT FROM binding_representation r \
@@ -87,7 +92,7 @@ const OF_REPRESENTED: &str = concat!(
     stands!(),
     " AND (lower_inf(r.validity) OR lower(r.validity) <= CURRENT_DATE \
            OR lower(r.validity) <= lower(g.validity))) \
-      ORDER BY m.applied_at, m.id"
+      ORDER BY m.applied_at, m.id) AS merges"
 );
 
 /// Every `PERSON` that holds a record by a merge nobody confirmed, with the merge.
@@ -173,22 +178,27 @@ pub(crate) async fn check_representation(
     representative: Uuid,
     given: &Representation,
 ) -> Result<(), ServiceError> {
-    // The reading has to be a statement after the lock, to see a merge it waited for.
-    sqlx::query("SELECT FROM vo_head WHERE vo_id = $1 FOR SHARE")
-        .bind(given.subject)
-        .execute(&mut *tx)
-        .await
-        .map_err(StorageError::from)?;
-    let merges: Vec<Uuid> = sqlx::query_scalar(OF_REPRESENTED)
+    let mut answer = of_represented(tx, representative, given).await?;
+    if !answer.0 {
+        answer = of_represented(tx, representative, given).await?;
+    }
+    refused(mapping, given.subject, answer.1)
+}
+
+/// Asks [`OF_REPRESENTED`] of the representation `given` by `representative`.
+async fn of_represented(
+    tx: &mut PgConnection,
+    representative: Uuid,
+    given: &Representation,
+) -> Result<(bool, Vec<Uuid>), StorageError> {
+    Ok(sqlx::query_as(OF_REPRESENTED)
         .bind(given.subject)
         .bind(representative)
         .bind(&given.provider.issuer)
         .bind(&given.provider.id)
         .bind(given.validity.as_ref())
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(StorageError::from)?;
-    refused(mapping, given.subject, merges)
+        .fetch_one(&mut *tx)
+        .await?)
 }
 
 /// Every `PERSON` that holds a record by a merge nobody confirmed, with the merge.

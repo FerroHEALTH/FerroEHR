@@ -622,3 +622,23 @@ pub(crate) fn service_refusal(error: &ServiceError) -> ScimError {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use ferroehr::error::ServiceError;
+    use ferroehr::error::refusal::{Clash, Refusal};
+    use http::StatusCode;
+
+    use super::service_refusal;
+
+    /// RFC 7644 §3.3: `uniqueness` tells an identity provider that the User exists.
+    #[test]
+    fn a_refusal_for_an_unconfirmed_merge_is_a_conflict_without_a_scim_type() {
+        let refused = Refusal::new(Clash::Unconfirmed, "it waits for an administrator");
+
+        let answer = service_refusal(&ServiceError::Conflict(refused));
+
+        assert_eq!(answer.status(), StatusCode::CONFLICT);
+        assert_eq!(answer.scim_type(), None);
+    }
+}
