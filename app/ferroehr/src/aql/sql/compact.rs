@@ -26,9 +26,9 @@ use super::from::is_vo_root_type;
 pub(super) fn version_uid_text(voa: &str) -> Expr {
     [
         cast(col(voa, VersionRow::VoId), "text"),
-        Expr::val("::"),
+        super::literal::own("::"),
         col(voa, VersionRow::CreatingSystemId),
-        Expr::val("::"),
+        super::literal::own("::"),
         cast(col(voa, VersionRow::TrunkVersion), "text"),
         Expr::cust_with_exprs(
             "CASE WHEN $1 > 0 THEN '.' || $2 || '.' || $3 ELSE '' END",

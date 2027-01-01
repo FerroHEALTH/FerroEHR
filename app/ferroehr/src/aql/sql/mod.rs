@@ -770,7 +770,7 @@ impl Builder<'_> {
             held,
         };
         let walk = b.newest.as_ref();
-        let numbers = own_numbers::Numbered::of(walk, ctx);
+        let numbers = own_numbers::Numbered::of(walk, ir, ctx);
         let own_numbers::Written {
             mut sql,
             values,

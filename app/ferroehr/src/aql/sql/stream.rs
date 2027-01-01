@@ -694,10 +694,17 @@ impl Builder<'_> {
             || root.constraint.asks_beyond_archetype()
             || root_node_referenced(self.ir, plan.root, !self.named.spine);
         if !root_node_needed {
+            let deleted = crate::versioning::lifecycle::state::DELETED;
+            // NOTE: PostgreSQL `neqsel`, our own design (#8870): beside a value an index serves
+            // the state stays bound, which keeps the kept plan of a store of one state on that
+            // index.
+            let deleted = if self.takes_anchor() {
+                Expr::val(deleted)
+            } else {
+                super::literal::own(deleted)
+            };
             self.q
-                .and_where(col(v, VersionRow::LifecycleState).ne(super::literal::own(
-                    crate::versioning::lifecycle::state::DELETED,
-                )));
+                .and_where(col(v, VersionRow::LifecycleState).ne(deleted));
             return Ok(v.to_owned());
         }
         if let Some(Walk {

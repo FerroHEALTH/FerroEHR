@@ -763,6 +763,30 @@ fn a_population_search_states_only_what_the_query_names() {
         archetype.contains("'encounter'") && archetype.contains("LIMIT 50"),
         "{archetype}"
     );
+    let uids = "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c";
+    let listed = text(uids, "", 50);
+    assert!(listed.contains("LIMIT 50"), "{listed}");
+    let ordered = text(
+        &format!(
+            "{uids} WHERE c/archetype_details/template_id/value = $template \
+             ORDER BY c/context/start_time/value DESC"
+        ),
+        "lab results",
+        50,
+    );
+    assert!(
+        !ordered.contains("lab results") && !ordered.contains("LIMIT 50"),
+        "{ordered}"
+    );
+    let by_value = text(
+        &format!("{uids} CONTAINS ELEMENT el WHERE el/value/value = $name"),
+        "",
+        50,
+    );
+    assert!(
+        !by_value.contains("LIMIT 50") && !by_value.contains("<> '523'"),
+        "{by_value}"
+    );
 }
 
 /// Of the texts that name a template a bounded number runs by name, and a text

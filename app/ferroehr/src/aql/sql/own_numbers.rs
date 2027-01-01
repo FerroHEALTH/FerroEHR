@@ -6,11 +6,13 @@
 //!
 //! A generic plan does not know a bound `LIMIT` and is costed for a tenth of the
 //! rows below it (PostgreSQL, `preprocess_limit`). The text therefore states the
-//! `OFFSET 0` of each fence, the number 0 of a root node, and the `LIMIT` when it is
-//! one of `PAGES`, each of which is a statement of its own on a connection. Two kinds
-//! of statement state a `LIMIT`: the page [`super::newest`] walks, and one that binds
-//! nothing else, which then has the plan for its values. Beside a bound value the guess for the `LIMIT` is what keeps PostgreSQL from a plan that
-//! walks the store for a rare one, so the `LIMIT` stays bound there (#8870).
+//! `OFFSET 0` of each fence, the number 0 of a root node, the 1 an `EXISTS` selects
+//! and the `LIMIT` when it is one of `PAGES`, each of which is a statement of its own
+//! on a connection. Two kinds of statement state a `LIMIT`: the page
+//! [`super::newest`] walks, and one in no order that binds nothing else, which then
+//! has the plan for its values. Beside a bound value, and in any other order, the
+//! guess for the `LIMIT` is what keeps PostgreSQL from a plan that walks the store
+//! for a rare one, so the `LIMIT` stays bound there (#8870).
 //!
 //! Any other `LIMIT`, and a page behind an `OFFSET`, binds its numbers, so what a
 //! client sends never decides how many statements a connection holds. No openEHR
@@ -24,6 +26,7 @@ use sea_query_sqlx::SqlxValues;
 
 use super::SqlCtx;
 use super::newest::Walk;
+use crate::aql::ir::QueryIr;
 
 /// The page sizes a statement states, the ones applications page by.
 const PAGES: [u64; 8] = [5, 10, 20, 25, 50, 100, 200, 500];
@@ -42,8 +45,8 @@ pub(super) fn page(ctx: &SqlCtx) -> Option<u64> {
     PAGES.into_iter().find(|size| *size == limit)
 }
 
-/// The writer of a statement that states its [`page`] and every `OFFSET 0`, and
-/// binds each other value.
+/// The writer of a statement that states its [`page`] and the numbers of our own,
+/// and binds each other value.
 #[derive(Debug)]
 pub(super) struct Numbered {
     sql: String,
@@ -79,11 +82,11 @@ impl Written {
 impl Numbered {
     /// Nothing written yet of a statement over the population, whose page walks
     /// `walk`; `None` for one of named EHRs, which binds every number.
-    pub(super) fn of(walk: Option<&Walk>, ctx: &SqlCtx) -> Option<Self> {
+    pub(super) fn of(walk: Option<&Walk>, ir: &QueryIr, ctx: &SqlCtx) -> Option<Self> {
         ctx.ehr_ids.is_empty().then(|| Self {
             sql: String::with_capacity(256),
             values: Vec::new(),
-            page: page(ctx),
+            page: page(ctx).filter(|_| walk.is_some() || ir.order_by.is_empty()),
             walks: walk.is_some(),
             limits: false,
             sizes: Vec::new(),
@@ -126,11 +129,12 @@ impl Display for Numbered {
 impl SqlWriter for Numbered {
     fn push_param<T: QueryBuilder>(&mut self, value: Value, query_builder: &T) {
         let sizes = self.limits && self.page.is_some_and(|size| value == size.into());
-        // The number of a root node is an `i32` of ours; AQL binds its own as `i64`.
-        let zero = matches!(value, Value::BigUnsigned(Some(0)) | Value::Int(Some(0)));
+        // The number of a root node and the 1 an `EXISTS` selects are each an `i32` of ours;
+        // AQL binds its own as `i64`.
+        let ours = matches!(value, Value::BigUnsigned(Some(0)) | Value::Int(Some(0 | 1)));
         self.limits = false;
         // NOTE: Rust std `impl Write for String`, writing to a `String` never fails.
-        if zero || (sizes && self.walks) {
+        if ours || (sizes && self.walks) {
             let _ = query_builder.write_value(&mut self.sql, &value);
             return;
         }
