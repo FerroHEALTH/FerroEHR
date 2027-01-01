@@ -23,10 +23,9 @@ use std::ops::Range;
 use sea_query::{QueryBuilder, SqlWriter, Value, Values};
 use sea_query_sqlx::SqlxValues;
 
-use super::SqlCtx;
 use super::from::is_vo_root_type;
-use super::newest::Walk;
 use super::range::names_archetype;
+use super::{Builder, SqlCtx};
 use crate::aql::ir::{QueryIr, Source};
 
 /// The page sizes a statement states, the ones applications page by.
@@ -82,21 +81,26 @@ impl Written {
     }
 }
 
-impl Numbered {
-    /// Nothing written yet of a statement over the population, whose page walks
-    /// `walk`; `None` for one of named EHRs, which binds every number.
-    pub(super) fn of(walk: Option<&Walk>, ir: &QueryIr, ctx: &SqlCtx) -> Option<Self> {
-        ctx.ehr_ids.is_empty().then(|| Self {
+impl Builder<'_> {
+    /// The writer of this statement, nothing written yet; `None` for one that binds
+    /// every number: a statement of named EHRs, and one whose kept plan guesses
+    /// ([`Builder::kept_plan_guesses`]).
+    pub(super) fn numbers(&self) -> Option<Numbered> {
+        let stated = self.ctx.ehr_ids.is_empty() && !self.kept_plan_guesses();
+        let walks = self.newest.is_some();
+        stated.then(|| Numbered {
             sql: String::with_capacity(256),
             values: Vec::new(),
-            page: page(ctx).filter(|_| walk.is_some() || states_page(ir)),
-            walks: walk.is_some(),
+            page: page(self.ctx).filter(|_| walks || states_page(self.ir)),
+            walks,
             limits: false,
             sized: false,
             numbers: Vec::new(),
         })
     }
+}
 
+impl Numbered {
     /// The statement, which states the size of its page and the numbers of ours when it
     /// binds nothing else.
     pub(super) fn finish(mut self) -> Written {

@@ -22,7 +22,7 @@ use crate::aql::lineage::ArchetypeLineage;
 
 /// A text this crate writes, such as a class name or a state code of its own.
 pub(super) fn own(text: &'static str) -> Expr {
-    quoted(text)
+    Expr::Constant(text.into())
 }
 
 /// [`own`] as the piece of a longer condition.
