@@ -1814,10 +1814,10 @@ fn population_gate_is_single_and_column_filtered() {
          ORDER BY c/context/start_time/value DESC LIMIT 20",
     );
     // The COMPOSITION root is join-linked to the EHR alias, so exactly one gate
-    // is emitted, on the already-joined `ehr` row's promoted column (the text
-    // states the boolean).
+    // is emitted, on the already-joined `ehr` row's promoted column (the boolean
+    // binds as a parameter).
     assert_eq!(
-        sql.matches(r#""e0"."is_queryable" = TRUE"#).count(),
+        sql.matches(r#""e0"."is_queryable" = $"#).count(),
         1,
         "exactly one population gate on the EHR alias"
     );

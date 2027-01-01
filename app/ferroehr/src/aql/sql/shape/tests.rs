@@ -787,7 +787,8 @@ fn a_population_search_states_only_what_the_query_names() {
     assert!(
         !ordered.contains("lab results")
             && !ordered.contains("LIMIT 50")
-            && !ordered.contains("'COMPOSITION'"),
+            && ordered.contains(r#""kind" IN ($"#)
+            && ordered.contains(r#""is_queryable" = $"#),
         "{ordered}"
     );
     let by_value = text(
