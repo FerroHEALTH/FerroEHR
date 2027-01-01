@@ -19,7 +19,7 @@
 //! withheld. No openEHR spec governs this: our own design (#5513, #5588).
 
 use futures::FutureExt as _;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use openehr_rm::draft::access_control::access_control::access_policy::AccessPolicy;
@@ -81,8 +81,9 @@ pub struct RequestAccess {
     /// for the write's gate ([`Self::judge_ahead`]).
     ahead: Mutex<BTreeMap<EhrId, Judgement>>,
     /// The subject each EHR's revision named when a read of this request
-    /// found it in the store.
-    read_subjects: Mutex<BTreeMap<EhrId, Option<EhrSubject>>>,
+    /// found it in the store; hashed, since most requests read one EHR and the first node of a
+    /// `BTreeMap` has room for eleven.
+    read_subjects: Mutex<HashMap<EhrId, Option<EhrSubject>>>,
     recorded: Recorded,
     stale: Option<Arc<StaleCopies>>,
     pub(super) written: Mutex<BTreeSet<Uuid>>,
@@ -206,7 +207,7 @@ impl RequestAccess {
             grants: in_force.grants,
             verdicts: Mutex::new(BTreeMap::new()),
             ahead: Mutex::new(BTreeMap::new()),
-            read_subjects: Mutex::new(BTreeMap::new()),
+            read_subjects: Mutex::new(HashMap::new()),
             recorded: Recorded::default(),
             stale: None,
             written: Mutex::new(BTreeSet::new()),
