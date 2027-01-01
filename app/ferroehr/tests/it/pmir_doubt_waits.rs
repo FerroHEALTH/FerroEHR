@@ -10,7 +10,7 @@ use uuid::Uuid;
 use crate::pmir_approval_shown::{approve, is_represented, shown};
 use crate::pmir_doubt::Two;
 use crate::pmir_doubt_answer::answers;
-use crate::pmir_doubt_taken::apart_in_silence;
+use crate::pmir_doubt_taken::{apart_in_silence, withdraws};
 use crate::pmir_person::consumer;
 use crate::pmir_refusals::apply;
 use crate::pmir_registry::registry;
@@ -93,4 +93,38 @@ async fn an_answer_that_waits_for_an_administrator_is_read_back_once() {
             assert!(!opened.contains(&two.ehr), "it stays shut: {opened:?}");
         }
     }
+}
+
+/// What a person has to do about the first record in doubt, as the list says it.
+async fn to_do(svc: &FerroEhrService) -> serde_json::Value {
+    let listed =
+        serde_json::to_value(svc.pmir_refused().await.expect("the list")).expect("it writes");
+    listed["records_in_doubt"][0]["to_do"].clone()
+}
+
+/// The list names the approval once the pseudonym waits for one, and the retry before it.
+#[tokio::test]
+async fn a_record_that_waits_for_an_approval_says_so() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    answered_for_the_represented(&db, &svc).await;
+    assert_eq!(to_do(&svc).await, "answer-not-applied");
+    looks(&svc).await;
+    assert_eq!(waiting(&db).await, 1);
+    assert_eq!(to_do(&svc).await, "waits-for-approval");
+}
+
+/// Nothing of an answer that was taken back is left to approve (#8879).
+#[tokio::test]
+async fn an_answer_taken_back_waits_for_no_approval() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = answered_for_the_represented(&db, &svc).await;
+    looks(&svc).await;
+    assert_eq!(waiting(&db).await, 1);
+    withdraws(&svc, two.ehr).await.expect("taken back");
+    assert_eq!(waiting(&db).await, 0, "from that moment on");
+    assert_eq!(to_do(&svc).await, "open");
+    looks(&svc).await;
+    assert_eq!(waiting(&db).await, 0, "and after the patient is read back");
 }

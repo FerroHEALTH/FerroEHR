@@ -9,7 +9,8 @@
 //! applied by the one apply path, so no second rule decides what a merge, its
 //! undoing or a moved identifier does. The place reached is kept after each
 //! patient, so a restart goes on there, and one replica reads at a time. Nothing
-//! is written at the Registry.
+//! is written at the Registry. A patient without a `PERSON` who has a claim on a number is
+//! read back for that claim alone ([`super::claim_ended`]).
 //!
 //! No answer for a patient proves nothing: a Supplier may leave a merged patient
 //! out (§2:3.78.4.1.3, Case 6). It changes nothing here, and at the end one
@@ -123,20 +124,29 @@ impl FerroEhrService {
         let Some((through, unanswered)) = row else {
             return Ok(ReadBack::Idle);
         };
-        let next: Option<String> = sqlx::query_scalar(
-            "SELECT pix_id FROM pmir_identity \
-             WHERE (person_id IS NOT NULL OR merged_into IS NOT NULL) \
-               AND ($1::text IS NULL OR pix_id > $1) ORDER BY pix_id LIMIT 1",
+        let next: Option<(String, bool)> = sqlx::query_as(
+            "SELECT pix_id, bool_or(tied) FROM ( \
+               (SELECT pix_id, true FROM pmir_identity \
+                 WHERE (person_id IS NOT NULL OR merged_into IS NOT NULL) \
+                   AND ($1::text IS NULL OR pix_id > $1) ORDER BY pix_id LIMIT 1) \
+               UNION ALL (SELECT pix_id, false FROM pmir_number_claim \
+                 WHERE $1::text IS NULL OR pix_id > $1 ORDER BY pix_id LIMIT 1)) n (pix_id, tied) \
+             GROUP BY pix_id ORDER BY pix_id LIMIT 1",
         )
         .bind(through)
         .fetch_optional(&mut *tx)
         .await?;
-        let Some(patient) = next else {
+        let Some((patient, tied)) = next else {
             self.finish_reading(&mut tx, registry, unanswered).await?;
             self.commit_act_recorded(tx, Vec::new()).await?;
             return Ok(ReadBack::Idle);
         };
-        let answered = match self.stated(&mut tx, registry, &patient).await? {
+        let stated = if tied {
+            self.stated(&mut tx, registry, &patient).await?
+        } else {
+            Stated::Same
+        };
+        let answered = match stated {
             Stated::Same => true,
             Stated::Unanswered => false,
             Stated::LeavesOut(_) | Stated::Differs(_) => {
@@ -148,6 +158,7 @@ impl FerroEhrService {
                 }
             }
         };
+        let ended = answered && self.end_claims(&mut tx, registry, &patient).await?;
         sqlx::query(
             "UPDATE pmir_feed SET read_through = $1, patients_read = patients_read + 1, \
                unanswered = CASE WHEN $2 THEN unanswered ELSE array_append(unanswered, $1) END",
@@ -157,6 +168,10 @@ impl FerroEhrService {
         .execute(&mut *tx)
         .await?;
         self.commit_act_recorded(tx, Vec::new()).await?;
+        drop(conn);
+        if ended {
+            self.settle_doubt_after().await;
+        }
         Ok(ReadBack::Read)
     }
 

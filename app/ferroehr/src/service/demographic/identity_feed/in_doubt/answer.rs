@@ -11,6 +11,7 @@
 
 use sqlx::PgConnection;
 
+use super::super::apply::APPLY_LOCK;
 use super::super::body::SubjectRef;
 use super::super::read_back::ReadBackError;
 use super::super::receive::CHANNEL;
@@ -120,7 +121,8 @@ impl FerroEhrService {
     /// in doubt again, for each patient it can be of, and closed for new documents.
     ///
     /// It opens for nobody from this transaction on, whether the Registry answers or not.
-    /// The patient the answer named is read back before anybody else, and the message this
+    /// What of it waits for an administrator is listed no more, since an approval would open
+    /// nothing. The patient the answer named is read back before anybody else, and the message this
     /// makes about them takes the pseudonym from their `PERSON`.
     ///
     /// # Errors
@@ -136,6 +138,20 @@ impl FerroEhrService {
         let asked = self.question_about(ehr_id).await?;
         let mut conn = self.recorded_conn(&self.demographic_pool).await?;
         let mut tx = conn.begin().await.map_err(StorageError::from)?;
+        sqlx::query("SELECT pg_advisory_xact_lock($1)")
+            .bind(APPLY_LOCK)
+            .execute(&mut *tx)
+            .await
+            .map_err(StorageError::from)?;
+        sqlx::query(
+            "DELETE FROM pmir_waiting w USING pmir_question q \
+              WHERE q.id = $1 AND q.answer = 'given' AND w.pix_id = q.holder_pix \
+                AND w.namespace = q.namespace AND lower(w.value) = lower(q.value)",
+        )
+        .bind(asked.id)
+        .execute(&mut *tx)
+        .await
+        .map_err(StorageError::from)?;
         let withdrawn = sqlx::query(
             "UPDATE pmir_question SET state = 'open', holder_pix = NULL, without = patients, \
                since = now(), answer = 'withdrawn', emptied = false \

@@ -537,6 +537,11 @@ FerroEHR changes nothing for such a patient, and one message refused as
 `unanswered` names them all. Look them up at the Registry; a retry of that message
 has every tied patient read back again, and `discard` closes it.
 
+Reading back also asks about each patient who waits for
+[a number of two patients](#a-number-of-two-patients), with or without a `PERSON`. They wait for
+it no longer once the Registry has them in use, knows the domain and states the number for them
+no more.
+
 **An upgrade of FerroPIX from before 0.0.72 needs one step for the feed.** Since
 0.0.73 a subscription belongs to the client that made it, and one from before
 0.0.72 has no client on record. FerroPIX answers `404` for it, so FerroEHR makes a
@@ -715,6 +720,7 @@ person. The `pmir_records_in_doubt` gauge counts it, with the label
 | `open` | look with a clinician whose results they are, and have a steward answer it at the index; with `"stated": false` nobody will there, so [answer here](#a-registry-that-does-not-say-what-is-in-question) |
 | `nobody-can-tell` | nobody can tell whose it is: [move its documents](#documents-of-another-patient) |
 | `answer-not-applied` | the index has said whose it is, and the message is not applied: retry the refused message, or have the index send that patient again. After an `answer` given here there is no message to retry: FerroEHR reads that patient back from the Registry, and asks again until the Registry answers |
+| `waits-for-approval` | its patient is known and has a sign-in or a representative, so an administrator decides first: find it under `waiting` and [approve it](#a-patient-with-a-sign-in-or-a-representative) |
 | `still-to-erase` | the record is of a patient who was erased meanwhile: erase it (`DELETE /admin/ehr/{ehr_id}`) |
 
 #### Until the answer
@@ -925,6 +931,7 @@ then on, and each of its `patients` has the notice again. **From that moment on 
 nobody's number, also while the Registry does not answer**: a look-up of the patient the
 answer named gives their own record alone. Whoever kept its `ehr_id` and may read it is told
 `record-in-doubt`, a caller in an emergency too. The right answer can follow at once.
+What of the answer waited for an administrator is listed no more.
 Then look for documents written meanwhile: they went to the record of the wrong patient.
 
 FerroEHR does not check `decided_by`: it is what the operator typed. Keep the decision in
@@ -972,9 +979,9 @@ typing error at one source. FerroEHR then applies the message without that numbe
   one of them has none, it opens the other one's record, with the notice.
 - FerroEHR keeps no number of a patient without a `PERSON` while nobody else has it, so
   each time a `PERSON` gets a number it asks the Registry who else has it (ITI-78). Until
-  the answer the number opens that record without the notice. No message waits for the
-  asking. After three patients in a row without an answer the Registry is left alone for a
-  minute. One patient it has no answer for is asked about again in the next round. The
+  the answer the number opens that record without the notice, which follows at the end of the
+  asking and within about a minute of the answer. No message waits for the asking. After three
+  patients in a row without an answer the Registry is left alone for a minute. One patient it has no answer for is asked about again in the next round. The
   `pmir_numbers_to_ask` gauge counts the patients still to ask about, one whose number the
   index left out while a merge waits among them, and
   `pmir_numbers_to_ask_age_seconds` says for how long the first one waits. Both are written
@@ -982,7 +989,8 @@ typing error at one source. FerroEHR then applies the message without that numbe
   stays the same means that it does not. The age says less after an upgrade, since everybody
   waits from the same moment and it grows until the last one is answered. The upgrade has
   every patient with a `PERSON` asked about once, and a first load does the same. One is asked
-  about after the other. Calculated from a short run against a stub that answers at once, 100,000
+  about after the other, and whoever the feed brings meanwhile before those of the upgrade.
+  Calculated from a short run against a stub that answers at once, 100,000
   patients with one number each take about 5 minutes, and the time the Registry needs for
   100,000 searches comes on top.
 - FerroEHR does not ask about a number that reaches a `PERSON` over the API or SCIM.

@@ -49,6 +49,9 @@ pub enum ToDo {
     /// The Registry named its patient, and the message that says so is not applied: a retry
     /// of it, or a newer message about that patient, opens the record.
     AnswerNotApplied,
+    /// Its patient is known and has a sign-in or a representative: an administrator approves
+    /// the pseudonym, which the list shows under `waiting`.
+    WaitsForApproval,
     /// It is of a patient who was erased while nobody knew that.
     StillToErase,
 }
@@ -101,6 +104,9 @@ struct Row {
     erased: bool,
     /// When somebody said that the documents of it are moved, while that holds.
     emptied_at: Option<jiff_sqlx::Timestamp>,
+    /// Whether the pseudonym waits for an administrator before its patient's `PERSON`
+    /// declares it.
+    waits: bool,
 }
 
 impl Row {
@@ -132,6 +138,7 @@ impl Row {
             _ if self.erased => Some(ToDo::StillToErase),
             "open" => Some(ToDo::Open),
             "unnamed" if self.standing() != Standing::Answered => Some(ToDo::Open),
+            _ if self.standing() == Standing::Closed && self.waits => Some(ToDo::WaitsForApproval),
             _ if self.standing() == Standing::Closed => Some(ToDo::AnswerNotApplied),
             _ => None,
         }
@@ -159,7 +166,9 @@ const QUESTIONS: &str = concat!(
                  ELSE q.patients END) p (pix) \
                LEFT JOIN pmir_identity i ON i.pix_id = p.pix) AS erased, \
        CASE WHEN q.emptied THEN (SELECT max(d.decided_at) FROM pmir_question_decision d \
-             WHERE d.question = q.id AND d.decision = 'empty') END AS emptied_at \
+             WHERE d.question = q.id AND d.decision = 'empty') END AS emptied_at, \
+       EXISTS (SELECT FROM pmir_waiting w WHERE w.pix_id = q.holder_pix \
+            AND w.namespace = q.namespace AND lower(w.value) = lower(q.value)) AS waits \
      FROM pmir_question q ORDER BY q.id"
 );
 

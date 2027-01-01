@@ -226,7 +226,7 @@ async fn the_upgrade_marks_each_patient_with_a_person() {
 }
 
 /// The Registry answers a search for `number` with `answer`, and each other one as before.
-async fn answers_for(
+pub(crate) async fn answers_for(
     registry: &Registry,
     number: &str,
     answer: impl Fn(&Request) -> ResponseTemplate + Send + Sync + 'static,

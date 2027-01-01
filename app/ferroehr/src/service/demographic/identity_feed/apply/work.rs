@@ -238,6 +238,8 @@ impl Work<'_> {
                  WHEN EXCLUDED.person_id IS DISTINCT FROM pmir_identity.person_id \
                  THEN COALESCE(pmir_identity.numbers_to_ask_since, EXCLUDED.numbers_to_ask_since) \
                  ELSE pmir_identity.numbers_to_ask_since END, \
+               numbers_to_ask_behind = pmir_identity.numbers_to_ask_behind \
+                 AND EXCLUDED.person_id IS NOT DISTINCT FROM pmir_identity.person_id, \
                erased_at = CASE WHEN EXCLUDED.person_id IS NULL THEN pmir_identity.erased_at END",
         )
         .bind(pix)

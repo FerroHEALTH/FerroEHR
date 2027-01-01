@@ -8,7 +8,8 @@
 //! hold the numbers of everybody without a record here. So each patient whose `PERSON` got
 //! a number is marked, and the Registry is asked who has it (ITI-78, PDQm 3.2.0
 //! §2:3.78.4.1). Only another patient's claim on it is kept ([`super::number`]). A task of
-//! its own asks, the oldest first and one at a time, so no message waits for an answer. No
+//! its own asks, one at a time, so no message waits for an answer: first about those the feed
+//! marked and then about those the upgrade did (#8879), the oldest first in each. No
 //! specification governs this: our own design.
 
 use std::collections::BTreeSet;
@@ -39,7 +40,11 @@ const PAUSE: Duration = Duration::from_secs(60);
 /// not only without an answer for one of them.
 const IN_A_ROW: usize = 3;
 
-/// How often a round counts who is still to ask about.
+/// How many patients the upgrade marked are asked about before the round begins again with those
+/// the feed marked: one of them without an answer does not wait for all of the upgrade's.
+const OF_THE_UPGRADE: usize = 100;
+
+/// How often a round counts who is still to ask about, and tells what it heard.
 const COUNTED: Duration = Duration::from_secs(60);
 
 /// A patient still to ask about, and since when.
@@ -48,11 +53,20 @@ type Marked = (String, Uuid, jiff_sqlx::Timestamp);
 /// How far the asking has come through the marked patients.
 #[derive(Debug, Default)]
 pub struct Round {
-    /// The last one asked about.
-    after: Option<(jiff_sqlx::Timestamp, String)>,
+    /// The last one asked about of those the feed marked.
+    fed: Option<Place>,
+    /// The last one asked about of those the upgrade marked.
+    upgraded: Option<Place>,
+    /// How many of the upgrade's were asked about since the last begin with the feed's.
+    of_the_upgrade: usize,
     /// Whether one of this round stayed without an answer.
     unanswered: bool,
+    /// Whether an answer named another patient since the records in doubt were looked into.
+    told: bool,
 }
+
+/// Where a patient stands among the marked ones.
+type Place = (jiff_sqlx::Timestamp, String);
 
 /// What one step of the asking did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,8 +83,8 @@ pub enum Asked {
 
 /// What came of asking about one patient.
 enum Step {
-    /// The Registry answered, and `told` that another patient has a number of theirs.
-    Answered { told: bool },
+    /// The Registry answered, and what it said is kept.
+    Answered,
     /// Nothing to keep.
     Left(Asked),
 }
@@ -84,7 +98,8 @@ enum Whose {
 }
 
 impl FerroEhrService {
-    /// Asks `registry` who else has the numbers of the next marked patient of `round`.
+    /// Asks `registry` who else has the numbers of the next marked patient of `round`. At its
+    /// end the records in doubt are looked into, once for all its answers.
     ///
     /// # Errors
     /// A [`ReadBackError`] when the Registry or the store does not answer; the patient
@@ -108,23 +123,34 @@ impl FerroEhrService {
                 return Err(error);
             }
         };
-        let told = match step {
-            Step::Answered { told } => told,
+        let asked = match step {
+            Step::Answered => {
+                self.commit_act_recorded(tx, Vec::new()).await?;
+                Asked::One
+            }
             Step::Left(asked) => {
                 tx.rollback().await?;
-                return Ok(asked);
+                asked
             }
         };
-        self.commit_act_recorded(tx, Vec::new()).await?;
         drop(conn);
-        if told {
-            self.settle_doubt_after().await;
+        if asked != Asked::One {
+            self.settle_told(round).await;
         }
-        Ok(Asked::One)
+        Ok(asked)
     }
 
-    /// Asks `registry` about each marked patient of `round` until it ends, and counts who is
-    /// still to ask about meanwhile. One without an answer is asked about in the next round.
+    /// Looks into the records in doubt when an answer of `round` named another patient since
+    /// the last look: a look reads every doubt, so one for each answer would grow with the
+    /// square of the shared numbers (#8879).
+    async fn settle_told(&self, round: &mut Round) {
+        if std::mem::take(&mut round.told) {
+            self.settle_doubt_after().await;
+        }
+    }
+
+    /// Asks `registry` about each marked patient of `round` until it ends, and meanwhile counts
+    /// who is still to ask about and looks into the records in doubt, each once a minute. One without an answer is asked about in the next round.
     ///
     /// # Errors
     /// The last [`ReadBackError`] of three patients in a row; the next call goes on after them.
@@ -137,6 +163,7 @@ impl FerroEhrService {
         let mut failed = 0;
         loop {
             if counted.is_none_or(|at| at.elapsed() >= COUNTED) {
+                self.settle_told(round).await;
                 self.pmir_to_ask_count().await?;
                 counted = Some(Instant::now());
             }
@@ -146,6 +173,7 @@ impl FerroEhrService {
                 Err(error) => {
                     failed += 1;
                     if failed == IN_A_ROW {
+                        self.settle_told(round).await;
                         return Err(error);
                     }
                     if !round.unanswered {
@@ -178,27 +206,15 @@ impl FerroEhrService {
         if !locked {
             return Ok(Step::Left(Asked::Busy));
         }
-        let (since, after) = round.after.clone().unzip();
-        let next: Option<Marked> = sqlx::query_as(
-            "SELECT pix_id, person_id, numbers_to_ask_since FROM pmir_identity \
-              WHERE numbers_to_ask_since IS NOT NULL AND person_id IS NOT NULL \
-                AND merged_into IS NULL \
-                AND ($1::timestamptz IS NULL OR (numbers_to_ask_since, pix_id) > ($1, $2)) \
-              ORDER BY numbers_to_ask_since, pix_id LIMIT 1",
-        )
-        .bind(since)
-        .bind(after)
-        .fetch_optional(&mut *tx)
-        .await?;
-        let Some((pix, person, since)) = next else {
-            let unanswered = std::mem::take(round).unanswered;
-            return Ok(Step::Left(if unanswered {
+        let Some((pix, person, since)) = next_marked(tx, round).await? else {
+            let ended = std::mem::take(round);
+            round.told = ended.told;
+            return Ok(Step::Left(if ended.unanswered {
                 Asked::Unanswered
             } else {
                 Asked::All
             }));
         };
-        round.after = Some((since, pix.clone()));
         let newest: Option<i64> = sqlx::query_scalar("SELECT max(sequence) FROM pmir_message")
             .fetch_one(&mut *tx)
             .await?;
@@ -224,7 +240,7 @@ impl FerroEhrService {
         let mut concerned: Vec<&str> = claims.iter().map(|claim| claim.pix.as_str()).collect();
         concerned.push(&pix);
         let answered: bool = sqlx::query_scalar(
-            "UPDATE pmir_identity SET numbers_to_ask_since = NULL \
+            "UPDATE pmir_identity SET numbers_to_ask_since = NULL, numbers_to_ask_behind = false \
               WHERE pix_id = $1 AND person_id = $2 AND numbers_to_ask_since = $3 \
                 AND NOT EXISTS (SELECT FROM pmir_message m WHERE m.identities && $4 \
                      AND (m.state = 'received' OR m.sequence > COALESCE($5, 0))) \
@@ -242,9 +258,8 @@ impl FerroEhrService {
             return Ok(Step::Left(Asked::One));
         }
         number::add(tx, &claims).await?;
-        Ok(Step::Answered {
-            told: !claims.is_empty(),
-        })
+        round.told |= !claims.is_empty();
+        Ok(Step::Answered)
     }
 
     /// The claims of the patients other than `pix` the Registry gives the numbers of
@@ -309,6 +324,55 @@ impl FerroEhrService {
             .record(u64::try_from(seconds).unwrap_or_default(), &[]);
         Ok(())
     }
+}
+
+/// The next patient of `round` to ask about, which it goes on after: one the feed marked, and
+/// one the upgrade marked while there is none.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+async fn next_marked(
+    tx: &mut PgConnection,
+    round: &mut Round,
+) -> Result<Option<Marked>, StorageError> {
+    if let Some(next) = marked_after(tx, round.fed.clone(), false).await? {
+        round.fed = Some((next.2, next.0.clone()));
+        return Ok(Some(next));
+    }
+    let Some(next) = marked_after(tx, round.upgraded.clone(), true).await? else {
+        return Ok(None);
+    };
+    round.upgraded = Some((next.2, next.0.clone()));
+    round.of_the_upgrade += 1;
+    if round.of_the_upgrade == OF_THE_UPGRADE {
+        round.of_the_upgrade = 0;
+        round.fed = None;
+    }
+    Ok(Some(next))
+}
+
+/// The first patient after `place` of those the upgrade marked, or else of those the feed did.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+async fn marked_after(
+    tx: &mut PgConnection,
+    place: Option<Place>,
+    by_the_upgrade: bool,
+) -> Result<Option<Marked>, StorageError> {
+    let (since, after) = place.unzip();
+    Ok(sqlx::query_as(
+        "SELECT pix_id, person_id, numbers_to_ask_since FROM pmir_identity \
+          WHERE numbers_to_ask_since IS NOT NULL AND numbers_to_ask_behind = $3 \
+            AND person_id IS NOT NULL AND merged_into IS NULL \
+            AND ($1::timestamptz IS NULL OR (numbers_to_ask_since, pix_id) > ($1, $2)) \
+          ORDER BY numbers_to_ask_since, pix_id LIMIT 1",
+    )
+    .bind(since)
+    .bind(after)
+    .bind(by_the_upgrade)
+    .fetch_optional(&mut *tx)
+    .await?)
 }
 
 /// The asking of one replica, woken by a stored message and at least every [`IDLE`].
