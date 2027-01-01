@@ -21892,6 +21892,12 @@
                   "type": "string"
                 },
                 "description": "The weak entity tag of this result set — ITS-REST `specifications/headers/ETag_RESULT_SET.yaml`: \"the `ETag` (i.e. entity tag) response header is an identifier of the RESULT_SET\", whose own example is already the weak `W/\"…\"` form, required since Release 1.1.0 — \"all `ETag` headers that hold a resource identifier MUST include a weakness indicator `W/`\" (`Requests_and_responses.md` §\"ETag and Last-Modified\"). The released `ResultSet` schema carries no identifier field, so there is no stored uid to publish: this tag is a DETERMINISTIC CONTENT DIGEST of the assembled RESULT_SET rendered in that weak form — re-executing the same query over unchanged data yields the same tag, any change to the result changes it. That derivation is OURS; no released text says what the identifier is computed from. Emitted only on this success path (a negotiated `406` is an error body and carries no RESULT_SET identifier). Shape: `W/\"cdbb5db1-e466-4429-a9e5-bf80a54e120b\"`."
+              },
+              "ferroehr-notices": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): what holds of the whole record of the one EHR the request names as `ehr_id` or in `openehr-ehr-id`, as the answer of `GET /ehr/{ehr_id}` tells it: documents can be missing here, or be another patient's. An answer with no row carries it too. Absent when none holds, and when the EHR is named in the AQL text alone."
               }
             },
             "content": {
@@ -22094,6 +22100,12 @@
                   "type": "string"
                 },
                 "description": "The weak entity tag of this result set — ITS-REST `specifications/headers/ETag_RESULT_SET.yaml`: \"the `ETag` (i.e. entity tag) response header is an identifier of the RESULT_SET\", in the weak `W/\"…\"` form required since Release 1.1.0 (\"all `ETag` headers that hold a resource identifier MUST include a weakness indicator `W/`\", `Requests_and_responses.md` §\"ETag and Last-Modified\"). The released `ResultSet` schema carries no identifier field, so ours is a DETERMINISTIC CONTENT DIGEST of the assembled RESULT_SET — same result, same tag — which is OUR OWN derivation. Emitted only on this success path. Shape: `W/\"cdbb5db1-e466-4429-a9e5-bf80a54e120b\"`."
+              },
+              "ferroehr-notices": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): what holds of the whole record of the one EHR the request names as `ehr_id` or in `openehr-ehr-id`, as the answer of `GET /ehr/{ehr_id}` tells it: documents can be missing here, or be another patient's. An answer with no row carries it too. Absent when none holds, and when the EHR is named in the AQL text alone."
               }
             },
             "content": {
@@ -22301,6 +22313,12 @@
                   "type": "string"
                 },
                 "description": "The weak entity tag of this result set — ITS-REST `specifications/headers/ETag_RESULT_SET.yaml`: \"the `ETag` (i.e. entity tag) response header is an identifier of the RESULT_SET\", in the weak `W/\"…\"` form required since Release 1.1.0 (\"all `ETag` headers that hold a resource identifier MUST include a weakness indicator `W/`\", `Requests_and_responses.md` §\"ETag and Last-Modified\"). The released `ResultSet` schema carries no identifier field, so ours is a DETERMINISTIC CONTENT DIGEST of the assembled RESULT_SET — same result, same tag — which is OUR OWN derivation. It identifies the RESULT, not the stored query version. Emitted only on this success path. Shape: `W/\"cdbb5db1-e466-4429-a9e5-bf80a54e120b\"`."
+              },
+              "ferroehr-notices": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): what holds of the whole record of the one EHR the request names as `ehr_id` or in `openehr-ehr-id`, as the answer of `GET /ehr/{ehr_id}` tells it: documents can be missing here, or be another patient's. An answer with no row carries it too. Absent when none holds, and when the EHR is named in the AQL text alone."
               }
             },
             "content": {
@@ -22501,6 +22519,12 @@
                   "type": "string"
                 },
                 "description": "The weak entity tag of this result set — ITS-REST `specifications/headers/ETag_RESULT_SET.yaml`: \"the `ETag` (i.e. entity tag) response header is an identifier of the RESULT_SET\", in the weak `W/\"…\"` form required since Release 1.1.0 (`Requests_and_responses.md` §\"ETag and Last-Modified\": \"all `ETag` headers that hold a resource identifier MUST include a weakness indicator `W/`\"). The released `ResultSet` schema carries no identifier field, so ours is a DETERMINISTIC CONTENT DIGEST of the assembled RESULT_SET — OUR OWN derivation. It identifies the RESULT, not the stored query version. Emitted only on this success path. Shape: `W/\"cdbb5db1-e466-4429-a9e5-bf80a54e120b\"`."
+              },
+              "ferroehr-notices": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): what holds of the whole record of the one EHR the request names as `ehr_id` or in `openehr-ehr-id`, as the answer of `GET /ehr/{ehr_id}` tells it: documents can be missing here, or be another patient's. An answer with no row carries it too. Absent when none holds, and when the EHR is named in the AQL text alone."
               }
             },
             "content": {
@@ -22711,6 +22735,12 @@
                   "type": "string"
                 },
                 "description": "The weak entity tag of this result set — ITS-REST `specifications/headers/ETag_RESULT_SET.yaml`: \"the `ETag` (i.e. entity tag) response header is an identifier of the RESULT_SET\", in the weak `W/\"…\"` form required since Release 1.1.0 (`Requests_and_responses.md` §\"ETag and Last-Modified\": \"all `ETag` headers that hold a resource identifier MUST include a weakness indicator `W/`\"). The released `ResultSet` schema carries no identifier field, so ours is a DETERMINISTIC CONTENT DIGEST of the assembled RESULT_SET — OUR OWN derivation. It identifies the RESULT, not the stored query version. Emitted only on this success path. Shape: `W/\"cdbb5db1-e466-4429-a9e5-bf80a54e120b\"`."
+              },
+              "ferroehr-notices": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): what holds of the whole record of the one EHR the request names as `ehr_id` or in `openehr-ehr-id`, as the answer of `GET /ehr/{ehr_id}` tells it: documents can be missing here, or be another patient's. An answer with no row carries it too. Absent when none holds, and when the EHR is named in the AQL text alone."
               }
             },
             "content": {
@@ -22921,6 +22951,12 @@
                   "type": "string"
                 },
                 "description": "The weak entity tag of this result set — ITS-REST `specifications/headers/ETag_RESULT_SET.yaml`: \"the `ETag` (i.e. entity tag) response header is an identifier of the RESULT_SET\", in the weak `W/\"…\"` form required since Release 1.1.0 (`Requests_and_responses.md` §\"ETag and Last-Modified\": \"all `ETag` headers that hold a resource identifier MUST include a weakness indicator `W/`\"). The released `ResultSet` schema carries no identifier field, so ours is a DETERMINISTIC CONTENT DIGEST of the assembled RESULT_SET — OUR OWN derivation. It identifies the RESULT, not the stored query version. Emitted only on this success path. Shape: `W/\"cdbb5db1-e466-4429-a9e5-bf80a54e120b\"`."
+              },
+              "ferroehr-notices": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): what holds of the whole record of the one EHR the request names as `ehr_id` or in `openehr-ehr-id`, as the answer of `GET /ehr/{ehr_id}` tells it: documents can be missing here, or be another patient's. An answer with no row carries it too. Absent when none holds, and when the EHR is named in the AQL text alone."
               }
             },
             "content": {

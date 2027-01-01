@@ -25,6 +25,8 @@ use crate::error::ServiceError;
 use crate::ids::EhrId;
 use crate::service::FerroEhrService;
 use crate::storage::access_projection::{EhrSubject, Revision};
+use crate::storage::ehr_repo::RecordNotices;
+use crate::storage::error::StorageError;
 
 /// An EHR that names `subject` and was not written yet, as the evaluator reads it.
 pub(super) fn unwritten(subject: Option<&EhrSubject>) -> EhrEntry {
@@ -250,30 +252,66 @@ impl FerroEhrService {
     ) -> Result<std::collections::HashSet<uuid::Uuid>, ServiceError> {
         let existing = crate::storage::ehr_repo::existing_ehr_ids(&self.pool, ids)
             .await
-            .map_err(|e| match e {
-                crate::storage::error::StorageError::Acquire(acquire) => {
-                    ServiceError::Acquire(acquire)
-                }
-                other => ServiceError::internal("resolve the requested ehr_ids", other),
-            })?;
+            .map_err(unresolved)?;
         let mut present = std::collections::HashSet::with_capacity(existing.len());
         for id in existing {
-            let told = match current() {
-                Some(access) => {
-                    let verdict = self.ehr_verdict(&access, id).await?;
-                    let told = verdict.answer(&Item::Ehr).outcome;
-                    if matches!(told, Outcome::Absent(_)) {
-                        access.note(id, &verdict, &Item::Ehr);
-                    }
-                    told
-                }
-                None => Outcome::Admit,
-            };
-            if !matches!(told, Outcome::Absent(_)) {
+            if !matches!(self.answer_on(id).await?, Outcome::Absent(_)) {
                 present.insert(id.0);
             }
         }
         Ok(present)
+    }
+
+    /// What the running request is told of the whole record of the EHR `ehr_id` a query names,
+    /// as the answer that opens the record tells it; `None` when the EHR reads as absent.
+    ///
+    /// Nobody is told of a record they may not open: one that is refused, and one under a
+    /// restriction of processing. The caller is judged on the settings the store holds. No
+    /// openEHR spec governs it: our own design (#8896).
+    ///
+    /// # Errors
+    /// As [`Self::visible_ehr_ids`].
+    pub(crate) async fn named_ehr_notices(
+        &self,
+        ehr_id: EhrId,
+    ) -> Result<Option<RecordNotices>, ServiceError> {
+        let read = crate::storage::ehr_repo::named_ehr(&self.pool, ehr_id)
+            .await
+            .map_err(unresolved)?;
+        let Some(read) = read else {
+            return Ok(None);
+        };
+        if let Some(access) = current() {
+            self.ehr_verdict(&access, ehr_id).await?;
+            self.ehr_verdict_at(&access, ehr_id, &read.access_revision)
+                .await?;
+        }
+        let answer = self.answer_on(ehr_id).await?;
+        if matches!(answer, Outcome::Absent(_)) {
+            return Ok(None);
+        }
+        Ok(Some(if answer == Outcome::Admit && !read.restricted {
+            super::doubt::told(ehr_id, read.notices)
+        } else {
+            RecordNotices::default()
+        }))
+    }
+
+    /// The answer of the running request on the EHR `ehr_id` itself, noted when it reads as
+    /// absent; outside a request it is admitted.
+    ///
+    /// # Errors
+    /// As [`Self::ehr_verdict`].
+    async fn answer_on(&self, ehr_id: EhrId) -> Result<Outcome, ServiceError> {
+        let Some(access) = current() else {
+            return Ok(Outcome::Admit);
+        };
+        let verdict = self.ehr_verdict(&access, ehr_id).await?;
+        let answer = verdict.answer(&Item::Ehr).outcome;
+        if matches!(answer, Outcome::Absent(_)) {
+            access.note(ehr_id, &verdict, &Item::Ehr);
+        }
+        Ok(answer)
     }
 
     /// The condition a query of the running request applies: every settings
@@ -757,6 +795,14 @@ fn within_episodes(
         Pred::InEpisodes(Arc::from(ask.episodes.as_slice())),
         access.episode_shared(),
     ])))
+}
+
+/// The failure of a read of the EHRs a request names.
+fn unresolved(error: StorageError) -> ServiceError {
+    match error {
+        StorageError::Acquire(acquire) => ServiceError::Acquire(acquire),
+        other => ServiceError::internal("resolve the requested ehr_ids", other),
+    }
 }
 
 /// Whether `care` admits any EHR, so the copy it was read from must hold the

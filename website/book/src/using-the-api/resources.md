@@ -191,6 +191,16 @@ ferroehr-notices: archived=2026-12-20T08:30:00Z, undone-merge=2026-12-21T10:15:0
   administers the patient index for the other record. Tell a patient in a portal: "Some of your
   documents may be missing here. Ask your care provider."
 
+**A query tells it too when the request names the one EHR**: send its id as the parameter `ehr_id`
+or in the header `openehr-ehr-id`, beside the query.
+
+```http
+GET /query/aql?q=SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c&ehr_id=7d44b88c-4199-4bad-97dc-d78268e01398
+```
+
+The answer carries the same `ferroehr-notices`, with no row too. A query that names its EHR only in
+the AQL text (`EHR e[ehr_id/value=$ehr_id]`), and one over several EHRs, carries none.
+
 The header is absent when none holds. Whoever may read the answer gets it, and it
 names nobody. An application in a browser on another origin sees it only when `expose_headers` of
 [`[api.cors]`](../installation/config-server.md) lists `ferroehr-notices`.

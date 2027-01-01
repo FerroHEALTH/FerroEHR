@@ -121,6 +121,9 @@ pub(crate) async fn serve(
         let _stage = negotiate::off_the_pool(Stage::Encode);
         response::respond_result_set(&parts.headers, &outcome.result_set)
     };
+    if resp.status().is_success() {
+        negotiate::notices::set_record_notices(&mut resp, outcome.notices);
+    }
     if let Some(log_read) = &outcome.log_read {
         // A query over the access log is a read of the log, and its record writes its
         // own access-log entry (the draft's recording rule 4), naming the EHR whose log

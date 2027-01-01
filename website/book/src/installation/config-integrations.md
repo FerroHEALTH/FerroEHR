@@ -1062,9 +1062,10 @@ It does not say why, and names nobody. Both records take new documents, and a re
 of them does not close the other.
 
 - **Who is told:** everybody who may read the record, a caller in an emergency too.
-- **Which answers do not tell it:** a query, a read of one document, and the write of a
-  `COMPOSITION` or a `CONTRIBUTION`. An import and the erasure of the EHR do tell it. An
-  application has to open the record (`GET /ehr/{ehr_id}`) before it relies on a query.
+- **Which answers do not tell it:** a query whose request does not name the EHR as `ehr_id`, a
+  read of one document, and the write of a `COMPOSITION` or a `CONTRIBUTION`. A query that
+  [names it](../using-the-api/resources.md#what-holds-of-the-whole-record), an import and the
+  erasure of the EHR do tell it.
 - **When:** the notice comes and goes right after the message is worked in. When a store does not
   answer at that moment, it follows within some ten seconds of its answering again.
 

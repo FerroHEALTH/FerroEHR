@@ -416,6 +416,11 @@ The id must exist: a **malformed** id is a **400**, and a well-formed id that
 matches **no EHR** is an honest **404 Not Found** rather than an empty result
 set, so a typo cannot masquerade as "no data".
 
+**Name the EHR this way for every query about one patient, also when the AQL text names it**
+(`EHR e[ehr_id/value=$ehr_id]`). Only then does the answer tell, in the header `ferroehr-notices`,
+what holds of the whole record, such as documents that can be missing or be another patient's:
+[what holds of the whole record](using-the-api/resources.md#what-holds-of-the-whole-record).
+
 ### What your scopes leave out
 
 A caller with SMART scopes needs an `aql-` scope to run a query and a `composition-`
