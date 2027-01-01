@@ -140,12 +140,19 @@ How to move a running deployment to a new release, and how long a release is sup
 - **With an identity feed, upgrade FerroEHR before FerroPIX v0.0.80, and read afterwards what is
   still refused.** When a steward took two patients apart, v6.0.0-rc22 and earlier refused the
   message as `pseudonym-held`, and the record they shared went on opening by the first one's
-  number. Stop every server of v6.0.0-rc22 or earlier before the first newer one starts. The
-  new one works each refused message in once more by itself, the oldest first, for every patient
-  it can. One refused as `unanswered` waits for your retry. **Until that is done, such a record
-  still shows one patient's results at the other.** Then read
-  `ferroehr pmir list --operator <name>`: it names what is still refused, and the records
-  that wait for a steward:
+  number. **Stop every server of v6.0.0-rc22 or earlier before the migration runs.** An old one
+  refuses the messages again that the migration puts back. On Kubernetes the chart does not stop
+  them for you: its migration Job runs beside the old pods, whatever `strategy` says. So run
+  `kubectl -n ferroehr scale deploy/ferroehr --replicas=0` first, wait until the pods are gone,
+  and then upgrade. With autoscaling, or when no pod starts after it, scale up again yourself.
+
+  The new server works each refused message in once more by itself, the oldest first, for every
+  patient it can. One refused as `unanswered` waits for your retry. **Until that is done, such a
+  record still shows one patient's results at the other.** Then read
+  `ferroehr pmir list --operator <name>`. Retry each message it still shows as refused, whatever
+  the reason, the oldest first: `ferroehr pmir retry <id> --operator <name>`. That matters most
+  when an old server ran beside the migration. The list also names the records that wait for a
+  steward:
   [a record in doubt](installation/config-integrations.md#a-record-in-doubt).
 - **With an identity feed, a message refused as `contested` is applied by itself after the
   upgrade**, but for a patient a later message names that was applied, refused as

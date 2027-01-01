@@ -13,7 +13,7 @@
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -33,6 +33,13 @@ const LOCK: i64 = 0x706d_6965;
 
 /// How long nobody is asked about after the Registry had no answer.
 const PAUSE: Duration = Duration::from_secs(60);
+
+/// How many patients in a row without an answer end a round: the Registry is down then, and
+/// not only without an answer for one of them.
+const IN_A_ROW: usize = 3;
+
+/// How often a round counts who is still to ask about.
+const COUNTED: Duration = Duration::from_secs(60);
 
 /// A patient still to ask about, and since when.
 type Marked = (String, Uuid, jiff_sqlx::Timestamp);
@@ -115,20 +122,40 @@ impl FerroEhrService {
         Ok(Asked::One)
     }
 
-    /// Asks `registry` about each marked patient of `round` until it ends.
+    /// Asks `registry` about each marked patient of `round` until it ends, and counts who is
+    /// still to ask about meanwhile. One without an answer is asked about in the next round.
     ///
     /// # Errors
-    /// A [`ReadBackError`] when the Registry or the store does not answer; the next call
-    /// goes on after the patient it was asked about.
+    /// The last [`ReadBackError`] of three patients in a row; the next call goes on after them.
     pub async fn pmir_ask_round(
         &self,
         registry: &Subscription,
         round: &mut Round,
     ) -> Result<Asked, ReadBackError> {
+        let mut counted: Option<Instant> = None;
+        let mut failed = 0;
         loop {
-            match Box::pin(self.pmir_ask_next(registry, round)).await? {
-                Asked::One => {}
-                ended => return Ok(ended),
+            if counted.is_none_or(|at| at.elapsed() >= COUNTED) {
+                self.pmir_to_ask_count().await?;
+                counted = Some(Instant::now());
+            }
+            match Box::pin(self.pmir_ask_next(registry, round)).await {
+                Ok(Asked::One) => failed = 0,
+                Ok(ended) => return Ok(ended),
+                Err(error) => {
+                    failed += 1;
+                    if failed == IN_A_ROW {
+                        return Err(error);
+                    }
+                    if !round.unanswered {
+                        tracing::warn!(
+                            error = %crate::error::ErrorChain::new(&error),
+                            "the Registry could not be asked who else has a patient's number; the \
+                             next patient is asked about"
+                        );
+                    }
+                    round.unanswered = true;
+                }
             }
         }
     }
@@ -186,6 +213,11 @@ impl FerroEhrService {
             .bind(APPLY_LOCK)
             .execute(&mut *tx)
             .await?;
+        // NOTE: our own design (#8863), a message received before the asking can have added a number
+        // since, which the question did not name.
+        if plan::unannounced(tx, person, &[]).await? != rows {
+            return Ok(Step::Left(Asked::One));
+        }
         // NOTE: our own design (#8863), a message about one of them that came in or was applied since
         // can say otherwise than this answer, so the patient is asked about again.
         let mut concerned: Vec<&str> = claims.iter().map(|claim| claim.pix.as_str()).collect();

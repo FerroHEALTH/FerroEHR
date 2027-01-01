@@ -26,14 +26,17 @@ use crate::storage::error::StorageError;
 use crate::system_log::event::EventActionCode;
 
 /// Whether the `PERSON` of the identity `i` does not agree with what a person answered to
-/// the question `q`: a join, and the first condition behind it.
+/// the question `q`: a join, and the first condition behind it. A pseudonym that waits for
+/// an administrator before the `PERSON` declares it is no disagreement.
 macro_rules! disagrees {
     () => {
         "CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM binding_record_subject b \
                 WHERE b.holder_id = i.person_id AND b.namespace = q.namespace \
                   AND lower(b.subject_id) = lower(q.value)) AS declared) d \
          WHERE q.answer IS NOT NULL \
-           AND ((q.holder_pix = i.pix_id AND NOT d.declared) \
+           AND ((q.holder_pix = i.pix_id AND NOT d.declared \
+                 AND NOT EXISTS (SELECT FROM pmir_waiting w WHERE w.pix_id = i.pix_id \
+                      AND w.namespace = q.namespace AND lower(w.value) = lower(q.value))) \
              OR (i.pix_id = ANY (q.without) AND d.declared))"
     };
 }
