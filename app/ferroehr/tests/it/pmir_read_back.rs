@@ -12,11 +12,13 @@ use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::identity_feed::Refusal;
 use ferroehr::service::demographic::identity_feed::apply::Applied;
 use ferroehr::service::demographic::identity_feed::health::FeedHealth;
+use ferroehr::service::demographic::identity_feed::operator::Decision;
 use ferroehr::service::demographic::identity_feed::read_back::ReadBack;
 use ferroehr::service::demographic::identity_feed::standing::Standing;
 use ferroehr::service::demographic::identity_feed::subscribe::{
     RESUMES, SubscribeOutcome, Subscription,
 };
+use ferroehr::versioning::committer::with_committer;
 use ferrohealth_health::document::State;
 use ferrohealth_health::registry::HealthIndicator as _;
 use ihe_iti::pmir::server::notification::Notice;
@@ -27,8 +29,14 @@ use uuid::Uuid;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockGuard, ResponseTemplate};
 
+use crate::ehr_index_ihe::CLINICAL;
 use crate::patient_index::{NATIONAL, sorted};
-use crate::pmir_no_holder::{Known, applied, known};
+use crate::pmir_doubt_sorted::DECIDER;
+use crate::pmir_no_holder::{Known, applied, known, receive_merge};
+use crate::pmir_operator::{operator, read_back, retry, settle};
+use crate::pmir_overtaken::assert_conflict;
+use crate::pmir_parts::was_refused;
+use crate::pmir_person::{reopened, states};
 use crate::pmir_refusals::{FEED, consumer, national, receive, trc};
 use crate::pmir_subscription::{created, subscription};
 
@@ -167,6 +175,32 @@ impl Fed {
         Box::pin(self.svc.pmir_apply_next(Uuid::now_v7(), &self.subscription))
             .await
             .expect("the apply runs")
+    }
+
+    /// Has an operator read everybody back.
+    async fn read_everybody(&self) {
+        let _active = held(&self.registry, "active", true).await;
+        read_back(&self.svc).await;
+        check(&self.svc, &self.subscription).await;
+        read_all(&self.svc, &self.subscription).await;
+    }
+
+    /// Has an operator read everybody back, and applies what that found.
+    async fn read_back_and_applied(&self) {
+        self.read_everybody().await;
+        let mut turns = 0;
+        while let Some(turn) = self.apply().await {
+            assert!(matches!(turn, Applied::Applied(_)), "{turn:?}");
+            turns += 1;
+        }
+        assert!(turns > 0, "the reading back found something");
+    }
+
+    /// Settles the refused message `id`.
+    async fn discard(&self, id: &str) {
+        settle(&self.svc, id, Decision::Discard, "read back")
+            .await
+            .expect("settled");
     }
 
     /// Stops the feed at the Registry and has it active again.
@@ -336,7 +370,7 @@ async fn a_patient_without_an_answer_is_named_and_a_retry_reads_everybody_again(
     assert_eq!(trc(&fed.svc, NATIONAL, "NAT-B").await, [fed.b.ehr]);
 
     shows(&fed.registry, &fed.a.pix, &["NAT-A"], None).await;
-    crate::pmir_operator::retry(&fed.svc, &message)
+    retry(&fed.svc, &message)
         .await
         .expect("the operator retries");
     applied(&fed.svc).await;
@@ -345,6 +379,48 @@ async fn a_patient_without_an_answer_is_named_and_a_retry_reads_everybody_again(
     read_all(&fed.svc, &fed.subscription).await;
     assert_eq!(fed.apply().await, None);
     assert_eq!(standing(&fed.svc).await.behind_since(), None);
+}
+
+/// One message names everybody without an answer, however often they are read.
+#[tokio::test]
+async fn patients_without_an_answer_stay_one_message_however_often_they_are_read() {
+    let fed = fed().await;
+    for pix in [&fed.a.pix, &fed.b.pix] {
+        Mock::given(method("GET"))
+            .and(path(format!("/fhir/Patient/{pix}")))
+            .respond_with(
+                ResponseTemplate::new(404)
+                    .insert_header("content-type", JSON)
+                    .set_body_json(json!({ "resourceType": "OperationOutcome",
+                        "issue": [{ "severity": "error", "code": "not-found" }] })),
+            )
+            .mount(&fed.registry)
+            .await;
+    }
+    let mut both = vec![fed.a.pix.clone(), fed.b.pix.clone()];
+    both.sort();
+    let one_names_both = async |when: &str| {
+        while fed.apply().await.is_some() {}
+        let listed = crate::pmir_operator::list(&fed.svc).await;
+        let named: Vec<Vec<String>> = listed.iter().map(|m| m.identities.clone()).collect();
+        assert_eq!(named, std::slice::from_ref(&both), "{when}");
+        listed[0].message_id.clone()
+    };
+    let _active = fed.stopped_and_active().await;
+    read_all(&fed.svc, &fed.subscription).await;
+    let mut waits = one_names_both("the first reading").await;
+
+    for when in ["a retry", "a second retry"] {
+        retry(&fed.svc, &waits).await.expect("the operator retries");
+        applied(&fed.svc).await;
+        check(&fed.svc, &fed.subscription).await;
+        read_all(&fed.svc, &fed.subscription).await;
+        waits = one_names_both(when).await;
+    }
+    read_back(&fed.svc).await;
+    check(&fed.svc, &fed.subscription).await;
+    read_all(&fed.svc, &fed.subscription).await;
+    one_names_both("a reading an operator asks for").await;
 }
 
 #[tokio::test]
@@ -480,7 +556,7 @@ async fn an_operator_has_everybody_read_back() {
         .pmir_read_back()
         .await
         .expect_err("an act names its operator");
-    crate::pmir_operator::read_back(&fed.svc).await;
+    read_back(&fed.svc).await;
     check(&fed.svc, &fed.subscription).await;
     let told = standing(&fed.svc).await;
     assert!(told.reading_since.is_some(), "{told:?}");
@@ -505,4 +581,150 @@ async fn a_merge_read_back_and_undone_since_is_never_made() {
     }
     assert_eq!(trc(&fed.svc, NATIONAL, "NAT-A").await, [fed.a.ehr]);
     assert_eq!(trc(&fed.svc, NATIONAL, "NAT-B").await, [fed.b.ehr]);
+}
+
+/// What an overtaken message said of a tied patient is read back, once the later one that
+/// said it too was settled (#8865).
+#[tokio::test]
+async fn a_number_of_two_messages_nobody_can_retry_is_read_back() {
+    let fed = fed().await;
+    for id in ["old", "later"] {
+        let new = national(&fed.a.pix, &["NAT-A", "NAT-NEW"]);
+        receive(&fed.svc, id, &[Notice::Updated(Box::new(new))]).await;
+        was_refused(&fed.db, id, "commit").await;
+    }
+    fed.discard("later").await;
+    assert_conflict(retry(&fed.svc, "old").await, "settled");
+    assert_eq!(trc(&fed.svc, NATIONAL, "NAT-NEW").await, []);
+
+    shows(&fed.registry, &fed.a.pix, &["NAT-A", "NAT-NEW"], None).await;
+    shows(&fed.registry, &fed.b.pix, &["NAT-B"], None).await;
+    fed.read_back_and_applied().await;
+    fed.discard("old").await;
+
+    assert_eq!(trc(&fed.svc, NATIONAL, "NAT-NEW").await, [fed.a.ehr]);
+}
+
+/// A merge is read back when the later message about the survivor waits for that merge and
+/// is refused again (#8865).
+#[tokio::test]
+async fn a_merge_whose_later_message_is_refused_again_is_read_back() {
+    let fed = fed().await;
+    receive_merge(&fed.svc, &fed.a, &fed.b).await;
+    was_refused(&fed.db, "merge", "commit").await;
+    let survivor = national(&fed.b.pix, &["NAT-B"]);
+    receive(&fed.svc, "later", &[Notice::Updated(Box::new(survivor))]).await;
+    was_refused(&fed.db, "later", "pseudonym-held").await;
+    assert_conflict(retry(&fed.svc, "merge").await, "refused");
+    retry(&fed.svc, "later")
+        .await
+        .expect("the newest one is retried");
+    was_refused(&fed.db, "later", "pseudonym-held").await;
+
+    shows(&fed.registry, &fed.a.pix, &[], Some(&fed.b.pix)).await;
+    shows(&fed.registry, &fed.b.pix, &["NAT-B", "NAT-A"], None).await;
+    fed.read_back_and_applied().await;
+    fed.discard("later").await;
+    fed.discard("merge").await;
+
+    assert_eq!(
+        trc(&fed.svc, NATIONAL, "NAT-A").await,
+        sorted(vec![fed.a.ehr, fed.b.ehr]),
+        "the merge holds"
+    );
+}
+
+/// The one patient a person answered about is read back and what differs is worked in, while
+/// everybody else still waits for the reading back that is under way.
+async fn reads_the_one_answered(svc: &FerroEhrService, subscription: &Subscription) {
+    let asked = Box::pin(svc.pmir_read_answered(subscription)).await;
+    assert_eq!(asked.expect("the Registry answers"), 1, "one alone");
+    let turn = Box::pin(svc.pmir_apply_next(Uuid::now_v7(), subscription)).await;
+    assert!(matches!(turn, Ok(Some(Applied::Applied(_)))), "{turn:?}");
+    let under_way = standing(svc).await;
+    assert!(under_way.reading_since.is_some(), "{under_way:?}");
+    assert_eq!(under_way.patients_read, 0, "nobody else yet");
+    let asked = Box::pin(svc.pmir_read_answered(subscription)).await;
+    assert_eq!(asked.expect("nobody is asked about"), 0, "it agrees now");
+}
+
+/// A Registry that never says whose a pseudonym is states the patient as before, so the
+/// reading back sees nothing new but for what a person answered here (#8847). That one is read
+/// before everybody else.
+#[tokio::test]
+async fn an_answer_and_its_taking_back_are_worked_in_by_a_read_back() {
+    let fed = fed().await;
+    let (svc, pix) = (&reopened(&fed.db).await, fed.a.pix.as_str());
+    let pseudonym: String = sqlx::query_scalar("SELECT subject_id FROM clinical.ehr WHERE id = $1")
+        .bind(fed.a.ehr)
+        .fetch_one(&fed.db.pool())
+        .await
+        .expect("the EHR");
+    let other = Uuid::now_v7().to_string();
+    for (id, stated) in [("announced", &pseudonym), ("left-out", &other)] {
+        receive(svc, id, &[states(pix, &["NAT-A"], &[stated])]).await;
+        applied(svc).await;
+    }
+    assert!(trc(svc, NATIONAL, "NAT-A").await.is_empty(), "at neither");
+    let why = (DECIDER, "from the paper chart");
+    let work = svc.answer_record_in_doubt(fed.a.ehr, Some(pix), why);
+    Box::pin(with_committer(Some(operator()), work))
+        .await
+        .expect("answered");
+
+    let patient = json!({ "resourceType": "Patient", "id": pix, "active": true, "identifier": [
+        { "system": NATIONAL, "value": "NAT-A" }, { "system": CLINICAL, "value": other }
+    ] });
+    Mock::given(method("GET"))
+        .and(path(format!("/fhir/Patient/{pix}")))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-type", JSON)
+                .set_body_json(patient),
+        )
+        .mount(&fed.registry)
+        .await;
+    shows(&fed.registry, &fed.b.pix, &["NAT-B"], None).await;
+    let _active = held(&fed.registry, "active", true).await;
+    read_back(svc).await;
+    check(svc, &fed.subscription).await;
+    reads_the_one_answered(svc, &fed.subscription).await;
+    assert_eq!(trc(svc, NATIONAL, "NAT-A").await, [fed.a.ehr], "it opens");
+
+    let work = svc.withdraw_answer_in_doubt(fed.a.ehr, (DECIDER, "the wrong chart"));
+    Box::pin(with_committer(Some(operator()), work))
+        .await
+        .expect("taken back");
+    assert!(trc(svc, NATIONAL, "NAT-A").await.is_empty(), "at once");
+    let gone = MockServer::start().await;
+    let silent = subscription(&gone);
+    let unread = Box::pin(svc.pmir_read_answered(&silent)).await;
+    assert!(unread.is_err(), "the Registry is down: {unread:?}");
+    assert!(trc(svc, NATIONAL, "NAT-A").await.is_empty(), "all the same");
+    reads_the_one_answered(svc, &fed.subscription).await;
+    assert!(trc(svc, NATIONAL, "NAT-A").await.is_empty(), "at neither");
+}
+
+/// A merge is read back from either of its patients. While it stays refused, no round of
+/// reading back adds to what the operator has before them (#8865).
+#[tokio::test]
+async fn a_merge_that_stays_refused_is_read_back_once() {
+    let fed = fed().await;
+    shows(&fed.registry, &fed.a.pix, &[], Some(&fed.b.pix)).await;
+    shows(&fed.registry, &fed.b.pix, &["NAT-B", "NAT-A"], None).await;
+    let mut rows: Vec<i64> = Vec::new();
+    for _ in 0..3 {
+        fed.read_everybody().await;
+        sqlx::query(
+            "UPDATE party.pmir_message SET state = 'refused', reason = 'commit', \
+             refused_at = now(), attempts = 1 WHERE state = 'received'",
+        )
+        .execute(&fed.db.pool())
+        .await
+        .expect("refused");
+        let stored = "SELECT count(*) FROM party.pmir_message WHERE origin = 'read-back'";
+        let stored = sqlx::query_scalar(stored).fetch_one(&fed.db.pool()).await;
+        rows.push(stored.expect("the messages count"));
+    }
+    assert_eq!(rows, [2, 2, 2], "one from either patient, and no more");
 }

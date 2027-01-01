@@ -327,6 +327,15 @@ impl FerroEhrService {
             QueryOutcome::plain(result_set_json(job.aql, &executed, job.name, result));
         outcome.served_ehrs = served_ehrs;
         outcome.served_rows = served_rows;
+        outcome.rows_name_no_record = !job.plan.columns.iter().any(|column| {
+            let half = match column.side {
+                Side::Party => &halves.party,
+                Side::Clinical => &halves.clinical,
+            };
+            half.select
+                .get(column.index)
+                .is_some_and(|selected| selected.value.reads_a_path())
+        });
         outcome.accessed = Some(accessed);
         Ok(outcome)
     }

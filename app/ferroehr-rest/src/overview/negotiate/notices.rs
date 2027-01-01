@@ -28,9 +28,9 @@ const NOTICES_RELATION: &str = "https://ferroehr.eu/rel/notices";
 /// The relation type of the link to a directory's version before an import.
 const FORMER_RELATION: &str = "https://ferroehr.eu/rel/former-directory";
 
-/// Set the [`H_NOTICES`] header of the commit `meta` describes, and a `Link`
-/// to the notices of each COMPOSITION version that has any. A commit with none sets
-/// neither.
+/// Set the [`H_NOTICES`] header of the commit `meta` describes, with the doubt whose
+/// the record is, and a `Link` to the notices of each COMPOSITION version that has any.
+/// A commit with none sets neither.
 pub(crate) fn set_notices(resp: &mut Response, extensions_path: &str, meta: &ResourceMeta) {
     let mut counted = CommitNotices::default().counts();
     for (_, notices) in &meta.noticed {
@@ -38,7 +38,9 @@ pub(crate) fn set_notices(resp: &mut Response, extensions_path: &str, meta: &Res
             *sum += count;
         }
     }
-    set_counts(resp, &counted);
+    let mut told = counts(&counted);
+    told.extend(in_doubt(meta.record_notices().in_doubt_since));
+    tell(resp, told);
     for uid in meta.noticed.iter().filter_map(|(uid, _)| uid.as_ref()) {
         let link = format!(
             "<{extensions_path}/ehr/{}/composition/{uid}/notices>; rel=\"{NOTICES_RELATION}\"",
@@ -51,26 +53,31 @@ pub(crate) fn set_notices(resp: &mut Response, extensions_path: &str, meta: &Res
 }
 
 /// Set the [`H_NOTICES`] header of an import to what it counts over the
-/// versions it stored. The versions list their own notices. Our own design
+/// versions it stored, with the doubt whose the record is. The versions list their own notices. Our own design
 /// (#8335).
 pub(crate) fn set_import_notices(resp: &mut Response, notices: &ImportNotices) {
-    set_counts(
-        resp,
-        &[
-            ("template-missing", notices.template_missing),
-            ("template-refused", notices.template_refused),
-            ("not-checked", notices.not_checked),
-            ("image-missing", notices.image_missing),
-            ("references-dropped", notices.references_dropped),
-            ("references-not-judged", notices.references_not_judged),
-        ],
-    );
+    let mut told = counts(&[
+        ("template-missing", notices.template_missing),
+        ("template-refused", notices.template_refused),
+        ("not-checked", notices.not_checked),
+        ("image-missing", notices.image_missing),
+        ("references-dropped", notices.references_dropped),
+        ("references-not-judged", notices.references_not_judged),
+    ]);
+    told.extend(in_doubt(notices.in_doubt_since));
+    tell(resp, told);
+}
+
+/// Set the [`H_NOTICES`] header of the erasure of an EHR to the doubt about a record that
+/// can hold documents of the same patient, and stays. Our own design (#8847).
+pub(crate) fn set_erasure_notices(resp: &mut Response, in_doubt_since: Option<jiff::Timestamp>) {
+    tell(resp, in_doubt(in_doubt_since).into_iter().collect());
 }
 
 /// Count in the [`H_NOTICES`] header of an expanded read the `missing` images of its
 /// body the object store has lost; none sets no header. Our own design (#8826).
 pub(crate) fn set_missing_images(resp: &mut Response, missing: usize) {
-    set_counts(resp, &[("image-missing", missing)]);
+    tell(resp, counts(&[("image-missing", missing)]));
 }
 
 /// Link the version before the import of each `FOLDER` of `ehr_id` that lost a
@@ -90,15 +97,19 @@ pub(crate) fn link_former_folders(
     }
 }
 
-/// Set the [`H_NOTICES`] header to each kind of `counted` with something to
-/// count; none sets no header.
-fn set_counts(resp: &mut Response, counted: &[(&str, usize)]) {
-    let told: Vec<String> = counted
+/// Each kind of `counted` with something to count.
+fn counts(counted: &[(&str, usize)]) -> Vec<String> {
+    counted
         .iter()
         .filter(|(_, count)| *count > 0)
         .map(|(kind, count)| format!("{kind}={count}"))
-        .collect();
-    tell(resp, told);
+        .collect()
+}
+
+/// The doubt since `since`, as the day it began: the time would say more of the other
+/// patient than the reader needs.
+fn in_doubt(since: Option<jiff::Timestamp>) -> Option<String> {
+    Some(since?.strftime("record-in-doubt=%Y-%m-%d").to_string())
 }
 
 /// Put `told` into the [`H_NOTICES`] header after what it says already; nothing to
@@ -114,9 +125,10 @@ fn tell(resp: &mut Response, told: Vec<String>) {
 }
 
 /// Set the [`H_NOTICES`] header of an answer that opens a record to what holds
-/// of the whole of it, each since when: `archived`, and `undone-merge` while
-/// nobody has decided whose the documents written during a merge that is undone
-/// are. Neither sets no header. Our own design (#8421).
+/// of the whole of it, each since when: `archived`, `undone-merge` while nobody has
+/// decided whose the documents written during a merge that is undone are, and
+/// `record-in-doubt` while nobody knows whose some documents are.
+/// None of them sets no header. Our own design (#8421, #8840).
 pub(crate) fn set_record_notices(resp: &mut Response, notices: RecordNotices) {
     let told: Vec<String> = [
         ("archived", notices.archived_at),
@@ -124,6 +136,7 @@ pub(crate) fn set_record_notices(resp: &mut Response, notices: RecordNotices) {
     ]
     .into_iter()
     .filter_map(|(kind, since)| Some(format!("{kind}={}", since?)))
+    .chain(in_doubt(notices.in_doubt_since))
     .collect();
     tell(resp, told);
 }

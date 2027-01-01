@@ -18,6 +18,7 @@ use crate::ids::{EhrId, VoId};
 use crate::storage::ehr_repo::UndoneMerges;
 use crate::storage::error::StorageError;
 use crate::storage::stored_text::StoredText;
+use crate::versioning::Kind;
 
 /// One version committed in the span, with what is known of its object outside
 /// it.
@@ -61,8 +62,10 @@ pub struct Decision {
     pub kind: String,
     /// Why.
     pub reason: String,
-    /// Who decided.
+    /// Who decided, the operator of a move out of a record in doubt.
     pub by: String,
+    /// Who said whose the document is, for such a move.
+    pub said_by: Option<String>,
     /// When.
     pub at: jiff_sqlx::Timestamp,
     /// Whether it was carried out.
@@ -88,23 +91,36 @@ pub struct Move {
     pub reason: String,
 }
 
-/// The versions committed to one of `ehrs` from `from` until `until`, at most
-/// `limit`: those of objects that wait for a decision on the merge `merge` first,
-/// a deleted one after them, and then by their commit time.
+/// Which versions [`written`] reads.
+#[derive(Debug, Clone, Copy)]
+pub struct Wanted<'a> {
+    /// The EHRs they were committed to.
+    pub ehrs: &'a [EhrId],
+    /// From when, and until when.
+    pub span: (jiff_sqlx::Timestamp, jiff_sqlx::Timestamp),
+    /// The kind of their objects; `None` for every kind.
+    pub kind: Option<Kind>,
+    /// Their objects; `None` for every one.
+    pub objects: Option<&'a [Uuid]>,
+    /// How many at most; `None` for each one.
+    pub limit: Option<i64>,
+}
+
+/// The `wanted` versions: those of objects that wait for a decision on the merge `merge`
+/// first, a deleted one after them, and then by their commit time.
 ///
 /// # Errors
 /// [`StorageError`] when no connection is free or the read fails.
 pub async fn written(
     pool: &PgPool,
     merge: Uuid,
-    ehrs: &[EhrId],
-    (from, until): (jiff_sqlx::Timestamp, jiff_sqlx::Timestamp),
-    limit: i64,
+    wanted: Wanted<'_>,
 ) -> Result<Vec<WrittenVersion>, StorageError> {
-    if ehrs.is_empty() {
+    let (from, until) = wanted.span;
+    if wanted.ehrs.is_empty() {
         return Ok(Vec::new());
     }
-    let ids: Vec<Uuid> = ehrs.iter().map(|ehr| ehr.0).collect();
+    let ids: Vec<Uuid> = wanted.ehrs.iter().map(|ehr| ehr.0).collect();
     let rows = sqlx::query(
         "SELECT v.ehr_id, v.kind, v.vo_id, v.trunk_version, v.branch_number, v.branch_version, \
                 v.creating_system_id, v.committed_at, a.change_type, a.system_id, \
@@ -113,13 +129,15 @@ pub async fn written(
                 EXISTS (SELECT 1 FROM version o WHERE o.vo_id = v.vo_id \
                           AND (o.committed_at < $3 OR o.committed_at >= $4)) AS mixed, \
                 v.lifecycle_state, COALESCE(h.lifecycle_state = '523', false) AS deleted, \
-                d.decision, d.reason, d.decided_by, d.decided_at, \
+                d.decision, d.reason, d.decided_by, d.said_by, d.decided_at, \
                 d.done_at IS NOT NULL AS done, d.to_ehr_id, d.moved_to, d.despite \
          FROM version v \
          LEFT JOIN commit_audit a ON a.id = v.commit_audit_id \
          LEFT JOIN undone_merge_decision d ON d.merge_id = $1 AND d.vo_id = v.vo_id \
          LEFT JOIN vo_head h ON h.vo_id = v.vo_id \
          WHERE v.ehr_id = ANY($2) AND v.committed_at >= $3 AND v.committed_at < $4 \
+           AND ($6::text IS NULL OR v.kind = $6) \
+           AND ($7::uuid[] IS NULL OR v.vo_id = ANY($7)) \
          ORDER BY d.done_at IS NOT NULL OR (d.merge_id IS NULL AND h.lifecycle_state = '523'), \
                   v.committed_at, v.vo_id, v.sys_version LIMIT $5",
     )
@@ -127,7 +145,9 @@ pub async fn written(
     .bind(&ids)
     .bind(from)
     .bind(until)
-    .bind(limit)
+    .bind(wanted.limit)
+    .bind(wanted.kind.map(Kind::as_str))
+    .bind(wanted.objects)
     .fetch_all(&mut *acquire(pool).await?)
     .await?;
     rows.into_iter()
@@ -138,6 +158,7 @@ pub async fn written(
                     kind,
                     reason: row.try_get("reason")?,
                     by: row.try_get("decided_by")?,
+                    said_by: row.try_get("said_by")?,
                     at: row.try_get("decided_at")?,
                     done: row.try_get("done")?,
                     to_ehr_id: row.try_get("to_ehr_id")?,
@@ -210,12 +231,12 @@ pub async fn begin_move(
     merge: Uuid,
     (ehr_id, vo_id): (EhrId, VoId),
     (to, from, despite): (EhrId, &str, Option<&str>),
-    (by, reason): (&str, &str),
+    (by, said_by, reason): (&str, Option<&str>, &str),
 ) -> Result<Option<Move>, StorageError> {
     let row: Option<(EhrId, String, Option<String>, String)> = sqlx::query_as(
         "INSERT INTO undone_merge_decision AS d (merge_id, ehr_id, vo_id, decision, reason, \
-           decided_by, to_ehr_id, moved_from, despite, leased_until) \
-         SELECT $1, $2, $3, 'move', $4, $5, e.id, $7, $8, now() + interval '1 minute' \
+           decided_by, to_ehr_id, moved_from, despite, said_by, leased_until) \
+         SELECT $1, $2, $3, 'move', $4, $5, e.id, $7, $8, $9, now() + interval '1 minute' \
            FROM ehr e WHERE e.id = $6 FOR KEY SHARE \
          ON CONFLICT (merge_id, vo_id) DO UPDATE SET leased_until = EXCLUDED.leased_until \
            WHERE d.decision = 'move' AND d.done_at IS NULL \
@@ -230,6 +251,7 @@ pub async fn begin_move(
     .bind(to)
     .bind(from)
     .bind(despite)
+    .bind(said_by)
     .fetch_optional(&mut *conn)
     .await?;
     Ok(row.map(|(to_ehr_id, from, to, reason)| Move {

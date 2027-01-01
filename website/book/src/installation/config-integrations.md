@@ -265,6 +265,34 @@ identifier already, it takes the pseudonym and none is made. The new
 application asks the index, unless you set [`pix.demographics`](#pix). A pseudonym that another patient's
 `PERSON` declares is never moved, but by a merge and its revert.
 
+**FerroPIX sends no pseudonym until you name FerroEHR's client.** It puts the pseudonyms of a
+domain, and the question whose one is, only in the feed of a client in the domain's
+`subscriber_client_ids`. Name the client of `[pix.endpoint]` there, and in
+`consumer_client_ids` or `reader_client_ids` as well:
+
+```toml
+[[pseudonym_domain]]
+namespace = "urn:oid:2.999.7.1"
+name = "Clinical domain"
+consumer_client_ids = ["ferroehr"]
+subscriber_client_ids = ["ferroehr"]
+```
+
+- **What you miss without it.** FerroEHR makes no `PERSON` for an announced patient, and a
+  merge or a link of a patient it has no `PERSON` for reaches no record. It never hears that
+  a pseudonym is in question: the record goes on opening, and nobody is told that documents
+  in it can be another patient's ([A record in doubt](#a-record-in-doubt)). Nothing is refused
+  and `ferroehr pmir list` shows nothing of it.
+- **How to see it.** Read `GET /operator/pseudonym-domains` at FerroPIX: the domain has to name
+  FerroEHR's client in `subscriber_client_ids`, and the domain's page in its console shows the
+  same list. In FerroEHR, a patient who has a pseudonym at FerroPIX and whom no application
+  registered here stays without a `PERSON`.
+- **A FerroPIX that runs already keeps the lists in its store.** It reads
+  `[[pseudonym_domain]]` only for a domain it does not have, so changing its configuration
+  file changes nothing. Change the domain in its console, or with
+  `PATCH /operator/pseudonym-domains/{id}`, which takes the three lists together and a
+  `reason`. FerroPIX then sends the pseudonyms that exist already.
+
 **Names in FerroEHR are your choice.** By default the feed writes no name, date
 of birth or sex: the index knows who is behind a pseudonym, and FerroEHR does not.
 With `pix.demographics = true` the feed also writes the name, the date of birth and
@@ -334,7 +362,7 @@ The Registry has to answer with each change it has sent, as FerroPIX does.
 
 **A message is refused, never guessed.** A message about a merged identity
 that states neither the merge nor its revert, an identity two `PERSON`s
-carry, an identifier another identity still holds, a linked identifier of a
+carry, an identifier on a `PERSON` of nobody the feed has tied (`contested`), a linked identifier of a
 domain with no `DV_IDENTIFIER` type (the log names the domain), a pseudonym
 another patient's `PERSON` declares (`pseudonym-held`) or the `[privacy]` rule
 refuses (`not-pseudonymous`), a `PERSON` with no mapped place for one
@@ -350,11 +378,11 @@ nobody's or their own, never to another patient's:
 
 - An identifier announced for a patient without a `PERSON` leaves the `PERSON` that
   gave it up, and does not make that `PERSON` theirs. While its patient still has the
-  identifier at the Registry, the message is refused as `contested`. The log and the
-  list do not say which patient that is: look the identifier up at the Registry.
+  identifier at the Registry, it stays there:
+  [a number of two patients](#a-number-of-two-patients).
 - An identifier announced for a patient who has a `PERSON`, while the `PERSON` of somebody
   the feed has not tied yet carries it, is refused as `contested`. From receipt on it
-  no longer opens the record it was on.
+  no longer opens the record it was on. What else the message says is applied.
 - A `PERSON` the feed has not tied to anybody is taken for the patient whose identifier it
   carries. When it carries another identifier too, which the message does not give this
   patient, FerroEHR asks the Registry whose that one is (`POST [base]/Patient/_search`,
@@ -374,7 +402,11 @@ nobody's or their own, never to another patient's:
   taken for the new holder's. If the Registry may not know a patient by an identifier on
   their `PERSON`, put that right before you switch the feed on.
 - A pseudonym announced for a patient whose `PERSON` declares another one of the domain,
-  which neither the message nor a merge explains, is refused as `pseudonym-held`.
+  which neither the message, the Registry nor a merge explains, is refused as
+  `pseudonym-held`.
+- A pseudonym the Registry announced for a patient before and leaves out of a later
+  message is taken off their `PERSON`, from receipt on: see
+  [a record in doubt](#a-record-in-doubt).
 - A merge into a patient without a `PERSON` leaves the merged patient's own with them,
   and the undoing gives it back. A pseudonym announced for the survivor meanwhile is
   refused as `pseudonym-held`: have the Registry undo the merge and make it again, and
@@ -423,14 +455,17 @@ To put one right, once the last replica of the earlier release has stopped:
    of another patient may have been written into it while they were tied. Commit a
    version without what is not its patient's. Do this before step 4: while the `PERSON`
    declares the other patient's pseudonym, their message is refused as `pseudonym-held`.
-4. Retry the refused messages (`ferroehr pmir retry <id> --operator <name>`), the oldest
-   first, as the list shows them. A retry of the `shared-person-` one reads the patient
+4. Retry the refused messages (`ferroehr pmir retry <id> --operator <name>`): for each
+   patient the newest one that names them. FerroEHR refuses the retry of an older one with a
+   conflict that names the later message and says how to go on: step 5. A retry of the `shared-person-` one reads the patient
    still tied at the Registry. It does not read the untied patient: have the Registry
    announce them. Until each refused message is applied or settled, what it
    closed stays closed.
    Was the other patient merged into a third one meanwhile, the references to the record
    went along: have the Registry undo that merge after step 2, and make it again.
-5. A message that a later one superseded cannot be retried. Settle it with
+5. A message cannot be retried once a later one names one of its patients. Work its
+   patients in as the table under "A retry is refused once" says, and only
+   then settle it with
    `ferroehr pmir settle <id> --decision lift-splits --reason <text> --operator <name>`.
    **Do this only when the `PERSON` carries its own patient's identifiers alone.** Lifted
    earlier, the wrong identifier opens the record again. It is closed within five
@@ -579,14 +614,31 @@ in the container the server runs in:
 
 | Step | Command |
 |---|---|
-| List the refused messages, and since when the feed is not whole: each with its refusal code, receipt and refusal time, apply attempts, the Registry's `Patient.id`s it names and the `PERSON`s it keeps split, as counts; no identifier value | `ferroehr pmir list --operator <name>` |
+| List the refused messages, and since when the feed is not whole. A message that names several patients is refused only for the ones FerroEHR cannot work in, with those a merge, a question, a number or a pseudonym ties to them; everybody else in it is applied. A further refused part has the id of its message with a number behind it, such as `<id>:2`. Each is listed with its refusal code, receipt and refusal time, apply attempts, the Registry's `Patient.id`s it names and the `PERSON`s it keeps split, as counts; no identifier value | `ferroehr pmir list --operator <name>` |
 | Retry a message once its cause is fixed, such as a `[[pix.identifier_domain]]` entry or a grant added: it goes back to its arrival position and a running instance applies it next | `ferroehr pmir retry <id> --operator <name>` |
 | Settle it without applying it: `discard` keeps its splits, `lift-splits` removes them so its identifiers and record subjects resolve as before the message; the reason is recorded | `ferroehr pmir settle <id> --decision <decision> --reason <text> --operator <name>` |
+| Approve a merge or a pseudonym that waits (see below). Without `--yes` it prints what the approval does and approves nothing | `ferroehr pmir approve <id> --yes <digest> --operator <name>` |
 
-A retry is refused once a message received after it that names one of
-the same identities has applied: applying the older announcement would roll
-the identity back, so settle it instead. A discarded message can still have
-its splits lifted. No step applies a message by the operator's choice of
+A retry is refused once a message received after it that names one of the same patients
+was applied, refused or settled: the older announcement could put back what changed
+since. The conflict names the later message, and its state says what to do:
+
+| The later message | What to do |
+|---|---|
+| applied | Its patients stand as it says. When the older message names somebody else too, have the Registry announce them again. Then settle the older one |
+| refused | Retry the later one first. Applied: the row above. Refused again: the row below |
+| settled, or refused again | Have the patients worked in anew: `ferroehr pmir read-back --operator <name>` reads every patient who is tied here, and finds a merge too. It does not read one who is not tied: have the Registry announce them again. Look for the sign that they were: a message `read-back-…`, or the new announcement, that names the patient and is `applied` (the statement below). Settle the older message only after that, because it is the last copy of what was said |
+
+`ferroehr pmir list` shows refused messages alone. This statement shows every message about
+the patients of the older one, in the order they came in:
+
+```sql
+SELECT message_id, state, received_at, identities FROM party.pmir_message
+ WHERE identities && (SELECT identities FROM party.pmir_message WHERE message_id = '<older id>')
+ ORDER BY sequence;
+```
+
+A discarded message can still have its splits lifted. No step applies a message by the operator's choice of
 `PERSON`, identifier or survivor; an identity conflict is corrected at the
 Registry, whose next message applies. Every list (one record per message),
 retry and settlement is an access record naming the operator and
@@ -637,6 +689,381 @@ client_secret_file = "/run/secrets/pix-client"
 is stored, the binding of an identity to its `PERSON`, the split at receipt,
 the refusals and their retry and settlement. PMIR 1.6.0 §2:3.93.4.1.3 leaves a Consumer's handling of a
 message to its capabilities.
+
+### A record in doubt
+
+A pseudonym can be of either of two patients who were held for one person while it was
+made. The record under it is in doubt until a steward answers at the index. FerroPIX says
+so in its messages, and says whether the pseudonym stays with its patient meanwhile. From
+another index a pseudonym counts as in doubt once it is left out of its patient's list.
+What one patient's message says is about that patient: the pseudonym leaves another one
+only when theirs says so, or when the index names who has it or says that nobody can tell.
+
+**Nothing here is urgent enough to guess.** The notice stands: leave the record until
+somebody who knows the patients is there.
+
+#### What waits for a person
+
+`ferroehr pmir list --operator <name>` shows under `records_in_doubt` what waits for a
+person. The `pmir_records_in_doubt` gauge counts it, with the label
+`other_patient_restricted`, and the alerts `RecordInDoubt` and
+`RecordInDoubtOfRestrictedPatient` in `docker/observability/alerts.yml` read it:
+
+| `to_do` | What to do |
+|---|---|
+| `open` | look with a clinician whose results they are, and have a steward answer it at the index; with `"stated": false` nobody will there, so [answer here](#a-registry-that-does-not-say-what-is-in-question) |
+| `nobody-can-tell` | nobody can tell whose it is: [move its documents](#documents-of-another-patient) |
+| `answer-not-applied` | the index has said whose it is, and the message is not applied: retry the refused message, or have the index send that patient again. After an `answer` given here there is no message to retry: FerroEHR reads that patient back from the Registry, and asks again until the Registry answers |
+| `still-to-erase` | the record is of a patient who was erased meanwhile: erase it (`DELETE /admin/ehr/{ehr_id}`) |
+
+#### Until the answer
+
+| Until the answer | The pseudonym stays with its patient | It is at neither patient |
+|---|---|---|
+| The record in doubt | opens by that patient's number and takes new documents | opens by neither number, from the receipt of the message on, and takes no new document (`409`) |
+| A document that stands in it | can be changed and deleted | can be changed and deleted |
+| A restriction of processing on the whole record of the other patient | does not close it: [read what that means](#a-restriction-and-a-record-in-doubt) | holds for it too, as a row of its own in the register, and ends with the one it follows |
+| An erasure of one of the two | the other patient's leaves it; their own erases it with every document in it, also one that is the other patient's, so ask the steward first | leaves it, since it can be the other one's |
+
+Both patients' own records, and the record in doubt where it opens, say `record-in-doubt`
+with the day
+([what holds of the whole record](../using-the-api/resources.md#what-holds-of-the-whole-record)):
+documents there can be another patient's, and documents of the patient can be missing.
+
+The answer comes from the index. When it is one patient's, the record opens by that
+patient's number. When the index says `neither`, nobody can tell any more whose it is, and
+documents of both can stand in it. It opens for nobody and takes no new document, the
+notice stays at both patients, and so does a restriction it follows, until
+[somebody has moved its documents](#documents-of-another-patient) and says so.
+
+When the index deletes the patient who has the record, the question ends and the record
+stays as it is. **Documents of the other patient can still stand in it, and nobody is told
+any more.** When it deletes the other one, or either one while the record is at neither,
+the question stays until somebody answers.
+
+#### Documents of another patient
+
+A document can stand in a record that is not of the patient it is about: before the answer,
+after it, since a pseudonym goes to one patient as a whole, or for good when nobody can
+tell. Moving it works while the record is open and its patient still has it, so a steward
+who sees that only a few documents are the other patient's can have these moved first and
+then give the record to its patient at the index.
+
+A clinician who knows the patients, or a data steward, says whose each document is. An
+operator carries it out and names them:
+
+1. `ferroehr pmir list --operator NAME` names the record (`ehr_id`). After the answer it is
+   not in the list any more; take the `ehr_id` from the record itself.
+2. `ferroehr pmir record-in-doubt EHR_ID --operator NAME` prints its documents, who wrote
+   each, what a move leaves behind (`left_behind`), and under `move_to` the other records of
+   the patients it can be of. A patient without one gets their EHR first, under the
+   pseudonym the index gives them. `patients` and `move_to` name each patient by the index's
+   `Patient.id` alone: **look that id up at the index and compare who it is with what the
+   document says, before you fill in `to` or `patient`.**
+3. `--document OBJECT_ID` prints the latest version of one document for who decides. Read its
+   earlier versions too, by the `version_uid` of each: see
+   [a document of both](#a-document-of-both-patients).
+4. `ferroehr pmir sort-record EHR_ID --operator NAME` with `--input FILE` or standard input
+   holding the decision moves them:
+
+   ```json
+   {
+     "decision": "move",
+     "objects": ["0d6c7f1e-3b7a-4c2e-9f61-2a8e5d4c3b21"],
+     "to": "7d44b88c-4199-4bad-97dc-d78268e01398",
+     "decided_by": "J. de Vries, internist",
+     "reason": "the findings are of the other patient"
+   }
+   ```
+
+   Always name `to`: there is no default that could be the wrong patient.
+5. Went one to the wrong patient? `{"decision": "back", "objects": […], "decided_by": …,
+   "reason": …}` on the same record takes it back, with the object id it had here. Only a
+   document this command moved comes back, and only while nobody has changed, attested or
+   restricted it there.
+6. For a record nobody can place, once it holds no document: `{"decision": "empty",
+   "decided_by": …, "reason": …}`. That ends the notice, the `409` and the restriction it
+   follows. The same word of the index later opens nothing again; another word does, and so
+   does a document that comes back. Does the notice stay at a patient all the same? Look
+   under [`numbers_of_two`](#a-number-of-two-patients).
+
+`record-in-doubt` lists the first 500 versions of the documents, those that still stand
+first, and says `"truncated": true` when there are more. A document it does not list is moved
+by its object id all the same, and `empty` counts every document of the record.
+
+Under `decisions` it prints each decision on the record, the newest first: what was decided,
+by whom (`decided_by`), why, which operator carried it out and when. A later decision takes
+none of them away. The erasure of a patient the record can be of takes the reason and their
+id out of the answers; the erasure of the EHR a document was moved to does so for that move.
+Who decided and when stays.
+
+A move writes the latest version into the patient's record as a new composition and deletes
+the one here, both or neither. Content, composer, times, `FEEDER_AUDIT` and the origin the
+version was stored with stay as they were. An image kept inline, from before there was an
+object store, goes into the store. The commit is the operator's, now. Each audit names the
+other version, who decided and why, and the access log of both records names the operator.
+The change feed has one creation and one deletion, and none for a record under a restriction.
+
+| Goes along | Stays with the deleted document |
+|---|---|
+| images, a retention hold, a restriction of the whole record of either patient | attestations and a signature, tags, links from other documents, folder entries, earlier versions |
+
+Somebody attested or signed the document? Then the move is refused until you add
+`"even_if_signed": true`: the copy is neither, so have it signed again where that matters.
+
+**The earlier versions stay readable here** for who may read the versions of a deleted
+document of this record, and they are still the other patient's data. Where that is not
+acceptable, restrict the document in this record
+([restriction of processing](../compliance/retention.md#restriction-of-processing), with its
+`vo_id`): nobody reads it then until somebody lifts it. FerroEHR has no erasure of one
+document. The [erasure of the EHR](../operations-admin-apis.md#physical-deletion) a document
+was moved to takes its content out of this record too.
+
+**A restriction of processing of either patient stays in force and does not stop the
+move, or the way back.** The document is stored where it belongs (GDPR Art. 18(2)). One that
+goes to a restricted patient is restricted there, and its earlier versions are restricted
+for as long as theirs is, in every record it passed. The same holds when the patient asks for
+the restriction after the move. Lift nothing for it. A restriction on the document alone
+does stop it: lift that one first, and set it again on the copy.
+
+Tell the restricted patient which document was moved and that their restriction stands
+(GDPR Art. 18(2)), and tell whoever had received the document from the wrong record
+(Art. 19).
+
+**Tell those who treat either patient.** An allergy or a result leaves one record and
+appears in the other, and no notice tells them. The commit is of the day of
+the move and the clinical times are the old ones, so sort results by their clinical time.
+
+A document a connected system wrote is moved in that system
+(`written-by-a-connected-system`), or here with `"even_if_from_a_system": true`.
+
+##### A document of both patients
+
+A problem list, an allergy list or a medication list can hold entries of both patients, or
+be one patient's in version 1 and the other's in version 2. A move takes the latest version
+whole and takes the document from the first patient. `earlier_versions` under `left_behind`
+says how many versions stay. Where both patients are in a document, do not move it: write
+what each one needs into their own record by hand.
+
+##### By hand
+
+**With the REST API alone** a client does the same by hand, for each document:
+
+1. Read it: `GET {base}/ehr/{ehr_id}/composition/{object_id}`.
+2. Create it in the other EHR: `POST {base}/ehr/{other_ehr_id}/composition`, without its
+   `uid`, and with an audit `description` that names the version it came from, who decided
+   and why.
+3. Read the new one and compare. Only then delete the first:
+   `DELETE {base}/ehr/{ehr_id}/composition/{version_uid}`, with a `description` that names
+   the new version.
+
+These are two commits, so a failure between them leaves the document in both. A restriction
+refuses each step, nothing goes along but the content, and the committer is the client's
+user. openEHR has no operation that moves a document between two EHRs: the commands are our
+own design, on its logical deletion (RM Common IM, Logical Deletion).
+
+#### A restriction and a record in doubt
+
+A record its patient still has stays open for their care when the *other* patient has a
+restriction of processing. **Documents of the restricted patient can stand in it until the
+steward answers.** `ferroehr pmir list` marks it with `other_patient_restricted`, so ask
+the steward first about these. When the answer is that the record is the restricted
+patient's, the restriction is in force on it before it opens by their number, and ends
+when theirs is lifted. After the answer you can lift it on this record alone. Tell the
+patient first (GDPR Art. 18(3)).
+
+While the record is at neither patient, or nobody can tell whose it is, a lift on it does
+not last: it answers `204`, and the restriction is back at once. It ends with the patient's
+own.
+
+The ground is GDPR Art. 18(2): restricted data may be processed "for the protection of the
+rights of another natural or legal person", here the care of the patient who has the
+record. The controller tells the restricted patient so.
+
+A restriction that stood on the record before the two were taken apart stays on that
+record alone. The patient who gets a new record has none there, although it may be theirs:
+have an operator look, and restrict that record too.
+
+#### A Registry that does not say what is in question
+
+Without the extension in its messages a question ends when a later message states the
+pseudonym for a patient. A Registry that never does leaves it to you. When
+`ferroehr pmir list` shows the record with `"stated": false`, somebody who knows the patients
+answers here, with `ferroehr pmir sort-record`:
+
+- `{"decision": "answer", "patient": "<one of patients>", "decided_by": …, "reason": …}`:
+  the record is this patient's. FerroEHR reads this patient back from the Registry before
+  anybody else and works it in; until then the record is listed as `answer-not-applied`.
+- `{"decision": "nobody", "decided_by": …, "reason": …}`: nobody can tell. The record stays
+  closed until [its documents are moved](#documents-of-another-patient).
+
+FerroEHR knows only the `patients` of the message that left the pseudonym out. When that
+message named one of the two alone, the other one's record says nothing of the doubt and is
+not under `move_to`: write their documents there by hand, as the [REST steps](#by-hand) say.
+**Only the patient named can be given in an `answer`. When the record is the other one's, do
+not answer with the only name offered:** take `nobody`, and write by hand.
+
+The answer stands until the Registry states the pseudonym for somebody else or says a word
+of the question itself. A question the Registry asked is answered there alone.
+
+Was the answer wrong? `{"decision": "withdraw", "decided_by": …, "reason": …}` takes it back,
+an `answer` and a `nobody` alike. The record is in doubt again and takes no new document from
+then on, and each of its `patients` has the notice again. **From that moment on it opens by
+nobody's number, also while the Registry does not answer**: a look-up of the patient the
+answer named gives their own record alone. Whoever kept its `ehr_id` and may read it is told
+`record-in-doubt`; a caller in an emergency is not told. The right answer can follow at once.
+Then look for documents written meanwhile: they went to the record of the wrong patient.
+
+FerroEHR does not check `decided_by`: it is what the operator typed. Keep the decision in
+writing, and name that ticket or letter in `reason`, without an identifier of the patient.
+
+#### An erasure and a record in doubt
+
+The erasure of the EHR of one of the two patients answers `record-in-doubt` with the day in
+`ferroehr-notices`, and the erasure of their `PERSON` prints a line: documents of theirs can
+stand in the other record, which stays. Look at it with `ferroehr pmir record-in-doubt`.
+
+That answer comes when the erasure is done, so **look, and move first**. The erasure of the
+record in doubt erases the documents of the other patient in it too. After an answer the
+erasure says nothing, and documents of the erased patient can still stand in the record that
+went to the other one.
+
+#### A number of two patients
+
+A Registry can state one number for two patients: FerroPIX does when a steward takes a
+record out of a person and both carry the number of an authoritative domain, and so does a
+typing error at one source. FerroEHR then applies the message without that number:
+
+- The number stays with the patient who has it here, and opens their record as before.
+- The other patient gets everything else the message says, their new pseudonym and their
+  own numbers among it. The number does not open their record.
+- An application that opens the record of either one is told `record-in-doubt`
+  ([what holds of the whole record](../using-the-api/resources.md#what-holds-of-the-whole-record)):
+  whoever looks the other patient up by the number gets the first one's record, so new
+  documents there can be the other one's and be missing in their own. A query, a read of one
+  document and a caller in an emergency are not told.
+- **A caller who has the number and nothing else gets no record by it**: a MyHealth@EU
+  [contact point](../identity-providers.md#the-myhealtheu-contact-point-route) and a
+  credential that attests care under an agreement of `attested_care`. They cannot check
+  whose record it is. The refusal says why, and it holds for the partner of the first
+  patient too. A carer with a stored relation, an access with a justification such as an
+  emergency, and the patients themselves reach the record as before.
+- **A query of such a caller that finds nothing is refused with the same reason**, because
+  an empty answer reads as "nothing is recorded". That holds for no rows, for an aggregate
+  that read no record, such as a `COUNT` of 0, and for rows of constants alone. It is refused
+  wherever the access policy could have left something out, so a carer with a stored
+  relation who also attests this number can be refused where the record is truly empty.
+- A number neither patient had here opens nobody's record while both have a `PERSON`. When
+  one of them has none, it opens the other one's record, with the notice.
+- FerroEHR keeps no number of a patient without a `PERSON` while nobody else has it, so
+  each time a `PERSON` gets a number it asks the Registry who else has it (ITI-78). Until
+  the answer the number opens that record without the notice. No message waits for the
+  asking. After three patients in a row without an answer the Registry is left alone for a
+  minute. One patient it has no answer for is asked about again in the next round. The
+  `pmir_numbers_to_ask` gauge counts the patients still to ask about, and
+  `pmir_numbers_to_ask_age_seconds` says for how long the first one waits. Both are written
+  every minute while the asking goes on. The count falls as the Registry answers, and one that
+  stays the same means that it does not. The age says less after an upgrade, since everybody
+  waits from the same moment and it grows until the last one is answered. The upgrade has
+  every patient with a `PERSON` asked about once, and a first load does the same. One is asked
+  about after the other: against a stub that answers at once that took 3 ms for a patient with one
+  number, so 100,000 patients take about 5 minutes and the time the Registry needs for
+  100,000 searches.
+- FerroEHR does not ask about a number that reaches a `PERSON` over the API or SCIM.
+- When the patient who has it is merged into another one, the survivor keeps it, with the
+  notice.
+
+`ferroehr pmir list --operator <name>` shows under `numbers_of_two` the domain, the
+patient whose record the number opens (`opens_for`, `ehr_ids`) and who else it is stated
+for (`also_stated_for`), and never the number. `by_number_alone` is `refused`: a partner who
+has the number and nothing else gets no record by it. The `pmir_numbers_of_two` gauge counts
+them, and the alert `NumberOfTwoPatients` reads it. **Have a steward correct it at the
+Registry.** Before the steward corrects it, look at what was written since that day in the
+record the number opens, and move what is the other one's [by hand](#by-hand): the notice
+ends with the correction, and `sort-record` does not take such a record. Once the Registry
+states the number for one of the two, that one has it after the next look of the feed,
+within some ten seconds.
+
+After an erasure of the patient who has the number, the other one gets it, although the
+Registry can still state it for both. No notice and no row is left of it, since nothing is
+kept of an erased patient. Have the erased patient's number taken away at the Registry.
+
+#### A patient with a sign-in or a representative
+
+A patient whose `PERSON` has a sign-in (`[authz.party_binding]`) follows the Registry as every
+other one: their numbers are added and taken off, and with `demographics = true` a missing name,
+date of birth or sex is filled in. The feed never writes or removes the identifier they sign in
+with, their `userName` or their `externalId`, whatever issuer it has. It writes nothing on a
+policy party.
+
+**A merge waits for an administrator** when one of the two patients has a sign-in, is represented
+by somebody or represents somebody, now or from a later day. So does a pseudonym the Registry
+states for such a patient and their `PERSON` does not declare yet. What else the Registry says of
+them is applied. The message itself is applied, so a retry approves nothing.
+
+A merge into a patient FerroEHR has no `PERSON` of, and whom the Registry states without a
+pseudonym, does not wait. There is no second record then: the
+survivor takes over the `PERSON` and the record of the merged patient.
+
+**While a merge waits, care can miss documents.** The Registry says the two are one person, and
+FerroEHR still keeps them apart: each number finds only the documents of its own patient, and no
+answer says that there are more under the other number. There is no time limit: it lasts until an
+administrator approves the merge or the Registry undoes it. What tells you is the list of
+`ferroehr pmir list`, the `pmir_waiting` gauge and the alert `PatientMergeWaits`, so decide on what
+waits soon. While a pseudonym waits, no number of that patient finds the records under it.
+
+**Merges an earlier candidate of v6.0.0 applied stay as they are.** They waited for nobody, and the
+upgrade undoes none of them. Where the survivor of such a merge has a representative, that
+representative reads the records of both patients. `ferroehr pmir list` shows them under
+`standing_merges`: every merge that stands where one of the two has a sign-in or a representation by
+now, with the records it moved (`ehr_ids`), who reaches them (`since_the_merge`) and who approved it
+(`approved_by`, absent when nobody was asked). `several_pseudonyms` lists every `PERSON` with a
+sign-in or a representation that declares more than one pseudonym of a domain, also one no merge
+tells of, with the records (`ehr_ids`) and who reaches them (`reached_by`). Read both lists after
+the upgrade. What you can do:
+
+- **It is right:** nothing. It stays listed.
+- **It is wrong:** have the Registry undo the merge. Each record then goes back to its patient, and
+  the merge leaves the list.
+- **It is wrong and the Registry cannot undo it**, because it deleted the survivor (the entry then
+  has no `identity` for them) or because there was no merge here: take the pseudonym off the
+  survivor's `PERSON` over the Demographic API, and write it on the `PERSON` it belongs to. When the
+  Registry states it for the survivor again, it waits for an administrator.
+
+`ferroehr pmir list --operator <name>` shows each one under `waiting`: both `Patient.id`s and
+`PERSON`s, who signs in, who represents whom and in whose care each is (`cared_for_by`), the
+records that move (`ehr_ids`), what an approval opens and closes, for whom, care teams among them
+(`after_approval`), what holds until then (`until_then`) and a `digest` of the records, the numbers
+and whoever reaches the records. `ferroehr pmir approve <id> --operator <name>` prints the same for
+one of them. `ferroehr pmir approve <id> --yes <digest> --operator <name>` approves what was
+printed with that digest. When something came or went since, nothing is approved and the new state
+is printed. A record made later for a pseudonym that moves is under it as well. A care team whose
+care has ended counts for as long as the `relationship_grace` of the access policy lets it read.
+
+A running instance then asks the Registry once more, compares the digest again as it works the
+merge in, and works in what the Registry states by then. When the digest differs by then, nothing
+moves: the approval is refused as `approval-outdated`, and the merge or the pseudonym waits on.
+Look at it again and approve it with its new digest, which closes the refused approval. The
+approval keeps who gave it and when. A representative or a care relationship written in the very
+moment the merge is made is not compared: it counts as one written just after it.
+
+When the Registry undoes a merge that waits, it leaves the list. When it undoes an approved one,
+each record goes back to its patient without an administrator.
+
+When the patient somebody waits for is merged into a third one meanwhile, the numbers of the one
+who waits stay where they were, and `approve` refuses and names the third one. Have the Registry
+state the merge into that one, which then waits in its place, or have it undo the other merge.
+
+The `pmir_waiting` gauge counts them, the alert `PatientMergeWaits` reads it, and
+`pmir_refused_messages` does not count them.
+
+A refused message with the reason `protected-person` is applied but for what `left_out` names:
+
+| `left_out` | What was left out, and what to do |
+|---|---|
+| `sign-in` | A number of a domain whose `[[pix.identifier_domain]]` type is that of a sign-in. The server warns of such a domain when it starts. Give one of the two another type, then retry |
+| `policy-party` | What the message says of a policy party. Correct the `PERSON` over the Demographic API, then retry |
+| `pseudonym` | A pseudonym the Registry says is another patient's, on the `PERSON` of a patient with a sign-in or a representation. It stays closed there. Take it off over the Demographic API, then retry |
 
 ## `[record.change_feed]`
 

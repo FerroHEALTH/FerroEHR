@@ -758,6 +758,15 @@ A restored store voids every access fence raised before it, and that is safe: a 
 stops a write that was decided before somebody's access ended, and no such write outlives
 the machine it ran on.
 
+**7. Whose each record is**, when an identity feed is on. A steward can have taken two
+patients apart after the backup, and the restored store has lost that message: a record
+then opens for a patient it is not of. Before you let people in, have an administrator of
+FerroPIX send the pseudonyms again, with `POST /operator/pseudonym-domains/{id}/send`.
+`ferroehr pmir read-back` does not do it, since the answer it reads names no pseudonym.
+Wait until `ferroehr pmir list --operator <name>` shows no refused message, and read under
+`records_in_doubt` [what waits for a
+person](installation/config-integrations.md#a-record-in-doubt).
+
 Then find a patient by the hospital's own number and open the record, its results
 and its access log, before you let people in.
 

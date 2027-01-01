@@ -68,7 +68,7 @@ fn qualifier(name: &str, value: &Value) -> Value {
 
 /// A `DV_INTERVAL<DV_DATE>` from `lower` to `upper`, each included; an upper
 /// of `None` is unbounded.
-fn interval(lower: &str, upper: Option<&str>) -> Value {
+pub(crate) fn interval(lower: &str, upper: Option<&str>) -> Value {
     let mut interval = json!({ "_type": "DV_INTERVAL",
         "lower": { "_type": "DV_DATE", "value": lower },
         "lower_unbounded": false, "upper_unbounded": upper.is_none(),
@@ -114,7 +114,7 @@ fn provider() -> ProviderKey {
 /// A care relationship of its own: `source` under the care of the `GROUP`
 /// `team` in the role `PART` of `HL7_ParticipationType`, in the care of
 /// [`provider`], over `validity`.
-fn care_of(source: VoId, team: VoId, validity: &Value) -> Value {
+pub(crate) fn care_of(source: VoId, team: VoId, validity: &Value) -> Value {
     json!({
         "_type": "PARTY_RELATIONSHIP",
         "archetype_node_id": "org.example::openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.ward_stay.v3",
@@ -136,7 +136,7 @@ fn care_of(source: VoId, team: VoId, validity: &Value) -> Value {
 
 /// Creates the care relationship `body` as the client `client_id`; its
 /// container and version uid.
-async fn relate_as(
+pub(crate) async fn relate_as(
     svc: &FerroEhrService,
     client_id: &str,
     body: &Value,
@@ -190,7 +190,7 @@ fn person(name: &str, relationships: &[Value]) -> Value {
 }
 
 /// A care team `GROUP`.
-fn team() -> Value {
+pub(crate) fn team() -> Value {
     let archetype = "openEHR-DEMOGRAPHIC-GROUP.ward.v1";
     json!({
         "_type": "GROUP", "archetype_node_id": archetype,
@@ -235,7 +235,11 @@ async fn replica(pool: &sqlx::PgPool) -> FerroEhrService {
 
 /// Runs `fut` as a request of the system client `client_id`, a caller that is
 /// no administrator, inside its grants on `svc`.
-async fn as_client<F: Future>(svc: &FerroEhrService, client_id: &str, fut: F) -> F::Output {
+pub(crate) async fn as_client<F: Future>(
+    svc: &FerroEhrService,
+    client_id: &str,
+    fut: F,
+) -> F::Output {
     let caller = CommitterIdentity {
         subject: client_id.to_owned(),
         id_type: "oauth2",
@@ -273,7 +277,7 @@ async fn update_as(
 }
 
 /// Today in UTC, and the day `days` from it, as `YYYY-MM-DD`.
-fn day(days: i64) -> String {
+pub(crate) fn day(days: i64) -> String {
     let today = jiff::Timestamp::now()
         .to_zoned_datetime(jiff::tz::TimeZone::UTC)
         .date();

@@ -23,6 +23,8 @@ use ihe_iti::pmir::feed::PatientIdentity;
 use sqlx::{Connection as _, PgConnection};
 use uuid::Uuid;
 
+use super::apply::parts::waits;
+use super::in_doubt::answer::waits_for;
 use super::plan::{self, Identity};
 use super::receive::{Answer, Origin, identities, state};
 use super::subscribe::Subscription;
@@ -156,7 +158,7 @@ impl FerroEhrService {
     /// Reads `patient` once more and stores what still differs as a message;
     /// whether the Registry answered, or `None` when a message about one of the
     /// patients concerned was received since the read began.
-    async fn make_up(
+    pub(super) async fn make_up(
         &self,
         tx: &mut PgConnection,
         registry: &Subscription,
@@ -198,20 +200,14 @@ impl FerroEhrService {
     }
 
     /// Stores `events` as a message found by reading back, unless an operator
-    /// has the same one before them already.
+    /// has the same one before them already and can retry it.
     async fn store_read(
         &self,
         tx: &mut PgConnection,
         registry: &Subscription,
         events: &[FeedEvent],
     ) -> Result<(), ReadBackError> {
-        let waiting: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM pmir_message WHERE state = 'refused' AND events = $1)",
-        )
-        .bind(sqlx::types::Json(events))
-        .fetch_one(&mut *tx)
-        .await?;
-        if waiting {
+        if waits(tx, events).await? {
             return Ok(());
         }
         let message_id = format!("read-back-{}", Uuid::now_v7());
@@ -270,7 +266,10 @@ impl FerroEhrService {
             return Ok(Stated::Unanswered);
         };
         let known = plan::identity(tx, patient).await?.unwrap_or_default();
-        if !plan::differs(tx, &known, &own).await? && !self.fills(tx, &known, &own).await? {
+        if !plan::differs(tx, &known, &own).await?
+            && !self.fills(tx, &known, &own).await?
+            && !waits_for(tx, patient).await?
+        {
             return Ok(Stated::Same);
         }
         Ok(match self.concerned(tx, registry, &known, own).await? {

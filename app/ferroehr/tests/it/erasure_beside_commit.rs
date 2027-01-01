@@ -27,7 +27,7 @@ const ERASURE_OF_A_PARTY: &str = "DELETE ON party.vo_head";
 const HOLD: i64 = 8670;
 
 /// Whether `sessions` come to wait for a lock before a minute is over.
-async fn wait(pool: &PgPool, sessions: i64) -> bool {
+pub(crate) async fn wait(pool: &PgPool, sessions: i64) -> bool {
     for _ in 0..1_200 {
         let waiting: i64 = sqlx::query_scalar(
             "SELECT count(DISTINCT pid) FROM pg_locks JOIN pg_stat_activity a USING (pid) \

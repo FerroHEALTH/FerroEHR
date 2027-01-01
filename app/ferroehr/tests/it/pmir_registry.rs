@@ -69,7 +69,7 @@ pub(crate) fn searches() -> usize {
 }
 
 /// The answer to a search by the `identifier` the form `body` names.
-fn found(body: &[u8]) -> ResponseTemplate {
+pub(crate) fn found(body: &[u8]) -> ResponseTemplate {
     let token = form_urlencoded::parse(body)
         .find(|(name, _)| name == "identifier")
         .map(|(_, token)| token.into_owned())

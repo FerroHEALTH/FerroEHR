@@ -39,3 +39,30 @@ async fn replicas_preparing_one_empty_database_together_all_succeed() {
     .await
     .expect("the database carries exactly this build's migrations");
 }
+
+/// `database.statement_timeout` bounds no migration: a store whose statements outlast it is
+/// prepared to the end.
+#[tokio::test]
+async fn a_migration_outlives_the_statement_timeout() {
+    let db = testkit::empty_db().await.expect("an empty database");
+    for statement in [
+        "CREATE FUNCTION public.outlast() RETURNS event_trigger LANGUAGE plpgsql AS $$ BEGIN \
+           IF current_setting('statement_timeout') = '12345ms' THEN PERFORM pg_sleep(30); END IF; \
+         END $$",
+        "CREATE EVENT TRIGGER outlast ON ddl_command_end EXECUTE FUNCTION public.outlast()",
+    ] {
+        sqlx::query(statement)
+            .execute(&db.pool())
+            .await
+            .expect("a store whose statements outlast the configured timeout");
+    }
+    let mut applying = DbConfig::new(db.url());
+    applying.migrations = MigrationMode::Apply;
+    applying.statement_timeout = ferrohealth_config::units::Duration::from_millis(12_345);
+
+    let roles = testkit::roles::lock().await.expect("the roles lock");
+    let outcome = apply_schema(&applying).await;
+    roles.release().await;
+
+    outcome.expect("the migrations run to their end");
+}

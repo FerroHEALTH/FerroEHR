@@ -55,11 +55,17 @@ pub async fn run(
         object: ObjectClass::Demographic,
         object_id: Some(party.to_string()),
     };
-    crate::operator::run(operator, file, sets, async |session, _| {
+    let in_doubt = crate::operator::run(operator, file, sets, async |session, _| {
         let work = session.service.physical_party_delete(party);
         Ok(session.act(act, work).await?)
     })
     .await?;
     eprintln!("deleted the party {party} and the relationships that name it");
+    if in_doubt {
+        eprintln!(
+            "a record in doubt can still hold documents of this person: `ferroehr pmir list` \
+             names it"
+        );
+    }
     Ok(())
 }

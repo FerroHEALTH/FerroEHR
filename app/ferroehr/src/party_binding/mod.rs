@@ -561,6 +561,34 @@ impl BindingMapping {
             .map(|patient| (patient.template.as_str(), patient.path.as_str()))
     }
 
+    /// The `DV_IDENTIFIER` types a selector of the patient's `PERSON` template holds
+    /// at the patient identifier path, sorted: the binding key's, the `userName`'s and
+    /// the `externalId`'s. A node id one of the two paths leaves out matches any.
+    #[must_use]
+    pub fn sign_in_types(&self) -> Vec<String> {
+        let Some(patient) = &self.patient else {
+            return Vec::new();
+        };
+        let meets = |parsed: &[Step]| {
+            parsed.len() == patient.parsed.len()
+                && parsed.iter().zip(&patient.parsed).all(|(one, other)| {
+                    one.attribute == other.attribute
+                        && (one.node_id.is_none()
+                            || other.node_id.is_none()
+                            || one.node_id == other.node_id)
+                })
+        };
+        let types: BTreeSet<String> = self
+            .persons
+            .get(&patient.template)
+            .into_iter()
+            .flat_map(PersonSelectors::each)
+            .filter(|(_, selector)| meets(&selector.parsed))
+            .map(|(_, selector)| selector.identifier_type.clone())
+            .collect();
+        types.into_iter().collect()
+    }
+
     /// The binding-key selector of the person template `template_id`, in any
     /// case.
     #[must_use]

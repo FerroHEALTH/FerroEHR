@@ -1103,11 +1103,11 @@ async fn admin_operations_are_fully_documented() {
     let path = format!("{BASE}/ehr/{{ehr_id}}");
     let op = doc["paths"][&path]["delete"].clone();
     require(&op, &path, "DELETE", &["204", "400", "404"]);
-    assert!(
-        header_names(&op, "204").is_empty(),
-        "DELETE {path} 204 carries no header at all (no released response file \
-         declares one, and the EHR is gone); has {:?}",
-        header_names(&op, "204")
+    assert_eq!(
+        header_names(&op, "204"),
+        ["ferroehr-notices"],
+        "DELETE {path} 204 carries no released header (no released response file \
+         declares one, and the EHR is gone), only what a record in doubt can still hold"
     );
     let body = text(&op);
     assert!(

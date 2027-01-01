@@ -100,7 +100,7 @@ async fn replica(db: &testkit::TestDb, size: u32) -> Router {
 
 /// The calls `pg_stat_statements` counted of the statements starting with
 /// `prefix` in the test's database.
-async fn calls(pool: &PgPool, prefix: &str) -> i64 {
+pub(crate) async fn calls(pool: &PgPool, prefix: &str) -> i64 {
     sqlx::query_scalar(
         "SELECT /* cold_start_burst_own */ COALESCE(sum(calls), 0)::bigint FROM \
          pg_stat_statements WHERE dbid = (SELECT oid FROM pg_database WHERE datname = \

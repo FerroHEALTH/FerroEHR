@@ -43,7 +43,7 @@ async fn get(world: &World, token: &str, uri: &str) -> Answer {
 }
 
 /// The lookup of the EHR whose subject is the `PERSON` `person`.
-fn lookup(person: &str) -> String {
+pub(super) fn lookup(person: &str) -> String {
     format!("{BASE}/ehr?subject_id={person}&subject_namespace=demographic")
 }
 

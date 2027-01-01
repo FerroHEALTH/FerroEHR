@@ -39,6 +39,7 @@ mod groups_entra;
 mod jit;
 mod leaving;
 mod migration;
+mod patient_numbers;
 mod races;
 mod records;
 mod refusals;
