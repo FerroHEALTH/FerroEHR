@@ -347,7 +347,7 @@ impl FerroEhrService {
     ///
     /// # Errors
     /// A [`ReadBackError`] when the store does not answer, or the Registry for none of
-    /// [`IN_A_ROW`] patients in a row; the next look goes on with the others.
+    /// three patients in a row; the next look goes on with the others.
     pub async fn pmir_give_numbers(&self, registry: &Subscription) -> Result<usize, ReadBackError> {
         let left: Vec<String> = {
             let mut conn = acquire(&self.demographic_pool)
