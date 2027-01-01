@@ -12,7 +12,8 @@ use crate::common::{BASE, EXT};
 use crate::hospital::build::{directive, eva_directives, settle, world};
 use crate::hospital::world::{ROOT, World, call, call_matching, capability, client, term};
 
-/// The controller's policy changed so that an access service may state an emergency.
+/// The controller's policy changed so that an access service may state an emergency, which
+/// lifts the rule that refuses every system it does not name.
 async fn emergency_of_the_access_services(world: &World) {
     let uri = format!("{EXT}/admin/access_policy");
     let current = call(&world.app, ROOT, "GET", &uri, None, None).await;
@@ -22,6 +23,16 @@ async fn emergency_of_the_access_services(world: &World) {
         .as_array_mut()
         .expect("the emergency names whom it applies to")
         .push(json!({ "_type": "ACCESS_ACTOR_SCOPE", "caller_kind": term("access_service") }));
+    let refusing = policy["rules"]
+        .as_array_mut()
+        .and_then(|rules| rules.last_mut())
+        .expect("the rule on the systems");
+    assert!(
+        refusing["applies_to"]
+            .to_string()
+            .contains("access_service")
+    );
+    refusing["emergency_override"] = json!(true);
     let changed = call_matching(&world.app, ROOT, ("PUT", &uri), &world.policy, &policy).await;
     assert_eq!(changed.status, StatusCode::OK, "{}", changed.body);
 }
