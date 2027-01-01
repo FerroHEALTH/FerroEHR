@@ -189,6 +189,14 @@ impl Builder<'_> {
             self.walk_newest((format!("n{}", plan.root()), root), v)?;
             return Ok(None);
         }
+        // NOTE: our own design (#8876), a uid names one version, so the statement reads that row by
+        // its key and names no other row of the EHR.
+        if let Some(filter) = &self.ir.filter
+            && let Some(object) = self.one_object(v, filter)?
+        {
+            self.q.from_as(VersionRow::Table, iden(v)).and_where(object);
+            return Ok(None);
+        }
         let anchors = self.value_anchors()?;
         let entry = if anchors.is_empty() {
             self.entry(plan, v)?
