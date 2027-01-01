@@ -12,8 +12,8 @@
 #
 # A laboratory's result filed under another patient's number, and corrected later, puts a
 # pseudonym in question: the record stays open with a notice until a steward answers (#8840).
-# So do two patients a steward takes apart after they were one: their record opens for neither
-# until the answer, and after it for the patient the answer names.
+# So do two patients a steward takes apart after they were one: after the answer their record
+# opens for the patient it names alone, or for nobody.
 #
 # Sourced by scripts/deploy-probe.sh after hospital.sh, whose helpers it
 # reuses; never run directly.
@@ -572,15 +572,18 @@ hp_joined_patient() {
 # a record of the hospital and one of the laboratory with one number of the register, and olga,
 # two records of the hospital a steward merged. Written before the controller's ACCESS_POLICY.
 hp_apart_patients() {
-  local name
+  local name mrn fed
   for name in mila nell; do
     hp_feed_numbered quickstart-source "$HP_SOURCE" "$name-0001" "R-$name" "${name^}"
     hp_feed_numbered "$HP_LAB_CLIENT" "$HP_LAB" "lab-$name" "R-$name" "${name^}"
     assert_eq "$(hp_person "$name-0001")" "$(HP_SOURCE="$HP_LAB" hp_person "lab-$name")" "$name is one person"
     hp_joined_patient "$name"
   done
-  hp_feed_numbered quickstart-source "$HP_SOURCE" olga-0001 R-olga-1 Olga
-  hp_feed_numbered quickstart-source "$HP_SOURCE" olga-0002 R-olga-2 Olga
+  # FerroPIX merges no two patients with different numbers of one register, so these have none.
+  for mrn in olga-0001 olga-0002; do
+    fed="$(hp_feed "$mrn" Mulder Olga)"
+    [[ "$fed" = 200 || "$fed" = 201 ]] || probe_fail "200 or 201 for the feed of $mrn" "$fed"
+  done
   hv_set pix_olga "$(hp_person olga-0001)"
   hv_set pix_olga_dup "$(hp_person olga-0002)"
   hp_merge olga
@@ -619,9 +622,9 @@ hp_all_taken() {
 }
 
 # After a steward took the two of `name` apart, with FerroPIX's answer in PIX_BODY: the record
-# of their time as one opens for neither, and once the steward answered that its pseudonym is
-# `whose` (`neither`, or `second` for the patient of the number `value` of `system`), for that
-# patient alone. Dr. Jansen treats both.
+# of their time as one stays open and says that it is in doubt. Once the steward answered that
+# its pseudonym is `whose`, it opens for nobody (`neither`) or for the patient of the number
+# `value` of `system` (`second`). Dr. Jansen treats both.
 hp_apart() {
   local name="$1" system="$2" value="$3" whose="$4" question second one pseudonym person="" n tries
   local -a closed
@@ -629,7 +632,7 @@ hp_apart() {
   [[ -n "$question" ]] || probe_fail "a question about the pseudonym of $name" "${PIX_BODY:0:300}"
   second="$(HP_SOURCE="$system" hp_person "$value")"
   [[ -n "$second" && "$second" != "$(hp_person "$name-0001")" ]] || probe_fail "two patients" "${second:-none}"
-  hp_record_until "$(hv "ehr_$name")" "403 0" "nobody knows whose the record is, and it opens for neither"
+  hp_record_until "$(hv "ehr_$name")" "200 1" "nobody knows whose the record is yet: it stays open, and says that it is in doubt"
 
   pseudonym="$(HP_SOURCE="$system" hp_pseudonym "$value")"
   for (( tries = 0; tries < 30; tries++ )); do
@@ -641,14 +644,14 @@ hp_apart() {
     || probe_fail "a PERSON of the second patient" "${person:-none}"
   h_care "care_${name}_second" 1 admin "$(j_care_of "$person" GROUP "$(hv cardiology)" \
     "$(j_dates "$(h_day -5)" "$(h_day 30)")")" || h_fail_call "the admission of the second patient"
-  hp_record_until "$(hv "ehr_$name")" "403 0" "nor does it open for the care of the second patient"
 
-  closed=("$(hp_pseudonym "$name-0001")")
-  if [[ "$whose" = second ]]; then whose="$second"; else closed+=("$pseudonym"); fi
+  [[ "$whose" = second ]] && whose="$second"
   hp_steward POST "/operator/pseudonyms/questions/$question/answer" \
     "$(jq -nc --arg w "$whose" '{whose:$w,reason:"asked both patients"}')"
   [[ "$PIX_CODE" = 200 || "$PIX_CODE" = 201 ]] || probe_fail "the steward's answer" "$PIX_CODE ${PIX_BODY:0:300}"
   hp_all_taken
+  closed=("$(hp_pseudonym "$name-0001")")
+  [[ "$whose" = neither ]] && closed+=("$pseudonym")
   for n in 1 2; do
     if [[ "$whose" = neither ]]; then
       hp_read_until "$n" p:anna "$(hv "ehr_$name")" "c_$name" 403 "the record opens for neither on instance $n"
@@ -720,7 +723,7 @@ hospital_pix_merge() {
   probe_done
 
   probe "P-HOSP-PIX-APART" "$PROBE_WORKING" "server" "#8840" \
-    "a record taken out of a patient, with an answer that nobody can tell: the record opens for neither"
+    "a record taken out of a patient, with an answer that nobody can tell: the record then opens for neither"
   hp_announced mila R-mila
   hp_take_out mila
   hp_apart mila "$HP_LAB" lab-mila neither
@@ -734,8 +737,10 @@ hospital_pix_merge() {
   probe_done
 
   probe "P-HOSP-PIX-REVERT-NOBODY" "$PROBE_WORKING" "server" "#8840" \
-    "an undone merge, with an answer that nobody can tell: the record opens for neither"
-  hp_announced olga R-olga-1
+    "an undone merge, with an answer that nobody can tell: the record then opens for neither"
+  fed="$(hp_feed olga-0001 Mulder "Olga Alida")"
+  [[ "$fed" = 200 || "$fed" = 201 ]] || probe_fail "200 or 201 for the corrected feed of olga-0001" "$fed"
+  hp_record_until "$(hv ehr_olga)" "200 0" "the record of olga opens while the two are one"
   hp_revert olga
   hp_apart olga "$HP_SOURCE" olga-0002 neither
   probe_done
