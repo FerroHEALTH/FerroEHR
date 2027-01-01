@@ -49,7 +49,7 @@ use crate::versioning::{Kind, SigningCtx};
 mod conflict;
 pub mod held;
 mod last;
-pub(crate) mod lost;
+pub mod lost;
 mod settle;
 mod standalone;
 mod wanted;
@@ -461,8 +461,9 @@ pub async fn refill(tx: &mut PgConnection, mapping: &BindingMapping) -> Result<(
 /// `tx`, and stamps every party's grants.
 ///
 /// `mapping` names the patient template, whose identifiers are rebuilt with them (#8881).
-/// When one of them was missing before, no number finds a patient until the Patient
-/// Identity Registry was asked about them.
+/// When the store had lost one of them, no number finds a patient until the Patient
+/// Identity Registry was asked about them; after a change of the patient mapping only a
+/// patient the feed knows and who had none is closed so.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure, the unique violation of
@@ -472,7 +473,8 @@ pub async fn refill_grants(
     mapping: &BindingMapping,
 ) -> Result<(), StorageError> {
     crate::party_binding::fence::everyone(&mut *tx).await?;
-    grants::caller::closed::mark(tx).await?;
+    let changed = lost::changed(tx, mapping).await?;
+    grants::caller::closed::mark(tx, changed).await?;
     grants::store::clear(tx).await?;
     for kind in grants::store::HOLDERS {
         let mut after = None;
@@ -487,9 +489,10 @@ pub async fn refill_grants(
             }
         }
     }
-    if grants::caller::closed::settle(tx).await? {
+    if grants::caller::closed::settle(tx, changed).await? {
         crate::service::demographic::identity_feed::standing::read_again(tx).await?;
     }
+    lost::record(tx, mapping).await?;
     grants::store::refilled(tx).await
 }
 

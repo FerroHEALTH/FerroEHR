@@ -209,8 +209,33 @@ How to move a running deployment to a new release, and how long a release is sup
   Where the feed of a patient index has sent messages, the restored numbers stay closed until
   the index has said whose they are, because one it took away meanwhile still stands in the
   `PERSON`. See [numbers closed after a refill](installation/config-integrations.md#numbers-closed-after-a-refill).
-  A store in which every patient's `PERSON` was committed again since has all its rows, so neither
-  the start nor the refill sees that it ever lost them, and closes none.
+  @@TIME@@
+
+  Do not change `[authz.party_binding.patient]` before this release has started once on your
+  store. From that start on the store knows which numbers it had, so a refill after a change of
+  the mapping closes nobody. Before it, a changed mapping cannot be told from a loss.
+
+  **If every patient's `PERSON` was committed again since the loss**, the store has all its
+  rows. Neither the start nor the refill sees that it ever lost them, and no number is closed. A
+  number the index took away meanwhile then still opens the old patient's record. So if you ever
+  ran that refill, or had such a first start, with the feed on:
+
+  1. Run `ferroehr pmir read-back --operator <name>`. It reads every patient the feed ties to a
+     `PERSON` back from the index, and takes out each number that is no longer theirs. It does
+     not read a `PERSON` the feed ties to nobody.
+  2. Run this statement. It lists the `PERSON`s that carry one number together, which a number
+     moved to another patient leaves behind. Compare each with the index, and take the number
+     out of the `PERSON` it does not belong to:
+
+     <!-- a-number-of-two-persons -->
+     ```sql
+     SELECT issuer, array_agg(DISTINCT holder_id ORDER BY holder_id) AS persons
+       FROM party.binding_patient_identifier
+      WHERE sign_in IS NOT TRUE AND lifecycle_state IN ('532', '553')
+      GROUP BY issuer, value
+     HAVING count(DISTINCT holder_id) > 1;
+     ```
+
 
   This statement counts the live patients and those with a row, for the default patient
   template. A patient whose `PERSON` carries no number has no row either:

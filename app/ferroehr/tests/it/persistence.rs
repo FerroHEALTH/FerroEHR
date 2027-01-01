@@ -178,6 +178,7 @@ async fn migrations_apply_cleanly_and_idempotently() {
             "binding_lease",
             "binding_membership",
             "binding_patient_identifier",
+            "binding_patient_mapping",
             "binding_provider",
             "binding_record_subject",
             "binding_representation",

@@ -143,9 +143,10 @@ impl Store {
     /// Whether a start sees that numbers are lost.
     async fn looks_for_a_loss(&self) -> bool {
         self.svc
-            .look_for_lost_numbers()
+            .look_for_missing_numbers()
             .await
             .expect("the store reads")
+            .is_some()
     }
 }
 
@@ -392,16 +393,21 @@ async fn a_refill_waits_for_a_commit_under_way() {
     store.keeps_the_numbers().await;
 }
 
-#[tokio::test]
-async fn the_statement_of_the_upgrade_page_shows_the_loss() {
-    let statement = UPGRADES
-        .split("<!-- patients-with-a-number -->")
+/// The statement the upgrade page gives under `mark`.
+fn on_the_page(mark: &str) -> &'static str {
+    UPGRADES
+        .split(mark)
         .nth(1)
         .and_then(|rest| rest.split("```").nth(1))
         .and_then(|block| block.strip_prefix("sql"))
         .expect("the page holds the statement")
         .trim()
-        .trim_end_matches(';');
+        .trim_end_matches(';')
+}
+
+#[tokio::test]
+async fn the_statement_of_the_upgrade_page_shows_the_loss() {
+    let statement = on_the_page("<!-- patients-with-a-number -->");
     let store = Box::pin(Store::new()).await;
     let pool = store.db.pool();
     let counted = || async {
@@ -415,4 +421,34 @@ async fn the_statement_of_the_upgrade_page_shows_the_loss() {
         .run("DELETE FROM party.binding_patient_identifier")
         .await;
     assert_eq!(counted().await, (2, 0));
+}
+
+/// What the index moved to another patient during the loss is in two `PERSON`s, which a
+/// store that was committed again in full does not see. The page's statement names them.
+#[tokio::test]
+async fn the_statement_of_the_upgrade_page_lists_a_number_of_two_persons() {
+    let statement = on_the_page("<!-- a-number-of-two-persons -->");
+    let store = Box::pin(Store::new()).await;
+    let pool = store.db.pool();
+    let listed = || async {
+        sqlx::query_as::<_, (String, Vec<Uuid>)>(statement)
+            .fetch_all(&pool)
+            .await
+            .expect("the statement runs")
+    };
+    assert_eq!(listed().await, [], "each number has one patient");
+    let (third, _) = create(
+        &store.svc,
+        PartyKind::Person,
+        &patient("C", &[identifier(NATIONAL, "NAT-A", "NI")], &[]),
+    )
+    .await
+    .expect("patient C commits");
+    let listed = listed().await;
+    let [(issuer, persons)] = listed.as_slice() else {
+        panic!("one number: {listed:?}");
+    };
+    assert_eq!(issuer, NATIONAL);
+    assert_eq!(persons.len(), 2);
+    assert!(persons.contains(&third.0), "{persons:?}");
 }

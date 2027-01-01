@@ -301,7 +301,7 @@ pub async fn prepare(
         .await
         .context("preparing the party binding side table")?;
     service
-        .look_for_lost_numbers()
+        .look_for_missing_numbers()
         .await
         .context("looking whether the patients are found by their number")?;
     let Some(lease) = lease else {
@@ -366,6 +366,40 @@ impl Held {
     }
 }
 
+/// What an operator has to know of the patients a refill closed (#8881); `None` when every
+/// number finds its patient. `asked` says whether a patient index is configured.
+///
+/// # Errors
+/// When the party store does not answer.
+async fn closed_by_refill(
+    service: &FerroEhrService,
+    asked: bool,
+) -> anyhow::Result<Option<String>> {
+    let (closed, _) = service
+        .pmir_closed_count()
+        .await
+        .context("counting the patients no number finds yet")?;
+    Ok((closed > 0).then(|| told_of_closed(closed, asked)))
+}
+
+/// The text about `closed` patients no number finds yet.
+fn told_of_closed(closed: i64, asked: bool) -> String {
+    let opens = if asked {
+        "Nothing is to be done: a running server asks the patient index about each and opens them \
+         by itself. RATE_HERE \
+         `ferroehr pmir list` shows how many are left and who stays closed"
+    } else {
+        "No [pix] is configured, so nobody asks the patient index about them: configure it, or \
+         open each with `ferroehr pmir open-numbers`"
+    };
+    format!(
+        "{closed} patients are not found by their number yet, since the patient index may have \
+         taken one away while they were not stored. {opens}. Until then their EHR id, their \
+         pseudonym and a care relationship find the record. A contact point that asks by the \
+         number gets a 503, and who has the number alone, in an emergency too, finds no record"
+    )
+}
+
 /// `ferroehr party-binding refill`.
 ///
 /// # Errors
@@ -406,6 +440,9 @@ pub async fn run(
                 "the party binding side table, the policy grants and the EHR_ACCESS projection \
                  are refilled under the configured mapping"
             );
+            if let Some(closed) = closed_by_refill(&service, config.pix.is_some()).await? {
+                println!("{closed}");
+            }
             Ok(())
         }
         PartyBindingCmd::Check(args) => {

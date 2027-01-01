@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! Whether a patient is found by their number (#8881): the look at the start for
-//! numbers a refill by a release candidate up to 6.0.0-rc22 lost, and the
-//! `patient_numbers` health indicator.
+//! numbers without a row, and the `patient_numbers` health indicator.
 //!
 //! While numbers are missing, or closed until the Patient Identity Registry was asked,
 //! a look-up by number is refused and never answers "nobody". An EHR id and a care
@@ -14,26 +13,41 @@ use std::sync::Arc;
 
 use ferrohealth_health::registry::{Check, HealthIndicator, Outcome};
 
+use crate::party_binding::store::lost::MissingNumbers;
 use crate::service::FerroEhrService;
 use crate::storage::error::StorageError;
 
-/// What the log and the indicator say of a store that lost them.
-const LOST: &str = "patients are not found by their number: an earlier release lost the numbers \
-     in a refill. Stop every replica and run `ferroehr party-binding refill` once";
+/// What to do about numbers without a row.
+const REFILL: &str = "Stop every replica and run `ferroehr party-binding refill` once";
+
+/// What the log and the indicator say of `missing` numbers.
+fn told(missing: MissingNumbers) -> String {
+    let why = match missing {
+        MissingNumbers::Lost => {
+            "the store misses numbers. A refill by a release up to v6.0.0-rc22 lost them, or \
+             [authz.party_binding.patient] was changed before this release first started"
+        }
+        MissingNumbers::MappingChanged => {
+            "[authz.party_binding.patient] was changed and the numbers are not written by it \
+             yet. Nothing is lost"
+        }
+    };
+    format!("patients are not found by their number: {why}. {REFILL}")
+}
 
 impl FerroEhrService {
-    /// Looks whether the store lost patient numbers, and says so in the log. Until this
-    /// process ends, each look-up by number is refused then; whether it lost any.
+    /// Looks whether the store misses patient numbers, and says so in the log. Until this
+    /// process ends, each look-up by number is refused then; why it misses any.
     ///
     /// # Errors
     /// [`StorageError`] when the party store does not answer or a stored body does not
     /// read.
-    pub async fn look_for_lost_numbers(&self) -> Result<bool, StorageError> {
-        let lost = self.grants.look_for_lost_numbers(&self.binding).await?;
-        if lost {
-            tracing::error!("{LOST}");
+    pub async fn look_for_missing_numbers(&self) -> Result<Option<MissingNumbers>, StorageError> {
+        let missing = self.grants.look_for_missing_numbers(&self.binding).await?;
+        if let Some(missing) = missing {
+            tracing::error!("{}", told(missing));
         }
-        Ok(lost)
+        Ok(missing)
     }
 }
 
@@ -57,8 +71,8 @@ impl HealthIndicator for PatientNumbersHealth {
 
     fn check(&self) -> Check<'_> {
         Box::pin(async move {
-            if self.0.grants.numbers_lost() {
-                return Outcome::degraded(LOST);
+            if let Some(missing) = self.0.grants.missing_numbers() {
+                return Outcome::degraded(told(missing));
             }
             match self.0.pmir_closed_count().await {
                 Ok((closed, stay)) => judge(closed, stay),
@@ -82,8 +96,8 @@ fn judge(closed: i64, stay: i64) -> Outcome {
     }
     Outcome::degraded(format!(
         "{closed} patients are not found by their number until the patient index says that it is \
-         theirs; it was asked about {stay} of them, which `ferroehr pmir list` shows under \
-         `closed_numbers`"
+         theirs; the server asks it and opens them by itself. It was asked about {stay} of them \
+         that stay closed, which `ferroehr pmir list` shows under `closed_numbers`"
     ))
 }
 

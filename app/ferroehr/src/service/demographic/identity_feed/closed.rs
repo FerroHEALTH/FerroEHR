@@ -6,13 +6,13 @@
 //! A refill that writes the patient identifier rows a store had lost closes each `PERSON`
 //! it writes them for ([`crate::party_binding::grants::caller::closed`]), because a number
 //! the Registry took away meanwhile still stands in the body. A task of its own asks the
-//! Registry who has each number (ITI-78, PDQm 3.2.0 §2:3.78.4.1), one `PERSON` at a time.
+//! Registry who has each number (ITI-78, PDQm 3.2.0 §2:3.78.4.1), of a few `PERSON`s at a time.
 //! It opens one that is a patient of the Registry when nobody else has a number of theirs,
-//! and one the feed ties to nobody when nobody has: a delete received meanwhile left no
-//! trace of whose `PERSON` it was. Every other one stays closed, is asked about again and
-//! is listed for an operator, who can open it by hand. An EHR id, a care relationship and
-//! a record subject find the record all the same. No specification governs this: our own
-//! design.
+//! and one the feed ties to nobody when nobody has, or when one patient the feed never
+//! named has them all: a delete received meanwhile left no trace of whose `PERSON` it was.
+//! Every other one stays closed, is asked about again ever less often and is listed for an
+//! operator, who can open it by hand. An EHR id, a care relationship and a record subject
+//! find the record all the same. No specification governs this: our own design.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -40,21 +40,26 @@ const LOCK: i64 = 0x706d_6966;
 /// How long nobody is asked about after the Registry did not answer.
 const PAUSE: Duration = Duration::from_secs(60);
 
+/// How many `PERSON`s the Registry is asked about at the same time.
+const AT_ONCE: i64 = 8;
+
 /// What an operator has to have checked before they open a `PERSON` by hand.
 const TO_CHECK: &str = "the Registry must give each number in this PERSON to this patient and to \
      nobody else: compare them there, and take out of the PERSON each number it does not";
 
-/// Why the numbers of a `PERSON` stay closed.
+/// What the Registry says of the numbers of a closed `PERSON`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, sqlx::Type)]
 #[serde(rename_all = "kebab-case")]
 #[sqlx(type_name = "text", rename_all = "kebab-case")]
-pub enum StaysClosed {
+pub enum Answer {
     /// The Registry gave no answer that reads.
     NoAnswer,
     /// The Registry gives one of the numbers to somebody else.
     AnotherPatient,
     /// The `PERSON` is a patient of the Registry, which gives one of the numbers to nobody.
     NotThePatient,
+    /// The numbers are this patient's.
+    ThePatient,
 }
 
 /// A `PERSON` whose numbers stayed closed after the Registry was asked, as an operator
@@ -70,7 +75,7 @@ pub struct ClosedNumbers {
     /// When the Registry was asked last.
     pub asked_at: jiff::Timestamp,
     /// Why they stay closed.
-    pub answer: StaysClosed,
+    pub answer: Answer,
     /// What to check before they are opened by hand.
     pub to_check: &'static str,
 }
@@ -89,34 +94,34 @@ pub struct Closed {
 pub struct Opened {
     /// The `PERSON` its numbers find again.
     pub person: Uuid,
+    /// What the Registry said last; `null` when none is configured to ask.
+    pub answer: Option<Answer>,
 }
 
-/// What one step of the asking did.
+/// What the asking did about one closed `PERSON`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClosedStep {
-    /// One `PERSON` was opened.
+    /// It was opened.
     Opened,
-    /// One stays closed, for now.
-    Stays(StaysClosed),
-    /// A `PERSON` changed while the Registry was asked, which is asked again.
+    /// It stays closed, for now.
+    Stays(Answer),
+    /// It changed while the Registry was asked, which is asked again.
     Changed,
-    /// Nobody is due.
-    Idle,
-    /// Another replica asks.
-    Busy,
 }
 
 impl FerroEhrService {
-    /// Asks `registry` who has the numbers of the next closed `PERSON`, one it was not asked
-    /// about yet first, then one it was asked about ten minutes ago or longer.
+    /// Asks `registry` who has the numbers of the next closed `PERSON`s, [`AT_ONCE`] of them
+    /// at the same time: those it was not asked about yet first, then those that are due
+    /// again, which is later after each answer that leaves them closed. None when nobody is
+    /// due.
     ///
     /// # Errors
     /// A [`ReadBackError`] when the store does not answer, and when the Registry does not,
-    /// which leaves the `PERSON` closed for want of an answer.
+    /// which leaves the `PERSON`s closed for want of an answer.
     pub async fn pmir_ask_closed_next(
         &self,
         registry: &Subscription,
-    ) -> Result<ClosedStep, ReadBackError> {
+    ) -> Result<Vec<ClosedStep>, ReadBackError> {
         let mut conn = self
             .recorded_conn(&self.demographic_pool)
             .await
@@ -128,75 +133,101 @@ impl FerroEhrService {
             .await?;
         if !locked {
             tx.rollback().await?;
-            return Ok(ClosedStep::Busy);
+            return Ok(Vec::new());
         }
-        let next: Option<Uuid> = sqlx::query_scalar(
+        let due: Vec<Uuid> = sqlx::query_scalar(
             "SELECT person_id FROM pmir_closed_number \
               WHERE opened_at IS NULL \
-                AND (asked_at IS NULL OR asked_at < now() - interval '10 minutes') \
-              ORDER BY asked_at NULLS FIRST, person_id LIMIT 1",
+                AND (asked_at IS NULL OR asked_at < now() - least(interval '1 day', \
+                      interval '10 minutes' * power(2, least(greatest(answers, 1) - 1, 8)))) \
+              ORDER BY asked_at NULLS FIRST, person_id LIMIT $1",
         )
-        .fetch_optional(&mut *tx)
+        .bind(AT_ONCE)
+        .fetch_all(&mut *tx)
         .await?;
-        let Some(person) = next else {
+        if due.is_empty() {
             tx.rollback().await?;
-            return Ok(ClosedStep::Idle);
-        };
-        let seen = held_by(&mut tx, person).await?;
-        let (answer, failed) = match self.judged_by_registry(registry, &seen).await {
-            Ok(answer) => (answer, None),
-            Err(ReadBackError::Registry(error)) => (Some(StaysClosed::NoAnswer), Some(error)),
-            Err(error) => {
-                tx.rollback().await?;
-                return Err(error);
-            }
-        };
+            return Ok(Vec::new());
+        }
+        let mut asked = Vec::with_capacity(due.len());
+        for person in due {
+            asked.push((person, held_by(&mut tx, person).await?));
+        }
+        let said = futures::future::join_all(
+            asked
+                .iter()
+                .map(|(_, seen)| self.judged_by_registry(registry, seen)),
+        )
+        .await;
         sqlx::query("SELECT pg_advisory_xact_lock($1)")
             .bind(APPLY_LOCK)
             .execute(&mut *tx)
             .await?;
-        // NOTE: our own design (#8881), a commit or a message can have added a number or a tie
-        // since, which the Registry was not asked about.
-        if held_by(&mut tx, person).await? != seen {
-            tx.rollback().await?;
-            return Ok(ClosedStep::Changed);
+        let mut steps = Vec::with_capacity(asked.len());
+        let mut failed = None;
+        for ((person, seen), said) in asked.iter().zip(said) {
+            // NOTE: our own design (#8881), a commit or a message can have added a number or a
+            // tie since, which the Registry was not asked about.
+            if held_by(&mut tx, *person).await? != *seen {
+                steps.push(ClosedStep::Changed);
+                continue;
+            }
+            let (answer, counts) = match said {
+                Ok(judged) => (settled(&mut tx, judged).await?, 1),
+                Err(ReadBackError::Registry(error)) => {
+                    failed = Some(error);
+                    (Answer::NoAnswer, 0)
+                }
+                Err(error) => return Err(error),
+            };
+            if answer == Answer::ThePatient {
+                sqlx::query("DELETE FROM pmir_closed_number WHERE person_id = $1")
+                    .bind(person)
+                    .execute(&mut *tx)
+                    .await?;
+                steps.push(ClosedStep::Opened);
+            } else {
+                note(&mut tx, *person, answer, counts).await?;
+                steps.push(ClosedStep::Stays(answer));
+            }
         }
-        let statement = if answer.is_some() {
-            "UPDATE pmir_closed_number SET asked_at = now(), answer = $2 WHERE person_id = $1"
-        } else {
-            "DELETE FROM pmir_closed_number WHERE person_id = $1 AND $2::text IS NULL"
-        };
-        sqlx::query(statement)
-            .bind(person)
-            .bind(answer)
-            .execute(&mut *tx)
-            .await?;
         self.commit_act_recorded(tx, Vec::new()).await?;
-        if let Some(error) = failed {
-            return Err(error.into());
-        }
-        Ok(answer.map_or(ClosedStep::Opened, ClosedStep::Stays))
+        failed.map_or(Ok(steps), |error| Err(error.into()))
     }
 
-    /// Why the numbers of `seen` stay closed by what `registry` states; `None` when they
-    /// are the `PERSON`'s own.
+    /// Whose the numbers of `seen` are by what `registry` states.
     async fn judged_by_registry(
         &self,
         registry: &Subscription,
         seen: &Seen,
-    ) -> Result<Option<StaysClosed>, ReadBackError> {
+    ) -> Result<Judged, ReadBackError> {
+        let mut found = BTreeSet::new();
         for row in &seen.rows {
             let Some(patients) = self.patients_with(registry, row).await? else {
-                return Ok(Some(StaysClosed::NoAnswer));
+                return Ok(Judged::Said(Answer::NoAnswer));
             };
-            if !patients.is_subset(&seen.patients) {
-                return Ok(Some(StaysClosed::AnotherPatient));
-            }
-            if patients.is_empty() && !seen.patients.is_empty() {
-                return Ok(Some(StaysClosed::NotThePatient));
+            if seen.patients.is_empty() {
+                found.insert(patients);
+            } else if !patients.is_subset(&seen.patients) {
+                return Ok(Judged::Said(Answer::AnotherPatient));
+            } else if patients.is_empty() {
+                return Ok(Judged::Said(Answer::NotThePatient));
             }
         }
-        Ok(None)
+        // What an untied PERSON's numbers were answered with, each different answer once.
+        let mut found = found.into_iter();
+        Ok(match (found.next(), found.next()) {
+            (None, _) => Judged::Said(Answer::ThePatient),
+            (Some(_), Some(_)) => Judged::Said(Answer::AnotherPatient),
+            (Some(holders), None) => {
+                let mut holders = holders.into_iter();
+                match (holders.next(), holders.next()) {
+                    (None, _) => Judged::Said(Answer::ThePatient),
+                    (Some(sole), None) => Judged::Sole(sole),
+                    (Some(_), Some(_)) => Judged::Said(Answer::AnotherPatient),
+                }
+            }
+        })
     }
 
     /// The `PERSON`s whose numbers are closed, each listed one recorded as read by the
@@ -206,17 +237,18 @@ impl FerroEhrService {
     /// [`ServiceError`] when the store does not answer or the audit trail refuses a record.
     pub(super) async fn closed_numbers(&self) -> Result<Closed, ServiceError> {
         let mut conn = acquire(&self.demographic_pool).await?;
-        let to_ask: i64 =
-            sqlx::query_scalar("SELECT count(*) FROM pmir_closed_number WHERE asked_at IS NULL")
-                .fetch_one(&mut *conn)
-                .await
-                .map_err(StorageError::from)?;
+        let to_ask: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM pmir_closed_number WHERE asked_at IS NULL AND opened_at IS NULL",
+        )
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(StorageError::from)?;
         let rows: Vec<(
             Uuid,
             Vec<String>,
             jiff_sqlx::Timestamp,
             jiff_sqlx::Timestamp,
-            StaysClosed,
+            Answer,
         )> = sqlx::query_as(
             "SELECT c.person_id, \
                     ARRAY(SELECT i.pix_id FROM pmir_identity i \
@@ -267,18 +299,25 @@ impl FerroEhrService {
         .await?)
     }
 
-    /// Opens the numbers of the `PERSON` `person` for `reason`, by the request's operator,
-    /// who has checked what the list says.
+    /// Opens the numbers of the `PERSON` `person` for `reason`, by the request's operator.
+    ///
+    /// For one the Registry was not asked about yet, `registry` is asked at once. It opens
+    /// when the Registry says that the numbers are theirs, and on the reason alone when no
+    /// answer comes or no `registry` is configured; the row keeps which it was. One the
+    /// Registry was asked about opens on the reason, since the operator has checked what the
+    /// list says.
     ///
     /// # Errors
     /// [`ServiceError::NotFound`] for a `PERSON` whose numbers are not closed,
-    /// [`ServiceError::Conflict`] for one the Registry was not asked about yet,
+    /// [`ServiceError::Conflict`] when the Registry answers now that a number is not theirs,
+    /// or the `PERSON` changed meanwhile,
     /// [`ServiceError::BadRequest`] for an empty or overlong reason or outside a request
     /// naming its operator, and [`ServiceError`] when the store or the audit trail refuses.
     pub async fn pmir_open_numbers(
         &self,
         person: Uuid,
         reason: &str,
+        registry: Option<&Subscription>,
     ) -> Result<Opened, ServiceError> {
         let operator = operator()?;
         let reason = reason.trim();
@@ -287,30 +326,36 @@ impl FerroEhrService {
                 "opening the numbers of a PERSON needs a reason of 1 to {REASON_LIMIT} characters"
             )));
         }
+        let asked = match registry {
+            Some(registry) => self.asked_now(person, registry).await?,
+            None => None,
+        };
         let mut conn = self.recorded_conn(&self.demographic_pool).await?;
         let mut tx = conn.begin().await.map_err(StorageError::from)?;
-        let asked: Option<bool> = sqlx::query_scalar(
-            "SELECT asked_at IS NOT NULL FROM pmir_closed_number \
-              WHERE person_id = $1 AND opened_at IS NULL FOR UPDATE",
-        )
-        .bind(person)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(StorageError::from)?;
-        match asked {
-            None => {
-                return Err(ServiceError::not_found(
-                    Missing::VersionedObject,
-                    format!("the numbers of the PERSON {person} are not closed"),
-                ));
-            }
-            Some(false) => {
+        // NOTE: our own design (#8881), the lock an apply holds alone, so no message names the
+        // patient between the look and the opening.
+        sqlx::query("SELECT pg_advisory_xact_lock($1)")
+            .bind(APPLY_LOCK)
+            .execute(&mut *tx)
+            .await
+            .map_err(StorageError::from)?;
+        let mut answer = last_answer(&mut tx, person).await?;
+        if let Some((seen, judged)) = asked {
+            if held_by(&mut tx, person).await? != seen {
                 return Err(ServiceError::conflict(format!(
-                    "the Registry was not asked about the numbers of the PERSON {person} yet: a \
-                     running replica does, and opens them when they are the patient's"
+                    "the PERSON {person} changed while the Registry was asked: run it again"
                 )));
             }
-            Some(true) => {}
+            let now = settled(&mut tx, judged).await?;
+            note(&mut tx, person, now, 1).await?;
+            if matches!(now, Answer::AnotherPatient | Answer::NotThePatient) {
+                self.commit_act_recorded(tx, Vec::new()).await?;
+                return Err(ServiceError::conflict(format!(
+                    "the Registry was asked about the PERSON {person} just now and does not give \
+                     it each number: {TO_CHECK}. Then run it again, which opens them"
+                )));
+            }
+            answer = Some(now);
         }
         sqlx::query(
             "UPDATE pmir_closed_number SET opened_at = now(), opened_by = $2, reason = $3 \
@@ -331,10 +376,118 @@ impl FerroEhrService {
         tracing::info!(
             %person,
             operator,
-            "an operator opened the numbers of a PERSON the Registry left closed"
+            ?answer,
+            "an operator opened the closed numbers of a PERSON"
         );
-        Ok(Opened { person })
+        Ok(Opened { person, answer })
     }
+
+    /// What `registry` says now of the closed `PERSON` `person`, and what the store held of
+    /// it then; `None` when it was asked about before.
+    ///
+    /// # Errors
+    /// [`ServiceError::NotFound`] for a `PERSON` whose numbers are not closed, and
+    /// [`ServiceError`] when the store does not answer. A Registry that does not is no error.
+    async fn asked_now(
+        &self,
+        person: Uuid,
+        registry: &Subscription,
+    ) -> Result<Option<(Seen, Judged)>, ServiceError> {
+        let mut conn = acquire(&self.demographic_pool).await?;
+        if last_answer(&mut conn, person).await?.is_some() {
+            return Ok(None);
+        }
+        let seen = held_by(&mut conn, person).await?;
+        drop(conn);
+        let judged = match self.judged_by_registry(registry, &seen).await {
+            Ok(judged) => judged,
+            Err(ReadBackError::Registry(error)) => {
+                tracing::warn!(
+                    error = %crate::error::ErrorChain::new(&error),
+                    "the Registry did not answer who has the numbers of a closed PERSON"
+                );
+                Judged::Said(Answer::NoAnswer)
+            }
+            Err(ReadBackError::Service(error)) => return Err(error),
+        };
+        Ok(Some((seen, judged)))
+    }
+}
+
+/// What the Registry's answer about a `PERSON` comes to.
+#[derive(Debug)]
+enum Judged {
+    /// That, whatever the feed told.
+    Said(Answer),
+    /// The feed ties the `PERSON` to nobody, and the one patient with this `Patient.id` has
+    /// every number of it.
+    Sole(String),
+}
+
+/// The answer of `judged`, on `tx` under [`APPLY_LOCK`]: a sole patient the feed never
+/// named was given no number by it here, so the numbers in the `PERSON` are theirs.
+async fn settled(tx: &mut PgConnection, judged: Judged) -> Result<Answer, StorageError> {
+    let sole = match judged {
+        Judged::Said(answer) => return Ok(answer),
+        Judged::Sole(sole) => sole,
+    };
+    let named: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM pmir_identity WHERE pix_id = $1) \
+             OR EXISTS (SELECT FROM pmir_message WHERE identities @> ARRAY[$1])",
+    )
+    .bind(&sole)
+    .fetch_one(&mut *tx)
+    .await?;
+    Ok(if named {
+        Answer::AnotherPatient
+    } else {
+        Answer::ThePatient
+    })
+}
+
+/// Records on `tx` that the Registry was asked about `person` and said `answer`, which
+/// `counts` towards the wait before it is asked again.
+async fn note(
+    tx: &mut PgConnection,
+    person: Uuid,
+    answer: Answer,
+    counts: i32,
+) -> Result<(), StorageError> {
+    sqlx::query(
+        "UPDATE pmir_closed_number SET asked_at = now(), answer = $2, answers = answers + $3 \
+          WHERE person_id = $1",
+    )
+    .bind(person)
+    .bind(answer)
+    .bind(counts)
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
+}
+
+/// The last answer about the closed `PERSON` `person`, read on `conn`; `None` while the
+/// Registry was not asked.
+///
+/// # Errors
+/// [`ServiceError::NotFound`] for a `PERSON` whose numbers are not closed, and
+/// [`ServiceError`] when the store does not answer.
+async fn last_answer(
+    conn: &mut PgConnection,
+    person: Uuid,
+) -> Result<Option<Answer>, ServiceError> {
+    let closed: Option<(Option<Answer>,)> = sqlx::query_as(
+        "SELECT answer FROM pmir_closed_number WHERE person_id = $1 AND opened_at IS NULL",
+    )
+    .bind(person)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(StorageError::from)?;
+    closed.map(|(answer,)| answer).ok_or_else(|| {
+        ServiceError::not_found(
+            Missing::VersionedObject,
+            format!("the numbers of the PERSON {person} are not closed"),
+        )
+    })
 }
 
 /// The operation of a list of the closed `PERSON`s.
@@ -366,7 +519,7 @@ async fn held_by(conn: &mut PgConnection, person: Uuid) -> Result<Seen, StorageE
     })
 }
 
-/// The asking of one replica, one `PERSON` after the other while one is due.
+/// The asking of one replica, [`AT_ONCE`] `PERSON`s after the others while one is due.
 #[expect(
     clippy::infinite_loop,
     reason = "a detached background task with no shutdown channel; it ends when the runtime \
@@ -375,12 +528,12 @@ async fn held_by(conn: &mut PgConnection, person: Uuid) -> Result<Seen, StorageE
 pub(super) async fn asker(service: Arc<FerroEhrService>, registry: Subscription) {
     loop {
         match Box::pin(service.pmir_ask_closed_next(&registry)).await {
-            Ok(ClosedStep::Idle | ClosedStep::Busy) => tokio::time::sleep(IDLE).await,
-            Ok(ClosedStep::Opened | ClosedStep::Stays(_) | ClosedStep::Changed) => {}
+            Ok(steps) if steps.is_empty() => tokio::time::sleep(IDLE).await,
+            Ok(_) => {}
             Err(error) => {
                 tracing::warn!(
                     error = %crate::error::ErrorChain::new(&error),
-                    "the Registry could not be asked who has the numbers of a closed PERSON; it \
+                    "the Registry could not be asked who has the numbers of the closed PERSONs; it \
                      is asked again"
                 );
                 tokio::time::sleep(PAUSE).await;

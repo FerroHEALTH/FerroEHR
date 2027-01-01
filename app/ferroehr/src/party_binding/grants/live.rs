@@ -51,6 +51,7 @@ use crate::party_binding::grants::care::CareCopy;
 use crate::party_binding::grants::operation::{GrantCeiling, Operation};
 use crate::party_binding::grants::store::{self, CapabilityRow, Load, Loaded};
 use crate::party_binding::grants::trust::{AgreementPosture, FederationTrust};
+use crate::party_binding::store::lost::MissingNumbers;
 use crate::storage::error::StorageError;
 
 mod episodic;
@@ -239,8 +240,8 @@ pub struct LiveGrants {
     fence_forgets: AtomicU64,
     /// What a test runs between a fence read and its keeping.
     after_fence_read: std::sync::OnceLock<crate::service::seams::Step>,
-    /// Whether the store lost patient identifiers to a refill when this process looked.
-    numbers_lost: AtomicBool,
+    /// Why the store missed patient identifiers when this process looked.
+    missing_numbers: RwLock<Option<MissingNumbers>>,
 }
 
 impl fmt::Debug for LiveGrants {
@@ -259,7 +260,7 @@ impl LiveGrants {
     pub fn new(pool: PgPool) -> Self {
         Self {
             care: Arc::new(CareCopy::new()),
-            numbers_lost: AtomicBool::new(false),
+            missing_numbers: RwLock::new(None),
             pool,
             namespace: RwLock::new(Arc::from(
                 crate::config::binding::PartyBindingConfig::default()

@@ -994,17 +994,21 @@ kept of an erased patient. Have the erased patient's number taken away at the Re
 A release up to v6.0.0-rc22 could lose the table in which patients are looked up by number
 ([Upgrades](../upgrades.md)). What the Registry took away from a patient meanwhile was not taken
 out of their `PERSON`. So [`ferroehr party-binding refill`](config-cli.md#ferroehr-party-binding-refill)
-closes the numbers of every `PERSON` when it writes back one that was missing, in a store the feed
-has written to. A refill of a store that had them all closes none.
+closes the numbers of every `PERSON` when it writes back one that was lost, in a store the feed
+has written to. A refill of a store that had them all closes none. After a change of
+`[authz.party_binding.patient]` it closes only a patient the feed ties to a `PERSON` that had no
+number stored before, which a healthy store does not have for the patients it already had.
 
 - A look-up by a closed number is refused with an error, never with "no such patient". An EHR
   id, a pseudonym and a care relationship open the record as before.
-- The Registry is asked who has each number (ITI-78), one patient after the other. They open
-  when it gives them to this patient and to nobody else. Where the feed ties the `PERSON` to no
-  patient, they open when it gives them to nobody.
+- The Registry is asked who has each number (ITI-78), of eight patients at the same time. They
+  open when it gives them to this patient and to nobody else. Where the feed ties the `PERSON` to
+  no patient, they open when it gives them to nobody, or when it gives them all to one patient
+  whom no message has named yet.
 - The refill also has every tied patient read back, which takes a number out of the `PERSON` that
   the Registry no longer gives them. A patient who stays closed is asked about again after ten
-  minutes.
+  minutes, and after each further answer twice as long, up to a day. When the Registry does not
+  answer at all, it is asked again every minute.
 - The health page reads `DEGRADED` under `patient_numbers`, with how many are closed.
 
 `ferroehr pmir list --operator <name>` shows under `closed_numbers` how many are still to ask
@@ -1013,7 +1017,13 @@ about (`to_ask`), and each `PERSON` that stays closed with the `answer`: `no-ans
 with the Registry first. It must give the number to this patient and to nobody else. Take each
 other number out of the `PERSON`. Then run
 `ferroehr pmir open-numbers <person> --reason <text> --operator <name>`. The store keeps who did
-it and why.
+it, why and what the Registry had said.
+
+You do not have to wait until a patient was asked about. The same command asks the Registry about
+that `PERSON` at once. It opens the numbers when they are theirs. It also opens them, on your
+reason, when the Registry does not answer or `[pix]` is no longer configured. When the Registry
+gives a number to somebody else, the command says so and opens nothing. Run it again once you
+have checked.
 
 #### A patient with a sign-in or a representative
 

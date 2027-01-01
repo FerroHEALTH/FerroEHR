@@ -101,6 +101,7 @@ const NOT_OF_A_PERSON: &[(&str, &str)] = &[
     ("binding_group_revision", "a counter of a GROUP"),
     ("binding_key_space", "an issuer"),
     ("binding_lease", "a server process"),
+    ("binding_patient_mapping", "a digest of the configuration"),
     ("binding_state", "whether the binding was filled"),
     (
         "blob_collected",

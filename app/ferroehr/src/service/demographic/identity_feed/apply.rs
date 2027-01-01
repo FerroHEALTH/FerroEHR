@@ -220,11 +220,17 @@ impl Claimed {
 impl FerroEhrService {
     /// Spawns the applier of this replica, `replica`, which applies the
     /// stored messages as they arrive, asking `registry` whether each still
-    /// holds.
-    pub fn spawn_pmir_applier(self: &Arc<Self>, replica: Uuid, registry: Subscription) {
+    /// holds, and the two who ask `registry` about numbers; whether it did. None of them
+    /// starts while the store misses patient numbers, which each of them reads (#8881).
+    #[must_use]
+    pub fn spawn_pmir_applier(self: &Arc<Self>, replica: Uuid, registry: Subscription) -> bool {
+        if self.grants.missing_numbers().is_some() {
+            return false;
+        }
         tokio::spawn(super::ask::asker(Arc::clone(self), registry.clone()));
         tokio::spawn(super::closed::asker(Arc::clone(self), registry.clone()));
         tokio::spawn(applier(Arc::clone(self), replica, registry));
+        true
     }
 
     /// Claims the oldest stored message still to apply for `replica` and
