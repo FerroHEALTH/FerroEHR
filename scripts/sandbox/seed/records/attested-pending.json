@@ -127,8 +127,87 @@
               "_type": "HIER_OBJECT_ID",
               "value": "__ID:clinician__"
             }
+          },
+          "name": "Demo clinician"
+        },
+        "context": {
+          "_type": "EVENT_CONTEXT",
+          "start_time": {
+            "_type": "DV_DATE_TIME",
+            "value": "__DATE:-34__T11:30:00Z"
+          },
+          "setting": {
+            "_type": "DV_CODED_TEXT",
+            "value": "secondary medical care",
+            "defining_code": {
+              "_type": "CODE_PHRASE",
+              "terminology_id": {
+                "_type": "TERMINOLOGY_ID",
+                "value": "openehr"
+              },
+              "code_string": "232"
+            }
           }
-        }
+        },
+        "content": [
+          {
+            "_type": "EVALUATION",
+            "archetype_node_id": "openEHR-EHR-EVALUATION.clinical_synopsis.v1",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "Clinical synopsis"
+            },
+            "archetype_details": {
+              "_type": "ARCHETYPED",
+              "archetype_id": {
+                "_type": "ARCHETYPE_ID",
+                "value": "openEHR-EHR-EVALUATION.clinical_synopsis.v1"
+              },
+              "rm_version": "1.2.0"
+            },
+            "language": {
+              "_type": "CODE_PHRASE",
+              "terminology_id": {
+                "_type": "TERMINOLOGY_ID",
+                "value": "ISO_639-1"
+              },
+              "code_string": "en"
+            },
+            "encoding": {
+              "_type": "CODE_PHRASE",
+              "terminology_id": {
+                "_type": "TERMINOLOGY_ID",
+                "value": "IANA_character-sets"
+              },
+              "code_string": "UTF-8"
+            },
+            "subject": {
+              "_type": "PARTY_SELF"
+            },
+            "data": {
+              "_type": "ITEM_TREE",
+              "archetype_node_id": "at0001",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "List"
+              },
+              "items": [
+                {
+                  "_type": "ELEMENT",
+                  "archetype_node_id": "at0002",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "Synopsis"
+                  },
+                  "value": {
+                    "_type": "DV_TEXT",
+                    "value": "No chest pain since the myocardial infarction and a good exercise capacity. Blood pressure 132/78 mmHg, pulse 60 /min, weight 86.8 kg. The liver panel is normal on atorvastatin 40 mg. Medicines stay the same. He had urticaria after iodinated contrast medium, so any new angiography needs preparation. Further visits take place at the general practice."
+                  }
+                }
+              ]
+            }
+          }
+        ]
       }
     }
   ],

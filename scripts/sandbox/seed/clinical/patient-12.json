@@ -1,0 +1,141 @@
+{
+  "kept": {
+    "day": -30,
+    "time": "10:45",
+    "by": "Tomas Lindqvist"
+  },
+  "problems": [
+    {
+      "name": "Osteoporosis",
+      "onset": "2009-11-16",
+      "severity": "Moderate"
+    },
+    {
+      "name": "Essential hypertension",
+      "onset": "2001-05-14",
+      "severity": "Moderate"
+    },
+    {
+      "name": "Age-related hearing loss",
+      "onset": "2010-02-22",
+      "severity": "Moderate"
+    }
+  ],
+  "allergy": {
+    "substance": "Codeine",
+    "reaction": "Nausea and vomiting",
+    "severity": "Moderate",
+    "status": "Confirmed",
+    "criticality": "Low"
+  },
+  "medicines": [
+    {
+      "name": "Amlodipine 5 mg tablet",
+      "dose": "1 tablet once daily",
+      "route": "Oral",
+      "for": "Essential hypertension",
+      "since": "2014-06-02"
+    },
+    {
+      "name": "Alendronic acid 70 mg tablet",
+      "dose": "1 tablet once a week, upright with a glass of water",
+      "route": "Oral",
+      "for": "Osteoporosis",
+      "since": "2023-04-17"
+    },
+    {
+      "name": "Calcium carbonate/colecalciferol 500 mg/800 IU chewable tablet",
+      "dose": "1 tablet once daily",
+      "route": "Oral",
+      "for": "Osteoporosis",
+      "since": "2009-11-30"
+    }
+  ],
+  "result": {
+    "test": "25-hydroxyvitamin D",
+    "value": 68,
+    "units": "nmol/L",
+    "low": 50,
+    "high": 125,
+    "day": -32
+  },
+  "vital_signs": [
+    {
+      "day": -170,
+      "time": "10:00",
+      "by": "Tomas Lindqvist",
+      "setting": "secondary medical care",
+      "systolic": 154,
+      "diastolic": 78,
+      "pulse": 70,
+      "temperature": 36.2,
+      "respiration": 17,
+      "oxygen": 95,
+      "weight": 54.1,
+      "height": 156
+    },
+    {
+      "day": -90,
+      "time": "10:05",
+      "by": "Tomas Lindqvist",
+      "setting": "secondary medical care",
+      "systolic": 148,
+      "diastolic": 76,
+      "pulse": 72,
+      "temperature": 36.3,
+      "respiration": 16,
+      "oxygen": 96,
+      "weight": 53.6
+    },
+    {
+      "day": -30,
+      "time": "10:10",
+      "by": "Tomas Lindqvist",
+      "setting": "secondary medical care",
+      "systolic": 146,
+      "diastolic": 74,
+      "pulse": 71,
+      "temperature": 36.2,
+      "respiration": 16,
+      "oxygen": 96,
+      "weight": 53.4
+    }
+  ],
+  "laboratory": [
+    {
+      "day": -32,
+      "time": "08:40",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 15,
+        "AST": 21,
+        "GGT": 19,
+        "ALP": 84,
+        "TBIL": 8,
+        "ALB": 37
+      }
+    },
+    {
+      "day": -172,
+      "time": "08:45",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 16,
+        "AST": 22,
+        "GGT": 20,
+        "ALP": 86,
+        "TBIL": 8,
+        "ALB": 36
+      }
+    }
+  ],
+  "letters": [
+    {
+      "day": -29,
+      "time": "16:20",
+      "by": "Tomas Lindqvist",
+      "title": "Geriatric outpatient letter",
+      "text": "Mrs Kok lives at home with daily help and has not fallen this year. Blood pressure 146/74 mmHg is acceptable at her age. Vitamin D is sufficient. Alendronic acid can stop after five years of treatment; please review it then."
+    }
+  ]
+}

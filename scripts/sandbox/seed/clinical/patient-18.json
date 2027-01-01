@@ -1,0 +1,130 @@
+{
+  "kept": {
+    "day": -22,
+    "time": "14:30",
+    "by": "Alice Bloom"
+  },
+  "problems": [
+    {
+      "name": "Osteopenia",
+      "onset": "2023-06-19",
+      "severity": "Mild"
+    },
+    {
+      "name": "Carcinoma of left breast",
+      "onset": "2022-02-14",
+      "severity": "Severe",
+      "resolved": "2022-11-28"
+    }
+  ],
+  "allergy": {
+    "substance": "Adhesive plaster",
+    "reaction": "Blisters under the plaster",
+    "severity": "Mild",
+    "status": "Confirmed",
+    "criticality": "Low"
+  },
+  "medicines": [
+    {
+      "name": "Letrozole 2.5 mg tablet",
+      "dose": "1 tablet once daily",
+      "route": "Oral",
+      "for": "Carcinoma of left breast, adjuvant treatment",
+      "since": "2022-12-05"
+    },
+    {
+      "name": "Calcium carbonate/colecalciferol 500 mg/800 IU chewable tablet",
+      "dose": "1 tablet once daily",
+      "route": "Oral",
+      "for": "Osteopenia",
+      "since": "2023-06-19"
+    }
+  ],
+  "result": {
+    "test": "25-hydroxyvitamin D",
+    "value": 74,
+    "units": "nmol/L",
+    "low": 50,
+    "high": 125,
+    "day": -25
+  },
+  "vital_signs": [
+    {
+      "day": -200,
+      "time": "14:00",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 130,
+      "diastolic": 80,
+      "pulse": 72,
+      "temperature": 36.6,
+      "respiration": 15,
+      "oxygen": 98,
+      "weight": 70.2,
+      "height": 168
+    },
+    {
+      "day": -112,
+      "time": "14:05",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 128,
+      "diastolic": 78,
+      "pulse": 70,
+      "temperature": 36.5,
+      "respiration": 14,
+      "oxygen": 98,
+      "weight": 69.8
+    },
+    {
+      "day": -22,
+      "time": "14:00",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 126,
+      "diastolic": 78,
+      "pulse": 69,
+      "temperature": 36.6,
+      "respiration": 14,
+      "oxygen": 98,
+      "weight": 69.9
+    }
+  ],
+  "laboratory": [
+    {
+      "day": -25,
+      "time": "08:30",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 22,
+        "AST": 21,
+        "GGT": 24,
+        "ALP": 89,
+        "TBIL": 8,
+        "ALB": 43
+      }
+    },
+    {
+      "day": -200,
+      "time": "08:20",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 27,
+        "AST": 24,
+        "GGT": 29,
+        "ALP": 96,
+        "TBIL": 9,
+        "ALB": 42
+      }
+    }
+  ],
+  "letters": [
+    {
+      "day": -19,
+      "time": "13:15",
+      "by": "Priya Raman",
+      "title": "Oncology follow-up letter",
+      "text": "At the yearly check after surgery for carcinoma of the left breast there is no sign of recurrence: the mammogram and the liver panel are normal. She takes letrozole without complaints. Bone density is measured again next year."
+    }
+  ]
+}

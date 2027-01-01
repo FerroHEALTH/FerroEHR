@@ -1,0 +1,76 @@
+{
+  "kept": {
+    "day": -52,
+    "time": "09:10",
+    "by": "Alice Bloom"
+  },
+  "problems": [
+    {
+      "name": "Hypothyroidism",
+      "onset": "2017-09-11",
+      "severity": "Mild"
+    }
+  ],
+  "medicines": [
+    {
+      "name": "Levothyroxine 75 micrograms tablet",
+      "dose": "1 tablet once daily, half an hour before breakfast",
+      "route": "Oral",
+      "for": "Hypothyroidism",
+      "since": "2018-03-05"
+    }
+  ],
+  "result": {
+    "test": "Thyroid stimulating hormone",
+    "value": 2.1,
+    "units": "mU/L",
+    "low": 0.4,
+    "high": 4,
+    "day": -55
+  },
+  "vital_signs": [
+    {
+      "day": -235,
+      "time": "09:30",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 118,
+      "diastolic": 74,
+      "pulse": 66,
+      "temperature": 36.4,
+      "respiration": 14,
+      "oxygen": 99,
+      "weight": 66.3,
+      "height": 172
+    },
+    {
+      "day": -52,
+      "time": "09:25",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 116,
+      "diastolic": 72,
+      "pulse": 68,
+      "temperature": 36.5,
+      "respiration": 14,
+      "oxygen": 99,
+      "weight": 65.8
+    }
+  ],
+  "laboratory": [
+    {
+      "day": -55,
+      "time": "08:00",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 19,
+        "AST": 18,
+        "GGT": 17,
+        "ALP": 60,
+        "TBIL": 8,
+        "ALB": 44
+      }
+    }
+  ],
+  "letters": []
+}
