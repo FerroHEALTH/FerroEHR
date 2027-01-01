@@ -212,7 +212,7 @@ How to move a running deployment to a new release, and how long a release is sup
   @@TIME@@
 
   Do not change `[authz.party_binding.patient]` before this release has started once on your
-  store. From that start on the store knows which numbers it had, so a refill after a change of
+  store, under the mapping it has now. From that start on the store knows which numbers it had, so a refill after a change of
   the mapping closes nobody. Before it, a changed mapping cannot be told from a loss.
 
   **If every patient's `PERSON` was committed again since the loss**, the store has all its

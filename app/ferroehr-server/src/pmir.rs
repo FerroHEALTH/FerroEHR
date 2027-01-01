@@ -109,10 +109,9 @@ pub enum FeedCmd {
         operator: String,
     },
     /// Open the closed numbers of a `PERSON`, each look-up by which finds the record again.
-    /// One the Registry was not asked about yet is asked about at once, and opens when the
-    /// numbers are theirs, or on your reason when no answer comes. One that stays under
-    /// `closed_numbers` in `list` opens on your reason, because you checked what `to_check`
-    /// says there.
+    /// The Registry is asked at once. They open when it gives them to this patient, or on
+    /// your reason when no answer comes, and `to_check` says what you have to check then. A
+    /// number of somebody else is told first: run it again once you checked it.
     OpenNumbers {
         /// The container id of the `PERSON`, `person` in the list.
         person: uuid::Uuid,

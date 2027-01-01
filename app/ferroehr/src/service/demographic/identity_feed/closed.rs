@@ -96,6 +96,9 @@ pub struct Opened {
     pub person: Uuid,
     /// What the Registry said last; `null` when none is configured to ask.
     pub answer: Option<RegistryAnswer>,
+    /// What to check at the Registry all the same, when it did not say that the numbers are
+    /// theirs.
+    pub to_check: Option<&'static str>,
 }
 
 /// What the asking did about one closed `PERSON`.
@@ -301,11 +304,10 @@ impl FerroEhrService {
 
     /// Opens the numbers of the `PERSON` `person` for `reason`, by the request's operator.
     ///
-    /// For one the Registry was not asked about yet, `registry` is asked at once. It opens
-    /// when the Registry says that the numbers are theirs, and on the reason alone when no
-    /// answer comes or no `registry` is configured; the row keeps which it was. One the
-    /// Registry was asked about opens on the reason, since the operator has checked what the
-    /// list says.
+    /// `registry` is asked at once, whatever it said before. The numbers open when they are
+    /// the patient's, and on the reason alone when no answer comes or no `registry` is
+    /// configured; the row keeps which it was. A number that is not theirs is told first,
+    /// and the next call with the same answer opens them, since the operator has checked.
     ///
     /// # Errors
     /// [`ServiceError::NotFound`] for a `PERSON` whose numbers are not closed,
@@ -327,7 +329,7 @@ impl FerroEhrService {
             )));
         }
         let asked = match registry {
-            Some(registry) => self.asked_now(person, registry).await?,
+            Some(registry) => Some(self.asked_now(person, registry).await?),
             None => None,
         };
         let mut conn = self.recorded_conn(&self.demographic_pool).await?;
@@ -339,7 +341,8 @@ impl FerroEhrService {
             .execute(&mut *tx)
             .await
             .map_err(StorageError::from)?;
-        let mut answer = last_answer(&mut tx, person).await?;
+        let before = last_answer(&mut tx, person).await?;
+        let mut answer = before;
         if let Some((seen, judged)) = asked {
             if held_by(&mut tx, person).await? != seen {
                 return Err(ServiceError::conflict(format!(
@@ -347,18 +350,22 @@ impl FerroEhrService {
                 )));
             }
             let now = settled(&mut tx, judged).await?;
-            note(&mut tx, person, now, 1).await?;
-            if matches!(
-                now,
-                RegistryAnswer::AnotherPatient | RegistryAnswer::NotThePatient
-            ) {
+            if now != RegistryAnswer::NoAnswer || before.is_none() {
+                note(&mut tx, person, now, 1).await?;
+                answer = Some(now);
+            }
+            if before != Some(now)
+                && matches!(
+                    now,
+                    RegistryAnswer::AnotherPatient | RegistryAnswer::NotThePatient
+                )
+            {
                 self.commit_act_recorded(tx, Vec::new()).await?;
                 return Err(ServiceError::conflict(format!(
                     "the Registry was asked about the PERSON {person} just now and does not give \
                      it each number: {TO_CHECK}. Then run it again, which opens them"
                 )));
             }
-            answer = Some(now);
         }
         sqlx::query(
             "UPDATE pmir_closed_number SET opened_at = now(), opened_by = $2, reason = $3 \
@@ -382,11 +389,15 @@ impl FerroEhrService {
             ?answer,
             "an operator opened the closed numbers of a PERSON"
         );
-        Ok(Opened { person, answer })
+        Ok(Opened {
+            person,
+            answer,
+            to_check: (answer != Some(RegistryAnswer::ThePatient)).then_some(TO_CHECK),
+        })
     }
 
     /// What `registry` says now of the closed `PERSON` `person`, and what the store held of
-    /// it then; `None` when it was asked about before.
+    /// it then.
     ///
     /// # Errors
     /// [`ServiceError::NotFound`] for a `PERSON` whose numbers are not closed, and
@@ -395,11 +406,9 @@ impl FerroEhrService {
         &self,
         person: Uuid,
         registry: &Subscription,
-    ) -> Result<Option<(Seen, Judged)>, ServiceError> {
+    ) -> Result<(Seen, Judged), ServiceError> {
         let mut conn = acquire(&self.demographic_pool).await?;
-        if last_answer(&mut conn, person).await?.is_some() {
-            return Ok(None);
-        }
+        last_answer(&mut conn, person).await?;
         let seen = held_by(&mut conn, person).await?;
         drop(conn);
         let judged = match self.judged_by_registry(registry, &seen).await {
@@ -413,7 +422,7 @@ impl FerroEhrService {
             }
             Err(ReadBackError::Service(error)) => return Err(error),
         };
-        Ok(Some((seen, judged)))
+        Ok((seen, judged))
     }
 }
 

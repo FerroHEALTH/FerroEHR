@@ -1019,11 +1019,15 @@ other number out of the `PERSON`. Then run
 `ferroehr pmir open-numbers <person> --reason <text> --operator <name>`. The store keeps who did
 it, why and what the Registry had said.
 
-You do not have to wait until a patient was asked about. The same command asks the Registry about
-that `PERSON` at once. It opens the numbers when they are theirs. It also opens them, on your
-reason, when the Registry does not answer or `[pix]` is no longer configured. When the Registry
-gives a number to somebody else, the command says so and opens nothing. Run it again once you
-have checked.
+You do not have to wait until a patient was asked about. The command asks the Registry about that
+`PERSON` at once, each time you run it. It opens the numbers when they are theirs. It also opens
+them, on your reason, when the Registry does not answer or `[pix]` is no longer configured, and
+prints what you have to check. When the Registry gives a number to somebody else, the command
+says so and opens nothing. Run it again once you have checked.
+
+A delete at the Registry while the numbers were lost leaves no trace of whose `PERSON` it was. If
+the feed also missed a message, and one patient it never named now has every number of that
+`PERSON`, the record opens for them.
 
 #### A patient with a sign-in or a representative
 

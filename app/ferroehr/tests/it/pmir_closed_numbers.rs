@@ -680,3 +680,94 @@ async fn a_loss_after_a_whole_start_closes_everybody() {
     fed.refills().await;
     assert_eq!(fed.listed().await.to_ask, 2);
 }
+
+/// An old answer does not open anything by itself: the Registry is asked anew each time. It
+/// had none at first and gives the numbers to the patient now.
+#[tokio::test]
+async fn by_hand_the_registry_is_asked_again_after_an_old_answer() {
+    let fed = Fed::new().await;
+    fed.loses_the_numbers().await;
+    fed.refills().await;
+    let person = fed.first_person().await;
+    let registry = registry().await;
+    searched(Some(ResponseTemplate::new(403)));
+    Box::pin(fed.svc.pmir_ask_closed_next(&registry.subscription))
+        .await
+        .expect_err("the Registry refuses");
+    searched(None);
+    let opened = fed.opens(person, "on the ward", Some(&registry)).await;
+    assert_eq!(opened.ok(), Some(Some(RegistryAnswer::ThePatient)));
+}
+
+/// An operator who opens without the Registry's yes reads what to check all the same.
+#[tokio::test]
+async fn by_hand_what_to_check_is_told_without_an_answer() {
+    let fed = Fed::new().await;
+    fed.loses_the_numbers().await;
+    fed.refills().await;
+    let person = fed.first_person().await;
+    let opened = with_committer(
+        Some(operator()),
+        fed.svc.pmir_open_numbers(person, "there is no index", None),
+    )
+    .await
+    .expect("the reason opens them");
+    assert!(
+        opened
+            .to_check
+            .is_some_and(|check| check.contains("nobody else")),
+        "{opened:?}"
+    );
+}
+
+/// A mapping that finds no number in any `PERSON` proves nothing about the store: started
+/// and refilled without the patient template, a lost store is still a lost one.
+#[tokio::test]
+async fn a_loss_stays_a_loss_after_a_start_without_the_patient_template() {
+    let mut fed = Fed::new().await;
+    fed.loses_the_numbers().await;
+    fed.svc = fed.svc.with_binding_mapping(BindingMapping::default());
+    assert_eq!(fed.misses().await, None, "nobody is a patient");
+    fed.refills().await;
+
+    fed.svc = reopened(&fed.db).await;
+    assert_eq!(fed.misses().await, Some(MissingNumbers::Lost));
+    fed.refills().await;
+    assert_eq!(fed.listed().await.to_ask, 2, "everybody is closed");
+}
+
+/// The same with a path that is in no `PERSON`.
+#[tokio::test]
+async fn a_loss_stays_a_loss_after_a_start_with_a_path_of_nobody() {
+    let mut fed = Fed::new().await;
+    fed.loses_the_numbers().await;
+    let nowhere = BindingMapping::default()
+        .with_patient(PATIENT, "/details[id2]/items[id99]")
+        .expect("the path compiles");
+    fed.svc = fed.svc.with_binding_mapping(nowhere);
+    assert_eq!(fed.misses().await, None, "nobody has a number there");
+
+    fed.svc = reopened(&fed.db).await;
+    assert_eq!(fed.misses().await, Some(MissingNumbers::Lost));
+}
+
+/// A store that first started empty had nobody to lose, so a change of the mapping later is
+/// one.
+#[tokio::test]
+async fn a_store_that_started_empty_tells_a_changed_mapping() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = reopened(&db).await;
+    let empty = svc.look_for_missing_numbers().await;
+    assert_eq!(empty.expect("the store reads"), None);
+    let pseudonym = crate::pmir_apart::unknown();
+    let without = patient("Without", &[], &[identifier(CLINICAL, &pseudonym, "PI")]);
+    create(&svc, PartyKind::Person, &without)
+        .await
+        .expect("the patient commits");
+    let svc = svc.with_binding_mapping(another_mapping());
+    let missing = svc.look_for_missing_numbers().await;
+    assert_eq!(
+        missing.expect("the store reads"),
+        Some(MissingNumbers::MappingChanged)
+    );
+}
