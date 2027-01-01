@@ -99,6 +99,51 @@ impl Builder<'_> {
         Some(col(version, VersionRow::VoId).eq(uuid_value(id)))
     }
 
+    /// The versioned object of the one version of the alias `version` that `test`
+    /// keeps, as a condition on `version.vo_id`: a conjunct compares its uid for
+    /// equality with a text that opens with a whole id. `None` for any other
+    /// test. Beside the comparison it changes no answer (`given_object`).
+    ///
+    /// # Errors
+    /// [`crate::aql::error::SqlError::UnboundParameter`] for an unbound
+    /// parameter.
+    pub(super) fn one_object(
+        &mut self,
+        version: &str,
+        test: &ir::Expr,
+    ) -> Result<Option<Expr>, AqlError> {
+        let (path, uid) = match test {
+            ir::Expr::And(a, b) => {
+                return Ok(match self.one_object(version, a)? {
+                    Some(object) => Some(object),
+                    None => self.one_object(version, b)?,
+                });
+            }
+            ir::Expr::Compare {
+                lhs: Operand::Path(path),
+                op: CompOp::Eq,
+                rhs: uid,
+                ..
+            } if self.names_version(path, version) => (path, uid),
+            ir::Expr::Compare { .. }
+            | ir::Expr::Like { .. }
+            | ir::Expr::Matches { .. }
+            | ir::Expr::Exists(_)
+            | ir::Expr::Const(_)
+            | ir::Expr::Or(..)
+            | ir::Expr::Not(_) => return Ok(None),
+        };
+        let uid = match uid {
+            Operand::Param(name) => self.param_value(name)?,
+            Operand::Literal(ir::TypedLit::String(uid)) => uid.clone().into(),
+            Operand::Literal(_) | Operand::Path(_) | Operand::Function { .. } => return Ok(None),
+        };
+        Ok(match uid {
+            Value::String(Some(uid)) => self.given_object(path, &uid),
+            _ => None,
+        })
+    }
+
     /// Whether the statement binds the source `sid`, whose version alias stands,
     /// to the roots of objects it names by their ids: the source is of the
     /// demographic classes `types`, and the WHERE clause keeps no other object.

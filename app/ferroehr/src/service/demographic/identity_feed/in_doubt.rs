@@ -175,6 +175,8 @@ impl FerroEhrService {
             .await
             .map_err(StorageError::from)?;
         self.look_into_the_doubt().await?;
+        // NOTE: our own design (#5762), this transaction holds the lock of the look and writes no
+        // row.
         tx.commit().await.map_err(StorageError::from)?;
         Ok(())
     }

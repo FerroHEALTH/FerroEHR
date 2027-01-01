@@ -4,7 +4,7 @@
 //! What stands with a sign-in or a representation on it, for an administrator to look at: the
 //! merges, and every `PERSON` that declares more than one pseudonym (#8869).
 //!
-//! A merge or a pseudonym waits for an administrator when it finds one ([`super::waiting`]).
+//! A merge or a pseudonym waits for an administrator when it finds one (`waiting`).
 //! One an earlier candidate applied did not, and neither does one whose `PERSON` was given its
 //! sign-in or its representative afterwards. A pseudonym that came without a merge, or by one of
 //! a patient without a `PERSON`, has no merge that lists it: the `PERSON` shows it. No

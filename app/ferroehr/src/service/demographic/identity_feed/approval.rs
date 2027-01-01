@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! An administrator's decision on what waits ([`super::waiting`]): what the approval of a
+//! An administrator's decision on what waits (`waiting`): what the approval of a
 //! merge or a pseudonym opens for whom, and the approval itself (#8867).
 //!
 //! An approval is a message of its own, which names who gave it, when, and the digest of what
