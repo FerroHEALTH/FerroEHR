@@ -11,7 +11,7 @@
 use std::collections::BTreeMap;
 
 use serde::Serialize;
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::db::acquire::acquire;
@@ -88,4 +88,50 @@ pub async fn left_behind(
         .into_iter()
         .map(|row| (VoId(row.vo_id), row.left))
         .collect())
+}
+
+/// What a move may not leave with a document without a word.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::FromRow)]
+pub struct StaysBehind {
+    /// Whether a restriction in force names the document itself.
+    pub restricted: bool,
+    /// How many attestations its latest version has, as [`LeftBehind`] counts them.
+    pub attestations: i64,
+}
+
+/// What a move of the document `vo_id` of `ehr_id` would leave, read on the transaction of the
+/// move, which nobody attests its latest version beside from here on; `None` once it is erased.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn stays_behind(
+    tx: &mut PgConnection,
+    (ehr_id, vo_id): (EhrId, VoId),
+) -> Result<Option<StaysBehind>, StorageError> {
+    // NOTE: PostgreSQL 19, Explicit Locking: an ATTESTATION takes FOR KEY SHARE on the version it
+    // names, which FOR UPDATE waits for.
+    sqlx::query(
+        "SELECT FROM version v JOIN vo_head h ON v.tier = h.tier AND v.vo_id = h.vo_id \
+                AND v.sys_version = h.head_sys_version \
+          WHERE h.vo_id = $1 FOR UPDATE OF v",
+    )
+    .bind(vo_id)
+    .execute(&mut *tx)
+    .await?;
+    Ok(sqlx::query_as(
+        "SELECT EXISTS (SELECT FROM restriction r WHERE r.ehr_id = $1 AND r.vo_id = h.vo_id \
+                          AND r.lifted_at IS NULL) AS restricted, \
+                (SELECT count(*) FROM vo_attestation t \
+                  WHERE t.vo_id = h.vo_id AND t.sys_version = h.head_sys_version) \
+                  + (a.attestation IS NOT NULL)::int AS attestations \
+           FROM vo_head h \
+           JOIN version v ON v.tier = h.tier AND v.vo_id = h.vo_id \
+                         AND v.sys_version = h.head_sys_version \
+           LEFT JOIN commit_audit a ON a.id = v.commit_audit_id \
+          WHERE h.vo_id = $2",
+    )
+    .bind(ehr_id)
+    .bind(vo_id)
+    .fetch_optional(&mut *tx)
+    .await?)
 }

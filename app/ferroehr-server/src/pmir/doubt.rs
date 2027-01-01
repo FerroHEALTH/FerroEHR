@@ -11,7 +11,6 @@ use clap::Subcommand;
 use ferroehr::ids::EhrId;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::identity_feed::in_doubt::sorting::{Sorted, SortedRecord};
-use ferroehr::service::demographic::identity_feed::undone::moving::Order;
 use ferroehr::service::operator::Act;
 use ferroehr::system_log::event::{EventActionCode, ObjectClass};
 use serde::Deserialize;
@@ -51,9 +50,10 @@ pub enum DoubtCmd {
         ehr_id: Uuid,
         /// The file with the decision, a JSON object of `decision` (`move`,
         /// `back`, `empty`, `answer`, `nobody` or `withdraw`), `decided_by` (the name and role of who said whose
-        /// the documents are) and `reason`; for a move and a way back `objects`,
-        /// as `record-in-doubt` lists them; and for a move `to` (the EHR of the
-        /// patient they are about), `even_if_from_a_system` and
+        /// the documents are) and `reason`; for a move `versions`, the
+        /// `version_uid` of each document as it was read, and `to` (the EHR of the
+        /// patient they are about); for a way back `objects`, each `object_id`
+        /// as `record-in-doubt` lists it; for a move also `even_if_from_a_system` and
         /// `even_if_signed`; and for an answer `patient`, one of `patients`. `-`
         /// reads standard input. The reason names no identifier.
         #[arg(long, value_name = "FILE", default_value = "-")]
@@ -70,7 +70,7 @@ pub enum DoubtCmd {
 enum Sorting {
     /// Documents go to the patient they are about.
     Move {
-        objects: Vec<Uuid>,
+        versions: Vec<String>,
         to: Uuid,
         decided_by: String,
         reason: String,
@@ -108,21 +108,18 @@ impl Sorting {
     ) -> Result<SortedRecord, ferroehr::error::ServiceError> {
         match self {
             Self::Move {
-                objects,
+                versions,
                 to,
                 decided_by,
                 reason,
                 even_if_from_a_system,
                 even_if_signed,
             } => {
-                let order = Order {
-                    objects,
+                let sorted = Sorted {
+                    versions,
                     to: Some(*to),
                     reason,
                     even_if_from_a_system: *even_if_from_a_system,
-                };
-                let sorted = Sorted {
-                    order,
                     decided_by,
                     even_if_signed: *even_if_signed,
                 };
@@ -213,8 +210,8 @@ pub(super) async fn run(
 
 /// What a decision is, for a refusal of one that does not read.
 const DECISION: &str = "a decision: a JSON object of decision (move, back, empty, answer, \
-                        nobody or withdraw), decided_by and reason, for a move and a way back objects, for a \
-                        move to, even_if_from_a_system and even_if_signed, and for an answer patient";
+                        nobody or withdraw), decided_by and reason, for a way back objects, for a \
+                        move versions, to, even_if_from_a_system and even_if_signed, and for an answer patient";
 
 /// What a step on the record `ehr_id` is recorded as.
 fn act(operation: &'static str, action: EventActionCode, ehr_id: &Uuid) -> Act {
@@ -241,7 +238,7 @@ mod tests {
     #[test]
     fn a_move_names_its_record_and_an_empty_record_a_reason() {
         for taken in [
-            r#"{"decision":"move","objects":["OBJECT"],"to":"OBJECT","decided_by":"a clinician","reason":"theirs"}"#,
+            r#"{"decision":"move","versions":["OBJECT::a::1"],"to":"OBJECT","decided_by":"a clinician","reason":"theirs"}"#,
             r#"{"decision":"back","objects":["OBJECT"],"decided_by":"a clinician","reason":"not theirs"}"#,
             r#"{"decision":"empty","decided_by":"a clinician","reason":"all moved"}"#,
             r#"{"decision":"answer","patient":"p","decided_by":"a clinician","reason":"theirs"}"#,
@@ -251,8 +248,9 @@ mod tests {
             assert!(read(taken).is_ok(), "{taken}");
         }
         for refused in [
-            r#"{"decision":"move","objects":["OBJECT"],"decided_by":"a clinician","reason":"no record named"}"#,
-            r#"{"decision":"move","objects":["OBJECT"],"to":"OBJECT","reason":"nobody named"}"#,
+            r#"{"decision":"move","versions":["OBJECT::a::1"],"decided_by":"a clinician","reason":"no record named"}"#,
+            r#"{"decision":"move","objects":["OBJECT"],"to":"OBJECT","decided_by":"a clinician","reason":"no version"}"#,
+            r#"{"decision":"move","versions":["OBJECT::a::1"],"to":"OBJECT","reason":"nobody named"}"#,
             r#"{"decision":"back","objects":["OBJECT"],"reason":"nobody named"}"#,
             r#"{"decision":"empty","reason":"nobody named"}"#,
             r#"{"decision":"answer","decided_by":"a clinician","reason":"no patient"}"#,

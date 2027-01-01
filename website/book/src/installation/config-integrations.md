@@ -770,13 +770,15 @@ operator carries it out and names them:
    ```json
    {
      "decision": "move",
-     "objects": ["0d6c7f1e-3b7a-4c2e-9f61-2a8e5d4c3b21"],
+     "versions": ["0d6c7f1e-3b7a-4c2e-9f61-2a8e5d4c3b21::cdr.example::1"],
      "to": "7d44b88c-4199-4bad-97dc-d78268e01398",
      "decided_by": "J. de Vries, internist",
      "reason": "the findings are of the other patient"
    }
    ```
 
+   `versions` holds the `version_uid` of each document as you read it. One that was changed
+   since is refused: read it again. So is one that was restricted or attested meanwhile.
    Always name `to`: there is no default that could be the wrong patient.
 5. Went one to the wrong patient? `{"decision": "back", "objects": […], "decided_by": …,
    "reason": …}` on the same record takes it back, with the object id it had here. Only a
@@ -785,12 +787,13 @@ operator carries it out and names them:
 6. For a record nobody can place, once it holds no document: `{"decision": "empty",
    "decided_by": …, "reason": …}`. That ends the notice, the `409` and the restriction it
    follows. The same word of the index later opens nothing again; another word does, and so
-   does a document that comes back. Does the notice stay at a patient all the same? Look
-   under [`numbers_of_two`](#a-number-of-two-patients).
+   does a document that comes back, with `back` or with a restored store. Does the notice
+   stay at a patient all the same? Look under [`numbers_of_two`](#a-number-of-two-patients).
 
 `record-in-doubt` lists the first 500 versions of the documents, those that still stand
 first, and says `"truncated": true` when there are more. A document it does not list is moved
-by its object id all the same, and `empty` counts every document of the record.
+by the `uid` that `--document` prints all the same, and `empty` counts every document of the
+record.
 
 Under `decisions` it prints each decision on the record, the newest first: what was decided,
 by whom (`decided_by`), why, which operator carried it out and when. A later decision takes
