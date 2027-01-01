@@ -147,14 +147,14 @@ async fn a_new_version_of_a_person_before_a_refill_opens_nothing() {
     assert_eq!(in_use(&new).await, Some(KeySpaceState::Active));
 }
 
-/// The stored sign-ins of an issuer that is no portal here bind nowhere after a refill.
+/// Without an issuer in the configuration the stored sign-ins bind nowhere after a refill.
 #[tokio::test]
 async fn a_refill_that_switches_no_portal_on_waits_for_nobody() {
     let db = testkit::db().await.expect("testkit database");
     let (_, _, new) = loaded_before(&db).await;
     let party = ferroehr::db::domain_pool_from(&db.pool(), ferroehr::db::domain::Domain::Party);
 
-    refill(&party, &mapping(&[FIRST]), Duration::ZERO)
+    refill(&party, &mapping(&[]), Duration::ZERO)
         .await
         .expect("it opens nothing");
 
