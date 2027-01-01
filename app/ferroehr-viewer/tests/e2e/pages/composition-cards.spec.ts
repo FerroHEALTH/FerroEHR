@@ -81,6 +81,8 @@ test('a weight without a unit is refused at its unit', async ({ page }, info) =>
     await expect(unit).toContainText('Unit');
     await page.getByRole('button', { name: 'Commit composition' }).click();
     await expect(page.getByText('Pick the unit of this value.').first()).toBeVisible();
+    const listed = page.getByRole('listitem').filter({ hasText: 'Vital Signs › Body weight › Weight' });
+    await expect(listed).toContainText('Pick the unit of this value.');
     await expect(unit).toHaveAttribute('aria-invalid', 'true');
     await fits(page, info.project.name);
     await capture(page, 'composition-new-unit-asked');

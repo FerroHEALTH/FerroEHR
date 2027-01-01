@@ -138,6 +138,9 @@ function useRefusal(): (field: FormField, values: Values, code: string) => strin
     const locale = useLocale();
     const { number } = useFormat();
     return (field, values, code) => {
+        const pair = quantity(field);
+        // The number stands there, so what is left out is its unit.
+        if (code === 'required' && pair && values[pair.magnitude.key]) return t.unitRequired;
         if (code !== 'precision') return t.valueErrors[code] ?? code;
         const most = takenDecimals(field, values)?.max ?? 0;
         return most === 0 ? t.wholeNumber : counted(locale, most, t.moreDecimals, number(most));
@@ -366,8 +369,7 @@ function TemplateField({
         />
     ) : null;
     if (pair) {
-        const isUnitAsked = errors[`values.${pair.unit.key}`] === 'required';
-        const unitError = isUnitAsked ? t.unitRequired : errorOf(pair.unit);
+        const unitError = errorOf(pair.unit);
         const numberError = errorOf(pair.magnitude);
         const error = numberError ?? unitError;
         return (
