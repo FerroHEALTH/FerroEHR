@@ -150,7 +150,8 @@ impl FerroEhrService {
     }
 
     /// Asks `registry` about each marked patient of `round` until it ends, and meanwhile counts
-    /// who is still to ask about and looks into the records in doubt, each once a minute. One without an answer is asked about in the next round.
+    /// who is still to ask about and looks into the records in doubt, each once a minute. One
+    /// without an answer is asked about in the next round.
     ///
     /// # Errors
     /// The last [`ReadBackError`] of three patients in a row; the next call goes on after them.
