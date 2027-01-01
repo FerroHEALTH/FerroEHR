@@ -130,9 +130,10 @@ pub async fn of_record(conn: &mut PgConnection, ehr_id: EhrId) -> Result<Vec<Not
     .await?)
 }
 
-/// Keeps that `documents` of `ehr_id` belong there, as `said_by` said for `reason` and
-/// `operator` carries out. Returns those it is kept of: one that does not stand there again,
-/// or of which it was said before, is not among them.
+/// Keeps that `documents` of `ehr_id` belong there, as `said_by` said for `reason`.
+///
+/// `operator` carries it out. Returns those it is kept of: one that does not stand there
+/// again, or of which it was said before, is not among them.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.

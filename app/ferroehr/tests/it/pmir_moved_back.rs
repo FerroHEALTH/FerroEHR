@@ -370,6 +370,20 @@ async fn a_document_of_an_undone_merge_waits_for_its_decision_again() {
     assert_eq!(listed(&svc).await, []);
 }
 
+/// Takes the clinical store of `db` back to the one a candidate left, which noted no move.
+async fn of_the_candidate(db: &testkit::TestDb) {
+    for statement in [
+        "DROP FUNCTION clinical.document_moved() CASCADE",
+        "DROP TABLE clinical.moved_document_back",
+        "DELETE FROM clinical._sqlx_migrations WHERE version = 54",
+    ] {
+        sqlx::query(statement)
+            .execute(&db.pool())
+            .await
+            .expect("the store of the candidate");
+    }
+}
+
 /// A move a candidate made before the journal had a line for it is noted once.
 #[tokio::test]
 async fn the_moves_of_a_candidate_are_noted_once() {
@@ -378,22 +392,55 @@ async fn the_moves_of_a_candidate_are_noted_once() {
     one.moves(&svc).await;
     journalled(&one.db, &one.place, "clinical").await;
     assert_eq!(notes(&one.db, one.ehr).await, 0);
-    let pool = one.db.pool();
-    for statement in [
-        "DROP FUNCTION clinical.document_moved() CASCADE",
-        "DROP TABLE clinical.moved_document_back",
-        "DELETE FROM clinical._sqlx_migrations WHERE version = 54",
-    ] {
-        sqlx::query(statement)
-            .execute(&pool)
-            .await
-            .expect("the store of the candidate");
-    }
+    of_the_candidate(&one.db).await;
     for start in ["the first", "the second"] {
-        ferroehr::db::run_migrations(&pool)
+        ferroehr::db::run_migrations(&one.db.pool())
             .await
             .expect("the migrations apply");
         assert_eq!(notes(&one.db, one.ehr).await, 1, "{start} start");
         assert_eq!(notes(&one.db, one.first).await, 0, "nothing left it");
     }
+}
+
+/// The upgrade notes the record again, so the replay cannot tell an act done since the
+/// restore from that note: it leaves the withdrawal to a person and says so.
+#[tokio::test]
+async fn an_upgraded_backup_with_moves_leaves_the_act_by_hand_and_loses_nothing() {
+    let mut one = Answered::new(true).await;
+    let before = reopened(&one.db).await;
+    one.moves(&before).await;
+    journalled(&one.db, &one.place, "clinical").await;
+    drop(before);
+    let (copy, lost) = one.backup().await;
+    moves(&lost, one.ehr, &[one.stays], Some(one.first))
+        .await
+        .expect("moved after the backup");
+    lost.restrict_processing(one.ehr, None, "gdpr-18-1-c", None)
+        .await
+        .expect("restricted after the backup");
+
+    of_the_candidate(&copy).await;
+    ferroehr::db::run_migrations(&copy.pool())
+        .await
+        .expect("the upgrade");
+    let (svc, plan) = one.replayed(&copy).await;
+    assert_eq!(back(&plan), [(Standing::ByHand, vec![one.stays])]);
+    assert!(stands(&copy, one.stays).await, "the replay moves nothing");
+    assert!(!stands(&copy, one.theirs).await, "the first move holds");
+    assert!(told(&svc, one.ehr).await, "whoever opens it is told");
+    assert_eq!(listed(&svc).await, [(one.ehr, vec![one.stays])]);
+
+    let stores = [opened(&pool_of(&copy, "clinical"), &one.place, "clinical")];
+    let again = Box::pin(replayed(&svc, &stores)).await;
+    let left: Vec<(Option<Uuid>, Standing)> = again
+        .stores
+        .iter()
+        .flat_map(|store| &store.acts)
+        .map(|line| (line.object_id, line.standing))
+        .collect();
+    assert_eq!(
+        left,
+        [(Some(one.ehr.0), Standing::ByHand)],
+        "the act is owed until a person closes it"
+    );
 }

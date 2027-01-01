@@ -299,6 +299,17 @@ impl FerroEhrService {
             .await
             .map_err(StorageError::from)?;
         }
+        self.count_what_waits(&rows, &held, back).await
+    }
+
+    /// Sets the gauge of the records a person has to do something about: those of `rows` that
+    /// are among `held`, and the `back` records a moved document stands in again.
+    async fn count_what_waits(
+        &self,
+        rows: &[Row],
+        held: &BTreeSet<SubjectRef>,
+        back: i64,
+    ) -> Result<(), ServiceError> {
         let beside = {
             let mut conn = acquire(&self.pool).await?;
             record_doubt::beside_a_restriction(&mut conn).await?

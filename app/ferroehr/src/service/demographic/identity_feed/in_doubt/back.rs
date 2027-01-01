@@ -10,7 +10,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use sqlx::Connection as _;
 use uuid::Uuid;
 
 use super::decision::{Decision, Said, Taken};
