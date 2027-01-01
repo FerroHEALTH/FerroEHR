@@ -23,7 +23,6 @@ use ferrohealth_config::units::Duration;
 use ferrohealth_health::document::State;
 use ferrohealth_health::registry::HealthIndicator;
 use ihe_iti::pmir::server::notification::Notice;
-use serde_json::json;
 use sqlx::{Connection, PgPool};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, Request, ResponseTemplate};
