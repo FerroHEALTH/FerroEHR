@@ -10,7 +10,7 @@ use openehr_rm::draft::access_control::terminology::Refusal;
 
 use crate::access_eval::care_tie::Cared;
 use crate::access_eval::condition::{RequestAccess, records};
-use crate::access_eval::procedure::{Outcome, Verdict};
+use crate::access_eval::procedure::{Lifted, Outcome, Verdict};
 use crate::access_eval::scope::Item;
 use crate::ids::EhrId;
 
@@ -31,6 +31,39 @@ pub struct Noted {
 }
 
 impl RequestAccess {
+    /// Whether the caller may override an opt-out in an emergency (EHDS Art.
+    /// 10(2)); the verdicts of every other caller lift none.
+    #[must_use]
+    pub fn may_override_opt_out(&self) -> bool {
+        self.opt_out_override
+    }
+
+    /// Those of `ehr_ids` this request reached by lifting the opt-out of
+    /// their person, each given once in a request, in the order given.
+    ///
+    /// It reads the verdicts the request holds and asks the store nothing. An
+    /// EHR of which the verdict admits nothing was not reached.
+    pub(crate) fn newly_overridden(&self, ehr_ids: &[EhrId]) -> Vec<EhrId> {
+        if !self.opt_out_override {
+            return Vec::new();
+        }
+        let reached = |ehr_id: &EhrId| {
+            self.verdict(*ehr_id).is_some_and(|verdict| {
+                verdict.lifted.contains(&Lifted::OptOut) && verdict.admits_any()
+            })
+        };
+        let lifted: Vec<EhrId> = ehr_ids.iter().copied().filter(reached).collect();
+        let mut recorded = self
+            .recorded
+            .overridden
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        lifted
+            .into_iter()
+            .filter(|ehr_id| recorded.insert(*ehr_id))
+            .collect()
+    }
+
     /// What the caller is told of `item` under `verdict`, the verdict of
     /// `ehr_id` ([`Verdict::answer`]), noting the deciding refusal for the access record of the request (EHDS Annex II 3.2): the
     /// first refusal of an EHR is the one its record names.

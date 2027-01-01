@@ -463,7 +463,8 @@ retrieval serves that document. A GDPR Art. 18 restriction refuses an
 emergency as any access, and an access-service caller that reads an EHR
 whose person opted out of the access services (EHDS Art. 10) under the
 Art. 10(2) override is recorded the same way, with an
-`access-opt-out-override` record against the EHR.
+`access-opt-out-override` record against the EHR, whether the request named
+it in its path or a query served it.
 
 **Shown by:** `app/ferroehr-rest/tests/it/access_justified_http.rs`:
 `an_emergency_lifts_an_overridable_restriction_and_is_marked`,
@@ -475,6 +476,8 @@ Art. 10(2) override is recorded the same way, with an
 `both_inserts_persist_the_justification_and_it_cannot_be_rewritten`;
 `app/ferroehr-rest/tests/it/access_opt_out_http.rs`:
 `the_vital_interest_override_reads_the_ehr_and_is_recorded`;
+`app/ferroehr-rest/tests/it/access_opt_out_override_http.rs`:
+`a_query_over_several_ehrs_records_the_override_of_each_opted_out_one`;
 `app/ferroehr/tests/it/access_eval_steps/steps_justification.rs`:
 `an_emergency_needs_a_reason_and_lifts_an_overridable_restriction`.
 

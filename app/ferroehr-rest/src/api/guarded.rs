@@ -44,6 +44,7 @@ use super::admin::outbox;
 use crate::extensions::access::{admission, caller, delay, ehr_access, pep};
 use crate::overview::error::RestError;
 use crate::state::AppState;
+use crate::system_log::served::AuditServedEhrs;
 
 /// What an operation's handler future answers: the handler's answer, or the
 /// decision's refusal where the handler decided first.
@@ -338,7 +339,8 @@ async fn run(
         match handled {
             Ok(resp) => {
                 let resp = resp.unwrap_or_else(IntoResponse::into_response);
-                pep::post_check(state, op, resp).await
+                let resp = pep::post_check(state, op, resp).await;
+                record_served_overrides(state, resp).await
             }
             Err(deny) => *deny,
         }
@@ -357,6 +359,24 @@ async fn run(
             (resp, Some(access))
         }
         None => (delayed_guard.await, None),
+    }
+}
+
+/// `resp`, once the store holds the record of each opt-out an emergency
+/// lifted among the EHRs it names as served (EHDS Art. 10(2)).
+///
+/// A record that cannot be written refuses the answer.
+///
+/// A query and a read of a party name here the EHRs they reached, which the
+/// path of their request does not.
+async fn record_served_overrides(state: &AppState, resp: Response) -> Response {
+    let Some(served) = resp.extensions().get::<AuditServedEhrs>() else {
+        return resp;
+    };
+    let recorded = Box::pin(state.backend().record_served_overrides(served.served())).await;
+    match recorded {
+        Ok(()) => resp,
+        Err(error) => RestError::from(error).into_response(),
     }
 }
 

@@ -612,10 +612,13 @@ opt-out in its own services, leave the mark unused.
   person (a SMART `patient/` grant or the patient claim), because Art. 10(2)
   names a healthcare provider or health professional. Its access record
   names the emergency with the reason
-  ([Audit](ehds-logging.md#justified-and-emergency-access)), and a
-  route that names the opted-out EHR, in its path or in a `POST
-  /message/export` manifest, adds an access record
-  `access-opt-out-override:ehr-wide` against it.
+  ([Audit](ehds-logging.md#justified-and-emergency-access)), and every
+  answer that reaches the opted-out EHR adds one access record
+  `access-opt-out-override:ehr-wide` against it: a route that names the EHR,
+  a `POST /message/export` manifest, a lookup by subject, and a query, which
+  adds one for each opted-out EHR it serves. A query that names its EHR in
+  the request adds it with no row too. The record is stored before the answer
+  leaves.
 - **The record.** Each commit and each read through the controller's route
   is an access record on the EHR (`ehr-access:ehr-wide`) naming the
   administrator.

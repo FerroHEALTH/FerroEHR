@@ -259,7 +259,13 @@ impl FerroEhrService {
         event.ehr_id = resolved.map(|id| id.to_string());
         event.result_count = Some(count);
         event.request_id = crate::system_log::access_context::current_origin().request_id;
-        self.record_committer_access(event).await
+        self.record_committer_access(event).await?;
+        // NOTE: EHDS Art. 10(2) (`docs/law/eu/ehds/text.html`), an EHR found over the opt-out of
+        // its person was reached by the override, which its own record states.
+        if let Some(ehr_id) = resolved {
+            self.record_access_opt_out_overrides(&[ehr_id]).await?;
+        }
+        Ok(())
     }
 
     /// The canonical RM `EHR` wire object with its [`ResourceMeta`]: the
