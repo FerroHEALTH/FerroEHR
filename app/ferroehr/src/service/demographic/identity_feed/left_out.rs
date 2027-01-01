@@ -219,7 +219,7 @@ impl FerroEhrService {
         }
     }
 
-    /// [`Self::whose_left_out`] of a Registry that answers.
+    /// What `whose_left_out` answers, or the failure of the Registry.
     async fn stated_holder(
         &self,
         registry: &Subscription,

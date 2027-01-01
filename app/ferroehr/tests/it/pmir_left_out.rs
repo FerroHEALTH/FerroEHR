@@ -110,7 +110,11 @@ impl Waits {
         assert_eq!(waiting(&self.db).await, 1, "the merge waits");
         let told = record_notices(&self.svc, self.pair.ben.ehr).await;
         assert!(told.in_doubt_since.is_some(), "the notice stays");
-        assert_eq!(opens(&self.svc, "NAT-EVA").await, [self.pair.eva.ehr]);
+        assert_eq!(
+            opens(&self.svc, "NAT-EVA").await,
+            [self.pair.eva.ehr],
+            "by Eva's"
+        );
     }
 }
 
@@ -179,7 +183,10 @@ async fn without_an_answer_the_number_stays_closed_and_the_list_says_since_when(
     assert_eq!(held.asks().await, 1);
 
     assert_eq!(held.finds("NAT-BEN").await, None, "nobody can say");
-    assert!(held.listed().await[0].number_unsure_since.is_some());
+    assert!(
+        held.listed().await[0].number_unsure_since.is_some(),
+        "the list says since when"
+    );
     searches();
     assert_eq!(held.asks().await, 0, "not due yet");
     assert_eq!(searches(), 0);

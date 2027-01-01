@@ -238,7 +238,7 @@ impl FerroEhrService {
                     None => "pseudonym-waits",
                 },
                 since: row.since.to_jiff(),
-                number_unsure_since: row.number_unsure_since.map(|since| since.to_jiff()),
+                number_unsure_since: row.number_unsure_since.map(jiff_sqlx::Timestamp::to_jiff),
                 message_id: row.message_id,
                 ehr_ids: shown.ehr_ids,
                 after_approval,
