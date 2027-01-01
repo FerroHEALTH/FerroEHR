@@ -34,6 +34,7 @@ use crate::party_binding::grants::caller::subject::opens;
 use crate::service::FerroEhrService;
 use crate::storage::access_projection::EhrSubject;
 use crate::storage::error::StorageError;
+use crate::storage::marked_after_move::open_on_copies;
 use crate::storage::record_doubt::{self, Doubt, Standing};
 use crate::storage::subject_ehrs::ehrs_of_subjects;
 use crate::telemetry::metrics::OTHER_PATIENT_RESTRICTED;
@@ -51,6 +52,9 @@ pub enum ToDo {
     AnswerNotApplied,
     /// It is of a patient who was erased while nobody knew that.
     StillToErase,
+    /// Its doubt is over, and a document that left it, or came back, has a mark that is still to
+    /// set on its copy: `record-in-doubt` names it.
+    MarksNotOnCopies,
 }
 
 /// A record whose pseudonym was taken from a patient and that waits for a person.
@@ -60,6 +64,8 @@ pub struct RecordInDoubt {
     pub ehr_id: EhrId,
     /// What it waits for.
     pub to_do: ToDo,
+    /// How many documents have a mark that is still to set on their copy.
+    pub not_on_copies: i64,
     /// Since when that holds.
     pub since: jiff::Timestamp,
     /// The Registry's `Patient.id`s of the patients it can be of.
@@ -384,14 +390,18 @@ impl FerroEhrService {
             let mut conn = acquire(&self.pool).await?;
             record_doubt::beside_a_restriction(&mut conn).await?
         };
+        let open = open_on_copies(&self.pool).await?;
         Ok(rows
             .into_iter()
             .zip(asked)
             .filter_map(|(row, subject)| {
+                let not_on_copies = open.get(&row.id).copied().unwrap_or_default();
+                let marks = (not_on_copies > 0).then_some(ToDo::MarksNotOnCopies);
                 Some(RecordInDoubt {
                     other_patient_restricted: row.is_among(&beside),
                     ehr_id: *held.get(&subject)?,
-                    to_do: row.to_do()?,
+                    to_do: row.to_do().or(marks)?,
+                    not_on_copies,
                     since: row.since.to_jiff(),
                     patients: row.patients,
                     stated: row.stated,

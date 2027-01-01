@@ -37,6 +37,7 @@ use ferroehr::storage::marks::RetentionPeriod;
 use openehr_its::rest::runtime::ApiError;
 
 use super::body::{AdminRefusal, RegisterReadRefusal, optional_str, required_query, required_str};
+use super::moved_away::marked;
 use crate::api::refusals::JsonBodyRequired;
 use crate::api::{RequestParts, guarded_handler};
 use crate::overview::error::RestError;
@@ -86,7 +87,16 @@ guarded_handler! {
             (status = 204, description = "The restriction is recorded and the marks \
                                           it implies are in force. No body: the \
                                           register is read back through \
-                                          `GET /admin/restriction`."),
+                                          `GET /admin/restriction`.",
+             headers(
+                 ("ferroehr-notices" = String,
+                  description = "OUR EXTENSION: `document-moved`: the document was \
+                                 moved to another record before, and its copy there \
+                                 has no such restriction. For a caller who may read it, \
+                                 `document-moved=<version_uid>` names the \
+                                 version it became. Absent for a document that was \
+                                 not moved.")
+             )),
             (status = 400, description = "The body is not the object above, or the \
                                           ground is outside the closed list.",
              body = serde_json::Value),
@@ -343,7 +353,16 @@ guarded_handler! {
             (status = 204, description = "The hold is in force (or released). A \
                                           held object is counted separately in the \
                                           due list and is never part of what a \
-                                          disposal would cover."),
+                                          disposal would cover.",
+             headers(
+                 ("ferroehr-notices" = String,
+                  description = "OUR EXTENSION: `document-moved`: the document was \
+                                 moved to another record before, and its copy there \
+                                 has no such hold. For a caller who may read it, \
+                                 `document-moved=<version_uid>` names the \
+                                 version it became. Absent for a document that was \
+                                 not moved.")
+             )),
             (status = 400, description = "The body is not the object above.",
              body = serde_json::Value),
             AdminRefusal,
@@ -472,7 +491,7 @@ pub(crate) async fn restrict_processing(
     let vo_id = optional_str(&body, "vo_id")?;
     let ground = required_str(&body, "ground")?;
     let note = optional_str(&body, "note")?;
-    state
+    let moved = state
         .backend()
         .restrict_processing(
             parse_ehr_id(ehr_id)?,
@@ -481,7 +500,7 @@ pub(crate) async fn restrict_processing(
             note,
         )
         .await?;
-    Ok(negotiate::body::empty(StatusCode::NO_CONTENT))
+    Ok(marked(&state, moved).await)
 }
 
 /// The `admin_restriction_register` operation.
@@ -653,11 +672,11 @@ pub(crate) async fn retention_hold(
                 "`held` must be a boolean: true places the hold, false releases it".to_owned(),
             ))
         })?;
-    state
+    let moved = state
         .backend()
         .set_retention_hold(parse_vo_id(required_str(&body, "vo_id")?)?, held)
         .await?;
-    Ok(negotiate::body::empty(StatusCode::NO_CONTENT))
+    Ok(marked(&state, moved).await)
 }
 
 /// The `admin_retention_due` operation.
