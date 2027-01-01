@@ -29,7 +29,7 @@ use super::approval::Waiting;
 use super::closed::Closed;
 use super::in_doubt::RecordInDoubt;
 use super::merged;
-use super::number::NumberOfTwo;
+use super::number::{NumberOfTwo, NumberToGive};
 use super::receive::CHANNEL;
 use super::standing::Standing;
 use super::{ChangeKind, FeedEvent};
@@ -125,6 +125,8 @@ pub struct RefusedList {
     pub records_in_doubt: Vec<RecordInDoubt>,
     /// The numbers the Registry states for more than one patient.
     pub numbers_of_two: Vec<NumberOfTwo>,
+    /// The patients who wait for a number nobody else has any more.
+    pub numbers_to_give: Vec<NumberToGive>,
     /// The `PERSON`s whose numbers open nothing until the Registry was asked.
     pub closed_numbers: Closed,
     /// Whether the feed is whole, and the last period it was not.
@@ -235,6 +237,7 @@ impl FerroEhrService {
             several_pseudonyms: self.pmir_several_pseudonyms().await?,
             records_in_doubt: self.records_in_doubt().await?,
             numbers_of_two: self.numbers_of_two().await?,
+            numbers_to_give: self.numbers_to_give().await?,
             closed_numbers: self.closed_numbers().await?,
             feed: self.pmir_standing().await?,
         })

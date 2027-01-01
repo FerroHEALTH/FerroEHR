@@ -5,7 +5,7 @@
 //! each patient (§2:3.78.4.3) and who has an identifier (§2:3.78.4.1) as the messages
 //! written so far state them, or as a case says they stand.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -25,6 +25,9 @@ use ferroehr::service::demographic::identity_feed::subscribe::Subscription;
 
 /// The patients by `Patient.id`; one that is not in use has no answer.
 static PATIENTS: Mutex<BTreeMap<String, Patient>> = Mutex::new(BTreeMap::new());
+
+/// The patients the Registry fails to answer for.
+static SILENT: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 
 /// What the Registry answers a search with instead, when a case says so.
 static INSTEAD: Mutex<Option<ResponseTemplate>> = Mutex::new(None);
@@ -56,6 +59,22 @@ pub(crate) fn decided(notices: &[Notice]) {
 /// The Registry has no answer for the patient `id` any more.
 pub(crate) fn left_out(id: &str) {
     patients().remove(id);
+}
+
+/// The Registry fails when it is asked about the patient `id`.
+pub(crate) fn silent_about(id: &str) {
+    SILENT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(id.to_owned());
+}
+
+/// The Registry answers about the patient `id` again.
+pub(crate) fn answers_for(id: &str) {
+    SILENT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(id);
 }
 
 /// The Registry answers each search with `answer`, or as it holds the patients again.
@@ -109,6 +128,10 @@ pub(crate) fn found(body: &[u8]) -> ResponseTemplate {
 /// The answer to the read of the patient the path of `request` names.
 pub(crate) fn read(request: &Request) -> ResponseTemplate {
     let id = request.url.path().rsplit('/').next().unwrap_or_default();
+    let silent = SILENT.lock().unwrap_or_else(PoisonError::into_inner);
+    if silent.contains(id) {
+        return ResponseTemplate::new(503);
+    }
     let answer = match patients().get(id) {
         Some(patient) => ResponseTemplate::new(200)
             .set_body_json(serde_json::to_value(patient).expect("the Patient writes")),
