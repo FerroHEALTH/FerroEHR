@@ -248,7 +248,10 @@ async fn an_open_relationship_takes_the_default_period_of_the_policy_version_con
         .expect("the second policy version")
         .version_uid;
     let ferroehr_pool = DomainPools::from_shared(&pool);
-    ferroehr::party_binding::fill::refill_grants(ferroehr_pool.get(Domain::Party))
+    ferroehr::party_binding::fill::refill_grants(
+        ferroehr_pool.get(Domain::Party),
+        &ferroehr::party_binding::BindingMapping::default(),
+    )
         .await
         .expect("the caller facts refill");
     assert_eq!(

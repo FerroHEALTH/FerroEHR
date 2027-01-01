@@ -916,7 +916,9 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
     indicators.push(Arc::new(ArchetypeLineageHealth::new(Arc::clone(&service))));
     let upkeep = service.spawn_upkeep();
     let fence_copier = service.spawn_fence_copier();
-    pmir::start(&service, &config, &mut indicators).context("starting the PMIR consumer")?;
+    let numbers = service.spawn_patient_identifier_restore();
+    pmir::start(&service, &config, &mut indicators, &numbers)
+        .context("starting the PMIR consumer")?;
     if let Some(watched) = &withdrawals {
         indicators.push(Arc::new(watched.health()));
     }

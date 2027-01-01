@@ -387,17 +387,17 @@ pub async fn refill(
 }
 
 /// Rebuilds the grant rows from the `AGENT` and `ROLE` versions under the
-/// advisory lock: the refill of a deployment with no party mapping, which
-/// takes no lease and stores no digest.
+/// advisory lock: the refill of a deployment whose `mapping` derives no
+/// binding row, which takes no lease and stores no digest.
 ///
 /// # Errors
 /// [`FillError::Storage`] when the party store fails, two `AGENT`s naming
 /// one client included.
-pub async fn refill_grants(pool: &PgPool) -> Result<(), FillError> {
+pub async fn refill_grants(pool: &PgPool, mapping: &BindingMapping) -> Result<(), FillError> {
     let mut conn = acquire(pool).await?;
     let mut tx = conn.begin().await?;
     lock(&mut tx).await?;
-    store::refill_grants(&mut tx).await?;
+    store::refill_grants(&mut tx, mapping).await?;
     // NOTE: our own design (#5762), the binding fill, which runs at boot and in the background.
     tx.commit().await?;
     Ok(())
@@ -410,12 +410,12 @@ pub async fn refill_grants(pool: &PgPool) -> Result<(), FillError> {
 ///
 /// # Errors
 /// As [`refill_grants`].
-pub async fn fill_grants_once(pool: &PgPool) -> Result<(), FillError> {
+pub async fn fill_grants_once(pool: &PgPool, mapping: &BindingMapping) -> Result<(), FillError> {
     let mut conn = acquire(pool).await?;
     let mut tx = conn.begin().await?;
     lock(&mut tx).await?;
     if !crate::party_binding::grants::store::stamped(&mut tx).await? {
-        store::refill_grants(&mut tx).await?;
+        store::refill_grants(&mut tx, mapping).await?;
     }
     // NOTE: our own design (#5762), the binding fill, which runs at boot and in the background.
     tx.commit().await?;

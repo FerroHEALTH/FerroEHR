@@ -29,6 +29,7 @@ use ferroehr::service::demographic::identity_feed::read_back::ReadBack;
 use ferroehr::service::demographic::identity_feed::subscribe::Subscription;
 use ferroehr::versioning::committer::with_committer;
 use ferrohealth_health::registry::HealthIndicator;
+use tokio::sync::watch;
 
 use crate::operator::{committer, os_account};
 
@@ -116,12 +117,16 @@ const IDLE: Duration = Duration::from_secs(10);
 /// Starts the subscription check, the reading back and the applier, and registers
 /// the `pmir_feed` and `pmir_refused_messages` indicators in `indicators`, when `[pix]` is set.
 ///
+/// The applier and the reading back compare a message with the patient identifiers, so
+/// both wait until `numbers` says that those a refill lost are written back (#8881).
+///
 /// # Errors
 /// When the `[pix.endpoint]` table does not build the ITI-94 client.
 pub(crate) fn start(
     service: &Arc<FerroEhrService>,
     config: &ferroehr::config::FerroEhrConfig,
     indicators: &mut Vec<Arc<dyn HealthIndicator>>,
+    numbers: &watch::Receiver<bool>,
 ) -> anyhow::Result<()> {
     let Some(pix) = &config.pix else {
         return Ok(());
@@ -132,8 +137,11 @@ pub(crate) fn start(
         .context("[pix] needs [server] public_base_url")?;
     let subscription = Subscription::new(pix, &root.at(FEED_PATH))
         .context("building the ITI-94 subscriber of [pix.endpoint]")?;
-    service.spawn_pmir_applier(uuid::Uuid::now_v7(), subscription.clone());
-    tokio::spawn(read_back(Arc::clone(service), subscription.clone()));
+    tokio::spawn(work_in(
+        Arc::clone(service),
+        subscription.clone(),
+        numbers.clone(),
+    ));
     tokio::spawn(keep_subscribed(Arc::clone(service), subscription));
     indicators.push(Arc::new(FeedHealth::new(Arc::clone(service))));
     indicators.push(Arc::new(RefusedMessagesHealth::new(
@@ -259,6 +267,23 @@ async fn keep_subscribed(service: Arc<FerroEhrService>, subscription: Subscripti
         };
         tokio::time::sleep(wait).await;
     }
+}
+
+/// Applies the stored messages and reads the tied patients back, once `numbers` reads `true`.
+async fn work_in(
+    service: Arc<FerroEhrService>,
+    registry: Subscription,
+    mut numbers: watch::Receiver<bool>,
+) {
+    if numbers.wait_for(|restored| *restored).await.is_err() {
+        tracing::error!(
+            "the patient identifiers a refill lost were not written back, so this replica applies \
+             no message of the feed until it starts again"
+        );
+        return;
+    }
+    service.spawn_pmir_applier(uuid::Uuid::now_v7(), registry.clone());
+    read_back(service, registry).await;
 }
 
 /// Reads the tied patients back whenever the feed was stopped, one every

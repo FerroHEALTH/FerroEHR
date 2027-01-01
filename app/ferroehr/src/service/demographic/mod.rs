@@ -31,6 +31,7 @@
 //! - `versioned` — the `VERSIONED_PARTY` read surface,
 //! - `contribution` — the demographic (ehr-less) CONTRIBUTION,
 //! - `tags` — the demographic `ITEM_TAG` surface,
+//! - `patient_identifiers`: the patient identifiers a refill lost, written back after the start,
 //! - `template` — the template layer of a party of a mapped template,
 //! - `api` — the public `FerroEhrService` seam the ITS-REST adapter calls.
 //!
@@ -97,6 +98,7 @@ mod held;
 pub(in crate::service) mod latest_heads;
 mod membership_move;
 mod party;
+mod patient_identifiers;
 mod relationship;
 mod representatives;
 mod support;
