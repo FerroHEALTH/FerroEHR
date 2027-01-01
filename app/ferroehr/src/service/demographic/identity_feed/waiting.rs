@@ -108,6 +108,42 @@ pub(super) async fn survivor_of(
     .await?)
 }
 
+/// One thing that waits, with the `PERSON`s whose documents it keeps apart.
+#[derive(sqlx::FromRow)]
+pub(super) struct KeptApart {
+    /// Its id.
+    pub(super) id: Uuid,
+    /// Since when it waits.
+    pub(super) since: jiff_sqlx::Timestamp,
+    /// The namespace of the pseudonym that waits; `None` for a merge.
+    pub(super) namespace: Option<String>,
+    /// Its value.
+    pub(super) value: Option<String>,
+    /// The `PERSON`s of the patients. One the survivor is merged into since is among them.
+    pub(super) persons: Vec<Uuid>,
+}
+
+/// Everything that waits, by id.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(super) async fn kept_apart(conn: &mut PgConnection) -> Result<Vec<KeptApart>, StorageError> {
+    Ok(sqlx::query_as(
+        "WITH RECURSIVE line (waits, pix_id) AS ( \
+           SELECT id, survivor_pix FROM pmir_waiting WHERE survivor_pix IS NOT NULL \
+           UNION SELECT l.waits, i.merged_into FROM line l \
+             JOIN pmir_identity i ON i.pix_id = l.pix_id WHERE i.merged_into IS NOT NULL) \
+         SELECT w.id, w.since, w.namespace, w.value, ARRAY( \
+             SELECT w.person_id \
+             UNION SELECT w.survivor_person WHERE w.survivor_person IS NOT NULL \
+             UNION SELECT i.person_id FROM line l JOIN pmir_identity i ON i.pix_id = l.pix_id \
+               WHERE l.waits = w.id AND i.person_id IS NOT NULL) AS persons \
+         FROM pmir_waiting w ORDER BY w.id",
+    )
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
 /// Whether `event` states the merge of its patient that waits, which changes nothing.
 ///
 /// # Errors

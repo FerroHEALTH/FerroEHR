@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use super::access_judge::unwritten;
 use crate::access_eval::condition::current;
-use crate::access_eval::procedure::Outcome;
+use crate::access_eval::procedure::{Grounds, Outcome};
 use crate::access_eval::scope::Item;
 use crate::error::ServiceError;
 use crate::ids::EhrId;
@@ -40,17 +40,22 @@ pub(super) fn told(ehr_id: EhrId, notices: RecordNotices) -> RecordNotices {
     }
 }
 
-/// `since` as the running request that writes into `ehr_id` is told of the doubt: not when
-/// a justification admits its caller.
+/// Whether a caller admitted on `grounds` is told of a doubt: not by a justification, an
+/// emergency among them. Every answer that tells one asks here.
+const fn is_told(grounds: &Grounds) -> bool {
+    grounds.justification.is_none()
+}
+
+/// `since` as the running request that writes into `ehr_id` is told of the doubt.
 pub(in crate::service) fn doubt_told(
     ehr_id: EhrId,
     since: Option<jiff::Timestamp>,
 ) -> Option<jiff::Timestamp> {
     let since = since?;
-    let justified = current()
+    let told = current()
         .and_then(|access| access.verdict(ehr_id))
-        .is_some_and(|verdict| verdict.grounds.justification.is_some());
-    (!justified).then_some(since)
+        .is_none_or(|verdict| is_told(&verdict.grounds));
+    told.then_some(since)
 }
 
 /// Refuses the new documents of `plan` in the EHR `gate` read when it opens for nobody,
@@ -103,8 +108,7 @@ impl FerroEhrService {
                 &Arc::new(unwritten(Some(subject))),
             )
             .await?;
-        let reads = verdict.outcome(&Item::Ehr) == Outcome::Admit
-            && verdict.grounds.justification.is_none();
+        let reads = verdict.outcome(&Item::Ehr) == Outcome::Admit && is_told(&verdict.grounds);
         Ok(reads.then_some(since))
     }
 }

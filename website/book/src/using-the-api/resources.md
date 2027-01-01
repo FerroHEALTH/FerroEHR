@@ -167,7 +167,8 @@ ferroehr-notices: archived=2026-12-20T08:30:00Z, undone-merge=2026-12-21T10:15:0
   a while. Documents from that time may belong to someone else. Check them with
   the patient before you rely on them."
 - `record-in-doubt`, a date: some documents here can be another patient's, and documents of
-  this patient can be missing. There are two causes, and the header does not say which:
+  this patient can be missing. One of the two can hold alone. There are three causes, and the
+  header does not say which:
   - This patient and another one were held for one person, and nobody knows yet whose the
     documents of that time are. The date is the day the question was asked, or was settled
     for good without an answer. The documents are older than that.
@@ -175,9 +176,14 @@ ferroehr-notices: archived=2026-12-20T08:30:00Z, undone-merge=2026-12-21T10:15:0
     opens the record of one of the two. The date is the day FerroEHR learnt it. **New
     documents are the likelier ones to be in the wrong record**, since whoever looks up
     either patient by that number gets the same record, until the index is corrected.
+  - The patient index holds this patient and another one for one person, or states a second
+    pseudonym for this patient, and [an administrator has to approve it](../installation/config-integrations.md#a-patient-with-a-sign-in-or-a-representative)
+    first. The date is the day that began. The documents here are this patient's. **Documents
+    of the same person can stand in another record**, which the number this one was found by
+    does not find.
 
-  Tell a clinician who opens the record: "Some documents here can be another patient's, new
-  ones as well as older ones, and documents of this patient can be missing."
+  Tell a clinician who opens the record: "Documents of this patient can be missing here, and
+  some documents here, new ones as well as older ones, can be another patient's."
   `GET /ehr?subject_id=…` tells it too when it answers `404` because the patient has no
   other record yet. A caller whom a justification admits, such as in an emergency, is
   not told.

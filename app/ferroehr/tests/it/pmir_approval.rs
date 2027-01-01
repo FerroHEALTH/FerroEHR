@@ -32,7 +32,7 @@ async fn told(svc: &FerroEhrService) -> Vec<Waiting> {
 }
 
 /// The administrator approves the one thing that waits; the message it is worked in as.
-async fn approved(svc: &FerroEhrService) -> String {
+pub(crate) async fn approved(svc: &FerroEhrService) -> String {
     let told = told(svc).await;
     let [one] = told.as_slice() else {
         panic!("one thing waits");
@@ -224,7 +224,7 @@ async fn a_domain_with_the_type_of_a_sign_in_is_named_and_none_of_its_numbers_wr
 
 /// The Registry merges `Eva`, whom Ben waits for, into the patient `cara`, who is stated
 /// with every number and pseudonym of the three, as a Registry states a survivor.
-fn merged_on(pair: &Pair, cara: &Patient) -> [Notice; 2] {
+pub(crate) fn merged_on(pair: &Pair, cara: &Patient) -> [Notice; 2] {
     [
         merges(&pair.eva.pix, &cara.pix),
         states(

@@ -191,9 +191,9 @@ const shell = {
         undoneMerge: "This record was joined with another patient's until {since}",
         undoneMergeLine:
             'Documents from that time may belong to someone else. Check them with the patient before you rely on them.',
-        inDoubt: "Some documents here can be another patient's (known since {since})",
+        inDoubt: "Documents can be missing here, or be another patient's (known since {since})",
         inDoubtLine:
-            'That can be new documents as well as older ones, and documents of this patient can be missing. Ask the patient and check the source.',
+            'This patient can have documents in another record. Some documents here, new or older, can be of someone else. Ask the patient and check the source.',
     },
     hold: {
         title: 'Hold a composition from the person',

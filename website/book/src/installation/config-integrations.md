@@ -1006,11 +1006,23 @@ pseudonym, does not wait. There is no second record then: the
 survivor takes over the `PERSON` and the record of the merged patient.
 
 **While a merge waits, care can miss documents.** The Registry says the two are one person, and
-FerroEHR still keeps them apart: each number finds only the documents of its own patient, and no
-answer says that there are more under the other number. There is no time limit: it lasts until an
-administrator approves the merge or the Registry undoes it. What tells you is the list of
-`ferroehr pmir list`, the `pmir_waiting` gauge and the alert `PatientMergeWaits`, so decide on what
-waits soon. While a pseudonym waits, no number of that patient finds the records under it.
+FerroEHR still keeps them apart: each number finds only the documents of its own patient. There is
+no time limit: it lasts until an administrator approves the merge or the Registry undoes it. While
+a pseudonym waits, no number of that patient finds the record under it. What tells you is the list
+of `ferroehr pmir list`, the `pmir_waiting` gauge and the alert `PatientMergeWaits`, so decide on
+what waits soon.
+
+Whoever opens the record of either patient, or the one under a pseudonym that waits, is told
+`record-in-doubt` with the day it began to wait
+([what holds of the whole record](../using-the-api/resources.md#what-holds-of-the-whole-record)).
+It does not say why, and names nobody. Both records take new documents, and a restriction of one
+of them does not close the other.
+
+- **Who is not told:** a caller in an emergency or admitted by another justification.
+- **Which answers do not tell it:** a query, a read of one document and a write. An application has
+  to open the record (`GET /ehr/{ehr_id}`) before it relies on a query.
+- **When:** the notice comes and goes right after the message is worked in. When a store does not
+  answer at that moment, it follows within some ten seconds of its answering again.
 
 **Merges an earlier candidate of v6.0.0 applied stay as they are.** They waited for nobody, and the
 upgrade undoes none of them. Where the survivor of such a merge has a representative, that
