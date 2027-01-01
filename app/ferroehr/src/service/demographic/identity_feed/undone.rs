@@ -29,7 +29,7 @@ use uuid::Uuid;
 use self::moving::Barrier;
 use self::source::{Source, Stated};
 use super::body::SubjectRef;
-use super::not_on_copy::NotOnCopy;
+use super::not_on_copy::{NotOnCopy, still_to_set};
 use super::operator::{REASON_LIMIT, operator};
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
@@ -38,6 +38,7 @@ use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::storage::access_projection::EhrSubject;
 use crate::storage::error::StorageError;
+use crate::storage::marked_after_move::open_on_copies;
 use crate::storage::subject_ehrs::ehrs_of_subjects;
 use crate::storage::undone_merge::{Decision, Wanted, WrittenVersion, leave, written};
 use crate::system_log::event::EventActionCode;
@@ -102,6 +103,8 @@ pub struct UndoneMerge {
     /// looked into.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub review: Option<String>,
+    /// How many moved documents have a mark that is still to set on their copy.
+    pub not_on_copies: i64,
 }
 
 /// The undone merges.
@@ -374,7 +377,7 @@ macro_rules! review_sql {
 }
 
 impl Row {
-    fn merge(&self) -> UndoneMerge {
+    fn merge(&self, not_on_copies: i64) -> UndoneMerge {
         UndoneMerge {
             id: self.id,
             merged: self.merged_pix.clone(),
@@ -382,6 +385,7 @@ impl Row {
             from: self.stood_from.to_jiff(),
             until: self.stood_until.to_jiff(),
             review: self.review.clone(),
+            not_on_copies,
         }
     }
 }
@@ -395,16 +399,23 @@ impl FerroEhrService {
     /// # Errors
     /// [`ServiceError`] when the store does not answer.
     pub async fn undone_merges(&self) -> Result<UndoneMerges, ServiceError> {
+        let open = open_on_copies(&self.pool).await?;
+        let waiting: Vec<Uuid> = open.keys().copied().collect();
         let mut conn = acquire(&self.demographic_pool).await?;
         let rows: Vec<Row> = sqlx::query_as(review_sql!(
-            "ORDER BY m.review IS NOT DISTINCT FROM 'closed', stood_until DESC, m.id LIMIT $1"
+            "ORDER BY m.review IS NOT DISTINCT FROM 'closed' AND m.id <> ALL ($2), \
+                      stood_until DESC, m.id LIMIT $1"
         ))
         .bind(REVIEWS)
+        .bind(waiting)
         .fetch_all(&mut *conn)
         .await
         .map_err(StorageError::from)?;
         Ok(UndoneMerges {
-            undone_merges: rows.iter().map(Row::merge).collect(),
+            undone_merges: rows
+                .iter()
+                .map(|row| row.merge(open.get(&row.id).copied().unwrap_or_default()))
+                .collect(),
         })
     }
 
@@ -572,7 +583,7 @@ impl FerroEhrService {
             State::CannotTell
         };
         Ok(Review {
-            merge: row.merge(),
+            merge: row.merge(still_to_set(&not_on_copy)),
             state,
             cannot_tell,
             closed,

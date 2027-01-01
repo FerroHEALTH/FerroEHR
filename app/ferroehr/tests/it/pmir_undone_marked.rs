@@ -1,0 +1,220 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! A restriction or a hold on a document that goes to the other patient's record after an
+//! undone merge (#8907): none is lost between the copy and the move, and the operator sees
+//! what the copy does not have. No openEHR spec governs it: our own design.
+
+use std::cell::Cell;
+
+use ferroehr::db::acquire::acquire;
+use ferroehr::error::ServiceError;
+use ferroehr::ids::{EhrId, VoId};
+use ferroehr::service::FerroEhrService;
+use ferroehr::service::demographic::identity_feed::not_on_copy::NotOnCopy;
+use ferroehr::service::demographic::identity_feed::undone::Review;
+use ferroehr::versioning::committer::with_committer;
+use sqlx::Connection as _;
+use uuid::Uuid;
+
+use crate::pmir_doubt_beside::waiting;
+use crate::pmir_doubt_marked::{MARKS, delays, sets};
+use crate::pmir_no_holder::{Known, announced};
+use crate::pmir_operator::operator;
+use crate::pmir_refusals::consumer;
+use crate::pmir_undone::{document, merge, relocate, review, undo, write};
+
+/// The lock a move waits for before it keeps where the copy is.
+const STOPS: i64 = 8907;
+
+/// A document of the first patient in the record of the second, whose merge is undone.
+async fn misplaced(svc: &FerroEhrService) -> ([Known; 2], Uuid, Review) {
+    let both = announced(svc).await;
+    merge(svc, &both).await;
+    let written = write(svc, both[1].ehr, "of A").await;
+    undo(svc, &both).await;
+    let open = review(svc).await;
+    (both, document(&written), open)
+}
+
+/// The object the copy of the one document moved for `done` is.
+fn copied(done: &Review) -> Uuid {
+    let decided = done.documents[0].decided.as_ref().expect("a decision");
+    document(decided.moved_to.as_deref().expect("the copy"))
+}
+
+/// The one document of `review` with something somebody set after its move.
+fn marked(review: &Review) -> &NotOnCopy {
+    let [one] = review.not_on_copy.as_slice() else {
+        panic!("one document: {review:?}")
+    };
+    one
+}
+
+/// Dismisses `marks` for the copy of `object`, as the operator.
+async fn dismisses(
+    svc: &FerroEhrService,
+    merge: Uuid,
+    (object, marks): (Uuid, &[&str]),
+) -> Result<Review, ServiceError> {
+    let marks: Vec<String> = marks.iter().map(|mark| (*mark).to_owned()).collect();
+    let objects = [object];
+    let work = svc.undone_merge_dismiss(merge, (&objects, &marks), "the copy needs none");
+    Box::pin(with_committer(Some(operator()), work)).await
+}
+
+/// The move stops with its copy written and not yet known: whoever marks the document then
+/// is told of the move once it goes on.
+#[tokio::test]
+async fn a_mark_set_between_the_copy_and_the_move_is_not_lost() {
+    for mark in MARKS {
+        let db = testkit::db().await.expect("testkit database");
+        let svc = consumer(&db, true).await;
+        delays(&svc).await;
+        let pool = db.pool();
+        let ([_, b], object, open) = misplaced(&svc).await;
+        for statement in [
+            "CREATE FUNCTION clinical.test_stops() RETURNS trigger LANGUAGE plpgsql AS $$ \
+             BEGIN PERFORM pg_advisory_xact_lock(8907); RETURN NEW; END $$",
+            "CREATE TRIGGER test_stops BEFORE UPDATE OF moved_to ON clinical.undone_merge_decision \
+             FOR EACH ROW EXECUTE FUNCTION clinical.test_stops()",
+        ] {
+            sqlx::query(statement)
+                .execute(&pool)
+                .await
+                .expect("the move is made to stop");
+        }
+        let mut conn = acquire(&pool).await.expect("a connection");
+        let mut before = conn.begin().await.expect("a transaction");
+        sqlx::query("SELECT pg_advisory_xact_lock($1)")
+            .bind(STOPS)
+            .execute(&mut *before)
+            .await
+            .expect("the lock is taken");
+        let set = Cell::new(false);
+        let marking = async {
+            while waiting(&pool).await < 1 {
+                tokio::task::yield_now().await;
+            }
+            let told = sets(&svc, mark, (b.ehr, object)).await;
+            set.set(true);
+            told
+        };
+        let ending = async {
+            while !set.get() && waiting(&pool).await < 2 {
+                tokio::task::yield_now().await;
+            }
+            before.rollback().await.expect("the move goes on");
+        };
+        let objects = [object];
+
+        let (done, told, ()) =
+            tokio::join!(relocate(&svc, &open, &objects, false), marking, ending);
+
+        let told = told.unwrap_or_else(|| panic!("{mark}: told of the move"));
+        let listed = review(&svc).await;
+        let copy = copied(&listed);
+        assert_eq!(told.vo_id, VoId(copy), "{mark}");
+        let one = marked(&listed);
+        if mark == "access-delay" {
+            assert!(one.copy_held_until.is_some(), "{mark}: {one:?}");
+        } else {
+            assert_eq!(one.marks, [mark]);
+        }
+        // A restriction keeps the deletion out, so that move waits for it.
+        assert_eq!(done.is_err(), mark == "restriction", "{mark}: {done:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_retention_hold_of_before_goes_along() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db, true).await;
+    let ([_, b], object, open) = misplaced(&svc).await;
+    sets(&svc, "retention-hold", (b.ehr, object)).await;
+
+    let done = relocate(&svc, &open, &[object], false)
+        .await
+        .expect("it is moved");
+
+    let held: bool = sqlx::query_scalar(
+        "SELECT retention_hold_at IS NOT NULL FROM clinical.vo_head WHERE vo_id = $1",
+    )
+    .bind(copied(&done))
+    .fetch_one(&db.pool())
+    .await
+    .expect("the copy");
+    assert!(held, "the copy is held as well");
+    assert_eq!(done.not_on_copy, []);
+}
+
+#[tokio::test]
+async fn a_document_a_professional_holds_back_is_not_moved() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db, true).await;
+    delays(&svc).await;
+    let ([a, b], object, open) = misplaced(&svc).await;
+    sets(&svc, "access-delay", (b.ehr, object)).await;
+
+    let refused = relocate(&svc, &open, &[object], false).await;
+
+    assert!(
+        matches!(refused, Err(ServiceError::Conflict(_))),
+        "{refused:?}"
+    );
+    assert_eq!(documents_in(&db, a.ehr).await, 0, "no copy is made");
+    svc.release_person_access(b.ehr, VoId(object))
+        .await
+        .expect("it is explained");
+    relocate(&svc, &review(&svc).await, &[object], false)
+        .await
+        .expect("it goes once it is released");
+    assert_eq!(documents_in(&db, a.ehr).await, 1, "one copy");
+}
+
+/// How many documents `ehr` has.
+async fn documents_in(db: &testkit::TestDb, ehr: EhrId) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM clinical.vo_head WHERE ehr_id = $1 AND kind = 'COMPOSITION'",
+    )
+    .bind(ehr)
+    .fetch_one(&db.pool())
+    .await
+    .expect("they are counted")
+}
+
+#[tokio::test]
+async fn the_list_names_a_closed_merge_until_its_marks_are_dismissed() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db, true).await;
+    let ([_, b], object, open) = misplaced(&svc).await;
+    relocate(&svc, &open, &[object], false)
+        .await
+        .expect("it is moved");
+    let counted = async || {
+        let listed = svc.undone_merges().await.expect("the list reads");
+        listed.undone_merges[0].not_on_copies
+    };
+    assert_eq!(counted().await, 0);
+
+    for mark in ["restriction", "retention-hold"] {
+        sets(&svc, mark, (b.ehr, object)).await;
+    }
+    assert_eq!(counted().await, 1, "one document");
+    let id = open.merge.id;
+    let one = dismisses(&svc, id, (object, &["restriction"])).await;
+    assert!(
+        matches!(one, Err(ServiceError::Conflict(_))),
+        "the other one is not named: {one:?}"
+    );
+
+    let done = dismisses(&svc, id, (object, &["restriction", "retention-hold"]))
+        .await
+        .expect("both are dismissed");
+
+    let listed = marked(&done);
+    assert!(listed.marks.is_empty(), "{listed:?}");
+    assert_eq!(listed.dismissed[0].marks, ["restriction", "retention-hold"]);
+    assert_eq!(listed.dismissed[0].by, operator().subject);
+    assert_eq!(counted().await, 0);
+}

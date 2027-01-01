@@ -69,6 +69,31 @@ pub(crate) fn request_access(
     op: &str,
 ) -> Result<Option<Arc<RequestAccess>>, ServiceError> {
     let _stage = stage::enter(Stage::Access);
+    let purpose = ferroehr::system_log::access_context::current_purpose();
+    let reason = ferroehr::system_log::access_context::current_reason();
+    access_for(state, op, (purpose, reason))
+}
+
+/// The evaluator of the caller of the running request for `op`, as if they had stated no purpose
+/// and no reason: for a read beside the one they stated them for. No openEHR spec governs it:
+/// our own design (#8907).
+///
+/// # Errors
+/// As [`request_access`].
+pub(crate) fn access_without_reason(
+    state: &AppState,
+    op: &str,
+) -> Result<Option<Arc<RequestAccess>>, ServiceError> {
+    access_for(state, op, (None, None))
+}
+
+/// The evaluator of the caller of the running request for `op`, who states `purpose` and
+/// `reason`.
+fn access_for(
+    state: &AppState,
+    op: &str,
+    (purpose, reason): (Option<String>, Option<Reason>),
+) -> Result<Option<Arc<RequestAccess>>, ServiceError> {
     if op.starts_with("admin_") && op != crate::api::admin::outbox::READ {
         return Ok(None);
     }
@@ -79,8 +104,8 @@ pub(crate) fn request_access(
     let caller = caller_of(state, principal, &capabilities, Some(op));
     let asking = Asking {
         operation: operation_class(op),
-        purpose: ferroehr::system_log::access_context::current_purpose(),
-        reason: ferroehr::system_log::access_context::current_reason(),
+        purpose,
+        reason,
         opt_out_override: opt_out_override(principal, caller.kind),
         episodes: launched_episode(state, principal).map(|episode| Arc::from([episode])),
     };

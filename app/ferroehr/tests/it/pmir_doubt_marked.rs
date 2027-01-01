@@ -5,11 +5,14 @@
 //! are told of the move, and the operator sees what the copy does not have until it is set
 //! there or dismissed. No openEHR spec governs it: our own design.
 
+use std::sync::LazyLock;
+
 use ferroehr::db::acquire::acquire;
 use ferroehr::error::ServiceError;
 use ferroehr::ids::{EhrId, VoId};
 use ferroehr::policy_register::Register;
 use ferroehr::service::FerroEhrService;
+use ferroehr::service::demographic::identity_feed::in_doubt::ToDo;
 use ferroehr::service::demographic::identity_feed::in_doubt::sorting::SortedRecord;
 use ferroehr::service::demographic::identity_feed::not_on_copy::NotOnCopy;
 use ferroehr::storage::marked_after_move::Copied;
@@ -24,10 +27,19 @@ use crate::pmir_operator::operator;
 use crate::pmir_person::consumer;
 
 /// The three marks, by the words of the list.
-const MARKS: [&str; 3] = ["access-delay", "restriction", "retention-hold"];
+pub(crate) const MARKS: [&str; 3] = ["access-delay", "restriction", "retention-hold"];
+
+/// Those an operator sets on the copy.
+const BY_HAND: [&str; 2] = ["restriction", "retention-hold"];
+
+/// Until when a professional holds a document back in these cases.
+static UNTIL: LazyLock<String> = LazyLock::new(|| {
+    let day = jiff::SignedDuration::from_hours(24);
+    (jiff::Timestamp::now() + day).to_string()
+});
 
 /// Lets a professional hold a document back from the patient.
-async fn delays(svc: &FerroEhrService) {
+pub(crate) async fn delays(svc: &FerroEhrService) {
     svc.put_policy_register(
         Register::AccessDelay,
         0,
@@ -38,7 +50,11 @@ async fn delays(svc: &FerroEhrService) {
 }
 
 /// Sets `mark` on the document `object` of `ehr`; what whoever sets it is told.
-async fn sets(svc: &FerroEhrService, mark: &str, (ehr, object): (EhrId, Uuid)) -> Option<Copied> {
+pub(crate) async fn sets(
+    svc: &FerroEhrService,
+    mark: &str,
+    (ehr, object): (EhrId, Uuid),
+) -> Option<Copied> {
     let object = VoId(object);
     let set = match mark {
         "restriction" => {
@@ -47,7 +63,7 @@ async fn sets(svc: &FerroEhrService, mark: &str, (ehr, object): (EhrId, Uuid)) -
         }
         "retention-hold" => svc.set_retention_hold(object, true).await,
         _ => {
-            svc.delay_person_access(ehr, object, None, Some("to explain first"))
+            svc.delay_person_access(ehr, object, Some(&UNTIL), Some("to explain first"))
                 .await
         }
     };
@@ -61,14 +77,15 @@ async fn reads(svc: &FerroEhrService, ehr: EhrId) -> SortedRecord {
         .expect("the record reads")
 }
 
-/// Dismisses what was set on `object` of `ehr`.
+/// Dismisses `marks` for the copy of `object` of `ehr`.
 async fn dismisses(
     svc: &FerroEhrService,
     ehr: EhrId,
-    object: Uuid,
+    (object, marks): (Uuid, &[&str]),
 ) -> Result<SortedRecord, ServiceError> {
+    let marks: Vec<String> = marks.iter().map(|mark| (*mark).to_owned()).collect();
     let objects = [object];
-    let work = svc.dismiss_in_doubt(ehr, &objects, (DECIDER, "the copy needs none"));
+    let work = svc.dismiss_in_doubt(ehr, (&objects, &marks), (DECIDER, "the copy needs none"));
     Box::pin(with_committer(Some(operator()), work)).await
 }
 
@@ -112,18 +129,20 @@ async fn whoever_marks_a_moved_document_is_told_and_the_operator_sees_it_until_t
     }
     let record = reads(&svc, two.ehr).await;
     let listed = open(&record);
-    assert_eq!(listed.marks, MARKS);
+    assert_eq!(listed.marks, BY_HAND);
+    let until: jiff::Timestamp = UNTIL.parse().expect("an instant");
+    assert_eq!(listed.copy_held_until, Some(until), "held by itself");
     assert_eq!((listed.object_id, listed.ehr_id), (document, two.ehr));
     assert_eq!(
         (listed.copy_ehr_id, listed.copy_version_uid.as_str()),
         (own, version.as_str())
     );
 
-    for (at, mark) in MARKS.iter().enumerate() {
+    for (at, mark) in BY_HAND.iter().enumerate() {
         assert_eq!(sets(&svc, mark, (own, copy)).await, None, "{mark}: no move");
         let left = reads(&svc, two.ehr).await.not_on_copy;
         let left: Vec<String> = left.into_iter().flat_map(|one| one.marks).collect();
-        assert_eq!(left, MARKS[at + 1..], "{mark} is on the copy");
+        assert_eq!(left, BY_HAND[at + 1..], "{mark} is on the copy");
     }
 }
 
@@ -155,18 +174,23 @@ async fn an_operator_dismisses_it_with_a_reason_and_a_new_one_is_listed_again() 
     moves(&svc, two.ehr, &[document], Some(own))
         .await
         .expect("it goes");
-    let nothing = dismisses(&svc, two.ehr, document).await;
+    let nothing = dismisses(&svc, two.ehr, (document, &["restriction"])).await;
     assert!(
         matches!(nothing, Err(ServiceError::Conflict(_))),
         "{nothing:?}"
     );
     sets(&svc, "restriction", (two.ehr, document)).await;
 
-    let record = dismisses(&svc, two.ehr, document).await.expect("dismissed");
+    let record = dismisses(&svc, two.ehr, (document, &["restriction"]))
+        .await
+        .expect("dismissed");
 
     let listed = open(&record);
     assert!(listed.marks.is_empty(), "{listed:?}");
-    let dismissed = listed.dismissed.as_ref().expect("who and why");
+    let [dismissed] = listed.dismissed.as_slice() else {
+        panic!("who and why: {listed:?}")
+    };
+    assert_eq!(dismissed.marks, ["restriction"]);
     assert_eq!(dismissed.decided_by.as_deref(), Some(DECIDER));
     assert_eq!(dismissed.reason.as_deref(), Some("the copy needs none"));
 
@@ -274,6 +298,103 @@ async fn a_mark_that_waits_for_a_move_is_told_of_it() {
         let record = record.expect("it goes");
         let told = told.unwrap_or_else(|| panic!("{mark}: told of the move"));
         assert_eq!(told.version_uid, became(&record), "{mark}");
-        assert_eq!(open(&reads(&svc, two.ehr).await).marks, [mark]);
+        let record = reads(&svc, two.ehr).await;
+        let listed = open(&record);
+        if mark == "access-delay" {
+            assert!(listed.copy_held_until.is_some(), "{mark}: {listed:?}");
+        } else {
+            assert_eq!(listed.marks, [mark]);
+        }
     }
+}
+
+/// The patient reads a result nobody explained only once, so their copy is held with it.
+#[tokio::test]
+async fn a_hold_of_a_professional_is_on_the_copy_at_once_and_ends_with_it() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    delays(&svc).await;
+    let (two, document, own) = nobodys(&svc).await;
+    let record = moves(&svc, two.ehr, &[document], Some(own))
+        .await
+        .expect("it goes");
+    let copy = copy_in(&record);
+
+    sets(&svc, "access-delay", (two.ehr, document)).await;
+
+    let withheld = svc.is_object_withheld(VoId(copy)).await;
+    assert!(withheld.expect("the mark reads"), "held from its patient");
+    let held = svc.access_delay_register(own).await.expect("the register");
+    let [placed] = held.as_slice() else {
+        panic!("one hold: {}", held.len())
+    };
+    let until: jiff::Timestamp = UNTIL.parse().expect("an instant");
+    assert_eq!(
+        (placed.vo_id, placed.basis.as_str(), placed.withheld_until),
+        (VoId(copy), "professional", until)
+    );
+    assert_eq!(
+        placed.note.as_deref(),
+        Some("placed with the hold on the document this one was moved from"),
+        "and nothing of what was said about the other patient"
+    );
+    svc.release_person_access(own, VoId(copy))
+        .await
+        .expect("it is explained");
+    assert_eq!(reads(&svc, two.ehr).await.not_on_copy, []);
+}
+
+/// Somebody sets a mark between the reading of the list and the dismissal.
+#[tokio::test]
+async fn a_mark_nobody_read_is_not_dismissed() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let (two, document, own) = nobodys(&svc).await;
+    moves(&svc, two.ehr, &[document], Some(own))
+        .await
+        .expect("it goes");
+    sets(&svc, "retention-hold", (two.ehr, document)).await;
+    let read = open(&reads(&svc, two.ehr).await).marks.clone();
+    sets(&svc, "restriction", (two.ehr, document)).await;
+    let read: Vec<&str> = read.iter().map(String::as_str).collect();
+
+    let refused = dismisses(&svc, two.ehr, (document, &read)).await;
+
+    assert!(
+        matches!(refused, Err(ServiceError::Conflict(_))),
+        "{refused:?}"
+    );
+    let record = reads(&svc, two.ehr).await;
+    assert_eq!(open(&record).marks, BY_HAND, "both are still to set");
+}
+
+/// Nothing is in doubt about the record any more, and the list still leads to the mark.
+#[tokio::test]
+async fn the_list_names_a_record_somebody_emptied_while_a_mark_is_to_set() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let (two, document, own) = nobodys(&svc).await;
+    moves(&svc, two.ehr, &[document], Some(own))
+        .await
+        .expect("it goes");
+    let work = svc.record_in_doubt_is_empty(two.ehr, (DECIDER, "all are moved"));
+    Box::pin(with_committer(Some(operator()), work))
+        .await
+        .expect("it is empty");
+    let listed = async || {
+        let feed = svc.pmir_refused().await.expect("the list reads");
+        let of = feed.records_in_doubt.into_iter();
+        of.filter(|one| one.ehr_id == two.ehr)
+            .map(|one| (one.to_do, one.not_on_copies))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(listed().await, []);
+
+    sets(&svc, "restriction", (two.ehr, document)).await;
+
+    assert_eq!(listed().await, [(ToDo::MarksNotOnCopies, 1)]);
+    dismisses(&svc, two.ehr, (document, &["restriction"]))
+        .await
+        .expect("dismissed");
+    assert_eq!(listed().await, []);
 }

@@ -50,8 +50,9 @@ pub enum UndoneCmd {
         /// The undone merge's id.
         merge_id: Uuid,
         /// The file with the decision, a JSON object of `decision` (`leave`,
-        /// `move` or `dismiss`), `objects`, `reason` and, for a move, `to` (the EHR, where the
-        /// other patient has more than one) and `even_if_from_a_system`; `-`
+        /// `move` or `dismiss`), `objects`, `reason`, for a move `to` (the EHR, where the
+        /// other patient has more than one) and `even_if_from_a_system`, and for
+        /// `dismiss` the `marks` of each document as they are listed; `-`
         /// reads standard input. The reason names no identifier.
         #[arg(long, value_name = "FILE", default_value = "-")]
         input: PathBuf,
@@ -80,7 +81,11 @@ enum MergeDecision {
         even_if_from_a_system: bool,
     },
     /// The copies need nothing of what was set on the documents after their move.
-    Dismiss { objects: Vec<Uuid>, reason: String },
+    Dismiss {
+        objects: Vec<Uuid>,
+        marks: Vec<String>,
+        reason: String,
+    },
 }
 
 impl MergeDecision {
@@ -108,9 +113,11 @@ impl MergeDecision {
                 };
                 Box::pin(service.undone_merge_move(id, order)).await
             }
-            Self::Dismiss { objects, reason } => {
-                Box::pin(service.undone_merge_dismiss(id, objects, reason)).await
-            }
+            Self::Dismiss {
+                objects,
+                marks,
+                reason,
+            } => Box::pin(service.undone_merge_dismiss(id, (objects, marks), reason)).await,
         }
     }
 }
@@ -176,7 +183,7 @@ pub(super) async fn run(
 
 /// What a decision is, for a refusal of one that does not read.
 const DECISION: &str = "a decision: a JSON object of decision (leave, move or dismiss), objects \
-                        and reason, and for a move to and even_if_from_a_system";
+                        and reason, for a move to and even_if_from_a_system, and for dismiss marks";
 
 /// What a step of the review is recorded as.
 fn act(operation: &'static str, action: EventActionCode, merge_id: Option<&Uuid>) -> Act {
@@ -208,7 +215,7 @@ mod tests {
             r#"{"decision":"leave","objects":["OBJECT"],"reason":"theirs"}"#,
             r#"{"decision":"move","objects":["OBJECT"],"reason":"the other's"}"#,
             r#"{"decision":"move","objects":["OBJECT"],"reason":"r","to":"OBJECT","even_if_from_a_system":true}"#,
-            r#"{"decision":"dismiss","objects":["OBJECT"],"reason":"why"}"#,
+            r#"{"decision":"dismiss","objects":["OBJECT"],"marks":["restriction"],"reason":"why"}"#,
         ] {
             assert!(read(taken).is_ok(), "{taken}");
         }
@@ -223,7 +230,8 @@ mod tests {
             r#"{"decision":"leave","reason":"why","to":"OBJECT"}"#,
             r#"{"decision":"delete","objects":["OBJECT"],"reason":"why"}"#,
             r#"{"decision":"move","reason":"why"}"#,
-            r#"{"decision":"dismiss","reason":"why"}"#,
+            r#"{"decision":"dismiss","marks":["restriction"],"reason":"why"}"#,
+            r#"{"decision":"dismiss","objects":["OBJECT"],"reason":"why"}"#,
             r#"{"decision":"move","objects":["composition"],"reason":"why"}"#,
             r#"{"decision":"move","objects":"OBJECT","reason":"why"}"#,
             r#"{"decision":"move","objects":["OBJECT"],"reason":"r","to":"Jane"}"#,

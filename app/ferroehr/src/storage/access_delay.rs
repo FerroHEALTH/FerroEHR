@@ -143,6 +143,44 @@ pub async fn hold(
     Ok(id)
 }
 
+/// Holds the document `copy` names, a copy of `from` in another record, from its patient for as
+/// long as a professional holds `from` back, and answers until when; `None` when `from` is not
+/// held, or the copy is held that long already.
+///
+/// The register says why, and nothing of what was said about `from`: that record is another
+/// patient's. No openEHR spec governs it: our own design (#8907).
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn hold_alike(
+    tx: &mut PgConnection,
+    from: VoId,
+    (ehr_id, copy): (EhrId, VoId),
+) -> Result<Option<jiff_sqlx::Timestamp>, StorageError> {
+    let until = sqlx::query_scalar(
+        "INSERT INTO access_delay (ehr_id, vo_id, basis, withheld_until, note) \
+         SELECT $2, $3, 'professional', d.withheld_until, \
+                'placed with the hold on the document this one was moved from' \
+           FROM access_delay d \
+          WHERE d.vo_id = $1 AND d.basis = 'professional' AND d.released_at IS NULL \
+            AND d.withheld_until > now() \
+            AND NOT EXISTS (SELECT FROM access_delay o \
+                  WHERE o.vo_id = $3 AND o.basis = 'professional' AND o.released_at IS NULL \
+                    AND o.withheld_until >= d.withheld_until) \
+          ORDER BY d.withheld_until DESC LIMIT 1 \
+         RETURNING withheld_until",
+    )
+    .bind(from)
+    .bind(ehr_id)
+    .bind(copy)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if until.is_some() {
+        refresh_marks(tx, &[copy]).await?;
+    }
+    Ok(until)
+}
+
 /// Writes `row`, a hold a professional placed, into the register under its own id, or its
 /// release when the register holds it, and refreshes the mark: how a restored store gets
 /// back a hold it lost (#8361).

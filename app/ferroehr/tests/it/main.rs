@@ -276,6 +276,7 @@ mod pmir_shared;
 mod pmir_signed_in;
 mod pmir_subscription;
 mod pmir_undone;
+mod pmir_undone_marked;
 mod pmir_undone_twice;
 mod pmir_waiting;
 mod pmir_waits_told;

@@ -92,8 +92,8 @@ guarded_handler! {
                  ("ferroehr-notices" = String,
                   description = "OUR EXTENSION: `document-moved`: the document was \
                                  moved to another record before, and its copy there \
-                                 has no such restriction. For a caller who may read that \
-                                 record `document-moved=<version_uid>` names the \
+                                 has no such restriction. For a caller who may read it, \
+                                 `document-moved=<version_uid>` names the \
                                  version it became. Absent for a document that was \
                                  not moved.")
              )),
@@ -358,8 +358,8 @@ guarded_handler! {
                  ("ferroehr-notices" = String,
                   description = "OUR EXTENSION: `document-moved`: the document was \
                                  moved to another record before, and its copy there \
-                                 has no such hold. For a caller who may read that \
-                                 record `document-moved=<version_uid>` names the \
+                                 has no such hold. For a caller who may read it, \
+                                 `document-moved=<version_uid>` names the \
                                  version it became. Absent for a document that was \
                                  not moved.")
              )),

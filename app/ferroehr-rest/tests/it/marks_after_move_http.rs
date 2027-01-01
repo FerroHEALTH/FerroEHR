@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! What the `204` of a restriction or a hold says of a document that was moved to another
-//! record before (#8907): that it was moved, and the copy only to a caller who may read the
-//! record it is in. No openEHR spec governs it: our own design.
+//! record before (#8907): that it was moved, and the copy only to a caller who may read
+//! it there. No openEHR spec governs it: our own design.
 
-use ferroehr::ids::EhrId;
+use ferroehr::ids::{EhrId, VoId};
 use ferroehr::policy_register::Register;
 use http::{Request, StatusCode, header};
 use serde_json::{Value, json};
@@ -64,6 +64,11 @@ impl Moved {
     /// What the administrator is told by each of the three acts on the document, each of
     /// which names nothing of the other record but what `expected` does.
     async fn assert_told(&self, expected: Option<&str>) {
+        self.assert_told_stating(&[], expected).await;
+    }
+
+    /// [`Self::assert_told`] of an administrator who states `headers` with each act.
+    async fn assert_told_stating(&self, headers: &[(&str, &str)], expected: Option<&str>) {
         let (ehr_id, vo_id) = (&self.d.ehr, &self.d.vo);
         for (path, body) in [
             (
@@ -77,9 +82,13 @@ impl Moved {
             ),
         ] {
             let uri = format!("{EXT}/admin/{path}");
-            let request = Request::post(&uri)
+            let mut request = Request::post(&uri)
                 .header(header::AUTHORIZATION, basic("root"))
-                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::CONTENT_TYPE, "application/json");
+            for (name, value) in headers {
+                request = request.header(*name, *value);
+            }
+            let request = request
                 .body(axum::body::Body::from(body.to_string()))
                 .expect("a request");
             let (status, headers, body) = common::send(&self.d.app, request).await;
@@ -93,12 +102,20 @@ impl Moved {
 
     /// Whether the administrator reads the record the copy is in.
     async fn is_open(&self) -> bool {
-        let request = Request::get(format!("{BASE}/ehr/{}", self.other))
+        self.reads("", &[]).await == StatusCode::OK
+    }
+
+    /// What a read of `path` in the record the copy is in answers an administrator who states
+    /// `headers`.
+    async fn reads(&self, path: &str, headers: &[(&str, &str)]) -> StatusCode {
+        let mut request = Request::get(format!("{BASE}/ehr/{}{path}", self.other))
             .header(header::AUTHORIZATION, basic("root"))
-            .header(header::ACCEPT, "application/json")
-            .body(axum::body::Body::empty())
-            .expect("a request");
-        common::send(&self.d.app, request).await.0 == StatusCode::OK
+            .header(header::ACCEPT, "application/json");
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
+        let request = request.body(axum::body::Body::empty()).expect("a request");
+        common::send(&self.d.app, request).await.0
     }
 
     fn other(&self) -> EhrId {
@@ -154,6 +171,66 @@ async fn a_restriction_of_the_other_record_leaves_the_move_alone_too() {
         .expect("restricted");
 
     moved.assert_told(Some("document-moved")).await;
+}
+
+/// The record is open to them and the document is not: the patient hides it, or it has a
+/// restriction of its own. They are told what one who is refused the record is.
+#[tokio::test]
+async fn who_is_refused_the_copy_alone_is_told_of_the_move_alone() {
+    for hidden in [true, false] {
+        let moved = Moved::new().await;
+        moved.moves().await;
+        let copy = moved.copy.split("::").next().expect("an id");
+        let path = format!("/composition/{copy}");
+        assert_eq!(moved.reads(&path, &[]).await, StatusCode::OK, "{hidden}");
+        if hidden {
+            let directive = common::access_directive("restriction", &[copy]);
+            let refusing = common::directive_settings(&[directive]);
+            common::commit_access_settings(&moved.d.svc, moved.other(), refusing).await;
+        } else {
+            let object = VoId(copy.parse().expect("an id"));
+            moved
+                .d
+                .svc
+                .restrict_processing(moved.other(), Some(object), "gdpr-18-1-a", None)
+                .await
+                .expect("restricted");
+        }
+        assert!(moved.is_open().await, "{hidden}: the record itself is open");
+        assert_ne!(moved.reads(&path, &[]).await, StatusCode::OK, "{hidden}");
+
+        moved.assert_told(Some("document-moved")).await;
+    }
+}
+
+/// The emergency is that of the record they name. A read of the other one would be recorded
+/// there with its reason, and this answer is not.
+#[tokio::test]
+async fn an_emergency_stated_with_the_mark_does_not_name_the_copy() {
+    let moved = Moved::new().await;
+    moved.moves().await;
+    common::commit_justified_policy(
+        &moved.d.svc,
+        &[common::justification(&["ETREAT"], true, &["professional"])],
+        &json!({}),
+    )
+    .await;
+    let refusing = common::directive_settings(&[common::access_directive("restriction", &[])]);
+    common::commit_access_settings(&moved.d.svc, moved.other(), refusing).await;
+    let stated = [
+        (common::PURPOSE_HEADER, "ETREAT"),
+        (common::REASON_HEADER, "Unresponsive%20on%20arrival"),
+    ];
+    assert!(!moved.is_open().await, "the patient keeps them out");
+    assert_eq!(
+        moved.reads("", &stated).await,
+        StatusCode::OK,
+        "an emergency opens it"
+    );
+
+    moved
+        .assert_told_stating(&stated, Some("document-moved"))
+        .await;
 }
 
 /// A new record through the token `credential`: its id and the version of its `EHR_STATUS`.

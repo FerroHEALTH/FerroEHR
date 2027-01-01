@@ -38,12 +38,10 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 
 use crate::common;
-use crate::common::{BASE, EXT, FHIR, REASON_HEADER};
+use crate::common::{BASE, EXT, FHIR, PURPOSE_HEADER, REASON_HEADER};
 
 /// The subject every EHR in this suite resolves to.
 const SUBJECT: &str = "patient-6587";
-/// The header the default configuration reads the declared purpose from.
-const PURPOSE: &str = "x-purpose-of-use";
 /// The clinician's reason for a second opinion, percent-encoded, and as
 /// recorded.
 const SECOND_OPINION: (&str, &str) = (
@@ -196,7 +194,7 @@ impl Deployment {
             .header(header::ACCEPT, "application/json")
             .header("Prefer", "return=representation");
         if let Some(purpose) = purpose {
-            req = req.header(PURPOSE, purpose);
+            req = req.header(PURPOSE_HEADER, purpose);
         }
         if let Some(reason) = reason {
             req = req.header(REASON_HEADER, reason);
@@ -512,7 +510,7 @@ async fn who_a_justification_admits_is_told_that_the_record_is_in_doubt() {
             .header(header::ACCEPT, "application/json");
         if let Some(purpose) = stated {
             request = request
-                .header(PURPOSE, purpose)
+                .header(PURPOSE_HEADER, purpose)
                 .header(REASON_HEADER, "second%20opinion");
         }
         let request = request.body(Body::empty()).expect("a request");

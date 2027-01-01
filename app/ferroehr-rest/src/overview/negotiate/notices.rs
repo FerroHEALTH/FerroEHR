@@ -143,7 +143,7 @@ pub(crate) fn set_record_notices(resp: &mut Response, notices: RecordNotices) {
 
 /// Set the [`H_NOTICES`] header of an act on a document that was moved to another record,
 /// which does not reach its copy: `document-moved`, with the `version_uid` it became for a
-/// caller who may read the record that is in. Our own design (#8907).
+/// caller who may read it there. Our own design (#8907).
 pub(crate) fn set_document_moved(resp: &mut Response, version_uid: Option<&str>) {
     let told = match version_uid {
         Some(version_uid) => format!("document-moved={version_uid}"),

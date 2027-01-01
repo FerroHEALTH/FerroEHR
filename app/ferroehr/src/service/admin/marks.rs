@@ -25,7 +25,7 @@ use crate::error::refusal::Missing;
 use crate::extensions::outbox::lifted::{self, Mark};
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
-use crate::storage::marked_after_move::{Copied, DocumentMark, marked};
+use crate::storage::marked_after_move::{Copied, DocumentMark, lock_records, marked};
 use crate::storage::marks;
 use crate::system_log::event::{
     AccessDomain, AuditEvent, EventActionCode, EventOutcome, ObjectClass,
@@ -506,6 +506,9 @@ impl FerroEhrService {
     ) -> Result<Option<Copied>, ServiceError> {
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await.map_err(ServiceError::Database)?;
+        if held {
+            lock_records(&mut tx, vo_id).await?;
+        }
         let Some(owner) = marks::set_retention_hold(&mut tx, vo_id, held)
             .await
             .map_err(ServiceError::Storage)?

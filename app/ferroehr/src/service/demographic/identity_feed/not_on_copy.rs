@@ -17,59 +17,42 @@ use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::storage::error::StorageError;
-use crate::storage::marked_after_move::{Uncovered, dismiss, uncovered};
+use crate::storage::marked_after_move::{Dismissed, Uncovered, dismiss, uncovered};
 use crate::system_log::event::EventActionCode;
 
-/// A moved document with marks somebody set after its move, which its copy does not have.
+/// A moved document with marks somebody set after its move.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct NotOnCopy {
     /// The document that was moved.
     pub object_id: Uuid,
     /// The record it was moved from.
     pub ehr_id: EhrId,
-    /// What to set on the copy: `restriction`, `retention-hold` or `access-delay`; empty once
-    /// they are dismissed.
+    /// What is still to set on the copy: `restriction` or `retention-hold`; empty once they are
+    /// dismissed.
     pub marks: Vec<String>,
+    /// Until when the patient does not read the copy themself: a professional held the document
+    /// back after its move, and the copy got the same hold with it. Nothing is to do.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub copy_held_until: Option<jiff::Timestamp>,
     /// The record the copy is in.
     pub copy_ehr_id: EhrId,
     /// The version the document became there.
     pub copy_version_uid: String,
-    /// Who dismissed the earlier ones; absent until somebody does.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub dismissed: Option<Dismissed>,
-}
-
-/// Who said that a copy needs no such mark.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Dismissed {
-    /// The operator.
-    pub by: String,
-    /// Who decided it, by name and role, for a record two patients could be of.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub decided_by: Option<String>,
-    /// Why; absent once an erasure took it out.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reason: Option<String>,
-    /// When.
-    pub at: jiff::Timestamp,
+    /// What somebody said the copy does not need, oldest first; absent for nothing.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub dismissed: Vec<Dismissed>,
 }
 
 impl From<Uncovered> for NotOnCopy {
     fn from(one: Uncovered) -> Self {
-        let (decided_by, reason) = (one.dismissed_said_by, one.dismissed_reason);
-        let dismissed = one.dismissed_by.zip(one.dismissed_at);
         Self {
             object_id: one.object,
             ehr_id: one.ehr_id,
             marks: one.marks,
             copy_ehr_id: one.copy_ehr_id,
             copy_version_uid: one.copy_version,
-            dismissed: dismissed.map(|(by, at)| Dismissed {
-                by,
-                decided_by,
-                reason,
-                at: at.to_jiff(),
-            }),
+            copy_held_until: one.copy_held_until.map(jiff_sqlx::Timestamp::to_jiff),
+            dismissed: one.dismissed.0,
         }
     }
 }
@@ -85,33 +68,38 @@ impl FerroEhrService {
         Ok(found.into_iter().map(NotOnCopy::from).collect())
     }
 
-    /// Dismisses what the copies of `objects`, moved for `merge`, do not have, all or none:
+    /// Dismisses `marks` for the copies of `objects`, moved for `merge`, all or none:
     /// `by` is the operator, who decided it, and why. Each is recorded under `register`.
     ///
     /// # Errors
-    /// [`ServiceError::BadRequest`] for no document, [`ServiceError::Conflict`] for one that
-    /// has nothing to dismiss, and [`ServiceError`] when the store does not answer.
+    /// [`ServiceError::BadRequest`] for no document or no mark, [`ServiceError::Conflict`] for
+    /// one that has other marks to set than these, and [`ServiceError`] when the store does not answer.
     pub(super) async fn dismiss_on_copies(
         &self,
         merge: Uuid,
-        objects: &[Uuid],
+        (objects, marks): (&[Uuid], &[String]),
         by: (&str, Option<&str>, &str),
         register: &str,
     ) -> Result<(), ServiceError> {
-        if objects.is_empty() {
+        if objects.is_empty() || marks.is_empty() {
             return Err(ServiceError::precondition(
-                "name the documents whose copies need no such mark in `objects`".to_owned(),
+                "name the documents in `objects` and, in `marks`, what their copies do not need, as \
+                 it is listed"
+                    .to_owned(),
             ));
         }
+        let marks: BTreeSet<String> = marks.iter().cloned().collect();
+        let marks: Vec<String> = marks.into_iter().collect();
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await.map_err(StorageError::from)?;
         let mut records = Vec::with_capacity(objects.len());
         for object in objects.iter().copied().collect::<BTreeSet<Uuid>>() {
-            let ehr_id = dismiss(&mut tx, (merge, object), by)
+            let ehr_id = dismiss(&mut tx, (merge, object), &marks, by)
                 .await?
                 .ok_or_else(|| {
                     ServiceError::conflict(format!(
-                        "nothing was set on {object} after its move that its copy does not have"
+                        "{object} has other marks its copy does not have than {}: read it again",
+                        marks.join(", ")
                     ))
                 })?;
             records.push(self.mark_record(
@@ -123,4 +111,10 @@ impl FerroEhrService {
         }
         self.commit_act_recorded(tx, records).await
     }
+}
+
+/// How many of `listed` have a mark that is still to set on their copy.
+pub(super) fn still_to_set(listed: &[NotOnCopy]) -> i64 {
+    let open = listed.iter().filter(|one| !one.marks.is_empty()).count();
+    i64::try_from(open).unwrap_or(i64::MAX)
 }

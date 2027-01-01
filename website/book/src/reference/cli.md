@@ -1773,7 +1773,7 @@ Options:
           The TOML configuration file; unset, the product's `_CONFIG` variable names it
 
       --input <FILE>
-          The file with the decision, a JSON object of `decision` (`leave`, `move` or `dismiss`), `objects`, `reason` and, for a move, `to` (the EHR, where the other patient has more than one) and `even_if_from_a_system`; `-` reads standard input. The reason names no identifier
+          The file with the decision, a JSON object of `decision` (`leave`, `move` or `dismiss`), `objects`, `reason`, for a move `to` (the EHR, where the other patient has more than one) and `even_if_from_a_system`, and for `dismiss` the `marks` of each document as they are listed; `-` reads standard input. The reason names no identifier
           
           [default: -]
 
@@ -1831,7 +1831,7 @@ Options:
           The TOML configuration file; unset, the product's `_CONFIG` variable names it
 
       --input <FILE>
-          The file with the decision, a JSON object of `decision` (`move`, `back`, `dismiss`, `empty`, `answer`, `nobody` or `withdraw`), `decided_by` (the name and role of who said whose the documents are) and `reason`; for a move `versions`, the `version_uid` of each document as it was read, and `to` (the EHR of the patient they are about); for a way back and for `dismiss` `objects`, each `object_id` as `record-in-doubt` lists it; for a move also `even_if_from_a_system` and `even_if_signed`; and for an answer `patient`, one of `patients`. `-` reads standard input. The reason names no identifier
+          The file with the decision, a JSON object of `decision` (`move`, `back`, `dismiss`, `empty`, `answer`, `nobody` or `withdraw`), `decided_by` (the name and role of who said whose the documents are) and `reason`; for a move `versions`, the `version_uid` of each document as it was read, and `to` (the EHR of the patient they are about); for a way back and for `dismiss` `objects`, each `object_id` as `record-in-doubt` lists it, and for `dismiss` the `marks` of each as listed; for a move also `even_if_from_a_system` and `even_if_signed`; and for an answer `patient`, one of `patients`. `-` reads standard input. The reason names no identifier
           
           [default: -]
 

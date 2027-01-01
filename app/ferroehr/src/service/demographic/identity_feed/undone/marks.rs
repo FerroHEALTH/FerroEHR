@@ -23,22 +23,22 @@ use crate::system_log::event::EventActionCode;
 
 impl FerroEhrService {
     /// Says for `reason` that the copies of `objects`, moved for the undone merge `id`, need
-    /// nothing of what somebody set on them after the move (#8907).
+    /// none of `marks`, which somebody set on them after the move (#8907).
     ///
     /// # Errors
     /// [`ServiceError::BadRequest`] for no document, an empty or overlong reason or outside a
     /// request naming its operator, [`ServiceError::NotFound`] for no such merge, and
-    /// [`ServiceError::Conflict`] for a document with nothing to dismiss.
+    /// [`ServiceError::Conflict`] for a document with other marks to set than these.
     pub async fn undone_merge_dismiss(
         &self,
         id: Uuid,
-        objects: &[Uuid],
+        dropped: (&[Uuid], &[String]),
         reason: &str,
     ) -> Result<Review, ServiceError> {
         let operator = operator()?;
         let reason = reasoned(reason)?;
         self.review_of(id).await?;
-        self.dismiss_on_copies(id, objects, (&operator, None, reason), REGISTER)
+        self.dismiss_on_copies(id, dropped, (&operator, None, reason), REGISTER)
             .await?;
         self.undone_merge(id).await
     }
