@@ -834,15 +834,18 @@ records that move (`ehr_ids`), what an approval opens and closes, for whom, care
 and whoever reaches the records. `ferroehr pmir approve <id> --operator <name>` prints the same for
 one of them. `ferroehr pmir approve <id> --yes <digest> --operator <name>` approves what was
 printed with that digest. When something came or went since, nothing is approved and the new state
-is printed. A record made later for a pseudonym that moves is under it as well.
+is printed. A record made later for a pseudonym that moves is under it as well. A care team whose
+care has ended counts for as long as the `relationship_grace` of the access policy lets it read.
 
 A running instance then asks the Registry once more, compares the digest again as it works the
 merge in, and works in what the Registry states by then. When the digest differs by then, nothing
 moves: the approval is refused as `approval-outdated`, and the merge or the pseudonym waits on.
 Look at it again and approve it with its new digest, which closes the refused approval. The
-approval keeps who gave it and when. When the Registry undoes a merge that
-waits, it leaves the list. When it undoes an approved one, each record goes back to its patient
-without an administrator.
+approval keeps who gave it and when. A representative or a care relationship written in the very
+moment the merge is made is not compared: it counts as one written just after it.
+
+When the Registry undoes a merge that waits, it leaves the list. When it undoes an approved one,
+each record goes back to its patient without an administrator.
 
 When the patient somebody waits for is merged into a third one meanwhile, the numbers of the one
 who waits stay where they were, and `approve` refuses and names the third one. Have the Registry

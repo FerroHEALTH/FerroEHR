@@ -284,6 +284,13 @@ impl FerroEhrService {
                     "the policy grants could not be read: {error}"
                 )));
             }
+            // An approval is compared with who reaches the records under the policy in force.
+            if message.approves.is_some()
+                && let Err(error) = self.confirm_policy(false, true).await
+            {
+                self.release(&message.message_id).await?;
+                return Err(error);
+            }
             let sender = &message.sender;
             let capabilities = Arc::new(self.grants.capabilities(
                 Actor::Client {
