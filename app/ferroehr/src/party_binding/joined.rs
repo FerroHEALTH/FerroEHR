@@ -25,10 +25,11 @@ use crate::storage::error::StorageError;
 use crate::storage::version_repo::gate::Prior;
 use crate::versioning::SigningCtx;
 
-/// The `WITH` entries `moved` and `holds`, after an entry `declared (holder_id, namespace,
-/// subject_id)`: each merge that stands, by its `id`, with the `PERSON` `holder_id` that
-/// holds a record by it. One that took over the merged patient's only `PERSON` moved no
-/// record subject: whoever has that `PERSON`, or what a later merge took from it, holds it.
+/// The `WITH` entries `moved`, `taken` and `holds`, after an entry `declared (holder_id,
+/// namespace, subject_id)`: each merge that stands, by its `id`, with the `PERSON`
+/// `holder_id` that holds a record by it. One into a patient without a `PERSON` moved no record subject and
+/// names no survivor's: the survivor takes over the merged patient's, which is in `taken`,
+/// and that `PERSON`, or the one a later merge moved its records to, holds them.
 macro_rules! joined_holds {
     () => {
         "moved AS ( \
@@ -38,13 +39,15 @@ macro_rules! joined_holds {
              JOIN declared d ON d.namespace = e.subject ->> 0 \
               AND lower(d.subject_id) = lower(e.subject ->> 1) \
             WHERE m.reverted_by IS NULL AND d.holder_id IS DISTINCT FROM m.merged_person), \
+         taken AS ( \
+           SELECT id, merged_person AS person_id FROM pmir_merge \
+            WHERE reverted_by IS NULL AND subjects = '[]'::jsonb \
+              AND merged_person = COALESCE(survivor_person, merged_person)), \
          holds AS ( \
            SELECT id, holder_id FROM moved \
-           UNION SELECT t.id, t.survivor_person FROM pmir_merge t \
-                  WHERE t.reverted_by IS NULL AND t.merged_person = t.survivor_person \
+           UNION SELECT t.id, t.person_id FROM taken t JOIN declared d ON d.holder_id = t.person_id \
            UNION SELECT t.id, v.holder_id FROM moved v \
-                   JOIN pmir_merge t ON t.survivor_person = v.merged_person \
-                  WHERE t.reverted_by IS NULL AND t.merged_person = t.survivor_person)"
+                   JOIN taken t ON t.person_id = v.merged_person)"
     };
 }
 pub(crate) use joined_holds;

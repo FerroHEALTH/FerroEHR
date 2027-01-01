@@ -129,7 +129,7 @@ const STANDING: &str = concat!(
             (SELECT COALESCE(jsonb_agg(jsonb_build_array(d.namespace, d.subject_id) \
                                        ORDER BY d.namespace, d.subject_id), '[]') \
                FROM declared d WHERE d.holder_id = h.holder_id \
-                AND (m.merged_person = m.survivor_person OR EXISTS ( \
+                AND (m.id IN (SELECT id FROM taken) OR EXISTS ( \
                      SELECT FROM jsonb_array_elements(m.subjects) AS e (subject) \
                       WHERE d.namespace = e.subject ->> 0 \
                         AND lower(d.subject_id) = lower(e.subject ->> 1)))) AS subjects \
