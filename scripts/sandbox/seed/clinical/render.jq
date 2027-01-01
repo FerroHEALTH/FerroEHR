@@ -74,6 +74,10 @@ def exclusion($id; $name): . as $statement
       ([node("ELEMENT"; "at0002"; $name) + {name: ($name | coded("local"; $id)), value: ($statement | text)}]
         | tree("at0001"; "Tree"))};
 
+# The patient summary takes one problem at most, so it points to the list that holds them all.
+def absence: [text | element("at0002"; "Absence statement")] | tree("at0001"; "Tree") as $data
+  | entry("EVALUATION"; "openEHR-EHR-EVALUATION.absence.v2"; "Absence of information") + {data: $data};
+
 def allergy: [
     (.substance | text | element("at0002"; "Substance")),
     (.status | local({Suspected: "at0127", Likely: "at0064", Confirmed: "at0065"}) | element("at0063"; "Verification status")),
@@ -151,7 +155,7 @@ def patient_summary: . as $p | .kept as $k | at($k.day; $k.time) as $when | [
       else "No known medications" | exclusion("at0005"; "Global exclusion of medication use") end)] | section("Medication Summary")),
     ([(if $p.allergy then $p.allergy | allergy
       else "No known allergies" | exclusion("at0007"; "Global exclusion of adverse reactions") end)] | section("Allergies & Intolerances")),
-    ([$p.problems[0] | problem] | section("Problem List")),
+    (["Kept in the problem list of this record" | absence] | section("Problem List")),
     (if $p.result then [[($p.result.test | text | element("at0005"; "Test name")),
         ($p.result.value | quantity($p.result.units) | within($p.result.low; $p.result.high) | analyte($p.result.test))]
       | report(at($p.result.day; "09:00"))] | section("Diagnostic Results") else empty end)

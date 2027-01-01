@@ -583,8 +583,8 @@ One run loads, in about 590 requests:
 | ADL 2 archetypes | 234: 231 from the vendored 2013 CKM corpus plus 3 of our own |
 | ADL 2 templates | 5 (4 of our own plus one carried by the corpus); two of ours are SOURCE templates the CDR flattens against that archetype library |
 | EHRs | 25, each with a distinct subject |
-| Compositions | 183 (167 ADL 1.4, 16 from CDR-generated ADL 2 examples) |
-| Further versions | 6 COMPOSITION, 2 EHR_STATUS |
+| Compositions | 241 (203 of the records of patients 1 to 24, the rest generated examples, three deaths and three in the Simplified Flat format), and two attested letters |
+| Further versions | 7 COMPOSITION, 3 EHR_STATUS |
 | Demographic parties | 6 persons, 3 roles, 2 party relationships |
 | Directories | one FOLDER tree per EHR, its items real composition references |
 | Stored AQL queries | 5, under the `eu.ferroehr.sandbox` namespace |
