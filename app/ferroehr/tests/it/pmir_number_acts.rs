@@ -33,14 +33,11 @@ async fn created(svc: &FerroEhrService, number: &str) -> Result<EhrId, ServiceEr
         .map(|(ehr, _)| ehr)
 }
 
-/// The paths and the messages `POST /ehr` is refused with for `number`.
-async fn refusal(svc: &FerroEhrService, number: &str) -> Vec<(String, String)> {
+/// The text `POST /ehr` is refused with for `number`, as unprocessable content.
+async fn refusal(svc: &FerroEhrService, number: &str) -> String {
     match created(svc, number).await {
-        Err(ServiceError::ValidationFailed(findings)) => findings
-            .into_iter()
-            .map(|finding| (finding.path, finding.message))
-            .collect(),
-        other => panic!("{number}: a validation refusal, not {other:?}"),
+        Err(refusal @ ServiceError::Unprocessable { .. }) => format!("{refusal:?}"),
+        other => panic!("{number}: unprocessable content, not {other:?}"),
     }
 }
 
@@ -52,19 +49,13 @@ async fn a_record_under_a_number_is_refused_the_same_whoever_has_it() {
     let db = testkit::db().await.expect("testkit database");
     let svc = consumer(&db).await;
     let of_nobody = refusal(&svc, "NAT-N").await;
-    let paths: Vec<&str> = of_nobody.iter().map(|(path, _)| path.as_str()).collect();
-    assert_eq!(paths.len(), 2, "{of_nobody:?}");
-    assert!(
-        paths[0].ends_with("subject/external_ref/namespace"),
-        "{paths:?}"
-    );
-    assert!(
-        paths[1].ends_with("subject/external_ref/id/value"),
-        "{paths:?}"
-    );
-    for (_, message) in &of_nobody {
-        assert!(!message.contains("NAT-N"), "{message}");
+    for named in ["namespace: is not one of", "id/value: must be a UUID"] {
+        assert!(
+            of_nobody.contains(&format!("subject/external_ref/{named}")),
+            "{of_nobody}"
+        );
     }
+    assert!(!of_nobody.contains("NAT-"), "no number: {of_nobody}");
 
     let two = Shared::new(&svc).await;
     receive(&svc, "first", &two.first(&["NAT-A", "NAT-N"])).await;
