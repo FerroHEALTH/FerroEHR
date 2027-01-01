@@ -171,16 +171,15 @@ const STRANGER: &str = "3d00dd00-0000-4000-8000-000000000099";
 /// FerroEHR records a bound one.
 fn referring(id: &str) -> String {
     let text = fixture("access-log-entry.json").expect("a fixture");
-    let mut entry: serde_json::Value = serde_json::from_str(&text).expect("JSON");
-    let party = entry
-        .pointer_mut("/accessor/party")
-        .expect("the accessor's party");
-    *party = serde_json::from_str(&format!(
-        r#"{{"_type":"PARTY_IDENTIFIED","external_ref":{{"_type":"PARTY_REF","namespace":"demographic",
+    let named = r#"{ "_type": "PARTY_IDENTIFIED", "name": "Dr Pat Example" }"#;
+    assert_eq!(text.matches(named).count(), 1, "the fixture's one accessor");
+    text.replace(
+        named,
+        &format!(
+            r#"{{"_type":"PARTY_IDENTIFIED","external_ref":{{"_type":"PARTY_REF","namespace":"demographic",
             "type":"PERSON","id":{{"_type":"HIER_OBJECT_ID","value":"{id}"}}}}}}"#
-    ))
-    .expect("a party");
-    entry.to_string()
+        ),
+    )
 }
 
 /// Answers the read of the names, asked for at most once, with `response`.

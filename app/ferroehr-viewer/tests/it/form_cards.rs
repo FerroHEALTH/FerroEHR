@@ -233,14 +233,16 @@ fn every_refused_value_is_named_at_once() -> Result<()> {
             .find(|key| key.ends_with(end))
             .with_context(|| format!("{entry} asks no {end}"))
     };
-    let (weight, temperature, rate) = (
+    let (weight, temperature, unit, rate) = (
         input("Body weight", "|magnitude")?,
         input("Body temperature", "|magnitude")?,
+        input("Body temperature", "|units")?,
         input("Pulse/Heart beat", "|magnitude")?,
     );
-    let values = BTreeMap::from([
+    let mut values = BTreeMap::from([
         (weight.clone(), Some(String::from("heavy"))),
         (temperature, Some(String::from("37.5"))),
+        (unit.clone(), Some(String::from("Cel"))),
         (rate.clone(), Some(String::from("fast"))),
     ]);
     let refused = |key: String| Unwritten::Value {
@@ -249,7 +251,17 @@ fn every_refused_value_is_named_at_once() -> Result<()> {
     };
     assert_eq!(
         form.document_or_refusals(&values, &FlatDocument::new(), Locale::En),
-        Err(vec![refused(weight), refused(rate)])
+        Err(vec![refused(weight.clone()), refused(rate.clone())])
+    );
+    // NOTE: RM 1.2.0 `DV_QUANTITY.units` is 1..1: a number without its unit is refused with the rest.
+    values.remove(&unit);
+    let unasked = Unwritten::Value {
+        key: unit,
+        refusal: Refusal::Required,
+    };
+    assert_eq!(
+        form.document_or_refusals(&values, &FlatDocument::new(), Locale::En),
+        Err(vec![refused(weight), refused(rate), unasked])
     );
     Ok(())
 }

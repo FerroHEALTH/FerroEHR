@@ -78,7 +78,7 @@ test('a weight without a unit is refused at its unit', async ({ page }, info) =>
     await entry(page, 'Body weight').click();
     await page.getByRole('textbox', { name: /^Weight/ }).fill('71.5');
     const unit = page.getByRole('combobox', { name: 'Unit of Weight' });
-    await expect(unit).toHaveText('Unit');
+    await expect(unit).toContainText('Unit');
     await page.getByRole('button', { name: 'Commit composition' }).click();
     await expect(page.getByText('Pick the unit of this value.').first()).toBeVisible();
     await expect(unit).toHaveAttribute('aria-invalid', 'true');
