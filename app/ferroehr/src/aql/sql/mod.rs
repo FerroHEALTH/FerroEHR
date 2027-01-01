@@ -770,7 +770,9 @@ impl Builder<'_> {
             held,
         };
         let walk = b.newest.as_ref();
-        let numbers = own_numbers::Numbered::of(walk, ir, ctx);
+        let numbers = (!b.kept_plan_guesses())
+            .then(|| own_numbers::Numbered::of(walk, ir, ctx))
+            .flatten();
         let own_numbers::Written {
             mut sql,
             values,

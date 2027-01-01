@@ -410,12 +410,7 @@ impl Builder<'_> {
             self.q.and_where(hot(&v, VersionRow::Tier));
         }
         if self.newest.is_none() {
-            let names = root.rm_type.names();
-            let kinds = if self.kept_plan_guesses() {
-                names.iter().cloned().map(Expr::val).collect()
-            } else {
-                super::literal::classes(names)
-            };
+            let kinds = self.kinds(root.rm_type.names());
             self.q.and_where(col(&v, VersionRow::Kind).is_in(kinds));
         }
         self.push_scope(&v, &root.scope, false)?;
@@ -699,12 +694,7 @@ impl Builder<'_> {
             || root.constraint.asks_beyond_archetype()
             || root_node_referenced(self.ir, plan.root, !self.named.spine);
         if !root_node_needed {
-            let deleted = crate::versioning::lifecycle::state::DELETED;
-            let deleted = if self.kept_plan_guesses() {
-                Expr::val(deleted)
-            } else {
-                super::literal::own(deleted)
-            };
+            let deleted = self.own(crate::versioning::lifecycle::state::DELETED);
             self.q
                 .and_where(col(v, VersionRow::LifecycleState).ne(deleted));
             return Ok(v.to_owned());
