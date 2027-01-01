@@ -966,9 +966,9 @@ typing error at one source. FerroEHR then applies the message without that numbe
   stays the same means that it does not. The age says less after an upgrade, since everybody
   waits from the same moment and it grows until the last one is answered. The upgrade has
   every patient with a `PERSON` asked about once, and a first load does the same. One is asked
-  about after the other: against a stub that answers at once that took 3 ms for a patient with one
-  number, so 100,000 patients take about 5 minutes and the time the Registry needs for
-  100,000 searches.
+  about after the other. Calculated from a short run against a stub that answers at once, 100,000
+  patients with one number each take about 5 minutes, and the time the Registry needs for
+  100,000 searches comes on top.
 - FerroEHR does not ask about a number that reaches a `PERSON` over the API or SCIM.
 - When the patient who has it is merged into another one, the survivor keeps it, with the
   notice.
