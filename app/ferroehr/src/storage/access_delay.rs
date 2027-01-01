@@ -143,9 +143,9 @@ pub async fn hold(
     Ok(id)
 }
 
-/// Holds the document `copy` names, a copy of `from` in another record, from its patient for as
-/// long as a professional holds `from` back, and answers until when; `None` when `from` is not
-/// held, or the copy is held that long already.
+/// Holds the copy from its patient for as long as a professional holds `from` back.
+///
+/// It answers until when; `None` when `from` is not held, or the copy is held that long already.
 ///
 /// The register says why, and nothing of what was said about `from`: that record is another
 /// patient's. No openEHR spec governs it: our own design (#8907).

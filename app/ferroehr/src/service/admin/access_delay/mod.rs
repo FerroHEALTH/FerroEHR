@@ -128,7 +128,7 @@ impl FerroEhrService {
             )));
         }
         let copied = marked(&mut tx, vo_id, DocumentMark::AccessDelay).await?;
-        let records = self.hold_records(EventActionCode::Create, (ehr_id, vo_id), copied.as_ref());
+        let records = self.hold_entries(EventActionCode::Create, (ehr_id, vo_id), copied.as_ref());
         self.commit_act_recorded(tx, records).await?;
         Ok(copied)
     }
@@ -186,14 +186,14 @@ impl FerroEhrService {
         } else {
             EventActionCode::Create
         };
-        let records = self.hold_records(action, (row.ehr_id, row.vo_id), copied.as_ref());
+        let records = self.hold_entries(action, (row.ehr_id, row.vo_id), copied.as_ref());
         self.commit_act_recorded(tx, records).await?;
         Ok(())
     }
 
     /// The access records of an act on the hold of `held`: one in its record, and one in the
     /// record of its copy when the hold was placed there as well (#8907).
-    fn hold_records(
+    fn hold_entries(
         &self,
         action: EventActionCode,
         held: (EhrId, VoId),

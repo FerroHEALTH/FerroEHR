@@ -11,11 +11,11 @@ use crate::ids::{EhrId, VoId};
 use crate::origins::DirectOrigin;
 use crate::service::FerroEhrService;
 use crate::storage::version_repo::read::VersionAt;
-use crate::versioning::Kind;
 use crate::versioning::body::Body;
-use crate::versioning::change::{Change, SigningCtx, WriteEnvelope};
+use crate::versioning::change::{Change, WriteEnvelope};
 use crate::versioning::object_version_id::{TreeId, object_version_id};
 use crate::versioning::origins::of_stored;
+use crate::versioning::{Kind, SigningCtx};
 
 /// The latest version of a document, ready to be written as the first one of its copy.
 pub(super) struct Leaving<'a> {
