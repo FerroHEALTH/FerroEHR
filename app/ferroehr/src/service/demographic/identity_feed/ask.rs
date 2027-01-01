@@ -115,6 +115,24 @@ impl FerroEhrService {
         Ok(Asked::One)
     }
 
+    /// Asks `registry` about each marked patient of `round` until it ends.
+    ///
+    /// # Errors
+    /// A [`ReadBackError`] when the Registry or the store does not answer; the next call
+    /// goes on after the patient it was asked about.
+    pub async fn pmir_ask_round(
+        &self,
+        registry: &Subscription,
+        round: &mut Round,
+    ) -> Result<Asked, ReadBackError> {
+        loop {
+            match Box::pin(self.pmir_ask_next(registry, round)).await? {
+                Asked::One => {}
+                ended => return Ok(ended),
+            }
+        }
+    }
+
     /// Asks about the next marked patient of `round` in `tx`.
     ///
     /// # Errors
@@ -263,12 +281,7 @@ pub(super) async fn asker(service: Arc<FerroEhrService>, registry: Subscription)
     let mut round = Round::default();
     loop {
         let seen = listened.notifications();
-        let asked = loop {
-            match Box::pin(service.pmir_ask_next(&registry, &mut round)).await {
-                Ok(Asked::One) => {}
-                ended => break ended,
-            }
-        };
+        let asked = service.pmir_ask_round(&registry, &mut round).await;
         if let Err(error) = service.pmir_to_ask_count().await {
             tracing::warn!(
                 error = %crate::error::ErrorChain::new(&error),

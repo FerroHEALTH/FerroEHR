@@ -40,7 +40,7 @@ pub(crate) async fn shown(svc: &FerroEhrService) -> Waiting {
 }
 
 /// The administrator approves `one` as it was shown to them.
-async fn approve(svc: &FerroEhrService, one: &Waiting) -> Result<Decided, ServiceError> {
+pub(crate) async fn approve(svc: &FerroEhrService, one: &Waiting) -> Result<Decided, ServiceError> {
     with_committer(Some(operator()), svc.pmir_approve(one.id, &one.digest)).await
 }
 

@@ -252,6 +252,7 @@ mod pmir_doubt_shut;
 mod pmir_doubt_sorted;
 mod pmir_doubt_taken;
 mod pmir_doubt_words;
+mod pmir_doubt_waits;
 mod pmir_erased;
 mod pmir_holders;
 mod pmir_late;

@@ -6,16 +6,19 @@
 //! Registry is asked. PMIR 1.6.0 §2:3.93.4.1.3 leaves the Consumer's handling to its
 //! capabilities: our own design.
 
-use wiremock::ResponseTemplate;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use wiremock::matchers::{body_string_contains, method, path};
+use wiremock::{Mock, Request, ResponseTemplate};
 
 use crate::access_path_metrics::{recorder, sample};
 use crate::patient_index::NATIONAL;
 use crate::pmir_apart::unknown;
 use crate::pmir_no_holder::applied;
 use crate::pmir_one_number::{Shared, both, told, unrecorded};
-use crate::pmir_person::consumer;
+use crate::pmir_person::{consumer, states};
 use crate::pmir_refusals::{receive, trc};
-use crate::pmir_registry::{registry, searched, searches};
+use crate::pmir_registry::{Registry, found, registry, searched, searches};
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::identity_feed::ask::{Asked, Round};
 use ferroehr::telemetry::metrics::PMIR_NUMBERS_TO_ASK;
@@ -220,4 +223,125 @@ async fn the_upgrade_marks_each_patient_with_a_person() {
     assert_eq!(marked(&db).await, 1, "the one with a PERSON");
     asked(&svc, &mut Round::default()).await;
     assert_eq!(both(&svc).await, [(Some(two.first.0), vec![other])]);
+}
+
+/// The Registry answers a search for `number` with `answer`, and each other one as before.
+async fn answers_for(
+    registry: &Registry,
+    number: &str,
+    answer: impl Fn(&Request) -> ResponseTemplate + Send + Sync + 'static,
+) {
+    Mock::given(method("POST"))
+        .and(path("/fhir/Patient/_search"))
+        .and(body_string_contains(number))
+        .respond_with(answer)
+        .with_priority(1)
+        .mount(&registry.server)
+        .await;
+}
+
+/// A number that reaches the patient's `PERSON` while the Registry is being asked about the
+/// ones they had is asked about as well.
+#[tokio::test]
+async fn a_number_added_while_its_patient_is_asked_about_is_asked_about_too() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = Shared::new(&svc).await;
+    let other = unknown();
+    receive(&svc, "alone", &[unrecorded(&other, &["NAT-N"])]).await;
+    applied(&svc).await;
+    receive(&svc, "first", &two.first(&["NAT-A"])).await;
+    applied(&svc).await;
+    receive(&svc, "added", &two.first(&["NAT-A", "NAT-N"])).await;
+
+    let registry = registry().await;
+    let (asks, mut asked_now) = tokio::sync::mpsc::unbounded_channel();
+    let (lets_go, held) = std::sync::mpsc::channel::<()>();
+    let held = Mutex::new(held);
+    answers_for(&registry, "NAT-A", move |request| {
+        let _told = asks.send(());
+        let _let_go = held.lock().unwrap_or_else(PoisonError::into_inner).recv();
+        found(&request.body)
+    })
+    .await;
+    let mut round = Round::default();
+    let asking = Box::pin(svc.pmir_ask_next(&registry.subscription, &mut round));
+    let adding = async {
+        asked_now.recv().await.expect("the Registry is asked");
+        applied(&svc).await;
+        lets_go.send(()).expect("the answer waits");
+    };
+    let (step, ()) = tokio::join!(asking, adding);
+    assert!(matches!(step, Ok(Asked::One)), "{step:?}");
+    assert_eq!(marked(&db).await, 1, "the new number was not asked about");
+
+    asked(&svc, &mut Round::default()).await;
+    assert_eq!(both(&svc).await, [(Some(two.first.0), vec![other])]);
+    assert_eq!(marked(&db).await, 0);
+}
+
+/// One patient the Registry refuses to answer for does not end the round.
+#[tokio::test]
+async fn a_round_goes_on_after_a_patient_without_an_answer() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = Shared::new(&svc).await;
+    receive(&svc, "first", &two.first(&["NAT-A"])).await;
+    applied(&svc).await;
+    receive(&svc, "second", &two.second(&["NAT-B"])).await;
+    applied(&svc).await;
+    let registry = registry().await;
+    answers_for(&registry, "NAT-A", |_| ResponseTemplate::new(403)).await;
+    let ended = svc
+        .pmir_ask_round(&registry.subscription, &mut Round::default())
+        .await;
+    assert!(matches!(ended, Ok(Asked::Unanswered)), "{ended:?}");
+    assert_eq!(marked(&db).await, 1, "the second one has an answer");
+}
+
+/// A Registry that answers for nobody is left alone after three patients in a row.
+#[tokio::test]
+async fn a_registry_that_answers_for_nobody_is_left_alone() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let four = ["NAT-1", "NAT-2", "NAT-3", "NAT-4"]
+        .map(|number| states(&unknown(), &[number], &[&unknown()]));
+    receive(&svc, "four", &four).await;
+    applied(&svc).await;
+    assert_eq!(marked(&db).await, 4);
+    let registry = registry().await;
+    searched(Some(ResponseTemplate::new(403)));
+    searches();
+    let ended = svc
+        .pmir_ask_round(&registry.subscription, &mut Round::default())
+        .await;
+    searched(None);
+    assert!(ended.is_err(), "{ended:?}");
+    assert_eq!(searches(), 3);
+}
+
+/// The gauge counts who is still to ask about from the first patient of a round on.
+#[tokio::test]
+async fn the_gauge_counts_while_a_round_is_under_way() {
+    let telemetry = recorder();
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = Shared::new(&svc).await;
+    receive(&svc, "first", &two.first(&["NAT-A"])).await;
+    applied(&svc).await;
+    let registry = registry().await;
+    let meanwhile = Arc::new(Mutex::new(String::new()));
+    let seen = Arc::clone(&meanwhile);
+    answers_for(&registry, "NAT-A", move |request| {
+        let rendered = telemetry.render_prometheus().unwrap_or_default();
+        *seen.lock().unwrap_or_else(PoisonError::into_inner) = rendered;
+        found(&request.body)
+    })
+    .await;
+    let ended = svc
+        .pmir_ask_round(&registry.subscription, &mut Round::default())
+        .await;
+    assert!(matches!(ended, Ok(Asked::All)), "{ended:?}");
+    let rendered = meanwhile.lock().expect("the metrics as they were").clone();
+    assert_eq!(sample(&rendered, PMIR_NUMBERS_TO_ASK), 1);
 }
