@@ -46,7 +46,7 @@ pub(crate) async fn both(svc: &FerroEhrService) -> Vec<(Option<String>, Vec<Stri
 }
 
 /// How many patients the applier finds left alone with a number between two messages.
-async fn left(svc: &FerroEhrService) -> usize {
+pub(crate) async fn left(svc: &FerroEhrService) -> usize {
     let registry = registry().await;
     Box::pin(svc.pmir_give_numbers(&registry.subscription))
         .await
