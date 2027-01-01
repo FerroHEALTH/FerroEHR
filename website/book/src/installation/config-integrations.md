@@ -1122,6 +1122,10 @@ while the merge waits, FerroEHR closes each such number and asks the Registry wh
 When the Registry states a number that came off again before the merge is decided, for either of the
 two, it goes back to the patient who waits. It never goes to the survivor, whose record it would open.
 
+When the search of the Registry never names a merged patient, and the Registry states the number for that
+patient alone, the number can stay closed until the merge is decided. Only the look-up by that number is
+closed: the record opens by everything else, and the health page and the list tell of it.
+
 A closed number answers that the store cannot say now whose it is, never that it is nobody's.
 `number_unsure_since` in the list says since when, and the health page reads `DEGRADED` under
 `patient_numbers` until the answer. When that is long ago, check that the Registry answers a search

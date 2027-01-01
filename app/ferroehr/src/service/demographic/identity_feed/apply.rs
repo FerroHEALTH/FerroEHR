@@ -584,6 +584,8 @@ impl FerroEhrService {
             .patient_identifier_path()
             .map_or_default(|(_, path)| path.to_owned());
         let mut work = Work::new(self, message, path);
+        // A number a survivor is stated without is kept for its patient before it can move away.
+        super::left_out::put_in_question(&mut tx, &message.events).await?;
         // NOTE: our own design (#8342), an operator who retries the patients without an answer has
         // changed something at the Registry, so every tied patient is read back again.
         if message.reads_again() {

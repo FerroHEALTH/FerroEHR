@@ -457,10 +457,14 @@ impl FerroEhrService {
     }
 }
 
-/// Opens the number of `one` again.
+/// Opens the number of `one` again, which the `PERSON` still carries. One that came off
+/// while the Registry was asked keeps its row, for when it is stated again.
 async fn settle(tx: &mut PgConnection, one: &Due) -> Result<(), StorageError> {
     sqlx::query(
-        "DELETE FROM pmir_left_out_number WHERE waiting_id = $1 AND issuer = $2 AND value = $3",
+        "DELETE FROM pmir_left_out_number n USING pmir_waiting w \
+          WHERE w.id = n.waiting_id AND n.waiting_id = $1 AND n.issuer = $2 AND n.value = $3 \
+            AND EXISTS (SELECT FROM binding_patient_identifier b WHERE b.holder_id = w.person_id \
+                   AND b.issuer = n.issuer AND b.value = n.value AND b.sign_in IS NOT TRUE)",
     )
     .bind(one.waiting_id)
     .bind(&one.issuer)

@@ -23,7 +23,7 @@ use ferrohealth_health::document::State;
 use ferrohealth_health::registry::HealthIndicator;
 use ihe_iti::pmir::server::notification::Notice;
 use serde_json::json;
-use sqlx::Connection;
+use sqlx::{Connection, PgPool};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, ResponseTemplate};
 
@@ -477,6 +477,94 @@ async fn a_withdrawn_number_a_third_patient_has_stays_theirs() {
     );
 }
 
+/// Only a third patient is stated with the number, and the check finds the survivor without it.
+#[tokio::test]
+async fn a_number_taken_by_a_third_patient_and_corrected_finds_the_one_who_waits() {
+    let held = Waits::new().await;
+    let cara = Patient::registered(&held.svc).await;
+    person(&held.svc, &cara, &[(NATIONAL, "NAT-CARA", "NI")]).await;
+    let known = || states(&cara.pix, &["NAT-CARA"], &[&cara.pseudonym]);
+    worked_in(&held.svc, "cara", &[known()]).await;
+    decided(&held.pair.merge(&["NAT-EVA"]));
+    let third = states(&cara.pix, &["NAT-CARA", "NAT-BEN"], &[&cara.pseudonym]);
+    worked_in(&held.svc, "third", &[third]).await;
+    assert_eq!(held.finds("NAT-BEN").await, Some(vec![cara.ehr]), "hers");
+
+    let corrected = [known(), held.eva(&["NAT-EVA", "NAT-BEN"])];
+    worked_in(&held.svc, "corrected", &corrected).await;
+
+    held.assert_back().await;
+}
+
+/// The Registry still gives Ben his number when it is asked, and a message that came before
+/// takes it off him before the answer is stored.
+#[tokio::test]
+async fn a_number_that_came_off_while_the_registry_was_asked_is_still_kept_for_him() {
+    let held = Waits::new().await;
+    worked_in(&held.svc, "left out", &[held.eva(&["NAT-EVA"])]).await;
+    let cara = Patient::registered(&held.svc).await;
+    person(&held.svc, &cara, &[(NATIONAL, "NAT-CARA", "NI")]).await;
+    let third = states(&cara.pix, &["NAT-CARA", "NAT-BEN"], &[&cara.pseudonym]);
+    receive(&held.svc, "third", &[third]).await;
+    decided(&held.ben_has_his(&["NAT-EVA"]));
+    let pool = held.db.pool();
+    let mut conn = acquire(&pool).await.expect("a connection");
+    let mut before = conn.begin().await.expect("a transaction");
+    // The lock an answer is stored under ("rimp" in ASCII).
+    let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid() FROM pg_advisory_xact_lock($1)")
+        .bind(0x7269_6d70_i64)
+        .fetch_one(&mut *before)
+        .await
+        .expect("the lock is held");
+    let registry = registry().await;
+    let over = Cell::new(false);
+    let asking = async {
+        let round = Box::pin(held.svc.pmir_ask_left_out_next(&registry.subscription))
+            .await
+            .expect("the store answers");
+        over.set(true);
+        round.asked
+    };
+    let applying = async {
+        blocked(&pool, pid, &over).await;
+        decided(&held.pair.merge(&["NAT-EVA"]));
+        while apply(&held.svc).await.is_some() {}
+        assert_eq!(
+            carries(&held.db, held.pair.ben_person).await,
+            ["login NAT-BEN"],
+            "it came off"
+        );
+        before.commit().await.expect("the lock is given back");
+    };
+
+    let (asked, ()) = tokio::join!(asking, applying);
+
+    assert_eq!(asked, 1);
+    assert_eq!(held.rows().await, 1, "it is kept for him");
+    let without = states(&cara.pix, &["NAT-CARA"], &[&cara.pseudonym]);
+    let corrected = [without, held.eva(&["NAT-EVA", "NAT-BEN"])];
+    worked_in(&held.svc, "corrected", &corrected).await;
+    held.assert_back().await;
+}
+
+/// Waits until another transaction waits for a lock the backend `pid` holds, or `over`.
+async fn blocked(pool: &PgPool, pid: i32, over: &Cell<bool>) {
+    while !over.get() {
+        let waits: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity \
+               WHERE $1 = ANY (pg_blocking_pids(pid)))",
+        )
+        .bind(pid)
+        .fetch_one(pool)
+        .await
+        .expect("who waits reads");
+        if waits {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+}
+
 /// The Registry undoes the merge while nobody knows whose the number is, and makes it again.
 #[tokio::test]
 async fn a_left_out_number_goes_with_an_undone_merge_and_is_asked_about_anew() {
@@ -538,20 +626,7 @@ async fn a_number_left_out_beside_an_erasure_is_not_kept() {
         .expect("nothing waits");
     let over = Cell::new(false);
     let commit = async {
-        while !over.get() {
-            let waits: bool = sqlx::query_scalar(
-                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity \
-                   WHERE $1 = ANY (pg_blocking_pids(pid)))",
-            )
-            .bind(pid)
-            .fetch_one(&pool)
-            .await
-            .expect("who waits reads");
-            if waits {
-                break;
-            }
-            tokio::task::yield_now().await;
-        }
+        blocked(&pool, pid, &over).await;
         erasure.commit().await.expect("the erasure commits");
     };
     let receipt = async {
