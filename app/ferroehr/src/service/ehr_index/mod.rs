@@ -56,7 +56,8 @@ const SOURCE_FAILED: &str = "the IHE patient identity source failed";
 
 /// What a patient number answers while the store cannot say whose it is.
 const NUMBER_UNSURE: &str = "the store cannot say now whose a patient number is: the health of \
-    `patient_numbers` names what the deployment has to do";
+    `patient_numbers` names what the deployment has to do, and `ferroehr pmir list` shows whose \
+    numbers wait under `closed_numbers` and `number_unsure_since`";
 
 /// What a clinical identifier that is no pseudonym answers.
 const NOT_PSEUDONYMOUS: &str =

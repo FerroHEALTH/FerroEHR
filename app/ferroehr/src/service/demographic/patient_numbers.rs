@@ -74,8 +74,12 @@ impl HealthIndicator for PatientNumbersHealth {
             if let Some(missing) = self.0.grants.missing_numbers() {
                 return Outcome::degraded(told(missing));
             }
-            match self.0.pmir_closed_count().await {
-                Ok((closed, stay)) => judge(closed, stay),
+            let counted = async {
+                let (closed, stay) = self.0.pmir_closed_count().await?;
+                Ok::<_, StorageError>((closed, stay, self.0.pmir_left_out_count().await?))
+            };
+            match counted.await {
+                Ok((closed, stay, left_out)) => judge(closed, stay, left_out),
                 Err(error) => {
                     tracing::warn!(
                         error = %crate::error::ErrorChain::new(&error),
@@ -89,16 +93,29 @@ impl HealthIndicator for PatientNumbersHealth {
 }
 
 /// The outcome of `closed` `PERSON`s with closed numbers, of which `stay` stayed closed
-/// after the Registry was asked.
-fn judge(closed: i64, stay: i64) -> Outcome {
-    if closed == 0 {
-        return Outcome::up();
-    }
-    Outcome::degraded(format!(
-        "{closed} patients are not found by their number until the patient index says that it is \
+/// after the Registry was asked, and of `left_out` patients whose merge waits and leaves out
+/// a number of theirs.
+fn judge(closed: i64, stay: i64, left_out: i64) -> Outcome {
+    let mut told = Vec::new();
+    if closed > 0 {
+        told.push(format!(
+            "{closed} patients are not found by their number until the patient index says that it is \
          theirs; the server asks it and opens them by itself. It was asked about {stay} of them \
          that stay closed, which `ferroehr pmir list` shows under `closed_numbers`"
-    ))
+        ));
+    }
+    if left_out > 0 {
+        told.push(format!(
+            "{left_out} patients whose merge waits are not found by a number the patient index \
+             left out, until it says whose that is; the server asks it by itself. \
+             `ferroehr pmir list` shows since when as `number_unsure_since`: check that the index \
+             answers a search when that is long ago"
+        ));
+    }
+    if told.is_empty() {
+        return Outcome::up();
+    }
+    Outcome::degraded(told.join(". "))
 }
 
 #[cfg(test)]
@@ -108,7 +125,8 @@ mod tests {
 
     #[test]
     fn a_closed_number_degrades() {
-        assert_eq!(judge(0, 0).state(), State::Up);
-        assert_eq!(judge(3, 1).state(), State::Degraded);
+        assert_eq!(judge(0, 0, 0).state(), State::Up);
+        assert_eq!(judge(3, 1, 0).state(), State::Degraded);
+        assert_eq!(judge(0, 0, 1).state(), State::Degraded);
     }
 }

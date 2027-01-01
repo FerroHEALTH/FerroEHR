@@ -40,6 +40,10 @@ pub struct Waiting {
     pub reason: &'static str,
     /// Since when it waits.
     pub since: jiff::Timestamp,
+    /// Since when a number of the merged patient finds nobody, because the Registry states
+    /// the survivor without it and has not said whose it is (#8878).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub number_unsure_since: Option<jiff::Timestamp>,
     /// The message that said it.
     pub message_id: String,
     /// The merged patient, or the one the pseudonym is for.
@@ -97,11 +101,16 @@ struct Row {
     wait: Wait,
     message_id: String,
     since: jiff_sqlx::Timestamp,
+    number_unsure_since: Option<jiff_sqlx::Timestamp>,
 }
 
 /// What waits, or only the one of the id `$1`, oldest first.
 const WAITING: &str = "SELECT id, pix_id, person_id, survivor_pix, survivor_person, namespace, \
-       value, seal, message_id, since \
+       value, seal, message_id, since, \
+       (SELECT min(n.since) FROM pmir_left_out_number n \
+           JOIN binding_patient_identifier b ON b.issuer = n.issuer AND b.value = n.value \
+            AND b.holder_id = pmir_waiting.person_id AND b.sign_in IS NOT TRUE \
+         WHERE n.waiting_id = pmir_waiting.id) AS number_unsure_since \
      FROM pmir_waiting WHERE $1::uuid IS NULL OR id = $1 ORDER BY since, id";
 
 /// Refuses the approval of a merge whose survivor is merged into another patient by now: the
@@ -230,6 +239,7 @@ impl FerroEhrService {
                     None => "pseudonym-waits",
                 },
                 since: row.since.to_jiff(),
+                number_unsure_since: row.number_unsure_since.map(jiff_sqlx::Timestamp::to_jiff),
                 message_id: row.message_id,
                 ehr_ids: shown.ehr_ids,
                 after_approval,

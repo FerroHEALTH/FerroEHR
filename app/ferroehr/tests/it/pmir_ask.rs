@@ -25,7 +25,7 @@ use ferroehr::telemetry::metrics::PMIR_NUMBERS_TO_ASK;
 
 /// The Registry is asked about each marked patient, until the round ends or it does not
 /// answer; how it ended, `None` without an answer.
-async fn asked(svc: &FerroEhrService, round: &mut Round) -> Option<Asked> {
+pub(crate) async fn asked(svc: &FerroEhrService, round: &mut Round) -> Option<Asked> {
     let registry = registry().await;
     loop {
         match Box::pin(svc.pmir_ask_next(&registry.subscription, round)).await {

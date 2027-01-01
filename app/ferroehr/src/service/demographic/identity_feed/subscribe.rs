@@ -36,9 +36,9 @@ use secrecy::SecretString;
 use sqlx::Connection as _;
 use url::Url;
 
-use super::FeedSender;
 use super::config::PixConfig;
 use super::standing::{self, Checked};
+use super::{FeedSender, left_out};
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
@@ -269,6 +269,8 @@ impl FerroEhrService {
         .execute(&mut *tx)
         .await?;
         standing::record(&mut tx, checked).await?;
+        // The Registry answers, so the numbers it was silent about are asked about now.
+        left_out::ask_silent(&mut tx).await?;
         let outcome = if let Some(subscribed) = switch {
             Self::pmir_resume(subscription, &subscribed, tx).await?
         } else {

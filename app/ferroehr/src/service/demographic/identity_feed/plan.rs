@@ -23,7 +23,7 @@ use uuid::Uuid;
 
 use super::body::{SubjectRef, named};
 use super::question::Placed;
-use super::{ChangeKind, FeedEvent, Identifier, Refusal, number, waiting};
+use super::{ChangeKind, FeedEvent, Identifier, Refusal, left_out, number, waiting};
 use crate::party_binding::grants::caller::patient::{self, CarriedRow};
 use crate::storage::error::StorageError;
 
@@ -184,7 +184,7 @@ pub(super) async fn differs(
         return Ok(false);
     }
     let Some(stated) = &waiting::without_waiting(conn, stated).await? else {
-        return Ok(false);
+        return left_out::comes_back(conn, stated).await;
     };
     let stated = &number::without_claimed(conn, stated).await?;
     if moves(conn, known, stated).await? {
