@@ -53,7 +53,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc23
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc22"
+    app.kubernetes.io/version: "6.0.0-rc23"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
 spec:
@@ -106,7 +106,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc23
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc22"
+    app.kubernetes.io/version: "6.0.0-rc23"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
 spec:
@@ -141,7 +141,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc23
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc22"
+    app.kubernetes.io/version: "6.0.0-rc23"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
 automountServiceAccountToken: false
@@ -220,7 +220,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc23
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc22"
+    app.kubernetes.io/version: "6.0.0-rc23"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
 data:
@@ -352,7 +352,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc23
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc22"
+    app.kubernetes.io/version: "6.0.0-rc23"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
   annotations:
@@ -545,7 +545,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc23
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc22"
+    app.kubernetes.io/version: "6.0.0-rc23"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
 spec:
@@ -593,7 +593,7 @@ spec:
         supplementalGroupsPolicy: Strict
       containers:
         - name: ferroehr
-          image: "ghcr.io/ferrohealth/ferroehr:6.0.0-rc22"
+          image: "ghcr.io/ferrohealth/ferroehr:6.0.0-rc23"
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
@@ -798,7 +798,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc23
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc22"
+    app.kubernetes.io/version: "6.0.0-rc23"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
 spec:
@@ -857,7 +857,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc23
     app.kubernetes.io/name: ferroehr-migration
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc22"
+    app.kubernetes.io/version: "6.0.0-rc23"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
     app.kubernetes.io/component: migration
@@ -876,7 +876,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc23
     app.kubernetes.io/name: ferroehr-migration
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc22"
+    app.kubernetes.io/version: "6.0.0-rc23"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
     app.kubernetes.io/component: migration
@@ -906,7 +906,7 @@ spec:
         helm.sh/chart: ferroehr-45.0.0-rc23
         app.kubernetes.io/name: ferroehr-migration
         app.kubernetes.io/instance: ferroehr
-        app.kubernetes.io/version: "6.0.0-rc22"
+        app.kubernetes.io/version: "6.0.0-rc23"
         app.kubernetes.io/managed-by: Helm
         app.kubernetes.io/part-of: ferroehr
         app.kubernetes.io/component: migration
@@ -930,7 +930,7 @@ spec:
         supplementalGroupsPolicy: Strict
       containers:
         - name: migrate
-          image: "ghcr.io/ferrohealth/ferroehr:6.0.0-rc22"
+          image: "ghcr.io/ferrohealth/ferroehr:6.0.0-rc23"
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false

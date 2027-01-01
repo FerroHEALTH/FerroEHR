@@ -99,6 +99,8 @@ struct Row {
     known: Option<bool>,
     /// Whether whoever it can be of, or is of, was erased.
     erased: bool,
+    /// When somebody said that the documents of it are moved, while that holds.
+    emptied_at: Option<jiff_sqlx::Timestamp>,
 }
 
 impl Row {
@@ -155,7 +157,9 @@ const QUESTIONS: &str = concat!(
           FROM unnest(CASE WHEN q.holder_pix IS NOT NULL THEN ARRAY[q.holder_pix] \
                  WHEN q.state = 'decided' THEN ARRAY(SELECT unnest(q.patients) EXCEPT SELECT unnest(q.without)) \
                  ELSE q.patients END) p (pix) \
-               LEFT JOIN pmir_identity i ON i.pix_id = p.pix) AS erased \
+               LEFT JOIN pmir_identity i ON i.pix_id = p.pix) AS erased, \
+       CASE WHEN q.emptied THEN (SELECT max(d.decided_at) FROM pmir_question_decision d \
+             WHERE d.question = q.id AND d.decision = 'empty') END AS emptied_at \
      FROM pmir_question q ORDER BY q.id"
 );
 
@@ -188,7 +192,8 @@ impl FerroEhrService {
     /// # Errors
     /// As [`Self::settle_records_in_doubt`].
     async fn look_into_the_doubt(&self) -> Result<(), ServiceError> {
-        let rows = self.questions().await?;
+        let mut rows = self.questions().await?;
+        self.open_what_came_back(&mut rows).await?;
         let mut owners: BTreeMap<Uuid, Vec<SubjectRef>> = BTreeMap::new();
         let persons: Vec<Uuid> = rows
             .iter()
@@ -286,6 +291,41 @@ impl FerroEhrService {
                     u64::try_from(waiting).unwrap_or(u64::MAX),
                     &[KeyValue::new(OTHER_PATIENT_RESTRICTED, restricted)],
                 );
+        }
+        Ok(())
+    }
+
+    /// Opens the doubt about each of `rows` again whose record a person said is empty, and
+    /// where a document stands that was written before they did: a restored store has those
+    /// that were moved (#8864). One written since is of a record nobody asks about.
+    async fn open_what_came_back(&self, rows: &mut [Row]) -> Result<(), ServiceError> {
+        let (said, records): (Vec<_>, Vec<SubjectRef>) = rows
+            .iter()
+            .filter(|row| row.state == "emptied")
+            .filter_map(|row| Some((row.emptied_at?, row.subject())))
+            .unzip();
+        if said.is_empty() {
+            return Ok(());
+        }
+        let back = {
+            let mut conn = acquire(&self.pool).await?;
+            record_doubt::with_a_document_before(&mut conn, &records, &said).await?
+        };
+        for row in rows.iter_mut().filter(|row| row.state == "emptied") {
+            if !back.contains(&row.subject()) {
+                continue;
+            }
+            let mut conn = acquire(&self.demographic_pool).await?;
+            sqlx::query("UPDATE pmir_question SET emptied = false WHERE id = $1 AND emptied")
+                .bind(row.id)
+                .execute(&mut *conn)
+                .await
+                .map_err(StorageError::from)?;
+            "nobody".clone_into(&mut row.state);
+            tracing::warn!(
+                "a document stands again in a record that was said to be empty, so it is in doubt \
+                 again: see `ferroehr pmir list`"
+            );
         }
         Ok(())
     }
