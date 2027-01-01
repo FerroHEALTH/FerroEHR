@@ -127,8 +127,87 @@
               "_type": "HIER_OBJECT_ID",
               "value": "__ID:clinician__"
             }
+          },
+          "name": "Demo clinician"
+        },
+        "context": {
+          "_type": "EVENT_CONTEXT",
+          "start_time": {
+            "_type": "DV_DATE_TIME",
+            "value": "__DATE:-9__T14:30:00Z"
+          },
+          "setting": {
+            "_type": "DV_CODED_TEXT",
+            "value": "secondary medical care",
+            "defining_code": {
+              "_type": "CODE_PHRASE",
+              "terminology_id": {
+                "_type": "TERMINOLOGY_ID",
+                "value": "openehr"
+              },
+              "code_string": "232"
+            }
           }
-        }
+        },
+        "content": [
+          {
+            "_type": "EVALUATION",
+            "archetype_node_id": "openEHR-EHR-EVALUATION.clinical_synopsis.v1",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "Clinical synopsis"
+            },
+            "archetype_details": {
+              "_type": "ARCHETYPED",
+              "archetype_id": {
+                "_type": "ARCHETYPE_ID",
+                "value": "openEHR-EHR-EVALUATION.clinical_synopsis.v1"
+              },
+              "rm_version": "1.2.0"
+            },
+            "language": {
+              "_type": "CODE_PHRASE",
+              "terminology_id": {
+                "_type": "TERMINOLOGY_ID",
+                "value": "ISO_639-1"
+              },
+              "code_string": "en"
+            },
+            "encoding": {
+              "_type": "CODE_PHRASE",
+              "terminology_id": {
+                "_type": "TERMINOLOGY_ID",
+                "value": "IANA_character-sets"
+              },
+              "code_string": "UTF-8"
+            },
+            "subject": {
+              "_type": "PARTY_SELF"
+            },
+            "data": {
+              "_type": "ITEM_TREE",
+              "archetype_node_id": "at0001",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "List"
+              },
+              "items": [
+                {
+                  "_type": "ELEMENT",
+                  "archetype_node_id": "at0002",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "Synopsis"
+                  },
+                  "value": {
+                    "_type": "DV_TEXT",
+                    "value": "The event recorder showed short runs of supraventricular tachycardia, and the echocardiogram is normal. Since metoprolol succinate 50 mg once daily she has had one short attack in three months. Pulse 67 /min, blood pressure 129/81 mmHg. Metoprolol and lisinopril continue. The liver panel is repeated next week because she sometimes feels tired. Next visit in six months."
+                  }
+                }
+              ]
+            }
+          }
+        ]
       }
     }
   ],

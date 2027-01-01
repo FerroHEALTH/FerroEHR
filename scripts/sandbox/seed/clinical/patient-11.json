@@ -1,0 +1,77 @@
+{
+  "kept": {
+    "day": -63,
+    "time": "15:20",
+    "by": "Alice Bloom"
+  },
+  "problems": [
+    {
+      "name": "Migraine without aura",
+      "onset": "2024-10-07",
+      "severity": "Moderate"
+    }
+  ],
+  "medicines": [
+    {
+      "name": "Ibuprofen 400 mg tablet",
+      "dose": "1 tablet at the start of an attack, at most 3 tablets a day",
+      "route": "Oral",
+      "for": "Migraine without aura",
+      "since": "2024-10-07"
+    }
+  ],
+  "result": {
+    "test": "Ferritin",
+    "value": 38,
+    "units": "ug/L",
+    "low": 15,
+    "high": 150,
+    "day": -66
+  },
+  "vital_signs": [
+    {
+      "day": -190,
+      "time": "14:45",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 108,
+      "diastolic": 66,
+      "pulse": 72,
+      "temperature": 36.6,
+      "respiration": 15,
+      "oxygen": 99,
+      "weight": 51.8,
+      "height": 163
+    },
+    {
+      "day": -63,
+      "time": "14:50",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 110,
+      "diastolic": 68,
+      "pulse": 70,
+      "temperature": 36.5,
+      "respiration": 15,
+      "oxygen": 99,
+      "weight": 53.2,
+      "height": 164
+    }
+  ],
+  "laboratory": [
+    {
+      "day": -66,
+      "time": "08:00",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 14,
+        "AST": 18,
+        "GGT": 11,
+        "ALP": 112,
+        "TBIL": 9,
+        "ALB": 46
+      }
+    }
+  ],
+  "letters": []
+}

@@ -12,9 +12,9 @@
     "terminology-binding template, the viewer's minimal evaluation template and FerroEHR's demo",
     "death template), the vendored",
     "ADL 2 archetype library as pinned below, 7 ADL 2 artefacts of this repository's own, 5",
-    "ADL 1.4 CKM archetypes, 24 EHRs with their compositions, further COMPOSITION and EHR_STATUS",
+    "ADL 1.4 CKM archetypes, 25 EHRs with their compositions, further COMPOSITION and EHR_STATUS",
     "versions, 3 Simplified Flat compositions with measured values, a directory in every EHR,",
-    "the demographic parties (persons, the 24 patients with their record subjects, each written before",
+    "the demographic parties (persons, the 25 patients with their record subjects, each written before",
     "that patient's EHR so that no record is seen without its name, the provider organisation,",
     "care teams, a system client acting for it and the roles that grant), 2",
     "representations, 3 care relationships (2 with a second version), the controller's access",
@@ -26,6 +26,15 @@
     "view of a patient's access log and, where the server signs with an OpenPGP key, a signed",
     "access-log checkpoint that verifies. A marker query stored last records completion, so a second run",
     "exits immediately and the instance data is never doubled.",
+    "",
+    "Patients 1 to 24 each have an invented record that fits together (#8892): vital signs over",
+    "some months, named problems, an allergy or the statement that none is known, medicines with",
+    "dose and route, a patient summary, laboratory reports and a letter. The facts are in",
+    "clinical/patient-NN.json, a day there being a count of days from the run or a fixed date, and",
+    "clinical/render.jq writes the compositions from them. scripts/checks/sandbox-seed-records.sh",
+    "holds them to ranges that occur and to the patient's life. Patient 25, Template Examples",
+    "(generated values), holds the generated example of every template; its EHR is created first,",
+    "so the patient list, which shows the newest record first, ends with it.",
     "",
     "The archetype-library pin (231 accepted / 91 refused) holds for the sandbox's",
     "terminology posture: FerroTERM beside the CDR serving the SNOMED CT",
@@ -76,16 +85,17 @@
   },
 
   "ehrs": [
-    { "ehr_id": "c89b7177-a5be-41bd-9d4f-92815ff2b310", "subject": "sandbox-patient-01", "person": "world/patient-01.json", "status": "ehr_status/active.json" },
-    { "ehr_id": "b6833da7-6206-498f-a240-bd009ebe7a0a", "subject": "sandbox-patient-02", "person": "world/patient-02.json", "status": "ehr_status/active.json" },
-    { "ehr_id": "76bfd316-b226-4878-8992-ebedb523a30c", "subject": "sandbox-patient-03", "person": "world/patient-03.json", "status": "ehr_status/active.json" },
-    { "ehr_id": "e98a9dd6-b070-47ee-a3e2-3623c5487ae5", "subject": "sandbox-patient-04", "person": "world/patient-04.json", "status": "ehr_status/active.json" },
-    { "ehr_id": "2c35cf40-1a2f-4e70-8000-9266903068bf", "subject": "sandbox-patient-05", "person": "world/patient-05.json", "status": "ehr_status/active.json" },
-    { "ehr_id": "ae2f92cf-9c6d-40ae-997f-8945e1f2f544", "subject": "sandbox-patient-06", "person": "world/patient-06.json", "status": "ehr_status/active.json" },
+    { "ehr_id": "c89b7177-a5be-41bd-9d4f-92815ff2b310", "subject": "sandbox-patient-01", "person": "world/patient-01.json", "clinical": "clinical/patient-01.json", "status": "ehr_status/active.json" },
+    { "ehr_id": "b6833da7-6206-498f-a240-bd009ebe7a0a", "subject": "sandbox-patient-02", "person": "world/patient-02.json", "clinical": "clinical/patient-02.json", "status": "ehr_status/active.json" },
+    { "ehr_id": "76bfd316-b226-4878-8992-ebedb523a30c", "subject": "sandbox-patient-03", "person": "world/patient-03.json", "clinical": "clinical/patient-03.json", "status": "ehr_status/active.json" },
+    { "ehr_id": "e98a9dd6-b070-47ee-a3e2-3623c5487ae5", "subject": "sandbox-patient-04", "person": "world/patient-04.json", "clinical": "clinical/patient-04.json", "status": "ehr_status/active.json" },
+    { "ehr_id": "2c35cf40-1a2f-4e70-8000-9266903068bf", "subject": "sandbox-patient-05", "person": "world/patient-05.json", "clinical": "clinical/patient-05.json", "status": "ehr_status/active.json" },
+    { "ehr_id": "ae2f92cf-9c6d-40ae-997f-8945e1f2f544", "subject": "sandbox-patient-06", "person": "world/patient-06.json", "clinical": "clinical/patient-06.json", "status": "ehr_status/active.json" },
     {
       "ehr_id": "a00d80bb-6181-4ead-8705-d18b6d1f2a37",
       "subject": "sandbox-patient-07",
       "person": "world/patient-07.json",
+      "clinical": "clinical/patient-07.json",
       "status": "ehr_status/active.json",
       "final_status": "ehr_status/not-queryable.json"
     },
@@ -93,61 +103,64 @@
       "ehr_id": "7c3c2bae-3e73-4ac2-b6b0-400e5253869b",
       "subject": "sandbox-patient-08",
       "person": "world/patient-08.json",
+      "clinical": "clinical/patient-08.json",
       "status": "ehr_status/active.json",
       "final_status": "ehr_status/locked.json"
     },
-    { "ehr_id": "db0394cf-fc69-49b3-9b5b-c809c40cb000", "subject": "sandbox-patient-09", "person": "world/patient-09.json", "status": "ehr_status/active.json" },
-    { "ehr_id": "6c9de875-fa7e-425a-91ae-33f291959c78", "subject": "sandbox-patient-10", "person": "world/patient-10.json", "status": "ehr_status/active.json" },
-    { "ehr_id": "5a1da249-e9eb-4fd8-9cc4-8c3e5346315d", "subject": "sandbox-patient-11", "person": "world/patient-11.json", "status": "ehr_status/active.json" },
-    { "ehr_id": "3b060451-90c5-47f8-b208-56822a985484", "subject": "sandbox-patient-12", "person": "world/patient-12.json", "status": "ehr_status/active.json" },
-    { "ehr_id": "6923de7f-c33c-4b6c-82a0-a5456ce4ce53", "subject": "sandbox-patient-13", "person": "world/patient-13.json", "status": "ehr_status/active.json" },
-    { "ehr_id": "8594199e-84b1-49fa-8332-495fcb01acbb", "subject": "sandbox-patient-14", "person": "world/patient-14.json", "status": "ehr_status/active.json" },
-    { "ehr_id": "30b3e81a-a2aa-4a75-8cbb-7cd4ffdc627e", "subject": "sandbox-patient-15", "person": "world/patient-15.json", "status": "ehr_status/active.json" },
-    { "ehr_id": "5a47dd01-e12e-482a-b85c-bac7eea74c28", "subject": "sandbox-patient-16", "person": "world/patient-16.json", "status": "ehr_status/active.json" },
-    { "ehr_id": "8450b281-55ea-40df-8480-ca15bf58aa27", "subject": "sandbox-patient-17", "person": "world/patient-17.json", "status": "ehr_status/active.json" },
-    { "ehr_id": "23218589-4c63-4c8d-a0d7-2a169d8f915d", "subject": "sandbox-patient-18", "person": "world/patient-18.json", "status": "ehr_status/active.json" },
-    { "ehr_id": "c2e08020-daf6-4c58-91d4-dc6d7711ae0f", "subject": "sandbox-patient-19", "person": "world/patient-19.json", "status": "ehr_status/active.json" },
-    { "ehr_id": "4de5eb7b-c820-4c77-92a0-d263bb12453a", "subject": "sandbox-patient-20", "person": "world/patient-20.json", "status": "ehr_status/active.json" },
-    { "ehr_id": "9be7ca0d-f722-4952-b4a9-9ed4e3bb467c", "subject": "sandbox-patient-21", "person": "world/patient-21.json", "status": "ehr_status/active.json" },
+    { "ehr_id": "db0394cf-fc69-49b3-9b5b-c809c40cb000", "subject": "sandbox-patient-09", "person": "world/patient-09.json", "clinical": "clinical/patient-09.json", "status": "ehr_status/active.json" },
+    { "ehr_id": "6c9de875-fa7e-425a-91ae-33f291959c78", "subject": "sandbox-patient-10", "person": "world/patient-10.json", "clinical": "clinical/patient-10.json", "status": "ehr_status/active.json" },
+    { "ehr_id": "5a1da249-e9eb-4fd8-9cc4-8c3e5346315d", "subject": "sandbox-patient-11", "person": "world/patient-11.json", "clinical": "clinical/patient-11.json", "status": "ehr_status/active.json" },
+    { "ehr_id": "3b060451-90c5-47f8-b208-56822a985484", "subject": "sandbox-patient-12", "person": "world/patient-12.json", "clinical": "clinical/patient-12.json", "status": "ehr_status/active.json" },
+    { "ehr_id": "6923de7f-c33c-4b6c-82a0-a5456ce4ce53", "subject": "sandbox-patient-13", "person": "world/patient-13.json", "clinical": "clinical/patient-13.json", "status": "ehr_status/active.json" },
+    { "ehr_id": "8594199e-84b1-49fa-8332-495fcb01acbb", "subject": "sandbox-patient-14", "person": "world/patient-14.json", "clinical": "clinical/patient-14.json", "status": "ehr_status/active.json" },
+    { "ehr_id": "30b3e81a-a2aa-4a75-8cbb-7cd4ffdc627e", "subject": "sandbox-patient-15", "person": "world/patient-15.json", "clinical": "clinical/patient-15.json", "status": "ehr_status/active.json" },
+    { "ehr_id": "5a47dd01-e12e-482a-b85c-bac7eea74c28", "subject": "sandbox-patient-16", "person": "world/patient-16.json", "clinical": "clinical/patient-16.json", "status": "ehr_status/active.json" },
+    { "ehr_id": "8450b281-55ea-40df-8480-ca15bf58aa27", "subject": "sandbox-patient-17", "person": "world/patient-17.json", "clinical": "clinical/patient-17.json", "status": "ehr_status/active.json" },
+    { "ehr_id": "23218589-4c63-4c8d-a0d7-2a169d8f915d", "subject": "sandbox-patient-18", "person": "world/patient-18.json", "clinical": "clinical/patient-18.json", "status": "ehr_status/active.json" },
+    { "ehr_id": "c2e08020-daf6-4c58-91d4-dc6d7711ae0f", "subject": "sandbox-patient-19", "person": "world/patient-19.json", "clinical": "clinical/patient-19.json", "status": "ehr_status/active.json" },
+    { "ehr_id": "4de5eb7b-c820-4c77-92a0-d263bb12453a", "subject": "sandbox-patient-20", "person": "world/patient-20.json", "clinical": "clinical/patient-20.json", "status": "ehr_status/active.json" },
+    { "ehr_id": "9be7ca0d-f722-4952-b4a9-9ed4e3bb467c", "subject": "sandbox-patient-21", "person": "world/patient-21.json", "clinical": "clinical/patient-21.json", "status": "ehr_status/active.json" },
     {
       "ehr_id": "82f031e7-089e-4d12-aecc-24eec0bd66b9",
       "subject": "sandbox-patient-22",
       "person": "world/patient-22.json",
+      "clinical": "clinical/patient-22.json",
       "status": "ehr_status/active.json",
       "final_status": "ehr_status/deceased.json"
     },
-    { "ehr_id": "abf59e1d-1a7c-4f8b-baaf-9e578dac6777", "subject": "sandbox-patient-23", "person": "world/patient-23.json", "status": "ehr_status/active.json" },
-    { "ehr_id": "5fc5f732-8441-42e4-aaf3-3a4001a6a037", "subject": "sandbox-patient-24", "person": "world/patient-24.json", "status": "ehr_status/active.json" }
+    { "ehr_id": "abf59e1d-1a7c-4f8b-baaf-9e578dac6777", "subject": "sandbox-patient-23", "person": "world/patient-23.json", "clinical": "clinical/patient-23.json", "status": "ehr_status/active.json" },
+    { "ehr_id": "5fc5f732-8441-42e4-aaf3-3a4001a6a037", "subject": "sandbox-patient-24", "person": "world/patient-24.json", "clinical": "clinical/patient-24.json", "status": "ehr_status/active.json" },
+    { "ehr_id": "391cfa59-887c-4b17-9d7c-228bc73dc5cb", "subject": "sandbox-patient-25", "person": "world/patient-25.json", "created_first": true, "status": "ehr_status/active.json" }
   ],
 
   "adl14_templates": [
-    { "slug": "vital-signs", "ehrs": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23], "compositions_per_ehr": 4, "extra_versions": 2 },
-    { "slug": "problem-list", "ehrs": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23], "compositions_per_ehr": 3, "extra_versions": 2 },
-    { "slug": "coded-text-binding", "file": "corpus/templates/dt_coded_text_binding_sct.opt", "example": "corpus/fixtures/composition/terminology_binding_sct_member.json", "ehrs": [0], "compositions_per_ehr": 1, "extra_versions": 0 },
-    { "slug": "medicines-list", "ehrs": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23], "compositions_per_ehr": 3, "extra_versions": 2 },
-    { "slug": "generic-lab-test-result", "ehrs": [0, 1, 2, 3, 4, 5, 6, 7], "compositions_per_ehr": 3, "extra_versions": 0 },
-    { "slug": "international-patient-summary", "ehrs": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23], "compositions_per_ehr": 1, "extra_versions": 0 },
-    { "slug": "eprescription-fhir", "ehrs": [0, 1, 2, 3, 4, 5], "compositions_per_ehr": 2, "extra_versions": 0 },
-    { "slug": "gp-data-set", "ehrs": [0, 1, 2, 3, 4, 5], "compositions_per_ehr": 1, "extra_versions": 0 },
-    { "slug": "ereferral", "ehrs": [0, 1, 2, 3, 4, 5], "compositions_per_ehr": 1, "extra_versions": 0 },
-    { "slug": "ccta-report", "ehrs": [0, 2, 4, 6], "compositions_per_ehr": 1, "extra_versions": 0 },
-    { "slug": "bc-breast-cancer-report", "ehrs": [1, 3, 5, 7], "compositions_per_ehr": 1, "extra_versions": 0 },
-    { "slug": "treat-registry-report", "ehrs": [0, 3, 4, 7], "compositions_per_ehr": 1, "extra_versions": 0 },
-    { "slug": "covid19-infection-report", "ehrs": [0, 1, 4, 5], "compositions_per_ehr": 2, "extra_versions": 0 },
-    { "slug": "sars-event-notification", "ehrs": [2, 3, 6, 7], "compositions_per_ehr": 1, "extra_versions": 0 },
-    { "slug": "diphtheria-case-investigation", "ehrs": [1, 5], "compositions_per_ehr": 1, "extra_versions": 0 },
-    { "slug": "poisoning-case-investigation", "ehrs": [2, 6], "compositions_per_ehr": 1, "extra_versions": 0 },
-    { "slug": "congenital-syphilis-case-investigation", "ehrs": [3, 7], "compositions_per_ehr": 1, "extra_versions": 0 },
+    { "slug": "vital-signs", "ehrs": [24], "compositions_per_ehr": 4, "extra_versions": 2 },
+    { "slug": "problem-list", "ehrs": [24], "compositions_per_ehr": 3, "extra_versions": 2 },
+    { "slug": "coded-text-binding", "file": "corpus/templates/dt_coded_text_binding_sct.opt", "example": "corpus/fixtures/composition/terminology_binding_sct_member.json", "ehrs": [24], "compositions_per_ehr": 1, "extra_versions": 0 },
+    { "slug": "medicines-list", "ehrs": [24], "compositions_per_ehr": 3, "extra_versions": 2 },
+    { "slug": "generic-lab-test-result", "ehrs": [24], "compositions_per_ehr": 3, "extra_versions": 0 },
+    { "slug": "international-patient-summary", "ehrs": [24], "compositions_per_ehr": 1, "extra_versions": 0 },
+    { "slug": "eprescription-fhir", "ehrs": [24], "compositions_per_ehr": 2, "extra_versions": 0 },
+    { "slug": "gp-data-set", "ehrs": [24], "compositions_per_ehr": 1, "extra_versions": 0 },
+    { "slug": "ereferral", "ehrs": [24], "compositions_per_ehr": 1, "extra_versions": 0 },
+    { "slug": "ccta-report", "ehrs": [24], "compositions_per_ehr": 1, "extra_versions": 0 },
+    { "slug": "bc-breast-cancer-report", "ehrs": [24], "compositions_per_ehr": 1, "extra_versions": 0 },
+    { "slug": "treat-registry-report", "ehrs": [24], "compositions_per_ehr": 1, "extra_versions": 0 },
+    { "slug": "covid19-infection-report", "ehrs": [24], "compositions_per_ehr": 2, "extra_versions": 0 },
+    { "slug": "sars-event-notification", "ehrs": [24], "compositions_per_ehr": 1, "extra_versions": 0 },
+    { "slug": "diphtheria-case-investigation", "ehrs": [24], "compositions_per_ehr": 1, "extra_versions": 0 },
+    { "slug": "poisoning-case-investigation", "ehrs": [24], "compositions_per_ehr": 1, "extra_versions": 0 },
+    { "slug": "congenital-syphilis-case-investigation", "ehrs": [24], "compositions_per_ehr": 1, "extra_versions": 0 },
     { "slug": "death-recent", "file": "scripts/sandbox/seed/templates/demo-death.opt", "example": "scripts/sandbox/seed/compositions/death-recent.json", "ehrs": [20], "compositions_per_ehr": 1, "extra_versions": 0 },
     { "slug": "death-long-ago", "file": "scripts/sandbox/seed/templates/demo-death.opt", "example": "scripts/sandbox/seed/compositions/death-long-ago.json", "ehrs": [21], "compositions_per_ehr": 1, "extra_versions": 0 },
     { "slug": "death-infant", "file": "scripts/sandbox/seed/templates/demo-death.opt", "example": "scripts/sandbox/seed/compositions/death-infant.json", "ehrs": [22], "compositions_per_ehr": 1, "extra_versions": 0 },
-    { "slug": "minimal-evaluation", "file": "corpus/fixtures/service/knowledge/opt/minimal_evaluation.opt", "template_id": "minimal_evaluation.en.v1", "example": "generated", "ehrs": [0], "compositions_per_ehr": 1, "extra_versions": 1 }
+    { "slug": "minimal-evaluation", "file": "corpus/fixtures/service/knowledge/opt/minimal_evaluation.opt", "template_id": "minimal_evaluation.en.v1", "example": "generated", "ehrs": [24], "compositions_per_ehr": 1, "extra_versions": 1 }
   ],
 
   "flat_compositions": [
-    { "template_id": "minimal_evaluation.en.v1", "ehr": 1, "file": "flat/minimal-14.json" },
-    { "template_id": "minimal_evaluation.en.v1", "ehr": 2, "file": "flat/minimal-15.json" },
-    { "template_id": "minimal_evaluation.en.v1", "ehr": 3, "file": "flat/minimal-16.json" }
+    { "template_id": "minimal_evaluation.en.v1", "ehr": 24, "file": "flat/minimal-14.json" },
+    { "template_id": "minimal_evaluation.en.v1", "ehr": 24, "file": "flat/minimal-15.json" },
+    { "template_id": "minimal_evaluation.en.v1", "ehr": 24, "file": "flat/minimal-16.json" }
   ],
 
   "adl2": {
@@ -175,19 +188,19 @@
       {
         "file": "corpus/fixtures/adl2/opt/vitals.adls",
         "id": "openEHR-EHR-COMPOSITION.cnf_vitals.v1.0.0",
-        "ehrs": [0, 1, 2, 3, 4, 5, 6, 7],
+        "ehrs": [24],
         "compositions_per_ehr": 1
       },
       {
         "file": "corpus/fixtures/adl2/opt/flat_parity_a.adls",
         "id": "openEHR-EHR-COMPOSITION.cnf_adl2_flat_a.v1.0.0",
-        "ehrs": [0, 1],
+        "ehrs": [24],
         "compositions_per_ehr": 1
       },
       {
         "file": "corpus/fixtures/adl2/opt/flat_parity_b.adls",
         "id": "openEHR-EHR-COMPOSITION.cnf_adl2_flat_b.v1.0.0",
-        "ehrs": [2, 3],
+        "ehrs": [24],
         "compositions_per_ehr": 1
       }
     ]
@@ -280,7 +293,7 @@
     ],
     "tags": {
       "compositions": [
-        { "series": "minimal-evaluation", "ehr": 0, "tags": [{ "key": "reviewed", "value": "yes" }] }
+        { "series": "minimal-evaluation", "ehr": 24, "tags": [{ "key": "reviewed", "value": "yes" }] }
       ],
       "parties": [
         { "key": "person-01", "kind": "person", "tags": [{ "key": "follow-up", "value": "cardiology" }] }
@@ -298,7 +311,7 @@
 
   "directory": {
     "folder": "folders/episodes.json",
-    "ehrs": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
+    "ehrs": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
   },
 
   "stored_queries": [

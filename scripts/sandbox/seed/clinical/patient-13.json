@@ -1,0 +1,114 @@
+{
+  "kept": {
+    "day": -16,
+    "time": "11:30",
+    "by": "Tomas Lindqvist"
+  },
+  "problems": [
+    {
+      "name": "Heart failure",
+      "onset": "2017-12-04",
+      "severity": "Moderate"
+    },
+    {
+      "name": "Chronic kidney disease stage 3b",
+      "onset": "2015-08-31",
+      "severity": "Moderate"
+    }
+  ],
+  "medicines": [
+    {
+      "name": "Furosemide 20 mg tablet",
+      "dose": "1 tablet once daily in the morning",
+      "route": "Oral",
+      "for": "Heart failure",
+      "since": "2017-12-05"
+    },
+    {
+      "name": "Paracetamol 500 mg tablet",
+      "dose": "1 tablet up to three times daily when in pain",
+      "route": "Oral",
+      "for": "Joint pain",
+      "since": "2020-01-13"
+    }
+  ],
+  "result": {
+    "test": "Creatinine",
+    "value": 138,
+    "units": "umol/L",
+    "low": 60,
+    "high": 115,
+    "day": -17
+  },
+  "vital_signs": [
+    {
+      "day": -140,
+      "time": "11:00",
+      "by": "Tomas Lindqvist",
+      "setting": "secondary medical care",
+      "systolic": 138,
+      "diastolic": 70,
+      "pulse": 66,
+      "temperature": 36.1,
+      "respiration": 18,
+      "oxygen": 94,
+      "weight": 64.5,
+      "height": 168
+    },
+    {
+      "day": -70,
+      "time": "11:05",
+      "by": "Tomas Lindqvist",
+      "setting": "secondary medical care",
+      "systolic": 132,
+      "diastolic": 68,
+      "pulse": 68,
+      "temperature": 36.2,
+      "respiration": 18,
+      "oxygen": 95,
+      "weight": 63.8
+    },
+    {
+      "day": -16,
+      "time": "11:00",
+      "by": "Tomas Lindqvist",
+      "setting": "secondary medical care",
+      "systolic": 130,
+      "diastolic": 66,
+      "pulse": 67,
+      "temperature": 36.1,
+      "respiration": 18,
+      "oxygen": 94,
+      "weight": 63.9
+    }
+  ],
+  "laboratory": [
+    {
+      "day": -17,
+      "time": "08:50",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 17,
+        "AST": 23,
+        "GGT": 34,
+        "ALP": 97,
+        "TBIL": 12,
+        "ALB": 35
+      }
+    },
+    {
+      "day": -142,
+      "time": "08:55",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 19,
+        "AST": 25,
+        "GGT": 41,
+        "ALP": 99,
+        "TBIL": 14,
+        "ALB": 35
+      }
+    }
+  ],
+  "letters": []
+}

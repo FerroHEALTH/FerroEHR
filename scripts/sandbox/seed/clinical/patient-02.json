@@ -1,0 +1,154 @@
+{
+  "kept": {
+    "day": -34,
+    "time": "09:30",
+    "by": "Alice Bloom"
+  },
+  "problems": [
+    {
+      "name": "Myocardial infarction",
+      "onset": "2021-03-18",
+      "severity": "Severe",
+      "resolved": "2021-06-14"
+    },
+    {
+      "name": "Type 2 diabetes mellitus",
+      "onset": "2016-05-09",
+      "severity": "Moderate"
+    },
+    {
+      "name": "Hypercholesterolaemia",
+      "onset": "2014-09-22",
+      "severity": "Mild"
+    }
+  ],
+  "allergy": {
+    "substance": "Iodinated contrast medium",
+    "reaction": "Urticaria",
+    "severity": "Moderate",
+    "status": "Confirmed",
+    "criticality": "High"
+  },
+  "medicines": [
+    {
+      "name": "Acetylsalicylic acid 80 mg tablet",
+      "dose": "1 tablet once daily",
+      "route": "Oral",
+      "for": "Secondary prevention after myocardial infarction",
+      "since": "2021-03-20"
+    },
+    {
+      "name": "Atorvastatin 40 mg tablet",
+      "dose": "1 tablet once daily in the evening",
+      "route": "Oral",
+      "for": "Hypercholesterolaemia",
+      "since": "2021-03-20"
+    },
+    {
+      "name": "Metformin 500 mg tablet",
+      "dose": "1 tablet twice daily with meals",
+      "route": "Oral",
+      "for": "Type 2 diabetes mellitus",
+      "since": "2016-05-23"
+    },
+    {
+      "name": "Bisoprolol 2.5 mg tablet",
+      "dose": "1 tablet once daily",
+      "route": "Oral",
+      "for": "Secondary prevention after myocardial infarction",
+      "since": "2021-03-20"
+    }
+  ],
+  "result": {
+    "test": "HbA1c",
+    "value": 54,
+    "units": "mmol/mol",
+    "low": 20,
+    "high": 42,
+    "day": -36
+  },
+  "vital_signs": [
+    {
+      "day": -180,
+      "time": "09:15",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 142,
+      "diastolic": 84,
+      "pulse": 64,
+      "temperature": 36.5,
+      "respiration": 16,
+      "oxygen": 97,
+      "weight": 88.4,
+      "height": 178
+    },
+    {
+      "day": -120,
+      "time": "09:20",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 138,
+      "diastolic": 82,
+      "pulse": 62,
+      "temperature": 36.6,
+      "respiration": 15,
+      "oxygen": 96,
+      "weight": 87.9
+    },
+    {
+      "day": -60,
+      "time": "09:10",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 135,
+      "diastolic": 80,
+      "pulse": 61,
+      "temperature": 36.4,
+      "respiration": 16,
+      "oxygen": 97,
+      "weight": 87.1
+    },
+    {
+      "day": -34,
+      "time": "11:00",
+      "by": "Chen Wei",
+      "setting": "secondary medical care",
+      "systolic": 132,
+      "diastolic": 78,
+      "pulse": 60,
+      "temperature": 36.6,
+      "respiration": 15,
+      "oxygen": 97,
+      "weight": 86.8
+    }
+  ],
+  "laboratory": [
+    {
+      "day": -36,
+      "time": "08:05",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 38,
+        "AST": 31,
+        "GGT": 48,
+        "ALP": 82,
+        "TBIL": 11,
+        "ALB": 41
+      }
+    },
+    {
+      "day": -182,
+      "time": "08:10",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 42,
+        "AST": 34,
+        "GGT": 53,
+        "ALP": 85,
+        "TBIL": 12,
+        "ALB": 41
+      }
+    }
+  ],
+  "letters": []
+}

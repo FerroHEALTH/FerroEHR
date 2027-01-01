@@ -1,0 +1,113 @@
+{
+  "kept": {
+    "day": -35,
+    "time": "15:45",
+    "by": "Alice Bloom"
+  },
+  "problems": [
+    {
+      "name": "Asthma",
+      "onset": "2019-10-21",
+      "severity": "Mild"
+    }
+  ],
+  "allergy": {
+    "substance": "Cat dander",
+    "reaction": "Sneezing and wheeze",
+    "severity": "Mild",
+    "status": "Confirmed",
+    "criticality": "Low"
+  },
+  "medicines": [
+    {
+      "name": "Salbutamol 100 micrograms inhaler",
+      "dose": "1 to 2 puffs when short of breath, at most 8 puffs a day",
+      "route": "Inhalation",
+      "for": "Asthma",
+      "since": "2019-10-21"
+    },
+    {
+      "name": "Fluticasone 50 micrograms inhaler",
+      "dose": "2 puffs twice daily with a spacer",
+      "route": "Inhalation",
+      "for": "Asthma",
+      "since": -126
+    }
+  ],
+  "result": {
+    "test": "Total immunoglobulin E",
+    "value": 212,
+    "units": "kU/L",
+    "low": 0,
+    "high": 200,
+    "day": -128
+  },
+  "vital_signs": [
+    {
+      "day": -126,
+      "time": "15:20",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 106,
+      "diastolic": 64,
+      "pulse": 88,
+      "temperature": 36.7,
+      "respiration": 20,
+      "oxygen": 96,
+      "weight": 42.6,
+      "height": 154
+    },
+    {
+      "day": -80,
+      "time": "15:25",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 108,
+      "diastolic": 66,
+      "pulse": 82,
+      "temperature": 36.6,
+      "respiration": 18,
+      "oxygen": 98,
+      "weight": 43.3,
+      "height": 155
+    },
+    {
+      "day": -35,
+      "time": "15:30",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 108,
+      "diastolic": 64,
+      "pulse": 80,
+      "temperature": 36.6,
+      "respiration": 17,
+      "oxygen": 98,
+      "weight": 44.1,
+      "height": 156
+    }
+  ],
+  "laboratory": [
+    {
+      "day": -128,
+      "time": "08:05",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 17,
+        "AST": 24,
+        "GGT": 12,
+        "ALP": 128,
+        "TBIL": 7,
+        "ALB": 45
+      }
+    }
+  ],
+  "letters": [
+    {
+      "day": -120,
+      "time": "11:50",
+      "by": "Hanna Solberg",
+      "title": "Paediatric outpatient letter",
+      "text": "Robin coughed and wheezed at night about twice a week for two months, mostly in the house with two cats. Total immunoglobulin E is slightly raised. Fluticasone was started; salbutamol remains for when it is needed. With a better night's sleep the dose can go down after six months."
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "kept": {
+    "day": -58,
+    "time": "08:45",
+    "by": "Alice Bloom"
+  },
+  "problems": [
+    {
+      "name": "Rupture of anterior cruciate ligament of right knee",
+      "onset": -96,
+      "severity": "Moderate"
+    }
+  ],
+  "medicines": [
+    {
+      "name": "Paracetamol 500 mg tablet",
+      "dose": "2 tablets up to four times daily when in pain",
+      "route": "Oral",
+      "for": "Knee pain",
+      "since": -96
+    }
+  ],
+  "vital_signs": [
+    {
+      "day": -96,
+      "time": "19:25",
+      "by": "Oskar Nyman",
+      "setting": "emergency care",
+      "systolic": 134,
+      "diastolic": 80,
+      "pulse": 92,
+      "temperature": 36.8,
+      "respiration": 17,
+      "oxygen": 99,
+      "weight": 81.5,
+      "height": 186
+    },
+    {
+      "day": -58,
+      "time": "08:30",
+      "by": "Alice Bloom",
+      "setting": "primary medical care",
+      "systolic": 122,
+      "diastolic": 74,
+      "pulse": 62,
+      "temperature": 36.6,
+      "respiration": 13,
+      "oxygen": 99,
+      "weight": 80.9
+    }
+  ],
+  "laboratory": [
+    {
+      "day": -60,
+      "time": "08:15",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 26,
+        "AST": 27,
+        "GGT": 21,
+        "ALP": 68,
+        "TBIL": 14,
+        "ALB": 47
+      }
+    }
+  ],
+  "letters": [
+    {
+      "day": -95,
+      "time": "07:50",
+      "by": "Oskar Nyman",
+      "title": "Emergency department discharge letter",
+      "text": "Twisted his right knee at football, with swelling within an hour. No fracture on the X-ray. The knee gives way on examination, which fits a rupture of the anterior cruciate ligament. Crutches, paracetamol when needed, and physiotherapy from next week."
+    }
+  ]
+}

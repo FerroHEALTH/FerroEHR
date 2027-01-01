@@ -1,0 +1,80 @@
+{
+  "kept": {
+    "day": -71,
+    "time": "16:10",
+    "by": "Alice Bloom"
+  },
+  "problems": [
+    {
+      "name": "Gastro-oesophageal reflux disease",
+      "onset": "2022-01-17",
+      "severity": "Mild"
+    },
+    {
+      "name": "Low back pain",
+      "onset": -210,
+      "resolved": -150
+    }
+  ],
+  "allergy": {
+    "substance": "Latex",
+    "reaction": "Contact urticaria",
+    "severity": "Mild",
+    "status": "Confirmed",
+    "criticality": "Low"
+  },
+  "medicines": [
+    {
+      "name": "Omeprazole 20 mg gastro-resistant capsule",
+      "dose": "1 capsule once daily before breakfast",
+      "route": "Oral",
+      "for": "Gastro-oesophageal reflux disease",
+      "since": "2022-01-17"
+    }
+  ],
+  "vital_signs": [
+    {
+      "day": -208,
+      "time": "15:40",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 132,
+      "diastolic": 84,
+      "pulse": 76,
+      "temperature": 36.7,
+      "respiration": 15,
+      "oxygen": 98,
+      "weight": 84.6,
+      "height": 179
+    },
+    {
+      "day": -71,
+      "time": "15:50",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 128,
+      "diastolic": 82,
+      "pulse": 72,
+      "temperature": 36.6,
+      "respiration": 14,
+      "oxygen": 98,
+      "weight": 83.2
+    }
+  ],
+  "laboratory": [
+    {
+      "day": -73,
+      "time": "08:25",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 34,
+        "AST": 29,
+        "GGT": 39,
+        "ALP": 77,
+        "TBIL": 10,
+        "ALB": 44
+      }
+    }
+  ],
+  "letters": []
+}

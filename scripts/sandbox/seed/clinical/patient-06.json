@@ -1,0 +1,161 @@
+{
+  "kept": {
+    "day": -18,
+    "time": "10:00",
+    "by": "Alice Bloom"
+  },
+  "problems": [
+    {
+      "name": "Heart failure",
+      "onset": "2022-08-15",
+      "severity": "Moderate"
+    },
+    {
+      "name": "Permanent atrial fibrillation",
+      "onset": "2019-04-01",
+      "severity": "Moderate"
+    },
+    {
+      "name": "Chronic obstructive pulmonary disease",
+      "onset": "2011-10-17",
+      "severity": "Moderate"
+    }
+  ],
+  "allergy": {
+    "substance": "Trimethoprim",
+    "reaction": "Maculopapular rash",
+    "severity": "Mild",
+    "status": "Likely",
+    "criticality": "Low"
+  },
+  "medicines": [
+    {
+      "name": "Apixaban 5 mg tablet",
+      "dose": "1 tablet twice daily",
+      "route": "Oral",
+      "for": "Permanent atrial fibrillation",
+      "since": "2019-04-08"
+    },
+    {
+      "name": "Furosemide 40 mg tablet",
+      "dose": "1 tablet once daily in the morning",
+      "route": "Oral",
+      "for": "Heart failure",
+      "since": "2022-08-16"
+    },
+    {
+      "name": "Bisoprolol 5 mg tablet",
+      "dose": "1 tablet once daily",
+      "route": "Oral",
+      "for": "Heart failure",
+      "since": "2022-08-16"
+    },
+    {
+      "name": "Tiotropium 18 micrograms inhalation powder",
+      "dose": "1 capsule inhaled once daily",
+      "route": "Inhalation",
+      "for": "Chronic obstructive pulmonary disease",
+      "since": "2012-01-09"
+    }
+  ],
+  "result": {
+    "test": "Creatinine",
+    "value": 104,
+    "units": "umol/L",
+    "low": 60,
+    "high": 115,
+    "day": -20
+  },
+  "vital_signs": [
+    {
+      "day": -160,
+      "time": "11:00",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 134,
+      "diastolic": 78,
+      "pulse": 84,
+      "temperature": 36.4,
+      "respiration": 20,
+      "oxygen": 93,
+      "weight": 79.6,
+      "height": 174
+    },
+    {
+      "day": -104,
+      "time": "11:10",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 130,
+      "diastolic": 76,
+      "pulse": 80,
+      "temperature": 36.3,
+      "respiration": 19,
+      "oxygen": 94,
+      "weight": 78.2
+    },
+    {
+      "day": -48,
+      "time": "11:05",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 128,
+      "diastolic": 74,
+      "pulse": 78,
+      "temperature": 36.5,
+      "respiration": 18,
+      "oxygen": 94,
+      "weight": 77.4
+    },
+    {
+      "day": -18,
+      "time": "11:00",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 126,
+      "diastolic": 72,
+      "pulse": 76,
+      "temperature": 36.4,
+      "respiration": 18,
+      "oxygen": 94,
+      "weight": 77.1
+    }
+  ],
+  "laboratory": [
+    {
+      "day": -20,
+      "time": "08:30",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 27,
+        "AST": 29,
+        "GGT": 52,
+        "ALP": 94,
+        "TBIL": 15,
+        "ALB": 38
+      }
+    },
+    {
+      "day": -162,
+      "time": "08:25",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 39,
+        "AST": 36,
+        "GGT": 78,
+        "ALP": 101,
+        "TBIL": 19,
+        "ALB": 36
+      }
+    }
+  ],
+  "letters": [
+    {
+      "day": -10,
+      "time": "15:30",
+      "by": "Chen Wei",
+      "title": "Heart failure clinic letter",
+      "text": "Stable heart failure with permanent atrial fibrillation. Weight 77.1 kg, down from 79.6 kg since furosemide was taken every day, and no ankle swelling. The liver panel has returned to normal. No change of medicines. He weighs himself every morning and calls when he gains 2 kg in three days."
+    }
+  ]
+}

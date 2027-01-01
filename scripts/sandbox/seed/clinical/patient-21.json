@@ -1,0 +1,129 @@
+{
+  "kept": {
+    "day": "2026-10-05",
+    "time": "10:15",
+    "by": "Alice Bloom"
+  },
+  "problems": [
+    {
+      "name": "Ischaemic heart disease",
+      "onset": "2012-06-11",
+      "severity": "Severe"
+    },
+    {
+      "name": "Essential hypertension",
+      "onset": "2004-09-13",
+      "severity": "Moderate"
+    }
+  ],
+  "medicines": [
+    {
+      "name": "Acetylsalicylic acid 80 mg tablet",
+      "dose": "1 tablet once daily",
+      "route": "Oral",
+      "for": "Ischaemic heart disease",
+      "since": "2012-06-12"
+    },
+    {
+      "name": "Simvastatin 40 mg tablet",
+      "dose": "1 tablet once daily in the evening",
+      "route": "Oral",
+      "for": "Ischaemic heart disease",
+      "since": "2012-06-12"
+    },
+    {
+      "name": "Glyceryl trinitrate 0.4 mg spray",
+      "dose": "1 puff under the tongue when in chest pain",
+      "route": "Sublingual",
+      "for": "Ischaemic heart disease",
+      "since": "2012-06-12"
+    }
+  ],
+  "result": {
+    "test": "Creatinine",
+    "value": 97,
+    "units": "umol/L",
+    "low": 60,
+    "high": 115,
+    "day": "2026-10-01"
+  },
+  "vital_signs": [
+    {
+      "day": "2026-05-11",
+      "time": "10:20",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 148,
+      "diastolic": 84,
+      "pulse": 72,
+      "temperature": 36.4,
+      "respiration": 16,
+      "oxygen": 95,
+      "weight": 83.7,
+      "height": 176
+    },
+    {
+      "day": "2026-08-03",
+      "time": "10:25",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 142,
+      "diastolic": 80,
+      "pulse": 74,
+      "temperature": 36.5,
+      "respiration": 17,
+      "oxygen": 95,
+      "weight": 82.4
+    },
+    {
+      "day": "2026-10-05",
+      "time": "10:05",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 136,
+      "diastolic": 78,
+      "pulse": 78,
+      "temperature": 36.3,
+      "respiration": 18,
+      "oxygen": 94,
+      "weight": 81.2
+    }
+  ],
+  "laboratory": [
+    {
+      "day": "2026-10-01",
+      "time": "08:15",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 28,
+        "AST": 30,
+        "GGT": 44,
+        "ALP": 88,
+        "TBIL": 13,
+        "ALB": 39
+      }
+    },
+    {
+      "day": "2026-05-07",
+      "time": "08:20",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 26,
+        "AST": 27,
+        "GGT": 41,
+        "ALP": 85,
+        "TBIL": 12,
+        "ALB": 40
+      }
+    }
+  ],
+  "letters": [
+    {
+      "day": "2026-10-12",
+      "time": "14:25",
+      "by": "Chen Wei",
+      "title": "Cardiology outpatient letter",
+      "text": "Mr Willems, 78, has chest pain at less effort than last year. After talking it over he does not want another catheterisation and prefers treatment at home. Acetylsalicylic acid and simvastatin continue, glyceryl trinitrate when needed. His general practitioner visits him every two weeks."
+    }
+  ]
+}

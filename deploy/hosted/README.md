@@ -405,7 +405,7 @@ as `.env.prev`). To rotate, make both files again and redeploy both projects.
 
 ### The launch set
 
-The nightly reseed creates the 24 demo EHRs at fixed ids (`ehr_id` in
+The nightly reseed creates the 25 demo EHRs at fixed ids (`ehr_id` in
 `scripts/sandbox/seed/manifest.json`, through ITS-REST `PUT /ehr/{ehr_id}`),
 and the walker refuses a run that finds a demo subject under another id. So
 the launcher's patient picker lists the same EHRs after every wipe. Patients 9
@@ -443,6 +443,7 @@ own synthetic display data per `ehr_id` in its fixture.
 | 22 | `82f031e7-089e-4d12-aecc-24eec0bd66b9` | `sandbox-patient-22` | Cornelia Dekker, died 2009-03-15 aged 77 | ends not modifiable: closed after the death |
 | 23 | `abf59e1d-1a7c-4f8b-baaf-9e578dac6777` | `sandbox-patient-23` | Sanne Kuipers, born 2025-01-10, died 2025-03-28 aged 2 months | active |
 | 24 | `5fc5f732-8441-42e4-aaf3-3a4001a6a037` | `sandbox-patient-24` | Robin Smit, born 2013-04-18, no recorded sex | active |
+| 25 | `391cfa59-887c-4b17-9d7c-228bc73dc5cb` | `sandbox-patient-25` | Template Examples (generated values), the generated example of every template | active |
 
 Each `EHR_STATUS` names its patient by the pseudonym FerroPIX minted for the
 hospital identifier in `urn:oid:2.999.7.1` (the patients and FerroPIX,
@@ -451,7 +452,8 @@ same every night too. Every EHR takes writes except 8 and 22; 7 and 8 show
 the two status flags. Every EHR holds the `episodes` folder of its directory,
 which the launcher's episode picker reads, and the vital signs, the problem
 list, the medication list and the allergies (in the International Patient
-Summary).
+Summary). The records of patients 1 to 24 are invented facts that fit together
+(`scripts/sandbox/seed/clinical/`); patient 25 holds generated values only.
 
 The birth dates of patients 9 and 10 count back from the day of the run, so
 the newborn stays under a month old and the infant under a year. The RM
@@ -580,7 +582,7 @@ One run loads, in about 590 requests:
 | ADL 1.4 operational templates | 17 (the curated CKM pack, `corpus/templates/ckm/`, plus one terminology-binding template) |
 | ADL 2 archetypes | 234: 231 from the vendored 2013 CKM corpus plus 3 of our own |
 | ADL 2 templates | 5 (4 of our own plus one carried by the corpus); two of ours are SOURCE templates the CDR flattens against that archetype library |
-| EHRs | 8, each with a distinct subject and a mixed record |
+| EHRs | 25, each with a distinct subject |
 | Compositions | 183 (167 ADL 1.4, 16 from CDR-generated ADL 2 examples) |
 | Further versions | 6 COMPOSITION, 2 EHR_STATUS |
 | Demographic parties | 6 persons, 3 roles, 2 party relationships |

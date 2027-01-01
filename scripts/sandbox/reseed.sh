@@ -103,7 +103,9 @@ CT_PLAIN='Content-Type: text/plain'
 mf() { local filter="$1"; jq -r "$filter" "$MANIFEST"; }
 
 # Every EHR entry of the manifest, one compact JSON object per line.
-manifest_ehrs() { jq -c '.ehrs[]' "$MANIFEST"; }
+manifest_ehrs() {
+  jq -c '[.ehrs | to_entries[] | .value + {slot: .key}] | sort_by(.created_first != true)[]' "$MANIFEST"
+}
 
 # The launch set (#7452): every demo EHR names its own fixed ehr_id, a
 # lower-case UUID, before anything is sent.
@@ -506,8 +508,8 @@ cp "$BODY" "$WORK/stored-persons.json"
 ehrs=()
 created=()
 reused=0
-index=0
 while read -r entry; do
+  index=$(jq -r '.slot' <<< "$entry")
   subject=$(printf '%s' "$entry" | jq -r '.subject')
   subject_ref="$(subject_id "$subject")"
   ehr_id=$(printf '%s' "$entry" | jq -r '.ehr_id')
@@ -552,7 +554,6 @@ while read -r entry; do
     *) expect "ehr lookup $subject" "$code" 200 404 ;;
   esac
   : > "$WORK/comps.$index"
-  index=$((index + 1))
 done < <(manifest_ehrs)
 echo "==> ${#ehrs[@]} patients, each with a PERSON and a demo EHR ($reused EHRs reused)"
 
@@ -591,6 +592,19 @@ commit_series() {
     extra=$((extra + 1))
   done
 }
+
+# The record of each patient, written from the facts its manifest entry names.
+while read -r entry; do
+  slot=$(jq -r '.slot' <<< "$entry")
+  facts=$(jq -r '.clinical // empty' <<< "$entry")
+  [[ -n "$facts" && "${created[$slot]}" == yes ]] || continue
+  jq -r --argjson today "$TODAY" -f "$SEED_DIR/clinical/render.jq" "$SEED_DIR/$facts" > "$WORK/record.tsv"
+  while IFS=$'\t' read -r label body; do
+    printf '%s' "$body" > "$WORK/clinical.json"
+    commit_series "$slot" "$WORK/clinical.json" 1 0 "$label of $(jq -r '.subject' <<< "$entry")"
+  done < "$WORK/record.tsv"
+done < <(manifest_ehrs)
+echo "==> $compositions compositions of the patients' records"
 
 while read -r entry; do
   slug=$(printf '%s' "$entry" | jq -r '.slug')
@@ -683,10 +697,8 @@ echo "==> $directories EHR directories"
 # Active Status).
 
 statuses=0
-index=0
 while read -r entry; do
-  slot=$index
-  index=$((index + 1))
+  slot=$(jq -r '.slot' <<< "$entry")
   [[ "${created[$slot]}" == yes ]] || continue
   final=$(printf '%s' "$entry" | jq -r '.final_status // empty')
   [[ -n "$final" ]] || continue

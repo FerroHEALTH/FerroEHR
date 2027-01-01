@@ -1,0 +1,88 @@
+{
+  "newborn": true,
+  "kept": {
+    "day": -2,
+    "time": "10:30",
+    "by": "Hanna Solberg"
+  },
+  "problems": [
+    {
+      "name": "Neonatal jaundice",
+      "onset": -8,
+      "severity": "Mild"
+    }
+  ],
+  "medicines": [
+    {
+      "name": "Colecalciferol 10 micrograms oral drops",
+      "dose": "1 dose once daily",
+      "route": "Oral",
+      "for": "Prevention of vitamin D deficiency",
+      "since": -2
+    }
+  ],
+  "result": {
+    "test": "Bilirubin, total",
+    "value": 168,
+    "units": "umol/L",
+    "low": 0,
+    "high": 200,
+    "day": -6
+  },
+  "vital_signs": [
+    {
+      "day": -9,
+      "time": "06:20",
+      "by": "Hanna Solberg",
+      "setting": "secondary medical care",
+      "pulse": 138,
+      "temperature": 36.8,
+      "respiration": 46,
+      "oxygen": 98,
+      "weight": 3.42,
+      "height": 50
+    },
+    {
+      "day": -6,
+      "time": "09:00",
+      "by": "Hanna Solberg",
+      "setting": "secondary medical care",
+      "pulse": 132,
+      "temperature": 36.9,
+      "respiration": 42,
+      "oxygen": 99,
+      "weight": 3.2
+    },
+    {
+      "day": -2,
+      "time": "10:00",
+      "by": "Hanna Solberg",
+      "setting": "secondary medical care",
+      "pulse": 134,
+      "temperature": 36.7,
+      "respiration": 40,
+      "oxygen": 99,
+      "weight": 3.31
+    }
+  ],
+  "laboratory": [
+    {
+      "day": -6,
+      "time": "09:30",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "TBIL": 168,
+        "ALB": 34
+      }
+    }
+  ],
+  "letters": [
+    {
+      "day": -2,
+      "time": "11:00",
+      "by": "Hanna Solberg",
+      "title": "Neonatal follow-up letter",
+      "text": "Healthy girl, born at term with a weight of 3420 g. Jaundice from the second day; the bilirubin of 168 umol/L stayed under the limit for phototherapy and she is hardly yellow now. She drinks well and has gained weight to 3310 g. Vitamin D drops started."
+    }
+  ]
+}

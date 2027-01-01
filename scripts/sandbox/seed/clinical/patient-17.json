@@ -1,0 +1,101 @@
+{
+  "kept": {
+    "day": -38,
+    "time": "09:05",
+    "by": "Alice Bloom"
+  },
+  "problems": [
+    {
+      "name": "Benign prostatic hyperplasia",
+      "onset": "2020-10-05",
+      "severity": "Moderate"
+    },
+    {
+      "name": "Essential hypertension",
+      "onset": "2016-03-07",
+      "severity": "Mild"
+    }
+  ],
+  "medicines": [
+    {
+      "name": "Tamsulosin 0.4 mg prolonged-release capsule",
+      "dose": "1 capsule once daily after breakfast",
+      "route": "Oral",
+      "for": "Benign prostatic hyperplasia",
+      "since": "2020-10-19"
+    },
+    {
+      "name": "Amlodipine 5 mg tablet",
+      "dose": "1 tablet once daily",
+      "route": "Oral",
+      "for": "Essential hypertension",
+      "since": "2016-03-21"
+    }
+  ],
+  "result": {
+    "test": "Prostate-specific antigen",
+    "value": 3.1,
+    "units": "ug/L",
+    "low": 0,
+    "high": 4.5,
+    "day": -40
+  },
+  "vital_signs": [
+    {
+      "day": -165,
+      "time": "09:40",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 144,
+      "diastolic": 86,
+      "pulse": 70,
+      "temperature": 36.5,
+      "respiration": 15,
+      "oxygen": 97,
+      "weight": 82.3,
+      "height": 177
+    },
+    {
+      "day": -38,
+      "time": "09:30",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 136,
+      "diastolic": 82,
+      "pulse": 68,
+      "temperature": 36.6,
+      "respiration": 15,
+      "oxygen": 97,
+      "weight": 81.6
+    }
+  ],
+  "laboratory": [
+    {
+      "day": -40,
+      "time": "08:20",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 25,
+        "AST": 24,
+        "GGT": 33,
+        "ALP": 81,
+        "TBIL": 11,
+        "ALB": 43
+      }
+    },
+    {
+      "day": -167,
+      "time": "08:25",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 27,
+        "AST": 25,
+        "GGT": 36,
+        "ALP": 83,
+        "TBIL": 11,
+        "ALB": 42
+      }
+    }
+  ],
+  "letters": []
+}

@@ -1,0 +1,137 @@
+{
+  "kept": {
+    "day": -15,
+    "time": "09:50",
+    "by": "Alice Bloom"
+  },
+  "problems": [
+    {
+      "name": "Rheumatoid arthritis",
+      "onset": "2018-04-23",
+      "severity": "Moderate"
+    }
+  ],
+  "allergy": {
+    "substance": "Sulfasalazine",
+    "reaction": "Rash with fever",
+    "severity": "Moderate",
+    "status": "Confirmed",
+    "criticality": "High"
+  },
+  "medicines": [
+    {
+      "name": "Methotrexate 2.5 mg tablet",
+      "dose": "6 tablets once a week, on Monday",
+      "route": "Oral",
+      "for": "Rheumatoid arthritis",
+      "since": "2018-06-04"
+    },
+    {
+      "name": "Folic acid 5 mg tablet",
+      "dose": "1 tablet once a week, on Tuesday",
+      "route": "Oral",
+      "for": "Protection during methotrexate",
+      "since": "2018-06-05"
+    }
+  ],
+  "result": {
+    "test": "C-reactive protein",
+    "value": 6,
+    "units": "mg/L",
+    "low": 0,
+    "high": 10,
+    "day": -17
+  },
+  "vital_signs": [
+    {
+      "day": -199,
+      "time": "13:30",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 126,
+      "diastolic": 80,
+      "pulse": 72,
+      "temperature": 36.6,
+      "respiration": 15,
+      "oxygen": 98,
+      "weight": 68.8,
+      "height": 170
+    },
+    {
+      "day": -108,
+      "time": "13:35",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 124,
+      "diastolic": 78,
+      "pulse": 70,
+      "temperature": 36.7,
+      "respiration": 14,
+      "oxygen": 98,
+      "weight": 68.4
+    },
+    {
+      "day": -15,
+      "time": "13:20",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 122,
+      "diastolic": 78,
+      "pulse": 71,
+      "temperature": 36.5,
+      "respiration": 14,
+      "oxygen": 98,
+      "weight": 68.1
+    }
+  ],
+  "laboratory": [
+    {
+      "day": -17,
+      "time": "08:05",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 31,
+        "AST": 27,
+        "GGT": 28,
+        "ALP": 72,
+        "TBIL": 8,
+        "ALB": 42
+      }
+    },
+    {
+      "day": -108,
+      "time": "08:00",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 47,
+        "AST": 38,
+        "GGT": 33,
+        "ALP": 75,
+        "TBIL": 9,
+        "ALB": 41
+      }
+    },
+    {
+      "day": -199,
+      "time": "08:10",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 29,
+        "AST": 26,
+        "GGT": 27,
+        "ALP": 73,
+        "TBIL": 8,
+        "ALB": 42
+      }
+    }
+  ],
+  "letters": [
+    {
+      "day": -13,
+      "time": "14:40",
+      "by": "Priya Raman",
+      "title": "Rheumatology outpatient letter",
+      "text": "Rheumatoid arthritis in low disease activity on methotrexate 15 mg once a week with folic acid. ALT was briefly raised three months ago (47 U/L) and is normal again at 31 U/L. Continue the same dose and check the liver panel every three months."
+    }
+  ]
+}

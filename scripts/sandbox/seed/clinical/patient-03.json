@@ -1,0 +1,128 @@
+{
+  "kept": {
+    "day": -12,
+    "time": "11:15",
+    "by": "Alice Bloom"
+  },
+  "problems": [
+    {
+      "name": "Asthma",
+      "onset": "2008-04-14",
+      "severity": "Moderate"
+    },
+    {
+      "name": "Allergic rhinitis",
+      "onset": "2012-05-21",
+      "severity": "Mild"
+    }
+  ],
+  "allergy": {
+    "substance": "House dust mite",
+    "reaction": "Rhinitis and wheeze",
+    "severity": "Moderate",
+    "status": "Confirmed",
+    "criticality": "Low"
+  },
+  "medicines": [
+    {
+      "name": "Budesonide/formoterol 200/6 micrograms inhalation powder",
+      "dose": "2 inhalations twice daily",
+      "route": "Inhalation",
+      "for": "Asthma",
+      "since": -12
+    },
+    {
+      "name": "Salbutamol 100 micrograms inhaler",
+      "dose": "2 puffs when short of breath, at most 8 puffs a day",
+      "route": "Inhalation",
+      "for": "Asthma",
+      "since": "2009-02-02"
+    }
+  ],
+  "result": {
+    "test": "Haemoglobin",
+    "value": 8.4,
+    "units": "mmol/L",
+    "low": 7.5,
+    "high": 10,
+    "day": -15
+  },
+  "vital_signs": [
+    {
+      "day": -15,
+      "time": "21:40",
+      "by": "Oskar Nyman",
+      "setting": "emergency care",
+      "systolic": 128,
+      "diastolic": 76,
+      "pulse": 112,
+      "temperature": 37.1,
+      "respiration": 26,
+      "oxygen": 92,
+      "weight": 62.4
+    },
+    {
+      "day": -15,
+      "time": "23:50",
+      "by": "Oskar Nyman",
+      "setting": "emergency care",
+      "systolic": 122,
+      "diastolic": 74,
+      "pulse": 96,
+      "temperature": 36.9,
+      "respiration": 18,
+      "oxygen": 96
+    },
+    {
+      "day": -12,
+      "time": "10:55",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 118,
+      "diastolic": 72,
+      "pulse": 78,
+      "temperature": 36.6,
+      "respiration": 15,
+      "oxygen": 98,
+      "weight": 62.2,
+      "height": 171
+    },
+    {
+      "day": -3,
+      "time": "10:40",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 116,
+      "diastolic": 70,
+      "pulse": 72,
+      "temperature": 36.5,
+      "respiration": 14,
+      "oxygen": 99,
+      "weight": 62.3
+    }
+  ],
+  "laboratory": [
+    {
+      "day": -15,
+      "time": "22:05",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 18,
+        "AST": 20,
+        "GGT": 15,
+        "ALP": 62,
+        "TBIL": 7,
+        "ALB": 45
+      }
+    }
+  ],
+  "letters": [
+    {
+      "day": -14,
+      "time": "08:20",
+      "by": "Oskar Nyman",
+      "title": "Emergency department discharge letter",
+      "text": "Seen with an exacerbation of asthma after a week of a cold. Oxygen saturation 92 % on arrival, 96 % after salbutamol and ipratropium by nebuliser. Went home after observation with budesonide/formoterol twice daily and salbutamol when needed. Laboratory results were normal. Please review the inhaler technique within three days."
+    }
+  ]
+}

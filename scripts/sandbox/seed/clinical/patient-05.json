@@ -1,0 +1,111 @@
+{
+  "kept": {
+    "day": -40,
+    "time": "14:20",
+    "by": "Alice Bloom"
+  },
+  "problems": [
+    {
+      "name": "Type 1 diabetes mellitus",
+      "onset": "2018-01-29",
+      "severity": "Moderate"
+    },
+    {
+      "name": "Peanut allergy",
+      "onset": "2013-06-10",
+      "severity": "Severe"
+    }
+  ],
+  "allergy": {
+    "substance": "Peanut",
+    "reaction": "Anaphylaxis",
+    "severity": "Severe",
+    "status": "Confirmed",
+    "criticality": "High"
+  },
+  "medicines": [
+    {
+      "name": "Insulin glargine 100 units/mL pen",
+      "dose": "18 units once daily at bedtime",
+      "route": "Subcutaneous",
+      "for": "Type 1 diabetes mellitus",
+      "since": "2018-01-30"
+    },
+    {
+      "name": "Insulin aspart 100 units/mL pen",
+      "dose": "6 to 10 units before each meal",
+      "route": "Subcutaneous",
+      "for": "Type 1 diabetes mellitus",
+      "since": "2018-01-30"
+    },
+    {
+      "name": "Adrenaline 300 micrograms auto-injector",
+      "dose": "1 injection at once in case of anaphylaxis",
+      "route": "Intramuscular",
+      "for": "Peanut allergy",
+      "since": "2022-09-12"
+    }
+  ],
+  "result": {
+    "test": "HbA1c",
+    "value": 57,
+    "units": "mmol/mol",
+    "low": 20,
+    "high": 42,
+    "day": -44
+  },
+  "vital_signs": [
+    {
+      "day": -135,
+      "time": "13:20",
+      "by": "Hanna Solberg",
+      "setting": "secondary medical care",
+      "systolic": 112,
+      "diastolic": 68,
+      "pulse": 76,
+      "temperature": 36.6,
+      "respiration": 16,
+      "oxygen": 99,
+      "weight": 55.1,
+      "height": 166
+    },
+    {
+      "day": -44,
+      "time": "13:10",
+      "by": "Hanna Solberg",
+      "setting": "secondary medical care",
+      "systolic": 114,
+      "diastolic": 70,
+      "pulse": 74,
+      "temperature": 36.7,
+      "respiration": 15,
+      "oxygen": 99,
+      "weight": 56,
+      "height": 167
+    }
+  ],
+  "laboratory": [
+    {
+      "day": -44,
+      "time": "12:40",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 16,
+        "AST": 19,
+        "GGT": 12,
+        "ALP": 104,
+        "TBIL": 8,
+        "ALB": 45
+      }
+    }
+  ],
+  "letters": [
+    {
+      "day": -43,
+      "time": "16:00",
+      "by": "Hanna Solberg",
+      "title": "Paediatric diabetes clinic letter",
+      "text": "Noor manages her insulin well. HbA1c is 57 mmol/mol, from 61 three months ago, without severe hypoglycaemia. Glargine stays at 18 units. The adrenaline auto-injector was checked and is in date. Next visit in three months."
+    }
+  ]
+}

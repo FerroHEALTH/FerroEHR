@@ -1,0 +1,101 @@
+{
+  "kept": {
+    "day": -33,
+    "time": "15:10",
+    "by": "Alice Bloom"
+  },
+  "problems": [
+    {
+      "name": "Gout",
+      "onset": "2019-06-24",
+      "severity": "Moderate"
+    },
+    {
+      "name": "Essential hypertension",
+      "onset": "2015-02-16",
+      "severity": "Mild"
+    }
+  ],
+  "medicines": [
+    {
+      "name": "Allopurinol 200 mg tablet",
+      "dose": "1 tablet once daily",
+      "route": "Oral",
+      "for": "Gout",
+      "since": "2019-09-02"
+    },
+    {
+      "name": "Losartan 50 mg tablet",
+      "dose": "1 tablet once daily",
+      "route": "Oral",
+      "for": "Essential hypertension",
+      "since": "2019-07-01"
+    }
+  ],
+  "result": {
+    "test": "Uric acid",
+    "value": 0.34,
+    "units": "mmol/L",
+    "low": 0.2,
+    "high": 0.42,
+    "day": -35
+  },
+  "vital_signs": [
+    {
+      "day": -150,
+      "time": "14:00",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 146,
+      "diastolic": 88,
+      "pulse": 74,
+      "temperature": 36.6,
+      "respiration": 15,
+      "oxygen": 97,
+      "weight": 91.2,
+      "height": 183
+    },
+    {
+      "day": -33,
+      "time": "14:10",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 138,
+      "diastolic": 84,
+      "pulse": 72,
+      "temperature": 36.7,
+      "respiration": 15,
+      "oxygen": 98,
+      "weight": 89.7
+    }
+  ],
+  "laboratory": [
+    {
+      "day": -35,
+      "time": "08:10",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 36,
+        "AST": 30,
+        "GGT": 61,
+        "ALP": 79,
+        "TBIL": 13,
+        "ALB": 44
+      }
+    },
+    {
+      "day": -152,
+      "time": "08:05",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 39,
+        "AST": 33,
+        "GGT": 68,
+        "ALP": 81,
+        "TBIL": 12,
+        "ALB": 44
+      }
+    }
+  ],
+  "letters": []
+}

@@ -1,0 +1,97 @@
+{
+  "kept": {
+    "day": "2025-03-10",
+    "time": "10:00",
+    "by": "Hanna Solberg"
+  },
+  "problems": [
+    {
+      "name": "Bronchopulmonary dysplasia",
+      "onset": "2025-02-10",
+      "severity": "Severe"
+    },
+    {
+      "name": "Preterm birth at 27 weeks",
+      "onset": "2025-01-10",
+      "severity": "Severe"
+    }
+  ],
+  "medicines": [
+    {
+      "name": "Caffeine citrate 20 mg/mL oral solution",
+      "dose": "0.6 mL once daily",
+      "route": "Oral",
+      "for": "Apnoea of prematurity",
+      "since": "2025-01-11"
+    }
+  ],
+  "result": {
+    "test": "Haemoglobin",
+    "value": 7.1,
+    "units": "mmol/L",
+    "low": 6,
+    "high": 9,
+    "day": "2025-03-09"
+  },
+  "vital_signs": [
+    {
+      "day": "2025-01-10",
+      "time": "05:10",
+      "by": "Hanna Solberg",
+      "setting": "secondary medical care",
+      "pulse": 158,
+      "temperature": 36.4,
+      "respiration": 62,
+      "oxygen": 90,
+      "weight": 0.98,
+      "height": 35
+    },
+    {
+      "day": "2025-02-10",
+      "time": "08:00",
+      "by": "Hanna Solberg",
+      "setting": "secondary medical care",
+      "pulse": 162,
+      "temperature": 36.8,
+      "respiration": 58,
+      "oxygen": 91,
+      "weight": 1.52,
+      "height": 39
+    },
+    {
+      "day": "2025-03-10",
+      "time": "08:10",
+      "by": "Hanna Solberg",
+      "setting": "secondary medical care",
+      "pulse": 164,
+      "temperature": 36.9,
+      "respiration": 60,
+      "oxygen": 90,
+      "weight": 2.18,
+      "height": 43
+    }
+  ],
+  "laboratory": [
+    {
+      "day": "2025-03-09",
+      "time": "07:30",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 21,
+        "AST": 38,
+        "GGT": 62,
+        "TBIL": 22,
+        "ALB": 29
+      }
+    }
+  ],
+  "letters": [
+    {
+      "day": "2025-03-11",
+      "time": "15:45",
+      "by": "Hanna Solberg",
+      "title": "Neonatal unit letter",
+      "text": "Sanne was born at 27 weeks with a weight of 980 g. At two months she weighs 2180 g and still needs breathing support for bronchopulmonary dysplasia. Her parents visit every day and have been told that her lungs recover slowly and that her condition is serious."
+    }
+  ]
+}
