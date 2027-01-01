@@ -60,21 +60,111 @@ async fn in_use(svc: &FerroEhrService) -> Option<KeySpaceState> {
 }
 
 /// The sign-ins of the portal are loaded before the portal is switched on: none of them is a
-/// sign-in yet, so the merge is made without asking anybody.
+/// sign-in yet, so the merge is made without asking anybody. The pair, the merge, and the
+/// server that switches the portal on.
+async fn loaded_before(db: &testkit::TestDb) -> (Pair, Uuid, FerroEhrService) {
+    let old = consumer(db).await.with_binding_mapping(mapping(&[FIRST]));
+    let first = lease(&old).await;
+    let pair = Pair::known(db, &old, (Held::SignIn, Held::Nothing)).await;
+    worked_in(&old, "merge", &pair.merge(&["NAT-EVA", "NAT-BEN"])).await;
+    pair.assert_merged(db, &old).await;
+    let merge = standing(db).await[0];
+    first.release().await.expect("released");
+    let new = crate::pmir_person::reopened(db)
+        .await
+        .with_binding_mapping(mapping(&[FIRST, LOGIN]));
+    (pair, merge, new)
+}
+
+/// [`loaded_before`], looked at once and refused, and then a new version of the joined
+/// `PERSON`, whose commit writes the row of its sign-in: the portal is not on for that.
+async fn written_since(db: &testkit::TestDb) -> (Uuid, FerroEhrService) {
+    let (pair, merge, new) = loaded_before(db).await;
+    let look = lease(&new).await;
+    look.tend().await.expect_err("nobody confirmed the merge");
+    look.release().await.expect("released");
+    let eva = pair.eva_person;
+    let identifiers = [
+        (LOGIN, "NAT-EVA", "login"),
+        (NATIONAL, "NAT-EVA", "NI"),
+        (NATIONAL, "NAT-BEN", "NI"),
+    ];
+    let pseudonyms = of(db, eva).await;
+    as_admin(rewritten(
+        db,
+        &new,
+        (eva, "532"),
+        (&identifiers, &pseudonyms),
+    ))
+    .await
+    .expect("nothing is newly given");
+    let rows: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM party.binding_identifier \
+          WHERE party_id = $1 AND issuer = $2 AND retired_at IS NULL",
+    )
+    .bind(eva)
+    .bind(LOGIN)
+    .fetch_one(&db.pool())
+    .await
+    .expect("the rows read");
+    assert_eq!(rows, 1, "the commit wrote the row");
+    (merge, new)
+}
+
+#[tokio::test]
+async fn a_new_version_of_a_person_between_two_looks_opens_nothing() {
+    let db = testkit::db().await.expect("testkit database");
+    let (merge, new) = written_since(&db).await;
+
+    let second = lease(&new).await;
+    let refused = second.tend().await;
+
+    assert!(
+        matches!(&refused, Err(FillError::Unconfirmed { merges }) if *merges == [merge]),
+        "{refused:?}"
+    );
+    assert_eq!(in_use(&new).await, Some(KeySpaceState::Pending));
+}
+
+#[tokio::test]
+async fn a_new_version_of_a_person_before_a_refill_opens_nothing() {
+    let db = testkit::db().await.expect("testkit database");
+    let (merge, new) = written_since(&db).await;
+    let party = ferroehr::db::domain_pool_from(&db.pool(), ferroehr::db::domain::Domain::Party);
+    let both = mapping(&[FIRST, LOGIN]);
+
+    let refused = refill(&party, &both, Duration::ZERO).await;
+
+    assert!(
+        matches!(&refused, Err(FillError::Unconfirmed { merges }) if *merges == [merge]),
+        "{refused:?}"
+    );
+    assert_eq!(in_use(&new).await, Some(KeySpaceState::Pending));
+    confirm(&new, Which::One(merge)).await;
+    refill(&party, &both, Duration::ZERO)
+        .await
+        .expect("confirmed");
+    assert_eq!(in_use(&new).await, Some(KeySpaceState::Active));
+}
+
+/// The stored sign-ins of an issuer that is no portal here bind nowhere after a refill.
+#[tokio::test]
+async fn a_refill_that_switches_no_portal_on_waits_for_nobody() {
+    let db = testkit::db().await.expect("testkit database");
+    let (_, _, new) = loaded_before(&db).await;
+    let party = ferroehr::db::domain_pool_from(&db.pool(), ferroehr::db::domain::Domain::Party);
+
+    refill(&party, &mapping(&[FIRST]), Duration::ZERO)
+        .await
+        .expect("it opens nothing");
+
+    assert_eq!(in_use(&new).await, None);
+}
+
 #[tokio::test]
 async fn an_issuer_added_later_waits_for_the_merges_its_sign_ins_open() {
     let db = testkit::db().await.expect("testkit database");
-    let old = consumer(&db).await.with_binding_mapping(mapping(&[FIRST]));
-    let first = lease(&old).await;
-    let pair = Pair::known(&db, &old, (Held::SignIn, Held::Nothing)).await;
-    worked_in(&old, "merge", &pair.merge(&["NAT-EVA", "NAT-BEN"])).await;
-    pair.assert_merged(&db, &old).await;
-    let merge = standing(&db).await[0];
-    first.release().await.expect("released");
-
-    let new = crate::pmir_person::reopened(&db)
-        .await
-        .with_binding_mapping(mapping(&[FIRST, LOGIN]));
+    let (_, merge, new) = loaded_before(&db).await;
     let second = lease(&new).await;
     let refused = second.tend().await.expect_err("nobody confirmed the merge");
 
@@ -96,7 +186,16 @@ async fn a_refill_keeps_the_sign_ins_in_use_and_waits_for_the_others() {
     let joined = Joined::signed_in_before().await;
     let pool = joined.db.pool();
     let party = ferroehr::db::domain_pool_from(&pool, ferroehr::db::domain::Domain::Party);
-    let mapping = mapping(&[]);
+    let mapping = mapping(&[LOGIN]);
+    let svc = crate::pmir_person::reopened(&joined.db)
+        .await
+        .with_binding_mapping(mapping.clone());
+    confirm(&svc, Which::One(standing(&joined.db).await[0])).await;
+    let portal = lease(&svc).await;
+    portal.tend().await.expect("the portal is switched on");
+    portal.release().await.expect("released");
+    assert_eq!(in_use(&svc).await, Some(KeySpaceState::Active));
+    joined.nobody_confirmed().await;
     let anew = || refill(&party, &mapping, Duration::ZERO);
 
     anew().await.expect("the sign-in was in use");

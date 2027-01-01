@@ -102,7 +102,9 @@ pub async fn held_selectors(
 
 /// The merges nobody confirmed that keep a key from being written by a fill under `mapping`,
 /// of `issuer` alone when one is given: each by its id, where a `PERSON` that holds a record
-/// by it carries a key that is no live row yet.
+/// by it carries a key that does not bind yet and would. One binds by a live row in a key
+/// space that is active: a commit writes the rows of one that is not as well. A key of an
+/// issuer `mapping` has no key space for binds nowhere.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -118,14 +120,16 @@ pub(crate) async fn kept_from(
         return Ok(Vec::new());
     }
     let live: BTreeSet<(Uuid, String, String)> = sqlx::query_as(
-        "SELECT party_id, issuer, value FROM binding_identifier \
-         WHERE selector = 'key' AND retired_at IS NULL AND party_id = ANY ($1)",
+        "SELECT b.party_id, b.issuer, b.value FROM binding_identifier b \
+           JOIN binding_key_space s ON s.issuer = b.issuer AND s.state = 'active' \
+         WHERE b.selector = 'key' AND b.retired_at IS NULL AND b.party_id = ANY ($1)",
     )
     .bind(&persons)
     .fetch_all(&mut *tx)
     .await?
     .into_iter()
     .collect();
+    let spaces = mapping.key_spaces();
     let heads = stored_heads(tx, mapping, Kind::Person, Some(&persons), None).await?;
     let anew: BTreeSet<Uuid> = heads
         .iter()
@@ -134,7 +138,9 @@ pub(crate) async fn kept_from(
             head.facts.as_ref().is_some_and(|facts| {
                 joined::keys(mapping, facts)
                     .into_iter()
-                    .filter(|(of, _)| issuer.is_none_or(|issuer| of == issuer))
+                    .filter(|(of, _)| {
+                        spaces.contains(of) && issuer.is_none_or(|issuer| of == issuer)
+                    })
                     .any(|(of, value)| !live.contains(&(head.vo_id, of, value)))
             })
         })

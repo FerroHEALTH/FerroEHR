@@ -180,7 +180,7 @@ impl Joined {
     }
 
     /// The store an earlier candidate left: what was confirmed is unconfirmed.
-    async fn nobody_confirmed(&self) {
+    pub(crate) async fn nobody_confirmed(&self) {
         sqlx::query(
             "UPDATE party.pmir_merge SET confirmed_by = NULL, confirmed_at = NULL, \
                     confirm_reason = NULL",
