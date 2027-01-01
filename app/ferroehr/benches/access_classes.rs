@@ -183,6 +183,7 @@ fn main() {
         let condition = access.condition(
             &copy,
             ferroehr::access_eval::condition::care::Care::Census(Vec::new().into()),
+            ferroehr::access_eval::condition::query::OptOuts::Lifted,
         );
         let condition_ns = started.elapsed().as_nanos();
         let row = json!({

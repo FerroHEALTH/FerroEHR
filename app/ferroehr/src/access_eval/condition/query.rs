@@ -34,8 +34,20 @@ impl RequestAccess {
     /// replica does not hold is withheld.
     #[must_use]
     pub fn condition(&self, classes: &Classes, care: Care, opt_outs: OptOuts) -> AccessCondition {
+        self.condition_as(classes, care, &self.care_left(), opt_outs)
+    }
+
+    /// [`Self::condition`], the caller's care for a subject it holds read as
+    /// `left`: [`Cared::Left`], [`Cared::Covering`] or [`Cared::No`].
+    #[must_use]
+    pub fn condition_as(
+        &self,
+        classes: &Classes,
+        care: Care,
+        left: &Cared,
+        opt_outs: OptOuts,
+    ) -> AccessCondition {
         let _stage = stage::enter(Stage::Access);
-        let left = &self.care_left();
         let held = Held::of_class(self.confined());
         let pair = |settings: Option<&EhrAccessSettings>| VerdictPair {
             cared: self.judge_as(&held, settings, left).bare(),

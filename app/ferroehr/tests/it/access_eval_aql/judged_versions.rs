@@ -6,6 +6,7 @@
 //! logical delete leaves the head without content (RM common master06 §Logical
 //! Deletion); the rules are the draft access control's.
 
+use ferroehr::access_eval::condition::query::OptOuts;
 use ferroehr::aql::sql::composition_reads::CompositionReads;
 use ferroehr::service::ehr::scope::Unscoped;
 
@@ -89,7 +90,7 @@ async fn queried(world: &World, aql: &str, id: &str) -> bool {
 async fn queried_by(world: &World, access: Arc<RequestAccess>, aql: &str, id: &str) -> bool {
     let classes = world.svc.ehr_access_classes().await.expect("the classes");
     let condition = Box::pin(with_request_access(Arc::clone(&access), async {
-        access.condition(&classes, Care::Census(Vec::new().into()))
+        access.condition(&classes, Care::Census(Vec::new().into()), OptOuts::Lifted)
     }))
     .await;
     let read = served_under(world, &access, condition, aql).await;

@@ -50,7 +50,7 @@ async fn a_party_read_that_reveals_an_opted_out_ehr_records_the_override() {
         "{}",
         ordinary.body
     );
-    assert!(overrides(&world.pool).await.is_empty());
+    assert_eq!(overrides(&world.pool).await, Vec::new());
 
     let emergency = call(&world.app, caller, "GET", &eva, Some("ETREAT"), None).await;
     assert_eq!(emergency.status, StatusCode::OK, "{}", emergency.body);

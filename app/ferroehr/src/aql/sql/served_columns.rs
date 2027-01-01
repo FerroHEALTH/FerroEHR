@@ -11,9 +11,7 @@
 use sea_query::{Expr, Query, SelectStatement};
 
 use crate::access_log::member::PartyClass;
-use crate::aql::ir::{
-    EhrField, PathTarget, QueryDomain, QueryIr, SelectValue, Source, VersionField,
-};
+use crate::aql::ir::{PathTarget, QueryDomain, QueryIr, SelectValue, Source, VersionField};
 use crate::db::iden::{Ehr, Node, VersionRow};
 
 use super::Builder;

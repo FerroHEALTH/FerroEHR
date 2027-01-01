@@ -138,38 +138,35 @@ mod tests {
     /// query said to name its EHRs has a statement that does (#8920).
     #[test]
     fn a_distinct_names_its_ehrs_only_where_its_statement_does() {
-        for (from, selected, names) in [
-            ("EHR e", "e/ehr_id/value", true),
+        for (aql, names) in [
+            ("SELECT DISTINCT e/ehr_id/value FROM EHR e", true),
             (
-                "EHR e CONTAINS COMPOSITION c",
-                "e/ehr_id/value, c/uid/value",
-                true,
-            ),
-            ("EHR e CONTAINS COMPOSITION c", "c/uid/value", false),
-            ("COMPOSITION c", "c/uid/value", false),
-            (
-                "EHR e CONTAINS FOLDER f CONTAINS COMPOSITION c",
-                "e/ehr_id/value",
+                "SELECT DISTINCT e/ehr_id/value, c/uid/value FROM EHR e CONTAINS COMPOSITION c",
                 true,
             ),
             (
-                "EHR e CONTAINS (COMPOSITION c AND COMPOSITION d)",
-                "e/ehr_id/value",
+                "SELECT DISTINCT c/uid/value FROM EHR e CONTAINS COMPOSITION c",
+                false,
+            ),
+            ("SELECT DISTINCT c/uid/value FROM COMPOSITION c", false),
+            (
+                "SELECT DISTINCT e/ehr_id/value FROM EHR e CONTAINS FOLDER f CONTAINS COMPOSITION c",
                 true,
             ),
             (
-                "EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o",
-                "e/ehr_id/value",
+                "SELECT DISTINCT e/ehr_id/value FROM EHR e CONTAINS (COMPOSITION c AND COMPOSITION d)",
                 true,
             ),
             (
-                "EHR e CONTAINS (COMPOSITION c OR COMPOSITION d)",
-                "e/ehr_id/value",
+                "SELECT DISTINCT e/ehr_id/value FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o",
+                true,
+            ),
+            (
+                "SELECT DISTINCT e/ehr_id/value FROM EHR e CONTAINS (COMPOSITION c OR COMPOSITION d)",
                 false,
             ),
         ] {
-            let aql = format!("SELECT DISTINCT {selected} FROM {from}");
-            let ast = openehr_query::parser::parse_str(&aql).expect("the query parses");
+            let ast = openehr_query::parser::parse_str(aql).expect("the query parses");
             let ir = crate::aql::lower_query(&ast, crate::config::profile::SpecProfile::default())
                 .expect("the query lowers");
             assert_eq!(names_its_ehrs(&ir), names, "{aql}");

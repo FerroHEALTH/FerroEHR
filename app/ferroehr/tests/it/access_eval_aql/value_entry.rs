@@ -43,7 +43,11 @@ async fn condition_of(world: &World, ask: &Ask) -> AccessCondition {
     let classes = world.svc.ehr_access_classes().await.expect("the classes");
     let access = request_of(ask);
     Box::pin(with_request_access(Arc::clone(&access), async {
-        access.condition(&classes, care_of(world, ask, CareForm::Census))
+        access.condition(
+            &classes,
+            care_of(world, ask, CareForm::Census),
+            OptOuts::Lifted,
+        )
     }))
     .await
 }

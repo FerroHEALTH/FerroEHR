@@ -22,12 +22,13 @@ async fn in_care(world: &World, aql: &str) -> BTreeSet<String> {
             .ehr_access_classes()
             .await
             .expect("the classes read");
-        let request = AqlQueryRequest {
-            ehr_access: ferroehr::service::query::request::QueryAccess::Given(
-                access.condition(&classes, projected(today, "P14D")),
-            ),
-            ..AqlQueryRequest::default()
-        };
+        let request =
+            AqlQueryRequest {
+                ehr_access: ferroehr::service::query::request::QueryAccess::Given(
+                    access.condition(&classes, projected(today, "P14D"), OptOuts::Lifted),
+                ),
+                ..AqlQueryRequest::default()
+            };
         Box::pin(world.svc.execute_aql(aql, None, &request))
             .await
             .expect("the query runs")
