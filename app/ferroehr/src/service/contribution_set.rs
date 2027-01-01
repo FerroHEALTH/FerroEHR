@@ -17,7 +17,6 @@ use uuid::Uuid;
 use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
-use crate::service::ehr::doubt::doubt_told;
 use crate::service::write::{ATTEMPTS, Contended, MOVED, Materials};
 use crate::storage::version_repo::fence::FenceHeld;
 use crate::storage::version_repo::gate::{self, Ask, Gate, Shape};
@@ -202,7 +201,7 @@ impl FerroEhrService {
                 .await;
             if let Some(outcome) = self.settle_held(&mut conn, held, outcome).await? {
                 return Ok(Outcome::Committed(CommittedContribution {
-                    in_doubt_since: doubt_told(ehr_id, gate.in_doubt_since),
+                    in_doubt_since: gate.in_doubt_since,
                     ..outcome
                 }));
             }

@@ -4,7 +4,8 @@
 //! The records a pseudonym in question concerns (#8840): what the clinical store is
 //! told of them, what an operator is shown, and when a question is forgotten.
 //!
-//! The same look tells it of the records a number of two patients opens (`number`).
+//! The same look tells it of the records a number of two patients opens (`number`), and of those
+//! a merge or a pseudonym that waits for an administrator keeps apart (`waits`).
 //!
 //! The questions stand in the party store (`question`). The party store is
 //! read first and the clinical store written after it, never both at once, so each
@@ -16,6 +17,7 @@ pub(super) mod answer;
 mod asked;
 pub mod decision;
 pub mod sorting;
+mod waits;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -249,6 +251,7 @@ impl FerroEhrService {
             }
         }
         doubts.extend(self.doubts_of_numbers().await?);
+        doubts.extend(self.doubts_of_waiting().await?);
         {
             let mut conn = acquire(&self.pool).await?;
             record_doubt::replace(&mut conn, &doubts).await?;

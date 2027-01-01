@@ -191,9 +191,9 @@ const shell = {
         undoneMerge: "This record was joined with another patient's until {since}",
         undoneMergeLine:
             'Documents from that time may belong to someone else. Check them with the patient before you rely on them.',
-        inDoubt: "Some documents here can be another patient's (known since {since})",
+        inDoubt: "Documents can be missing here, or be another patient's (known since {since})",
         inDoubtLine:
-            'That can be new documents as well as older ones, and documents of this patient can be missing. Ask the patient and check the source.',
+            'This patient can have documents in another record. Some documents here, new or older, can be of someone else. Ask the patient and check the source.',
     },
     hold: {
         title: 'Hold a composition from the person',
@@ -219,6 +219,16 @@ const shell = {
         failed: 'The CDR did not answer the search ({status}).',
         failedPlain: 'The CDR did not answer the search.',
     },
+    // What a list says of a document without a composer's name or the start of its context.
+    composed: {
+        committed: 'Committed',
+        references: {
+            PERSON: 'A person without a name',
+            ORGANISATION: 'An organisation without a name',
+            GROUP: 'A team without a name',
+            AGENT: 'A system without a name',
+        } as Record<string, string>,
+    },
     composeForm: {
         required: 'Required',
         // A folded entry that holds a value.
@@ -233,6 +243,8 @@ const shell = {
         between: '{min} to {max}',
         atLeast: 'At least {min}',
         unitOf: 'Unit of {field}',
+        pickUnit: 'Unit',
+        unitRequired: 'Pick the unit of this value.',
         atMost: 'At most {max}',
         statusOf: 'Status of {field}',
         statuses: {

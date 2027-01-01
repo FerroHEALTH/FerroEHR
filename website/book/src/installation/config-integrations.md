@@ -617,6 +617,7 @@ in the container the server runs in:
 | List the refused messages, and since when the feed is not whole. A message that names several patients is refused only for the ones FerroEHR cannot work in, with those a merge, a question, a number or a pseudonym ties to them; everybody else in it is applied. A further refused part has the id of its message with a number behind it, such as `<id>:2`. Each is listed with its refusal code, receipt and refusal time, apply attempts, the Registry's `Patient.id`s it names and the `PERSON`s it keeps split, as counts; no identifier value | `ferroehr pmir list --operator <name>` |
 | Retry a message once its cause is fixed, such as a `[[pix.identifier_domain]]` entry or a grant added: it goes back to its arrival position and a running instance applies it next | `ferroehr pmir retry <id> --operator <name>` |
 | Settle it without applying it: `discard` keeps its splits, `lift-splits` removes them so its identifiers and record subjects resolve as before the message; the reason is recorded | `ferroehr pmir settle <id> --decision <decision> --reason <text> --operator <name>` |
+| Open the numbers of a `PERSON` that [stay closed after a refill](#numbers-closed-after-a-refill), once you checked them at the Registry | `ferroehr pmir open-numbers <person> --reason <text> --operator <name>` |
 | Approve a merge or a pseudonym that waits (see below). Without `--yes` it prints what the approval does and approves nothing | `ferroehr pmir approve <id> --yes <digest> --operator <name>` |
 
 A retry is refused once a message received after it that names one of the same patients
@@ -911,7 +912,7 @@ an `answer` and a `nobody` alike. The record is in doubt again and takes no new 
 then on, and each of its `patients` has the notice again. **From that moment on it opens by
 nobody's number, also while the Registry does not answer**: a look-up of the patient the
 answer named gives their own record alone. Whoever kept its `ehr_id` and may read it is told
-`record-in-doubt`; a caller in an emergency is not told. The right answer can follow at once.
+`record-in-doubt`, a caller in an emergency too. The right answer can follow at once.
 Then look for documents written meanwhile: they went to the record of the wrong patient.
 
 FerroEHR does not check `decided_by`: it is what the operator typed. Keep the decision in
@@ -922,6 +923,8 @@ writing, and name that ticket or letter in `reason`, without an identifier of th
 The erasure of the EHR of one of the two patients answers `record-in-doubt` with the day in
 `ferroehr-notices`, and the erasure of their `PERSON` prints a line: documents of theirs can
 stand in the other record, which stays. Look at it with `ferroehr pmir record-in-doubt`.
+While a merge of the two waits for an administrator, the erasure of the `PERSON` names the EHRs of
+the other patient, which stay. Write them down: nothing here names the two together afterwards.
 
 That answer comes when the erasure is done, so **look, and move first**. The erasure of the
 record in doubt erases the documents of the other patient in it too. After an answer the
@@ -940,8 +943,8 @@ typing error at one source. FerroEHR then applies the message without that numbe
 - An application that opens the record of either one is told `record-in-doubt`
   ([what holds of the whole record](../using-the-api/resources.md#what-holds-of-the-whole-record)):
   whoever looks the other patient up by the number gets the first one's record, so new
-  documents there can be the other one's and be missing in their own. A query, a read of one
-  document and a caller in an emergency are not told.
+  documents there can be the other one's and be missing in their own. A query and a read of one
+  document do not tell it.
 - **A caller who has the number and nothing else gets no record by it**: a MyHealth@EU
   [contact point](../identity-providers.md#the-myhealtheu-contact-point-route) and a
   credential that attests care under an agreement of `attested_care`. They cannot check
@@ -988,6 +991,46 @@ After an erasure of the patient who has the number, the other one gets it, altho
 Registry can still state it for both. No notice and no row is left of it, since nothing is
 kept of an erased patient. Have the erased patient's number taken away at the Registry.
 
+#### Numbers closed after a refill
+
+A release up to v6.0.0-rc22 could lose the table in which patients are looked up by number
+([Upgrades](../upgrades.md)). What the Registry took away from a patient meanwhile was not taken
+out of their `PERSON`. So [`ferroehr party-binding refill`](config-cli.md#ferroehr-party-binding-refill)
+closes the numbers of every `PERSON` when it writes back one that was lost, in a store the feed
+has written to. A refill of a store that had them all closes none. After a change of
+`[authz.party_binding.patient]` it closes only a patient the feed ties to a `PERSON` that had no
+number stored before, which a healthy store does not have for the patients it already had.
+
+- A look-up by a closed number is refused with an error, never with "no such patient". An EHR
+  id, a pseudonym and a care relationship open the record as before.
+- The Registry is asked who has each number (ITI-78), of eight patients at the same time. They
+  open when it gives them to this patient and to nobody else. Where the feed ties the `PERSON` to
+  no patient, they open when it gives them to nobody, or when it gives them all to one patient
+  whom no message has named yet.
+- The refill also has every tied patient read back, which takes a number out of the `PERSON` that
+  the Registry no longer gives them. A patient who stays closed is asked about again after ten
+  minutes, and after each further answer twice as long, up to a day. When the Registry does not
+  answer at all, it is asked again every minute.
+- The health page reads `DEGRADED` under `patient_numbers`, with how many are closed.
+
+`ferroehr pmir list --operator <name>` shows under `closed_numbers` how many are still to ask
+about (`to_ask`), and each `PERSON` that stays closed with the `answer`: `no-answer`,
+`another-patient` or `not-the-patient`. To open one by hand, compare each number in the `PERSON`
+with the Registry first. It must give the number to this patient and to nobody else. Take each
+other number out of the `PERSON`. Then run
+`ferroehr pmir open-numbers <person> --reason <text> --operator <name>`. The store keeps who did
+it, why and what the Registry had said.
+
+You do not have to wait until a patient was asked about. The command asks the Registry about that
+`PERSON` at once, each time you run it. It opens the numbers when they are theirs. It also opens
+them, on your reason, when the Registry does not answer or `[pix]` is no longer configured, and
+prints what you have to check. When the Registry gives a number to somebody else, the command
+says so and opens nothing. Run it again once you have checked.
+
+A delete at the Registry while the numbers were lost leaves no trace of whose `PERSON` it was. If
+the feed also missed a message, and one patient it never named now has every number of that
+`PERSON`, the record opens for them.
+
 #### A patient with a sign-in or a representative
 
 A patient whose `PERSON` has a sign-in (`[authz.party_binding]`) follows the Registry as every
@@ -1006,11 +1049,24 @@ pseudonym, does not wait. There is no second record then: the
 survivor takes over the `PERSON` and the record of the merged patient.
 
 **While a merge waits, care can miss documents.** The Registry says the two are one person, and
-FerroEHR still keeps them apart: each number finds only the documents of its own patient, and no
-answer says that there are more under the other number. There is no time limit: it lasts until an
-administrator approves the merge or the Registry undoes it. What tells you is the list of
-`ferroehr pmir list`, the `pmir_waiting` gauge and the alert `PatientMergeWaits`, so decide on what
-waits soon. While a pseudonym waits, no number of that patient finds the records under it.
+FerroEHR still keeps them apart: each number finds only the documents of its own patient. There is
+no time limit: it lasts until an administrator approves the merge or the Registry undoes it. While
+a pseudonym waits, no number of that patient finds the record under it. What tells you is the list
+of `ferroehr pmir list`, the `pmir_waiting` gauge and the alert `PatientMergeWaits`, so decide on
+what waits soon.
+
+Whoever opens the record of either patient, or the one under a pseudonym that waits, is told
+`record-in-doubt` with the day it began to wait
+([what holds of the whole record](../using-the-api/resources.md#what-holds-of-the-whole-record)).
+It does not say why, and names nobody. Both records take new documents, and a restriction of one
+of them does not close the other.
+
+- **Who is told:** everybody who may read the record, a caller in an emergency too.
+- **Which answers do not tell it:** a query, a read of one document, and the write of a
+  `COMPOSITION` or a `CONTRIBUTION`. An import and the erasure of the EHR do tell it. An
+  application has to open the record (`GET /ehr/{ehr_id}`) before it relies on a query.
+- **When:** the notice comes and goes right after the message is worked in. When a store does not
+  answer at that moment, it follows within some ten seconds of its answering again.
 
 **Merges an earlier candidate of v6.0.0 applied stay as they are.** They waited for nobody, and the
 upgrade undoes none of them. Where the survivor of such a merge has a representative, that

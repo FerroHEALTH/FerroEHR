@@ -48,7 +48,7 @@ const AUDIENCE: &str = "ferroehr-contact-point";
 /// The assigning authority of the TRC patients.
 const NAMESPACE: &str = "urn:oid:2.999.1";
 /// The point of care the contact point's tokens name.
-const PROVIDER: &str = "urn:oid:1.2.3.4";
+pub(crate) const PROVIDER: &str = "urn:oid:1.2.3.4";
 /// The issuing authority the contact point's table maps for the provider.
 const AUTHORITY: &str = "NCP-A Registry";
 /// The dispensation template.
@@ -69,7 +69,7 @@ fn certificate() -> ClientCertificate {
 
 /// The contact point's person agreement for ePrescription, reading and
 /// writing the dispensation, with a discard within `hours`.
-fn eprescription(hours: u32) -> Terms {
+pub(crate) fn eprescription(hours: u32) -> Terms {
     Terms::new(Accessor::Person, CONTACT_POINT)
         .text("read_scope", SCOPE)
         .text("template", DISPENSATION)
@@ -90,7 +90,7 @@ async fn serve(agreement: Terms) -> (testkit::TestDb, Arc<FerroEhrService>, Rout
 }
 
 /// [`serve`] over `svc`, the service on `pool`.
-async fn serve_over(
+pub(crate) async fn serve_over(
     agreement: Terms,
     pool: &sqlx::PgPool,
     svc: FerroEhrService,
@@ -185,9 +185,18 @@ pub(crate) async fn ehr_naming(svc: &FerroEhrService, namespace: &str, id: &str)
 }
 
 /// A contact-point token bound to [`certificate`], its `ehdsi` claims
-/// carrying the TRC patient `patient` and the point of care `provider`, with
-/// `extra` merged into the `professional` claims.
+/// carrying the TRC patient `patient` of [`NAMESPACE`] and the point of care `provider`,
+/// with `extra` merged into the `professional` claims.
 fn token(patient: Option<&str>, provider: &str, extra: &Value) -> String {
+    token_for((NAMESPACE, patient), provider, extra)
+}
+
+/// [`token`] for a TRC patient of the assigning authority `authority`.
+pub(crate) fn token_for(
+    (authority, patient): (&str, Option<&str>),
+    provider: &str,
+    extra: &Value,
+) -> String {
     let now = jiff::Timestamp::now().as_second();
     let mut professional = json!({
         "hp_identifier": NAME_ID,
@@ -207,7 +216,7 @@ fn token(patient: Option<&str>, provider: &str, extra: &Value) -> String {
         "home_community_id": "urn:oid:1.2.3"
     });
     if let Some(patient) = patient {
-        iua["person_id"] = json!(format!("{NAMESPACE}|{patient}"));
+        iua["person_id"] = json!(format!("{authority}|{patient}"));
     }
     let ehdsi = json!({
         "professional": professional,
@@ -234,7 +243,7 @@ fn token(patient: Option<&str>, provider: &str, extra: &Value) -> String {
 
 /// Sends `method` on `path` under the API base as `credential` over the
 /// bound connection, with `body`; the status and the body.
-async fn send(
+pub(crate) async fn send(
     app: &Router,
     method: &str,
     path: &str,
@@ -687,6 +696,43 @@ async fn a_contact_point_opens_no_record_by_a_number_of_two_patients() {
         .execute(&pool)
         .await
         .expect("the index states it for one");
+    let (status, body) = send(&app, "GET", &format!("/ehr/{mine}"), &credential, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+/// A `PERSON` that carries the number `id` of the domain `issuer` and is closed, as a refill
+/// leaves one the store had lost the number of.
+pub(crate) async fn close_number(pool: &sqlx::PgPool, (issuer, id): (&str, &str)) {
+    sqlx::query(
+        "WITH p AS (INSERT INTO party.binding_patient_identifier \
+             (holder_id, ordinal, issuer, identifier_type, value, lifecycle_state, sign_in) \
+             VALUES ($1, 0, $2, 'NI', $3, '532', false) RETURNING holder_id) \
+         INSERT INTO party.pmir_closed_number (person_id) SELECT holder_id FROM p",
+    )
+    .bind(uuid::Uuid::now_v7())
+    .bind(issuer)
+    .bind(id)
+    .execute(pool)
+    .await
+    .expect("the number is closed");
+}
+
+/// While the store cannot say whose the number is, a contact point is told that it cannot
+/// be answered now, and never that there is no such patient (#8881).
+#[tokio::test]
+async fn a_contact_point_is_not_told_nobody_while_the_number_is_closed() {
+    let (db, svc, app) = serve(eprescription(24)).await;
+    let mine = patient_ehr(&svc, "SYNTHETIC-1").await;
+    let pool = db.pool();
+    close_number(&pool, (NAMESPACE, "SYNTHETIC-1")).await;
+    let credential = token(Some("SYNTHETIC-1"), PROVIDER, &json!({}));
+    let (status, body) = send(&app, "GET", &format!("/ehr/{mine}"), &credential, None).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
+
+    sqlx::query("DELETE FROM party.pmir_closed_number")
+        .execute(&pool)
+        .await
+        .expect("the index says whose it is");
     let (status, body) = send(&app, "GET", &format!("/ehr/{mine}"), &credential, None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
 }

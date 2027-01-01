@@ -70,3 +70,20 @@ test('a refused save lists each value and leads to it, in a folded entry too', a
     await page.getByRole('link', { name: 'Vital Signs › Body temperature › Temperature' }).click();
     await expect(temperature).toBeFocused();
 });
+
+test('a weight without a unit is refused at its unit', async ({ page }, info) => {
+    await page.goto(SUMMARY);
+    await page.getByRole('combobox', { name: 'Setting' }).click();
+    await choose(page.getByRole('option', { name: 'Home', exact: true }));
+    await entry(page, 'Body weight').click();
+    await page.getByRole('textbox', { name: /^Weight/ }).fill('71.5');
+    const unit = page.getByRole('combobox', { name: 'Unit of Weight' });
+    await expect(unit).toContainText('Unit');
+    await page.getByRole('button', { name: 'Commit composition' }).click();
+    await expect(page.getByText('Pick the unit of this value.').first()).toBeVisible();
+    const listed = page.getByRole('listitem').filter({ hasText: 'Vital Signs › Body weight › Weight' });
+    await expect(listed).toContainText('Pick the unit of this value.');
+    await expect(unit).toHaveAttribute('aria-invalid', 'true');
+    await fits(page, info.project.name);
+    await capture(page, 'composition-new-unit-asked');
+});

@@ -12,9 +12,15 @@
 //! rubric for a term it does not know. No justification reason, query text,
 //! credential subject or client address reaches the page: the page draws
 //! none of them.
+//!
+//! FerroEHR records a bound accessor by reference alone, so the log holds no
+//! name of theirs. The handler reads the names of the parties its user may
+//! read, and an accessor without one says why there is none.
 
+use std::collections::BTreeMap;
 use std::fmt;
 
+use openehr_base::v1_3::base_types::identification::object_id::ObjectId;
 use openehr_rm::draft::access_log::access_log::access_authorisation::AccessAuthorisation;
 use openehr_rm::draft::access_log::access_log::access_care_ground::AccessCareGround;
 use openehr_rm::draft::access_log::access_log::access_log_entry::AccessLogEntry;
@@ -25,6 +31,7 @@ use openehr_rm::v1_2::common::generic::party_identified::PartyIdentified;
 use openehr_rm::v1_2::common::generic::party_proxy::PartyProxy;
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 /// The `ACCESSED_ITEM.rm_type` of a read of the access log itself (the
 /// draft's recording rule 4).
@@ -55,14 +62,31 @@ impl From<&DvCodedText> for Coded {
     }
 }
 
+/// Why an accessor the log holds by reference has no name on the page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Unnamed {
+    /// The CDR answers no such party to the user.
+    Hidden,
+    /// The read of the names failed.
+    Failed,
+}
+
 /// Who accessed, as the page names them.
 #[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Who {
     /// The `accessor kind`.
     pub kind: Coded,
-    /// The party's name, when the record names one.
+    /// The party's name: the one the record gives, else the one of the party
+    /// it refers to.
     pub name: Option<String>,
+    /// Why a party the record refers to has no name here.
+    pub unnamed: Option<Unnamed>,
+    /// The party the record refers to and does not name, by its
+    /// versioned-object id. The page has no use for it.
+    #[serde(skip)]
+    party: Option<String>,
     /// The login the credential named, for a caller bound to no party.
     pub login: Option<String>,
     /// Whether the party is the subject of care (`PARTY_SELF`).
@@ -84,15 +108,29 @@ impl fmt::Debug for Who {
 
 impl From<&Accessor> for Who {
     fn from(accessor: &Accessor) -> Self {
-        let (name, identifiers, is_subject) = match &accessor.party {
-            PartyProxy::PartySelf(_) => (None, None, true),
-            PartyProxy::PartyIdentified(PartyIdentified::PartyIdentified(party)) => {
-                (party.name.clone(), party.identifiers.as_deref(), false)
-            }
-            PartyProxy::PartyIdentified(PartyIdentified::PartyRelated(party)) => {
-                (party.name.clone(), party.identifiers.as_deref(), false)
-            }
+        let (name, identifiers, reference, is_subject) = match &accessor.party {
+            PartyProxy::PartySelf(_) => (None, None, None, true),
+            PartyProxy::PartyIdentified(PartyIdentified::PartyIdentified(party)) => (
+                party.name.clone(),
+                party.identifiers.as_deref(),
+                party.external_ref.as_deref(),
+                false,
+            ),
+            PartyProxy::PartyIdentified(PartyIdentified::PartyRelated(party)) => (
+                party.name.clone(),
+                party.identifiers.as_deref(),
+                party.external_ref.as_deref(),
+                false,
+            ),
         };
+        let reference = reference.filter(|_| name.is_none());
+        // NOTE: our own design, a party of this CDR has a UUID; a reference to any other leads to no name.
+        let party = reference
+            .and_then(|reference| match &reference.id {
+                ObjectId::HierObjectId(id) => id.value().parse::<Uuid>().ok(),
+                _ => None,
+            })
+            .map(|id| id.to_string());
         let login = identifiers
             .unwrap_or_default()
             .iter()
@@ -115,6 +153,8 @@ impl From<&Accessor> for Who {
         Self {
             kind: Coded::from(&accessor.kind),
             name,
+            unnamed: reference.map(|_| Unnamed::Hidden),
+            party,
             login,
             is_subject,
             roles: accessor
@@ -189,6 +229,28 @@ impl Ground {
     }
 }
 
+impl Who {
+    /// The party whose name the page has still to read.
+    #[must_use]
+    pub fn party(&self) -> Option<&str> {
+        self.party.as_deref()
+    }
+
+    /// Names the accessor from `known`, the names by party id, `None` when
+    /// their read failed.
+    pub fn name_from(&mut self, known: Option<&BTreeMap<String, String>>) {
+        let Some(party) = self.party.as_deref() else {
+            return;
+        };
+        self.name = known.and_then(|known| known.get(party).cloned());
+        self.unnamed = match (known, &self.name) {
+            (None, _) => Some(Unnamed::Failed),
+            (Some(_), None) => Some(Unnamed::Hidden),
+            (Some(_), Some(_)) => None,
+        };
+    }
+}
+
 /// One entry of the log, as the list draws it.
 #[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -257,6 +319,16 @@ pub enum Listed {
         /// When it was removed.
         removed: String,
     },
+}
+
+impl Listed {
+    /// Who accessed; a tombstone names nobody.
+    pub fn accessor_mut(&mut self) -> Option<&mut Who> {
+        match self {
+            Self::Entry(row) => Some(&mut row.accessor),
+            Self::Tombstone { .. } => None,
+        }
+    }
 }
 
 impl From<&AccessLogRecord> for Listed {
@@ -381,6 +453,16 @@ pub enum Record {
         /// The grounds of the removal, by rubric.
         grounds: Vec<String>,
     },
+}
+
+impl Record {
+    /// Who accessed; a tombstone names nobody.
+    pub fn accessor_mut(&mut self) -> Option<&mut Who> {
+        match self {
+            Self::Entry(entry) => Some(&mut entry.row.accessor),
+            Self::Tombstone { .. } => None,
+        }
+    }
 }
 
 impl From<AccessLogRecord> for Record {

@@ -403,35 +403,6 @@ pub(crate) async fn revise(tx: &mut PgConnection, parties: &[Uuid]) -> Result<()
     Ok(())
 }
 
-/// Deletes every grant row, on `tx`, before a refill.
-///
-/// # Errors
-/// [`StorageError::Database`] on a driver failure.
-pub(crate) async fn clear(tx: &mut PgConnection) -> Result<(), StorageError> {
-    for statement in [
-        "DELETE FROM binding_client",
-        "DELETE FROM binding_capability",
-        "DELETE FROM binding_provider",
-        "DELETE FROM binding_caller_fact",
-        "DELETE FROM binding_record_subject",
-        "DELETE FROM binding_patient_identifier",
-    ] {
-        sqlx::query(statement).execute(&mut *tx).await?;
-    }
-    Ok(())
-}
-
-/// Stamps every party after a refill, on `tx`, as the nil UUID, so every
-/// replica reads the rebuilt rows.
-///
-/// # Errors
-/// [`StorageError::Database`] on a driver failure.
-pub(crate) async fn refilled(tx: &mut PgConnection) -> Result<(), StorageError> {
-    revise(tx, &[Uuid::nil()]).await?;
-    super::live::note_change();
-    Ok(())
-}
-
 /// Whether any grant stamp exists, on `conn`: none until the first fill or
 /// grant change.
 ///

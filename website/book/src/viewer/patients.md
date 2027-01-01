@@ -932,7 +932,9 @@ The **Access log** tab at `/patients/{ehr_id}/access-log` lists who accessed
 the record, newest first, as the CDR recorded it: when,
 the accessor with their kind, roles and organisation, the action, what the
 access reached and its outcome, marked **Justified** or **Emergency** when it
-stood on an access justification or emergency access. Narrow the list by
+stood on an access justification or emergency access. The log holds a reference
+to the accessor, and the viewer shows the name of each party you may read; an
+access without a name says why there is none. Narrow the list by
 **Action**, **Outcome**, **Accessor** and **Ground** in your browser, so no
 name reaches an address. The person's own reads of their log are left out
 until you switch on **Include the person's own reads**; the line under the list

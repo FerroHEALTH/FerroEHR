@@ -19,6 +19,7 @@
 use std::sync::Arc;
 
 use crate::ids::EhrId;
+use crate::party_binding::grants::live::subjects::Carriers;
 use crate::service::FerroEhrService;
 use crate::service::demographic::identity_feed::number;
 use crate::service::ehr_index::IndexError;
@@ -257,7 +258,8 @@ impl FerroEhrService {
     /// design (#5648).
     ///
     /// # Errors
-    /// [`IndexError::Unconfigured`] with no provider installed, and
+    /// [`IndexError::Unconfigured`] with no provider installed,
+    /// [`IndexError::NumberUnsure`] while the store cannot say whose the number is, and
     /// [`IndexError::Service`] when the party or the clinical store cannot
     /// answer.
     pub async fn patient_ehrs(&self, patient: &SubjectRef) -> Result<Vec<EhrId>, IndexError> {
@@ -269,11 +271,14 @@ impl FerroEhrService {
             }
             EhrIndexProvider::Ihe(_) => Vec::new(),
         };
-        let persons = self
+        let carriers = self
             .grants
             .patients_carrying(&patient.namespace, &patient.id)
             .await
             .map_err(crate::error::ServiceError::from)?;
+        let Carriers::Persons(persons) = carriers else {
+            return Err(IndexError::NumberUnsure);
+        };
         let [person] = persons.as_slice() else {
             if persons.len() > 1 {
                 tracing::warn!(
