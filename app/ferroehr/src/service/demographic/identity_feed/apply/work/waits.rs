@@ -9,8 +9,10 @@ use uuid::Uuid;
 use super::super::super::{Refusal, waiting};
 use super::super::ApplyError;
 use super::Work;
+use crate::ids::VoId;
 use crate::party_binding::derive::Facts;
 use crate::party_binding::joined;
+use crate::storage::version_repo::commit::advisory_lock;
 use crate::versioning::Kind;
 
 impl Work<'_> {
@@ -59,6 +61,12 @@ impl Work<'_> {
         tx: &mut PgConnection,
         persons: &[Uuid],
     ) -> Result<bool, ApplyError> {
+        // The locks a commit takes, in its order: that of each object, and its head.
+        let mut held = persons.to_vec();
+        held.sort_unstable();
+        for person in held {
+            advisory_lock(tx, VoId(person)).await?;
+        }
         sqlx::query("SELECT FROM vo_head WHERE vo_id = ANY ($1) ORDER BY vo_id FOR NO KEY UPDATE")
             .bind(persons)
             .execute(&mut *tx)

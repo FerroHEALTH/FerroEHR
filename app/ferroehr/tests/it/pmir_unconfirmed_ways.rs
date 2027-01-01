@@ -233,6 +233,41 @@ async fn a_merge_that_waited_for_a_sign_in_waits_for_an_administrator() {
     at_once(Opens::SignIn, false).await;
 }
 
+/// A commit takes the lock of its object and then the head. A merge that took the head first
+/// would hold what the commit asks for next, while it waits for the commit itself.
+#[tokio::test]
+async fn a_merge_takes_the_locks_of_a_person_in_the_order_of_a_commit() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let pair = Pair::known(&db, &svc, (Held::Nothing, Held::Nothing)).await;
+    receive(&svc, "merge", &pair.merge(&["NAT-EVA", "NAT-BEN"])).await;
+    let pool = db.pool();
+    let mut commit = pool.begin().await.expect("a commit begins");
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))")
+        .bind(pair.eva_person)
+        .execute(&mut *commit)
+        .await
+        .expect("it takes the lock of its object");
+    let holder: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *commit)
+        .await
+        .expect("its process");
+    let goes_on = async {
+        waits_for(&pool, holder).await;
+        let head = sqlx::query("SELECT FROM party.vo_head WHERE vo_id = $1 FOR UPDATE NOWAIT")
+            .bind(pair.eva_person)
+            .execute(&mut *commit)
+            .await;
+        commit.rollback().await.expect("it ends");
+        head
+    };
+
+    let (_, head) = tokio::join!(apply(&svc), goes_on);
+
+    head.expect("the merge does not hold the head yet");
+    pair.assert_merged(&db, &svc).await;
+}
+
 /// Dan, whom the feed merges into Fay beside Ben and Eva: their merge, and nobody in it has a
 /// sign-in.
 async fn dan_into_fay(svc: &FerroEhrService) -> [ihe_iti::pmir::server::notification::Notice; 2] {
