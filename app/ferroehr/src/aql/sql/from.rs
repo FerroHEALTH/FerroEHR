@@ -830,11 +830,7 @@ impl Builder<'_> {
             if named || is_root_only(&r.rm_type) {
                 self.q.and_where(col(&node, Node::Num).eq(0));
                 // NOTE: our own design (#5782), a uid-ordered walk skips other classes first.
-                let kinds = r
-                    .rm_type
-                    .names()
-                    .iter()
-                    .map(|name| super::literal::class_or_bound(name));
+                let kinds = super::literal::classes(r.rm_type.names());
                 self.q.and_where(col(&voa, VersionRow::Kind).is_in(kinds));
             }
             // The audit join is summoned lazily (`ensure_audit`) by the

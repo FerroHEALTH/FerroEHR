@@ -302,11 +302,7 @@ impl Builder<'_> {
         }
         if is_root_only(&r.rm_type) {
             // NOTE: our own design (#5782), a uid-ordered walk skips other classes first.
-            let kinds = r
-                .rm_type
-                .names()
-                .iter()
-                .map(|name| super::literal::class_or_bound(name));
+            let kinds = super::literal::classes(r.rm_type.names());
             self.q
                 .and_where(col(&held.version, VersionRow::Kind).is_in(kinds));
         }

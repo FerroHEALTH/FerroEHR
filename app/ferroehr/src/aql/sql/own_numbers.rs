@@ -6,10 +6,10 @@
 //!
 //! A generic plan does not know a bound `LIMIT` and is costed for a tenth of the
 //! rows below it (PostgreSQL, `preprocess_limit`). The text therefore states the
-//! `OFFSET 0` of each fence, and the `LIMIT` when it is one of [`PAGES`], each of
+//! `OFFSET 0` of each fence, and the `LIMIT` when it is one of `PAGES`, each of
 //! which is a statement of its own on a connection. Two kinds of statement state a
 //! `LIMIT`: the page [`super::newest`] walks, and one that binds no value that
-//! decides its plan ([`names_all`]), which then has the plan for its values. Beside
+//! decides its plan (`names_all`), which then has the plan for its values. Beside
 //! a bound value the guess for the `LIMIT` is what keeps PostgreSQL from a plan that
 //! walks the store for a rare one, so the `LIMIT` stays bound there (#8870).
 //!

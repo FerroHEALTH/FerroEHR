@@ -463,7 +463,7 @@ fn scalar_arm(stored: &Stored, scalars: &str) -> String {
 
 /// The text of a JSON scalar of one of the JSON types `scalars` that is no
 /// date/time, and of a whole value ([`string_arms`]).
-fn text(stored: Stored, scalars: &str, valued: &[&str], types: &[String]) -> Expr {
+fn text(stored: Stored, scalars: &str, valued: &[&'static str], types: &[String]) -> Expr {
     let mut arms = vec![scalar_arm(&stored, scalars)];
     arms.extend(string_arms(valued, types));
     stored.case(&arms)

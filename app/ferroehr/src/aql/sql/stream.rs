@@ -410,11 +410,7 @@ impl Builder<'_> {
             self.q.and_where(hot(&v, VersionRow::Tier));
         }
         if self.newest.is_none() {
-            let kinds = root
-                .rm_type
-                .names()
-                .iter()
-                .map(|name| super::literal::class_or_bound(name));
+            let kinds = super::literal::classes(root.rm_type.names());
             self.q.and_where(col(&v, VersionRow::Kind).is_in(kinds));
         }
         self.push_scope(&v, &root.scope, false)?;

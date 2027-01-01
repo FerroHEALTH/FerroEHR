@@ -44,8 +44,13 @@ pub(super) fn class(name: &str) -> Option<Expr> {
     (spelled && openehr_rm::v1_2::model::class(name).is_some()).then(|| quoted(name))
 }
 
+/// The classes `names`, each stated or, when the model has no such class, bound.
+pub(super) fn classes(names: &[String]) -> Vec<Expr> {
+    names.iter().map(|name| class_or_bound(name)).collect()
+}
+
 /// The class `name` stated, or bound when the model has no such class.
-pub(super) fn class_or_bound(name: &str) -> Expr {
+fn class_or_bound(name: &str) -> Expr {
     class(name).unwrap_or_else(|| Expr::val(name.to_owned()))
 }
 
