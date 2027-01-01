@@ -229,28 +229,48 @@ async fn a_merge_of_two_without_a_sign_in_or_a_representation_is_made_at_once() 
     assert_eq!(listed, Vec::<String>::new());
 }
 
-/// There is no second record to open: the survivor takes over the `PERSON` and its record.
+/// Ben, who signs in, is merged into Cara, whom FerroEHR has no `PERSON` of and whom the
+/// Registry states with `pseudonyms`; how much waits then.
+async fn merged_into_cara(
+    db: &testkit::TestDb,
+    svc: &FerroEhrService,
+    pair: &Pair,
+    pseudonyms: &[&str],
+) -> i64 {
+    let cara = Uuid::now_v7().to_string();
+    let notices = [
+        merges(&pair.ben.pix, &cara),
+        states(&cara, &["NAT-BEN", "NAT-CARA"], pseudonyms),
+    ];
+    let listed = worked_in(svc, "merge", &notices).await;
+    assert_eq!(listed, Vec::<String>::new());
+    waiting(db).await
+}
+
 #[tokio::test]
-async fn a_merge_into_a_patient_without_a_person_waits_for_nobody() {
+async fn a_merge_into_a_patient_without_a_person_waits_when_they_have_a_pseudonym() {
     let db = testkit::db().await.expect("testkit database");
     let svc = consumer(&db).await;
     let pair = Pair::known(&db, &svc, (Held::Nothing, Held::SignIn)).await;
-    let cara = Uuid::now_v7().to_string();
 
-    let notices = [
-        merges(&pair.ben.pix, &cara),
-        states(&cara, &["NAT-BEN", "NAT-CARA"], &[&pair.ben.pseudonym]),
-    ];
-    let listed = worked_in(&svc, "merge", &notices).await;
+    let waits = merged_into_cara(&db, &svc, &pair, &[&pair.ben.pseudonym]).await;
 
-    assert_eq!(listed, Vec::<String>::new());
-    assert_eq!(waiting(&db).await, 0);
+    assert_eq!(waits, 1, "Cara has a PERSON of their own by then");
+    pair.assert_apart(&db, &svc).await;
+}
+
+/// There is no second record to open: the survivor takes over the `PERSON` and its record.
+#[tokio::test]
+async fn a_merge_into_a_patient_without_a_person_or_a_pseudonym_waits_for_nobody() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let pair = Pair::known(&db, &svc, (Held::Nothing, Held::SignIn)).await;
+
+    let waits = merged_into_cara(&db, &svc, &pair, &[]).await;
+
+    assert_eq!(waits, 0);
     assert_eq!(opens(&svc, "NAT-CARA").await, [pair.ben.ehr]);
-    assert_eq!(opens(&svc, "NAT-EVA").await, [pair.eva.ehr]);
-    assert_eq!(
-        of(&db, pair.ben_person).await,
-        [pair.ben.pseudonym.as_str()]
-    );
+    pair.assert_apart(&db, &svc).await;
 }
 
 #[tokio::test]
