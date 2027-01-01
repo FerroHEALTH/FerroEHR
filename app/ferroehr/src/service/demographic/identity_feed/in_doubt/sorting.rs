@@ -304,8 +304,8 @@ impl FerroEhrService {
             self.in_doubt_again(asked.question.id, ehr_id).await?;
         }
         let done = self.relocate_each(&checked, &said).await;
-        // NOTE: our own design (#8864), this transaction holds the lock of the decision and writes
-        // no row.
+        // NOTE: our own design (#5762), this transaction holds the lock of the decision alone
+        // (#8864) and writes no row.
         let ended = alone.commit().await.map_err(StorageError::from);
         drop(conn);
         self.settle_doubt_after().await;
