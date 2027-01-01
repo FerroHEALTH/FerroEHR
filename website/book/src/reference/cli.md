@@ -1603,7 +1603,7 @@ Options:
 ## `ferroehr pmir approve`
 
 ```text
-Approve a merge or a pseudonym that waits because a `PERSON` of it has a sign-in or a representation. Without `--yes` it prints both `PERSON`s, the records concerned, whom the approval opens them for and closes them to, and what holds until then, and approves nothing. With `--yes` a running replica asks the Registry once more and works it in
+Approve a merge or a pseudonym that waits because a `PERSON` of it has a sign-in or a representation. Without `--yes` it prints both `PERSON`s, the records concerned, whom the approval opens them for and closes them to, what holds until then and a `digest` of it all, and approves nothing. With `--yes` and that digest a running replica asks the Registry once more and works it in. When a record, a number or somebody who reaches the records came or went since, nothing is approved and the new state is printed
 
 Usage: ferroehr pmir approve [OPTIONS] --operator <NAME> <ID>
 

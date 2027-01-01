@@ -811,7 +811,8 @@ by somebody or represents somebody, now or from a later day. So does a pseudonym
 states for such a patient and their `PERSON` does not declare yet. What else the Registry says of
 them is applied. The message itself is applied, so a retry approves nothing.
 
-A merge into a patient FerroEHR has no `PERSON` of does not wait. There is no second record then: the
+A merge into a patient FerroEHR has no `PERSON` of, and whom the Registry states without a
+pseudonym, does not wait. There is no second record then: the
 survivor takes over the `PERSON` and the record of the merged patient.
 
 **While a merge waits, care can miss documents.** The Registry says the two are one person, and
