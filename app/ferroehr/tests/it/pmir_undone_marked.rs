@@ -185,8 +185,8 @@ async fn a_document_corrected_since_its_move_was_refused_is_moved_as_it_is() {
     let undecided = listed.documents[0].decided.as_ref();
     assert!(undecided.is_none(), "nothing was moved: {undecided:?}");
 
-    let latest = listed.documents[0].version_uid.clone();
-    revise(&svc, b.ehr, &latest).await;
+    let read = listed.documents[0].versions[0].version_uid.clone();
+    revise(&svc, b.ehr, &read).await;
     svc.release_person_access(b.ehr, VoId(object))
         .await
         .expect("it is explained");
