@@ -128,11 +128,12 @@ impl Display for Numbered {
 
 impl SqlWriter for Numbered {
     fn push_param<T: QueryBuilder>(&mut self, value: Value, query_builder: &T) {
-        let sizes = self.limits && self.page.is_some_and(|size| value == size.into());
+        let limits = std::mem::take(&mut self.limits);
+        let sizes = limits && self.page.is_some_and(|size| value == size.into());
         // The number of a root node and the 1 an `EXISTS` selects are each an `i32` of ours;
         // AQL binds its own as `i64`.
-        let ours = matches!(value, Value::BigUnsigned(Some(0)) | Value::Int(Some(0 | 1)));
-        self.limits = false;
+        let ours =
+            !limits && matches!(value, Value::BigUnsigned(Some(0)) | Value::Int(Some(0 | 1)));
         // NOTE: Rust std `impl Write for String`, writing to a `String` never fails.
         if ours || (sizes && self.walks) {
             let _ = query_builder.write_value(&mut self.sql, &value);
