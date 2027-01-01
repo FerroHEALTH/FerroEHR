@@ -164,12 +164,17 @@ async fn creates(app: &axum::Router, credential: &str) -> (String, String) {
         .header("Prefer", "return=representation");
     let (status, _, body) = common::send(app, request.build()).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
-    let ehr: Value = serde_json::from_str(&body).expect("EHR json");
-    let text = |value: &Value| value.as_str().expect("an id").to_owned();
-    (
-        text(&ehr["ehr_id"]["value"]),
-        text(&ehr["ehr_status"]["uid"]["value"]),
-    )
+    let id = |body: &str, at: &str| -> String {
+        let read: Value = serde_json::from_str(body).expect("json");
+        read[at]["value"].as_str().expect("an id").to_owned()
+    };
+    let ehr = id(&body, "ehr_id");
+    let request = common::req("GET", format!("{BASE}/ehr/{ehr}/ehr_status"))
+        .auth(credential)
+        .accept("application/json");
+    let (status, _, body) = common::send(app, request.build()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    (ehr, id(&body, "uid"))
 }
 
 /// SMART on openEHR, `master08-scopes.adoc` §Resource Scopes: a token that administers and
