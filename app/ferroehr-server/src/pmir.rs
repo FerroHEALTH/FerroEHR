@@ -390,3 +390,90 @@ async fn read_back(service: Arc<FerroEhrService>, registry: Subscription) {
         tokio::time::sleep(wait).await;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::fmt::Write as _;
+    use std::sync::{Arc, Mutex};
+
+    use ferroehr::config::FerroEhrConfig;
+    use ferroehr::db::domain::DomainPools;
+    use ferroehr::service::FerroEhrService;
+    use ferroehr::service::demographic::identity_feed::config::IdentifierDomain;
+    use tracing::field::{Field, Visit};
+    use tracing::span;
+
+    /// The fields of each warning, one line for each.
+    #[derive(Clone, Default)]
+    struct Warnings(Arc<Mutex<String>>);
+
+    impl tracing::Subscriber for Warnings {
+        fn enabled(&self, metadata: &tracing::Metadata<'_>) -> bool {
+            *metadata.level() == tracing::Level::WARN
+        }
+        fn new_span(&self, _: &span::Attributes<'_>) -> span::Id {
+            span::Id::from_u64(1)
+        }
+        fn record(&self, _: &span::Id, _: &span::Record<'_>) {}
+        fn record_follows_from(&self, _: &span::Id, _: &span::Id) {}
+        fn event(&self, event: &tracing::Event<'_>) {
+            let mut said = self.0.lock().expect("the lines");
+            event.record(&mut Line(&mut said));
+            said.push('\n');
+        }
+        fn enter(&self, _: &span::Id) {}
+        fn exit(&self, _: &span::Id) {}
+    }
+
+    /// Writes each field into a line.
+    struct Line<'a>(&'a mut String);
+
+    impl Visit for Line<'_> {
+        fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
+            write!(self.0, "{field}={value:?} ").expect("a line");
+        }
+    }
+
+    /// The server starts where a patient number's domain has the type of a sign-in, and
+    /// its one warning names that domain and no other (#8867).
+    #[tokio::test]
+    async fn a_start_warns_of_a_patient_domain_with_the_type_of_a_sign_in() {
+        let db = testkit::db().await.expect("testkit database");
+        let config: FerroEhrConfig = serde_json::from_str(
+            r#"{"server": {"public_base_url": "https://cdr.example"},
+                "pix": {"endpoint": {"url": "https://pix.example/fhir"},
+                        "feed_issuer": "https://as.example", "feed_client_id": "ferropix"}}"#,
+        )
+        .expect("a configuration");
+        let mapping = config
+            .authz
+            .party_binding
+            .sections()
+            .binding_mapping(&[], "ADMIN")
+            .expect("the shipped mapping compiles");
+        let sign_in = mapping.sign_in_types();
+        let domain = |system: &str, kind: &str| IdentifierDomain {
+            system: system.to_owned(),
+            identifier_type: kind.to_owned(),
+        };
+        let service = FerroEhrService::new(&DomainPools::from_shared(&db.pool()))
+            .with_binding_mapping(mapping)
+            .with_pmir_identifier_domains(&[
+                domain("urn:oid:2.999.4.1", &sign_in[0]),
+                domain("urn:oid:2.999.4.2", "NI"),
+            ]);
+        let warnings = Warnings::default();
+        let mut indicators = Vec::new();
+
+        tracing::subscriber::with_default(warnings.clone(), || {
+            super::start(&Arc::new(service), &config, &mut indicators)
+        })
+        .expect("it starts");
+
+        assert!(!indicators.is_empty(), "the feed runs");
+        let said = warnings.0.lock().expect("the lines").clone();
+        assert_eq!(said.lines().count(), 1, "{said}");
+        assert!(said.contains("domain=\"urn:oid:2.999.4.1\""), "{said}");
+        assert!(said.contains("no number of it is written"), "{said}");
+    }
+}

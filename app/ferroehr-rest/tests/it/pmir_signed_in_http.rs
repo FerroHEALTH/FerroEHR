@@ -49,9 +49,9 @@ use crate::portal_representatives_http::{
 };
 
 /// The pseudonyms' domain.
-const CLINICAL: &str = "urn:oid:2.999.7.1";
+pub(crate) const CLINICAL: &str = "urn:oid:2.999.7.1";
 /// The patient numbers' domain.
-const NATIONAL: &str = "urn:oid:2.999.4.1";
+pub(crate) const NATIONAL: &str = "urn:oid:2.999.4.1";
 /// The Registry's own domain, which it repeats in every `Patient` (PMIR 1.6.0 §2:3.93.4.1.3).
 const MASTER: &str = "https://pix.example";
 /// The issuer and the client the Registry sends as.
@@ -77,11 +77,11 @@ pub(crate) enum Reader {
 
 /// One patient of the Registry, with their record here. Whoever reads it signs in as `user`.
 pub(crate) struct Somebody {
-    pix: String,
+    pub(crate) pix: String,
     pub(crate) person: VoId,
     pub(crate) pseudonym: String,
-    number: &'static str,
-    user: &'static str,
+    pub(crate) number: &'static str,
+    pub(crate) user: &'static str,
     pub(crate) ehr: String,
     /// Whoever represents them from a later day, as a patient with a record of their own.
     later: Option<Box<Self>>,
@@ -89,7 +89,7 @@ pub(crate) struct Somebody {
 
 /// The assembled server and the Registry, which merges Ben into Eva.
 pub(crate) struct World {
-    _db: testkit::TestDb,
+    db: testkit::TestDb,
     pub(crate) svc: Arc<FerroEhrService>,
     pub(crate) app: Router,
     stated: Arc<Mutex<BTreeMap<String, Patient>>>,
@@ -261,8 +261,8 @@ async fn registry(stated: &Arc<Mutex<BTreeMap<String, Patient>>>) -> stub_server
     server
 }
 
-/// The service with the feed, the clinical domain's pseudonyms and the shipped mapping.
-async fn service(pool: &sqlx::PgPool) -> FerroEhrService {
+/// A service over `pool` with the pseudonyms of the clinical domain.
+pub(crate) fn indexed(pool: &sqlx::PgPool) -> FerroEhrService {
     let index = IheIdentitySource::new(&PixmConfig {
         endpoint: EndpointSection {
             url: SecretUrl::new("https://pix.example/fhir"),
@@ -276,10 +276,14 @@ async fn service(pool: &sqlx::PgPool) -> FerroEhrService {
         subject_namespaces: vec![CLINICAL.to_owned()],
         ..PrivacyConfig::default()
     });
-    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(pool))
+    FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(pool))
         .with_privacy(Arc::new(policy))
-        .with_ehr_index(EhrIndexProvider::Ihe(Arc::new(index)));
-    granting(svc)
+        .with_ehr_index(EhrIndexProvider::Ihe(Arc::new(index)))
+}
+
+/// [`indexed`] with the feed and the shipped mapping.
+async fn service(pool: &sqlx::PgPool) -> FerroEhrService {
+    granting(indexed(pool))
         .await
         .with_pmir_identifier_domains(&[IdentifierDomain {
             system: NATIONAL.to_owned(),
@@ -338,7 +342,7 @@ impl World {
         )
         .expect("the subscriber builds");
         let world = Self {
-            _db: db,
+            db,
             svc,
             app,
             stated,
@@ -358,6 +362,19 @@ impl World {
             Notice::Updated(Box::new(patient(&one.pix, &identifiers)))
         });
         let applied = self.sends(id, &notices).await;
+        assert_eq!(applied, [Applied::Applied(id.to_owned())]);
+    }
+
+    /// The store.
+    pub(crate) fn pool(&self) -> sqlx::PgPool {
+        self.db.pool()
+    }
+
+    /// The Registry states Eva with her pseudonym and no number, in the message `id`.
+    pub(crate) async fn states_eva_without_a_number(&self, id: &str) {
+        let pseudonym = [(CLINICAL, self.eva.pseudonym.as_str())];
+        let notice = Notice::Updated(Box::new(patient(&self.eva.pix, &pseudonym)));
+        let applied = self.sends(id, &[notice]).await;
         assert_eq!(applied, [Applied::Applied(id.to_owned())]);
     }
 
