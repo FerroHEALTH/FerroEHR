@@ -1093,6 +1093,12 @@ jobs:
       - name: spec-citations / The wiring binary runs no SQL of its own
         if: ${{ !cancelled() }}
         run: bash scripts/checks/server-holds-no-sql.sh
+      - name: spec-citations / The unnamed-statement detector catches what it claims to
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/unnamed-statements.sh --self-test
+      - name: spec-citations / An unnamed statement runs through its one owner
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/unnamed-statements.sh
       - name: spec-citations / The request-commit detector catches what it claims to
         if: ${{ !cancelled() }}
         run: bash scripts/checks/request-commits.sh --self-test

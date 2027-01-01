@@ -23,6 +23,7 @@ use sea_query::{Alias, Expr, ExprTrait, PostgresQueryBuilder, Query};
 use sea_query_sqlx::{SqlxBinder as _, SqlxValues};
 
 use crate::db::acquire::acquire;
+use crate::db::unkept;
 use crate::ids::VoId;
 use crate::service::linkage::cohort::COHORT;
 use crate::system_log::AuditError;
@@ -48,12 +49,16 @@ impl AuditStore {
             return Ok(Vec::new());
         };
         let (template, values) = self.shaped(Kind::Ehrs, filter, &resolved);
-        Ok(
-            sqlx::query_scalar_with(sqlx::AssertSqlSafe(template.sql(0)), values)
-                .persistent(false)
-                .fetch_all(&mut *acquire(&self.pool).await?)
-                .await?,
+        let rows = unkept::rows(
+            &mut *acquire(&self.pool).await?,
+            sqlx::AssertSqlSafe(template.sql(0)),
+            values,
         )
+        .await?;
+        Ok(rows
+            .iter()
+            .map(|row| sqlx::Row::try_get(row, 0))
+            .collect::<Result<_, sqlx::Error>>()?)
     }
 
     /// The ITI-81 retrieval of the person's own trail: the records `filter`
@@ -77,10 +82,12 @@ impl AuditStore {
             return Ok(AuditPage::empty(filter));
         };
         let (template, values) = self.shaped(Kind::Trail, filter, &resolved);
-        let rows = sqlx::query_with(sqlx::AssertSqlSafe(template.sql(0)), values)
-            .persistent(false)
-            .fetch_all(&mut *acquire(&self.pool).await?)
-            .await?;
+        let rows = unkept::rows(
+            &mut *acquire(&self.pool).await?,
+            sqlx::AssertSqlSafe(template.sql(0)),
+            values,
+        )
+        .await?;
         let skip = usize::try_from(Ord::max(filter.offset, 0)).unwrap_or(usize::MAX);
         let take = usize::try_from(filter.count.clamp(1, 1000)).unwrap_or(50);
         let mut shown = 0_usize;

@@ -14,9 +14,8 @@
 //! [`CHANNEL`], the policy grants and the `EHR_ACCESS` projection on their
 //! own channels; a [`Subscriber`] drops what each notification names before
 //! the notification counts as received. [`Listeners`] holds every channel of
-//! one database on one `LISTEN` session, apart from the request pools, so the
-//! pools may run through a transaction-mode pooler that would end a `LISTEN`
-//! ([`crate::db::domain::listen_options`]) and an instance opens one listener
+//! one database on one `LISTEN` session, apart from the request pools
+//! ([`crate::db::domain::listen_options`]), so an instance opens one listener
 //! connection per database, which [`crate::db::DbConfig::listen_sessions`]
 //! counts into its connection budget (#5845). No openEHR spec governs
 //! operational policy: our own design.
