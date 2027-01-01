@@ -25,6 +25,7 @@ use std::collections::BTreeMap;
 use crate::aql::cell::Cell;
 use uuid::Uuid;
 
+use crate::access_eval::condition::query::OptOuts;
 use crate::aql;
 use crate::aql::exec::{ColumnMeta, QueryResult};
 use crate::aql::ir::{Params, QueryDomain, QueryIr};
@@ -189,9 +190,10 @@ impl FerroEhrService {
         // the caller named no EHR, so the linked EHRs are a population subset.
         // NOTE: our own design (#5699), the clinical half reads only the linked EHRs, so care is
         // read for those and never for the caller's whole census.
-        let unresolved = Box::pin(self.unresolved_condition(&job.request.ehr_access))
-            .await
-            .map_err(Failure::analysis)?;
+        let unresolved =
+            Box::pin(self.unresolved_condition(&job.request.ehr_access, OptOuts::Lifted))
+                .await
+                .map_err(Failure::analysis)?;
         let mut ehr_access = Box::pin(self.query_access_condition(&unresolved, Some(&ehrs)))
             .await
             .map_err(Failure::analysis)?;

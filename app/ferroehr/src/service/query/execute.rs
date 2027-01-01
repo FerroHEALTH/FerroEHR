@@ -193,7 +193,7 @@ impl FerroEhrService {
         // `ehr_id_does_not_exist`.
         self.check_ehr_ids(&request.ehr_ids).await?;
         let pinned = pinned_ehrs(ir, params, request);
-        let mut ehr_access = Box::pin(self.domain_condition(ir.domain, request, pinned.as_deref()))
+        let mut ehr_access = Box::pin(self.domain_condition(ir, request, pinned.as_deref()))
             .await
             .map_err(Failure::analysis)?;
         // The stored specialisation graph an archetype predicate widens a

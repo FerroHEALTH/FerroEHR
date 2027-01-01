@@ -615,10 +615,14 @@ opt-out in its own services, leave the mark unused.
   ([Audit](ehds-logging.md#justified-and-emergency-access)), and every
   answer that reaches the opted-out EHR adds one access record
   `access-opt-out-override:ehr-wide` against it: a route that names the EHR,
-  a `POST /message/export` manifest, a lookup by subject, and a query, which
-  adds one for each opted-out EHR it serves. A query that names its EHR in
-  the request adds it with no row too. The record is stored before the answer
-  leaves.
+  a `POST /message/export` manifest, a read of a party that shows a care
+  relationship of its person, and a query, which adds one for each opted-out
+  EHR it serves. A query that names its EHR in the request adds it with no
+  row too. The record is stored before the answer leaves. A query over
+  several EHRs whose result cannot say whom it served lifts no opt-out, in an
+  emergency too: a `SELECT DISTINCT` that does not select `e/ehr_id/value`,
+  or whose `FROM` has no `EHR` at its root or an `OR`. Name the EHR to read
+  it in an emergency, with the `ehr_id` of the request or in the `WHERE`.
 - **The record.** Each commit and each read through the controller's route
   is an access record on the EHR (`ehr-access:ehr-wide`) naming the
   administrator.

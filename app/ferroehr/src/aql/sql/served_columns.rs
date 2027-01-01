@@ -185,12 +185,8 @@ impl Builder<'_> {
                 self.ehr_alias
                     .keys()
                     .map(|sid| {
-                        let column = column(&|target| {
-                            matches!(target, PathTarget::Ehr { source, field: EhrField::EhrId }
-                                if source.0 == *sid)
-                        })?;
                         Some(super::SelectedId {
-                            column,
+                            column: super::one_ehr::ehr_id_column(ir, *sid)?,
                             class: None,
                         })
                     })

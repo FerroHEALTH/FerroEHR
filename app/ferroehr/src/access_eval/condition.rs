@@ -58,7 +58,7 @@ pub mod care;
 mod decisions;
 pub mod noted;
 pub mod pinned;
-mod query;
+pub mod query;
 mod records;
 /// The evaluator of one request: the caller, what it asks, the policy and
 /// the category map in force when it began, and each EHR's verdict once
@@ -327,7 +327,8 @@ impl RequestAccess {
         care: &Cared,
     ) -> Verdict {
         let scopes = Scopes::of_settings(self.categories.clone(), settings, self.classifications());
-        self.decide_for(self.operation, settings, care, held, &scopes)
+        let lifted = query::OptOuts::Lifted;
+        self.decide_for(self.operation, settings, care, held, &scopes, lifted)
     }
 
     /// Whether `ehr_id` is one of the confined caller's own EHRs.
@@ -342,10 +343,11 @@ impl RequestAccess {
     }
 
     /// The verdict for every EHR of `class`, the caller's care for its
-    /// subject read as `care`, its facts left to the query. A subject caller
+    /// subject read as `care`, its facts left to the query, an emergency
+    /// treating an opt-out as `opt_outs` says. A subject caller
     /// is judged as on its own EHR, the one EHR the condition confines it to.
     #[must_use]
-    pub fn judge_class(&self, class: &Class, care: &Cared) -> Verdict {
+    pub fn judge_class(&self, class: &Class, care: &Cared, opt_outs: query::OptOuts) -> Verdict {
         let scopes = Scopes::of_class(
             self.categories.clone(),
             Arc::clone(&class.layout),
@@ -363,6 +365,7 @@ impl RequestAccess {
             care,
             &held,
             &scopes,
+            opt_outs,
         )
     }
 
@@ -382,6 +385,7 @@ impl RequestAccess {
         care: &Cared,
         held: &records::Held,
         scopes: &Scopes,
+        opt_outs: query::OptOuts,
     ) -> Verdict {
         decide(&Judged {
             caller: &self.caller,
@@ -389,7 +393,7 @@ impl RequestAccess {
                 operation,
                 purpose: self.purpose.as_deref(),
                 reasoned: self.reason.is_some(),
-                opt_out_override: self.opt_out_override,
+                opt_out_override: self.opt_out_override && opt_outs == query::OptOuts::Lifted,
                 episodes: self.episodes.as_deref(),
             },
             policy: self.policy(),
@@ -683,6 +687,8 @@ pub struct ConditionGroups {
     /// relationship scoped to an episode may target reads them
     /// ([`crate::access_eval::care_tie::Cared::Covering`]).
     pub episodic: bool,
+    /// What an emergency does to an opt-out in these verdicts.
+    pub opt_outs: query::OptOuts,
 }
 
 /// What the facts of a class are read against: the moment of the request,

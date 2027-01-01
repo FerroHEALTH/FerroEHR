@@ -11,6 +11,7 @@
 use std::sync::Arc;
 
 use ferroehr::access_eval::condition::care::Care;
+use ferroehr::access_eval::condition::query::OptOuts;
 use ferroehr::access_eval::condition::{AccessCondition, CallerKeys, ConditionGroups, VerdictPair};
 use ferroehr::access_eval::procedure::Verdict;
 use ferroehr::aql::ir::Params;
@@ -48,6 +49,7 @@ fn admitting() -> AccessCondition {
         confined: None,
         conflicts: Arc::from([]),
         episodic: false,
+        opt_outs: OptOuts::Lifted,
     })
 }
 

@@ -18,6 +18,7 @@ use openehr_rm::draft::access_control::terminology::{AccessDefault, Refusal};
 
 use crate::access_eval::caseload::{Ask, Caseload, Reach};
 use crate::access_eval::condition::care::{Care, CareUnsettled};
+use crate::access_eval::condition::query::OptOuts;
 use crate::access_eval::condition::{AccessCondition, EhrEntry, InForce, RequestAccess, current};
 use crate::access_eval::procedure::{Outcome, Verdict};
 use crate::access_eval::scope::{CategoryIndex, Item, Pred};
@@ -280,16 +281,19 @@ impl FerroEhrService {
     /// class judged from the copied classes, every EHR with no settings by
     /// the default; unrestricted outside a request. Its care is
     /// [`Care::Unresolved`] until [`Self::resolve_care`] knows which EHRs the
-    /// query reads.
+    /// query reads. An emergency treats the opt-outs as `opt_outs` says.
     ///
     /// # Errors
     /// `service_overloaded` (`503`) when the classes cannot be read.
-    pub async fn request_access_condition(&self) -> Result<AccessCondition, ServiceError> {
+    pub async fn request_access_condition(
+        &self,
+        opt_outs: OptOuts,
+    ) -> Result<AccessCondition, ServiceError> {
         let Some(access) = current() else {
             return Ok(AccessCondition::default());
         };
         let classes = self.ehr_access_classes().await?;
-        let condition = access.condition(&classes, Care::Unresolved);
+        let condition = access.condition(&classes, Care::Unresolved, opt_outs);
         let conflicts = Box::pin(self.conflicted_subjects(&access)).await?;
         Ok(if conflicts.is_empty() {
             condition
@@ -387,14 +391,13 @@ impl FerroEhrService {
         // NOTE: our own design (#6414), the copy the care was confirmed on decides whether a
         // relationship scoped to an episode may hold, so a condition built before it moved is
         // built again.
-        if access.episodic() && condition.groups().is_some_and(|groups| !groups.episodic) {
+        if access.episodic()
+            && let Some(groups) = condition.groups().filter(|groups| !groups.episodic)
+        {
             let classes = self.ehr_access_classes().await?;
-            let conflicts = condition
-                .groups()
-                .map_or_else(|| Arc::from([]), |groups| Arc::clone(&groups.conflicts));
             let rebuilt = access
-                .condition(&classes, Care::Unresolved)
-                .with_conflicts(conflicts);
+                .condition(&classes, Care::Unresolved, groups.opt_outs)
+                .with_conflicts(Arc::clone(&groups.conflicts));
             return Ok(rebuilt.with_care(care));
         }
         Ok(condition.with_care(care))
@@ -642,72 +645,6 @@ impl FerroEhrService {
             served.push((id, 0));
         }
         Ok(())
-    }
-}
-
-/// The name the access record gives an override of the opt-out.
-pub(in crate::service) const OPT_OUT_OVERRIDE: &str = "access-opt-out-override";
-
-impl FerroEhrService {
-    /// Record that the running request reached each EHR among `ehr_ids` under
-    /// the EHDS Art. 10(2) override of its opt-out, once per EHR in a request,
-    /// all in one write; an EHR whose verdict lifted no opt-out, or that the
-    /// request did not judge, records nothing.
-    ///
-    /// Each record carries the declared purpose and the emergency
-    /// justification with its reason, beside the access record of the
-    /// request itself.
-    ///
-    /// # Errors
-    /// As [`Self::record_events`]: an answer whose records cannot be written is
-    /// not given.
-    pub async fn record_access_opt_out_overrides(
-        &self,
-        ehr_ids: &[EhrId],
-    ) -> Result<(), ServiceError> {
-        let Some(access) = current() else {
-            return Ok(());
-        };
-        if !self.audit_enabled() {
-            return Ok(());
-        }
-        let records: Vec<_> = access
-            .newly_overridden(ehr_ids)
-            .into_iter()
-            .map(|ehr_id| {
-                self.mark_record(
-                    crate::system_log::event::EventActionCode::Execute,
-                    ehr_id,
-                    None,
-                    OPT_OUT_OVERRIDE,
-                )
-            })
-            .collect();
-        if records.is_empty() {
-            return Ok(());
-        }
-        self.record_accesses(records).await
-    }
-
-    /// [`Self::record_access_opt_out_overrides`] of the EHRs `served` an
-    /// answer names with their row counts, as its access records name them.
-    ///
-    /// # Errors
-    /// As [`Self::record_access_opt_out_overrides`], and the fault of an id
-    /// that names no EHR.
-    pub async fn record_served_overrides(
-        &self,
-        served: &[(String, u64)],
-    ) -> Result<(), ServiceError> {
-        if !current().is_some_and(|access| access.may_override_opt_out()) {
-            return Ok(());
-        }
-        let served: Vec<EhrId> = served
-            .iter()
-            .map(|(ehr_id, _)| ehr_id.parse())
-            .collect::<Result<_, _>>()
-            .map_err(|error| ServiceError::internal("read the id of a served EHR", error))?;
-        self.record_access_opt_out_overrides(&served).await
     }
 }
 

@@ -30,6 +30,7 @@ pub(crate) mod ledger;
 mod lifecycle;
 mod matrix;
 pub(crate) mod metrics;
+mod opt_out_override;
 mod own_record;
 mod reach;
 pub(crate) mod replicas;

@@ -13,7 +13,9 @@
 use std::borrow::Cow;
 
 use crate::access_eval::condition::AccessCondition;
-use crate::aql::ir::QueryDomain;
+use crate::access_eval::condition::query::OptOuts;
+use crate::aql::ir::{QueryDomain, QueryIr};
+use crate::aql::sql::one_ehr::names_its_ehrs;
 use crate::aql::sql::readers::EhrAccessReaders;
 use crate::error::ServiceError;
 use crate::ids::EhrId;
@@ -21,7 +23,7 @@ use crate::service::FerroEhrService;
 use crate::service::query::request::{AqlQueryRequest, QueryAccess};
 
 impl FerroEhrService {
-    /// The access evaluator's condition a query of `domain` applies: the
+    /// The access evaluator's condition the query `ir` applies: the
     /// request's, resolved for the EHRs `pinned` names, on a clinical query;
     /// none on a demographic one, which never judges the request's (#6110).
     ///
@@ -29,13 +31,21 @@ impl FerroEhrService {
     /// As [`Self::unresolved_condition`] and [`Self::query_access_condition`].
     pub(super) async fn domain_condition(
         &self,
-        domain: QueryDomain,
+        ir: &QueryIr,
         request: &AqlQueryRequest,
         pinned: Option<&[EhrId]>,
     ) -> Result<AccessCondition, ServiceError> {
-        match domain {
+        match ir.domain {
             QueryDomain::Clinical => {
-                let unresolved = Box::pin(self.unresolved_condition(&request.ehr_access)).await?;
+                // NOTE: our own design (#8920), an override is recorded for each EHR it reached, so
+                // a query whose result could not name them lifts no opt-out.
+                let opt_outs = if pinned.is_none() && !names_its_ehrs(ir) {
+                    OptOuts::Kept
+                } else {
+                    OptOuts::Lifted
+                };
+                let unresolved =
+                    Box::pin(self.unresolved_condition(&request.ehr_access, opt_outs)).await?;
                 Box::pin(self.query_access_condition(&unresolved, pinned)).await
             }
             QueryDomain::Demographic => Ok(AccessCondition::default()),
@@ -43,17 +53,19 @@ impl FerroEhrService {
     }
 
     /// The condition `access` names before its care is resolved: the running
-    /// request's, judged now, or the given one.
+    /// request's, judged now with `opt_outs`, or the given one.
     ///
     /// # Errors
     /// As [`Self::request_access_condition`].
     pub(super) async fn unresolved_condition<'a>(
         &self,
         access: &'a QueryAccess,
+        opt_outs: OptOuts,
     ) -> Result<Cow<'a, AccessCondition>, ServiceError> {
         match access {
             QueryAccess::OfRequest => {
-                Ok(Cow::Owned(Box::pin(self.request_access_condition()).await?))
+                let judged = Box::pin(self.request_access_condition(opt_outs)).await?;
+                Ok(Cow::Owned(judged))
             }
             QueryAccess::Given(given) => Ok(Cow::Borrowed(given)),
         }

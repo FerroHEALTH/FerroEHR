@@ -12,19 +12,21 @@
 use axum::Router;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::ehr_index::provider::EhrIndexProvider;
-use ferroehr::service::linkage::cohort::CohortConfig;
+use ferroehr::service::linkage::cohort::config::CohortConfig;
 use http::StatusCode;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tracing::Instrument as _;
 use tracing_subscriber::layer::SubscriberExt as _;
 
-use crate::access_opt_out_http::{app, app_with, ehr_with_composition, opt_out, send};
+use crate::access_opt_out_http::{
+    PURPOSE, REASON, app, app_with, basic, ehr_with_composition, opt_out, send,
+};
 use crate::common::{self, BASE, EXT};
 use crate::statement_budget::{REQUEST_SPAN, RoundTrips};
 
 /// The EHR, the caller and the reason of each override record, by EHR.
-async fn overrides(pool: &PgPool) -> Vec<(String, String, String)> {
+pub(crate) async fn overrides(pool: &PgPool) -> Vec<(String, String, String)> {
     sqlx::query_as(
         "SELECT ehr_id::text, principal, justification ->> 'reason' FROM audit.access_trail \
          WHERE resource_id = 'access-opt-out-override:ehr-wide' AND action = 'E' \
@@ -132,6 +134,70 @@ async fn a_count_over_several_ehrs_records_the_override_of_each_opted_out_one() 
     assert_eq!(status, StatusCode::OK, "{body}");
     let answer: Value = serde_json::from_str(&body).expect("a RESULT_SET");
     assert_eq!(answer["rows"], json!([[2]]), "{body}");
+    assert_eq!(overrides(&pool).await, of_each(&[&ehr]));
+}
+
+/// The answer of the access service's emergency query `aql`, its headers by name and its body,
+/// without the moment either was made.
+async fn told(app: &Router, aql: &str) -> (Vec<(String, String)>, Value) {
+    let request = common::req("POST", format!("{BASE}/query/aql"))
+        .auth(basic("service"))
+        .accept("application/json")
+        .header(PURPOSE, "ETREAT")
+        .header(REASON.0, REASON.1)
+        .json(json!({ "q": aql }).to_string());
+    let (status, headers, body) = common::send(app, request.build()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let mut body: Value = serde_json::from_str(&body).expect("a RESULT_SET");
+    if let Some(meta) = body["meta"].as_object_mut() {
+        meta.remove("_created");
+    }
+    let mut named: Vec<(String, String)> = headers
+        .iter()
+        .map(|(name, value)| (name.to_string(), format!("{value:?}")))
+        .filter(|(name, _)| !["date", "x-request-id", "traceparent"].contains(&name.as_str()))
+        .collect();
+    named.sort();
+    (named, body)
+}
+
+/// A result that cannot say whom it served lifts no opt-out: the answer is the one the query
+/// had before the opted-out EHR was there, and nothing in it tells of that EHR.
+#[tokio::test]
+async fn a_distinct_over_several_ehrs_that_names_none_leaves_the_opted_out_one_out() {
+    let (_db, pool, app) = Box::pin(app(true)).await;
+    let (_, open) = ehr_with_composition(&app).await;
+    let aql = "SELECT DISTINCT c/uid/value FROM EHR e CONTAINS COMPOSITION c";
+    let before = told(&app, aql).await;
+    assert!(before.1.to_string().contains(&open), "{before:?}");
+    opted_out(&app).await;
+    assert_eq!(told(&app, aql).await, before);
+    assert_eq!(overrides(&pool).await, Vec::new());
+}
+
+#[tokio::test]
+async fn a_distinct_that_selects_the_ehr_id_records_the_override_of_each_opted_out_one() {
+    let (_db, pool, app) = Box::pin(app(true)).await;
+    let (ehr, vo) = opted_out(&app).await;
+    let (open, _) = ehr_with_composition(&app).await;
+    let aql = "SELECT DISTINCT e/ehr_id/value, c/uid/value FROM EHR e CONTAINS COMPOSITION c";
+    let (status, body) = query(&app, aql, "ETREAT").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains(&vo) && body.contains(&open), "{body}");
+    assert_eq!(overrides(&pool).await, of_each(&[&ehr]));
+}
+
+#[tokio::test]
+async fn a_distinct_whose_request_names_the_ehr_records_the_override() {
+    let (_db, pool, app) = Box::pin(app(true)).await;
+    let (ehr, vo) = opted_out(&app).await;
+    let uri = format!(
+        "{BASE}/query/aql?ehr_id={ehr}\
+         &q=SELECT%20DISTINCT%20c/uid/value%20FROM%20EHR%20e%20CONTAINS%20COMPOSITION%20c"
+    );
+    let (status, body) = send(&app, "GET", &uri, "service", Some("ETREAT"), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains(&vo), "{body}");
     assert_eq!(overrides(&pool).await, of_each(&[&ehr]));
 }
 

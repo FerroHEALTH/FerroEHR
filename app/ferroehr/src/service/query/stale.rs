@@ -22,6 +22,7 @@
 use std::borrow::Cow;
 use std::time::{Duration, Instant};
 
+use crate::access_eval::condition::query::OptOuts;
 use crate::access_eval::condition::{AccessCondition, current};
 use crate::access_eval::stale::{STALE_POLL, STALE_WAIT};
 use crate::aql::error::StaleCopy;
@@ -86,6 +87,9 @@ impl FerroEhrService {
     ) -> Result<AccessCondition, ServiceError> {
         let moved = rejudge.stale(copy, Instant::now());
         let mut paused = Duration::ZERO;
+        let opt_outs = stale
+            .groups()
+            .map_or(OptOuts::Lifted, |groups| groups.opt_outs);
         loop {
             match copy {
                 StaleCopy::Pinned => {
@@ -97,7 +101,7 @@ impl FerroEhrService {
             }
             let unresolved = match base {
                 QueryAccess::Given(given) if current().is_none() => Cow::Borrowed(given),
-                _ => Cow::Owned(Box::pin(self.request_access_condition()).await?),
+                _ => Cow::Owned(Box::pin(self.request_access_condition(opt_outs)).await?),
             };
             let fresh = Box::pin(self.query_access_condition(&unresolved, pinned)).await?;
             if fresh != *stale {

@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 use ferroehr::access_eval::care_tie::Tie;
 use ferroehr::access_eval::condition::care::{Care, CaredEhr, CaredSubject};
+use ferroehr::access_eval::condition::query::OptOuts;
 use ferroehr::access_eval::condition::{
     AccessCondition, Asking, InForce, RequestAccess, with_request_access,
 };
@@ -505,14 +506,15 @@ async fn run_query_as(
     let svc = &world.svc;
     let run = async {
         let classes = svc.ehr_access_classes().await.expect("the classes read");
-        let request = AqlQueryRequest {
-            ehr_access: ferroehr::service::query::request::QueryAccess::Given(
-                access.condition(&classes, care_of(world, ask, form)),
-            ),
-            offset: page.map(|(offset, _)| offset),
-            fetch: page.map(|(_, fetch)| fetch),
-            ..AqlQueryRequest::default()
-        };
+        let request =
+            AqlQueryRequest {
+                ehr_access: ferroehr::service::query::request::QueryAccess::Given(
+                    access.condition(&classes, care_of(world, ask, form), OptOuts::Lifted),
+                ),
+                offset: page.map(|(offset, _)| offset),
+                fetch: page.map(|(_, fetch)| fetch),
+                ..AqlQueryRequest::default()
+            };
         Box::pin(svc.execute_aql(aql, None, &request))
             .await
             .expect("the query runs")
@@ -1088,7 +1090,7 @@ async fn the_projection_reads_the_dates_of_care_as_the_evaluator() {
                 .expect("the classes read");
             let request = AqlQueryRequest {
                 ehr_access: ferroehr::service::query::request::QueryAccess::Given(
-                    access.condition(&classes, projected(today, grace)),
+                    access.condition(&classes, projected(today, grace), OptOuts::Lifted),
                 ),
                 ..AqlQueryRequest::default()
             };
@@ -1487,6 +1489,7 @@ async fn an_ehr_of_a_class_the_condition_does_not_hold_is_judged_again() {
                 .await
                 .expect("the classes read"),
             Care::Census(Vec::new().into()),
+            OptOuts::Lifted,
         )
     }))
     .await;
@@ -1665,7 +1668,7 @@ async fn unresolved(world: &World, access: &Arc<RequestAccess>) -> AccessConditi
         .ehr_access_classes()
         .await
         .expect("the classes read");
-    access.condition(&classes, Care::Unresolved)
+    access.condition(&classes, Care::Unresolved, OptOuts::Lifted)
 }
 
 /// A query pinned to one EHR is decided before its statement, from the
@@ -1943,7 +1946,7 @@ async fn admits_every_known(world: &World, ask: &Ask) -> bool {
     let access = request_of(ask);
     let classes = world.svc.ehr_access_classes().await.expect("the classes");
     let condition = Box::pin(with_request_access(Arc::clone(&access), async {
-        access.condition(&classes, Care::Census(Vec::new().into()))
+        access.condition(&classes, Care::Census(Vec::new().into()), OptOuts::Lifted)
     }))
     .await;
     let groups = condition.groups().expect("a condition over the classes");
@@ -2385,6 +2388,7 @@ async fn a_condition_admitting_every_known_class_reads_as_the_full_one() {
                 .await
                 .expect("the classes read"),
             Care::Census(Vec::new().into()),
+            OptOuts::Lifted,
         )
     }))
     .await;

@@ -15,21 +15,27 @@ use crate::access_eval::class::Classes;
 use crate::service::ehr::access_settings::EhrAccessSettings;
 use crate::telemetry::stage::{self, Stage};
 
+/// What an emergency does, in a query, to the opt-outs its caller may override
+/// (EHDS Art. 10(2), `docs/law/eu/ehds/text.html`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OptOuts {
+    /// It lifts them, and the access log records each EHR it reached so.
+    Lifted,
+    /// It lifts none: the result could not say whom it served, so no record
+    /// could name them. No openEHR spec governs this: our own design (#8920).
+    Kept,
+}
+
 impl RequestAccess {
     /// The condition a query applies, over every EHR of a class among
     /// `classes`, an EHR held closed, and the default for an EHR with no
-    /// settings, the caller's care read as `care` says. An EHR of a class
-    /// this replica does not hold is withheld.
+    /// settings, the caller's care read as `care` says and an emergency
+    /// treating the opt-outs as `opt_outs` says. An EHR of a class this
+    /// replica does not hold is withheld.
     #[must_use]
-    pub fn condition(&self, classes: &Classes, care: Care) -> AccessCondition {
-        self.condition_as(classes, care, &self.care_left())
-    }
-
-    /// [`Self::condition`], the caller's care for a subject it holds read as
-    /// `left`: [`Cared::Left`], [`Cared::Covering`] or [`Cared::No`].
-    #[must_use]
-    pub fn condition_as(&self, classes: &Classes, care: Care, left: &Cared) -> AccessCondition {
+    pub fn condition(&self, classes: &Classes, care: Care, opt_outs: OptOuts) -> AccessCondition {
         let _stage = stage::enter(Stage::Access);
+        let left = &self.care_left();
         let held = Held::of_class(self.confined());
         let pair = |settings: Option<&EhrAccessSettings>| VerdictPair {
             cared: self.judge_as(&held, settings, left).bare(),
@@ -38,8 +44,8 @@ impl RequestAccess {
         let mut groups: BTreeMap<VerdictPair, Vec<i64>> = BTreeMap::new();
         for (id, class) in &classes.classes {
             let judged = VerdictPair {
-                cared: self.judge_class(class, left).bare(),
-                uncared: self.judge_class(class, &Cared::No).bare(),
+                cared: self.judge_class(class, left, opt_outs).bare(),
+                uncared: self.judge_class(class, &Cared::No, opt_outs).bare(),
             };
             groups.entry(judged).or_default().push(*id);
         }
@@ -73,6 +79,7 @@ impl RequestAccess {
                 .then(|| self.caller.own_ehrs.iter().map(|own| own.0).collect()),
             conflicts: Arc::from([]),
             episodic: *left == Cared::Covering,
+            opt_outs,
         }
         .into()
     }
