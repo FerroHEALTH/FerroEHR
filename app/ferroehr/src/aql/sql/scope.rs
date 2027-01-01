@@ -150,11 +150,12 @@ impl Builder<'_> {
             return None;
         }
         let alias = format!("qg{}", self.next_ctr());
+        let queryable = self.yes();
         let mut sub = Query::select();
         sub.expr(Expr::val(1))
             .from_as(Ehr::Table, iden(alias.as_str()))
             .and_where(col(&alias, Ehr::Id).eq(col(root, Node::EhrId)))
-            .and_where(col(&alias, Ehr::IsQueryable).eq(true))
+            .and_where(col(&alias, Ehr::IsQueryable).eq(queryable))
             .and_where(col(&alias, Ehr::RestrictedAt).is_null())
             .and_where(research_objection_clear(&alias));
         Some(Expr::exists(sub))
@@ -179,8 +180,10 @@ impl Builder<'_> {
         }
         // An EHR source already has its `ehr` row in the FROM — filter its
         // promoted `is_queryable` column directly.
+        let queryable = self.yes();
         for alias in self.ehr_alias.values() {
-            self.q.and_where(col(alias, Ehr::IsQueryable).eq(true));
+            self.q
+                .and_where(col(alias, Ehr::IsQueryable).eq(queryable.clone()));
             self.q.and_where(research_objection_clear(alias));
         }
     }
@@ -201,6 +204,7 @@ impl Builder<'_> {
     /// mechanics: our own storage design.
     fn gate_vo_root(&mut self, root: &str) {
         let alias = format!("qg{}", self.next_ctr());
+        let queryable = self.yes();
         let link = col(&alias, Ehr::Id).eq(col(root, Node::EhrId));
         if let Some(walk) = self.newest.clone() {
             self.join_walked_ehr(&alias, &walk.version);
@@ -211,7 +215,8 @@ impl Builder<'_> {
             self.q.from_as(Ehr::Table, iden(alias.as_str()));
             self.q.and_where(link);
         }
-        self.q.and_where(col(&alias, Ehr::IsQueryable).eq(true));
+        self.q
+            .and_where(col(&alias, Ehr::IsQueryable).eq(queryable));
         self.gate_ehr_marks(&alias);
     }
 }
