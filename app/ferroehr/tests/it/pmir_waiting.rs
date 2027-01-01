@@ -243,7 +243,7 @@ async fn merged_into_cara(
         states(&cara, &["NAT-BEN", "NAT-CARA"], pseudonyms),
     ];
     let listed = worked_in(svc, "merge", &notices).await;
-    assert_eq!(listed, Vec::<String>::new());
+    assert_eq!(listed, Vec::<String>::new(), "nothing is refused");
     waiting(db).await
 }
 
