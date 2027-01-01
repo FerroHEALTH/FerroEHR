@@ -32,22 +32,22 @@ use ferroehr::service::ehr_index::types::SubjectRef;
 const LOAD: usize = 50;
 
 /// A patient of the load nothing ties to another: the id, the number, the pseudonym.
-type Alone = [String; 3];
+pub(crate) type Alone = [String; 3];
 
-fn alone(count: usize) -> Vec<Alone> {
+pub(crate) fn alone(count: usize) -> Vec<Alone> {
     (0..count)
         .map(|at| [unknown(), format!("NAT-{at}"), unknown()])
         .collect()
 }
 
-fn told(patients: &[Alone]) -> Vec<Notice> {
+pub(crate) fn told(patients: &[Alone]) -> Vec<Notice> {
     let each = patients.iter();
     each.map(|[pix, number, pseudonym]| states(pix, &[number], &[pseudonym]))
         .collect()
 }
 
 /// A patient the feed made a `PERSON` for, whose pseudonym nobody else can have.
-async fn holder(svc: &FerroEhrService) -> Patient {
+pub(crate) async fn holder(svc: &FerroEhrService) -> Patient {
     let one = Patient::registered(svc).await;
     let notice = states(&one.pix, &["NAT-HOLDER"], &[&one.pseudonym]);
     receive(svc, "holder", &[notice]).await;
@@ -332,7 +332,7 @@ async fn a_load_an_earlier_release_refused_whole_is_worked_in_after_the_upgrade(
 
 /// Applies one turn while another transaction writes `pseudonym` for the `PERSON` of
 /// somebody else, which commits once the apply waits for it or is over.
-async fn stopped_turn(svc: &FerroEhrService, db: &testkit::TestDb, pseudonym: &str) {
+pub(crate) async fn stopped_turn(svc: &FerroEhrService, db: &testkit::TestDb, pseudonym: &str) {
     let pool = db.pool();
     let mut conn = acquire(&pool).await.expect("a connection");
     let mut other = conn.begin().await.expect("a transaction");

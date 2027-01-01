@@ -21,7 +21,8 @@ use crate::versioning::Kind;
 /// What a record is to a question.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Standing {
-    /// Of a patient the one in doubt can be of, or of one of two patients with one number.
+    /// Of a patient the one in doubt can be of, of one of two patients with one number, or
+    /// of one whose documents under another record wait for an administrator.
     Own,
     /// In doubt, and still announced for its patient, who keeps it until the answer.
     Kept,

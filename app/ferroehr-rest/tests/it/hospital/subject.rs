@@ -228,9 +228,11 @@ async fn in_doubt(world: &World, standing: &str) {
 /// The day the question was asked, and nothing else of it.
 const IN_DOUBT: &str = "record-in-doubt=2026-12-30";
 
-/// The clinician who treats Eva and Eva herself learn that results may be missing, and
-/// one without a relationship, one she restricts and one in an emergency do not (#8840). The
-/// look-up by her number names her EHR to the first of them all the same.
+/// Whoever may read the record learns that results may be missing, in an emergency as by a
+/// relationship: a missing or wrong allergy does most harm there, and the word is a day and no
+/// name (#8877, which replaces the rule of #8840 that left a justification out). One without a
+/// relationship and one she restricts do not. The look-up by her number names her EHR to the
+/// first of them all the same.
 #[tokio::test]
 async fn who_opens_the_record_is_told_that_another_one_is_in_doubt() {
     let world = Box::pin(world()).await;
@@ -252,7 +254,11 @@ async fn who_opens_the_record_is_told_that_another_one_is_in_doubt() {
         }
         let emergency = call(&world.app, "bakker", "GET", &route, Some("ETREAT"), None).await;
         assert_eq!(emergency.status, StatusCode::OK, "{}", emergency.body);
-        assert_eq!(notices(&emergency), None, "{route}: a justification");
+        assert_eq!(
+            notices(&emergency).as_deref(),
+            Some(IN_DOUBT),
+            "{route}: an emergency"
+        );
     }
 }
 
@@ -272,7 +278,7 @@ async fn who_asks_for_a_record_that_is_not_there_is_told_that_one_is_in_doubt() 
     for (caller, purpose, told) in [
         ("jansen", "TREAT", Some(IN_DOUBT)),
         ("bakker", "TREAT", None),
-        ("bakker", "ETREAT", None),
+        ("bakker", "ETREAT", Some(IN_DOUBT)),
     ] {
         let missing = call(&world.app, caller, "GET", &route, Some(purpose), None).await;
         assert_eq!(missing.status, StatusCode::NOT_FOUND, "{}", missing.body);

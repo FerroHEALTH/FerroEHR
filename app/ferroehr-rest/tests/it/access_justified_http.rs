@@ -489,3 +489,67 @@ async fn without_justifications_a_reason_admits_nothing() {
         vec![(Some("ETREAT".to_owned()), 4, None)]
     );
 }
+
+/// Whoever a justification admits, an emergency or another one, is told that the record is in
+/// doubt, and that one is when the patient has no record: a missing or wrong allergy does most
+/// harm there, and the word is a day and no name (#8877). Without one they learn nothing.
+#[tokio::test]
+async fn who_a_justification_admits_is_told_that_the_record_is_in_doubt() {
+    let fx = Deployment::new().await.justified().await;
+    sqlx::query(
+        "INSERT INTO clinical.record_doubt (question, namespace, value, standing, since) \
+         VALUES ($1, $2, lower($3), 'own', '2026-12-30T22:15:00Z')",
+    )
+    .bind(uuid::Uuid::now_v7())
+    .bind(common::TEST_SUBJECTS)
+    .bind(SUBJECT)
+    .execute(&fx.pool)
+    .await
+    .expect("a question stands");
+    let asked = async |route: &str, stated: Option<&str>| {
+        let mut request = Request::get(format!("{BASE}{route}"))
+            .header(header::AUTHORIZATION, basic("clinician"))
+            .header(header::ACCEPT, "application/json");
+        if let Some(purpose) = stated {
+            request = request
+                .header(PURPOSE, purpose)
+                .header(REASON_HEADER, "second%20opinion");
+        }
+        let request = request.body(Body::empty()).expect("a request");
+        let (status, headers, body) = common::send(&fx.app, request).await;
+        let notices = headers.get("ferroehr-notices");
+        let notices = notices.map(|value| value.to_str().expect("text").to_owned());
+        (status, notices, body)
+    };
+    let told = Some("record-in-doubt=2026-12-30".to_owned());
+    let lookup = format!(
+        "/ehr?subject_id={SUBJECT}&subject_namespace={}",
+        common::TEST_SUBJECTS
+    );
+    let routes = [
+        format!("/ehr/{}", fx.ehr),
+        format!("/ehr/{}/ehr_status", fx.ehr),
+        lookup.clone(),
+    ];
+    for route in &routes {
+        for stated in ["TREAT", "ETREAT"] {
+            let (status, notices, body) = asked(route, Some(stated)).await;
+            assert_eq!(status, StatusCode::OK, "{stated} at {route}: {body}");
+            assert_eq!(notices, told, "{stated} at {route}");
+        }
+        let (_, notices, body) = asked(route, None).await;
+        assert_eq!(notices, None, "no justification at {route}: {body}");
+    }
+
+    let ehr = fx.ehr.parse().expect("the EHR's id");
+    fx.svc.admin_ehr_delete(ehr).await.expect("erased");
+    for (stated, expected) in [
+        (Some("TREAT"), &told),
+        (Some("ETREAT"), &told),
+        (None, &None),
+    ] {
+        let (status, notices, body) = asked(&lookup, stated).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{stated:?}: {body}");
+        assert_eq!(&notices, expected, "{stated:?}: without a record");
+    }
+}

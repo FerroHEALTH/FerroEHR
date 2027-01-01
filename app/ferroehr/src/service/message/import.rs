@@ -73,7 +73,6 @@ use crate::ids::{EhrId, VoId};
 use crate::party_binding::grants::operation::Operation;
 use crate::service::FerroEhrService;
 use crate::service::ehr::access_settings::check_written_settings;
-use crate::service::ehr::doubt::doubt_told;
 use crate::service::ehr::scope::ScopeJudge;
 use crate::service::message::Imported;
 use crate::service::message::import_containers::{clone_target, push_version};
@@ -345,7 +344,7 @@ impl FerroEhrService {
             }
         }
         let (named, mut notices) = checking.recorded(&mut tx).await?;
-        notices.in_doubt_since = doubt_told(an_ehr_id, since_of(&mut tx, an_ehr_id).await?);
+        notices.in_doubt_since = since_of(&mut tx, an_ehr_id).await?;
         let mut records = self.import_record(&mut tx, an_ehr_id, &landed, named).await;
         self.tell_dropped(&mut tx, an_ehr_id, folders, &mut notices, &mut records)
             .await?;
