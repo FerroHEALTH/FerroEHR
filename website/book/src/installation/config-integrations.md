@@ -955,8 +955,8 @@ typing error at one source. FerroEHR then applies the message without that numbe
 - An application that opens the record of either one is told `record-in-doubt`
   ([what holds of the whole record](../using-the-api/resources.md#what-holds-of-the-whole-record)):
   whoever looks the other patient up by the number gets the first one's record, so new
-  documents there can be the other one's and be missing in their own. A query and a read of one
-  document do not tell it.
+  documents there can be the other one's and be missing in their own. A query tells it
+  only when its request names the EHR as `ehr_id`, and a read of one document does not.
 - **A caller who has the number and nothing else gets no record by it**: a MyHealth@EU
   [contact point](../identity-providers.md#the-myhealtheu-contact-point-route) and a
   credential that attests care under an agreement of `attested_care`. They cannot check

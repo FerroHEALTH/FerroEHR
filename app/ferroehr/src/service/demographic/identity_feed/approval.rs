@@ -247,8 +247,9 @@ impl FerroEhrService {
                     Some(survivor) => format!(
                         "PERSON {} and PERSON {} stay apart: each number, sign-in, representative \
                          and care team finds the records of its own patient alone, and whoever \
-                         opens either record is told `record-in-doubt`, but not by a query. There \
-                         is no time limit: it lasts until somebody decides.",
+                         opens either record is told `record-in-doubt`, by a query only when its \
+                         request names the EHR. There is no time limit: it lasts until somebody \
+                         decides.",
                         patient.person, survivor.person
                     ),
                     None => format!(
