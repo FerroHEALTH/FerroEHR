@@ -93,7 +93,7 @@ struct WaitsAlone {
     since: jiff_sqlx::Timestamp,
     asked: i32,
     ask_at: jiff_sqlx::Timestamp,
-    held: String,
+    reason: String,
 }
 
 /// A patient who waits for a number nobody else has any more, as an operator reads it: never
@@ -328,7 +328,7 @@ pub(super) async fn without_claimed(
 /// after twice as long up to an hour, and notes why they wait.
 async fn later(tx: &mut PgConnection, patient: &str, held: Held) -> Result<(), StorageError> {
     sqlx::query(
-        "UPDATE pmir_number_claim SET held = $2, asked = asked + 1, \
+        "UPDATE pmir_number_claim SET reason = $2, asked = asked + 1, \
                 ask_at = now() + least(interval '1 hour', \
                                        interval '1 minute' * power(2, least(asked, 6))) \
           WHERE pix_id = $1 AND ask_at <= now()",
@@ -439,9 +439,9 @@ impl FerroEhrService {
     pub(super) async fn numbers_to_give(&self) -> Result<Vec<NumberToGive>, ServiceError> {
         let mut conn = acquire(&self.demographic_pool).await?;
         let rows: Vec<WaitsAlone> = sqlx::query_as(concat!(
-            "SELECT c.issuer, c.pix_id, c.since, c.asked, c.ask_at, c.held ",
+            "SELECT c.issuer, c.pix_id, c.since, c.asked, c.ask_at, c.reason ",
             left_alone!(),
-            " AND c.held IS NOT NULL ORDER BY c.since, c.id"
+            " AND c.reason IS NOT NULL ORDER BY c.since, c.id"
         ))
         .fetch_all(&mut *conn)
         .await
@@ -454,7 +454,7 @@ impl FerroEhrService {
                 since: row.since.to_jiff(),
                 asked: row.asked,
                 asked_again_at: row.ask_at.to_jiff(),
-                reason: row.held,
+                reason: row.reason,
             })
             .collect())
     }
