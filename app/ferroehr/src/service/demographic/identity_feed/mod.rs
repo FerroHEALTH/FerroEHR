@@ -72,6 +72,7 @@ pub mod closed;
 pub mod config;
 pub mod health;
 pub mod in_doubt;
+pub mod left_out;
 pub mod merged;
 pub mod not_on_copy;
 pub mod number;

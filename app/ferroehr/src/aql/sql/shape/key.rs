@@ -98,7 +98,7 @@ impl Key {
                 .map(|name| keyed(live_params, name, params))
                 .collect(),
             ehr_scope: ehr_scope(ctx),
-            limit: limit(ir, ctx),
+            limit: limit(ctx),
             offset: offset(ctx),
             lineage: Arc::clone(&ctx.archetype_lineage),
             policy_parties: ctx.policy_parties,
@@ -124,7 +124,7 @@ impl Key {
     ) -> bool {
         self.ambient == ambient
             && self.ehr_scope == ehr_scope(ctx)
-            && self.limit == limit(ir, ctx)
+            && self.limit == limit(ctx)
             && self.offset == offset(ctx)
             && self.policy_parties == ctx.policy_parties
             && Arc::ptr_eq(&self.lineage, &ctx.archetype_lineage)
@@ -192,9 +192,9 @@ fn ehr_scope(ctx: &SqlCtx) -> Option<EhrScopeKind> {
 }
 
 /// What the `LIMIT` of the statement decides of its text.
-fn limit(ir: &QueryIr, ctx: &SqlCtx) -> Option<Limit> {
+fn limit(ctx: &SqlCtx) -> Option<Limit> {
     let limit = ctx.limit?;
-    Some(match own_numbers::page(ir, ctx) {
+    Some(match own_numbers::page(ctx) {
         Some(size) => Limit::Stated(size),
         None if limit < 0 => Limit::Absent,
         None => Limit::Bound,

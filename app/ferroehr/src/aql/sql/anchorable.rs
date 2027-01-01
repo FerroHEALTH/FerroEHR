@@ -7,6 +7,7 @@
 //! (#6263). No openEHR spec governs access paths: our own design.
 
 use openehr_query::lexer::CompOp;
+use sea_query::Expr;
 
 use crate::aql::ir::{self, Bind, Coercion, LeafPath, Operand, PathTarget, QueryDomain, TypedLit};
 
@@ -15,6 +16,7 @@ use super::anchor::{RangeEntry, Ranged, TextLeaf, leaf_step, ranged, text_leaf};
 use super::entry::ehr_type_indexed;
 use super::grams::Arm;
 use super::instants;
+use super::literal;
 use super::range::names_archetype;
 
 /// A top-level conjunct of the WHERE clause an index serves
@@ -89,6 +91,43 @@ impl<'a> Builder<'a> {
             .filter
             .as_ref()
             .is_some_and(|filter| !self.anchorable(filter).is_empty())
+    }
+
+    /// Whether the kind, the state and the template of an object, the gate of the
+    /// population and the numbers stay bound, so the plan a connection keeps guesses
+    /// them: beside a value an index serves, and for a condition in an order, where
+    /// that guess is the better plan.
+    ///
+    /// Measured for #8870; no openEHR spec governs the planning of a statement.
+    pub(super) fn kept_plan_guesses(&self) -> bool {
+        (self.ir.filter.is_some() && !self.ir.order_by.is_empty()) || self.takes_anchor()
+    }
+
+    /// The classes `names` of a version's kind, stated unless the kept plan guesses them.
+    pub(super) fn kinds(&self, names: &[String]) -> Vec<Expr> {
+        if self.kept_plan_guesses() {
+            names.iter().cloned().map(Expr::val).collect()
+        } else {
+            literal::classes(names)
+        }
+    }
+
+    /// The text `own` of ours, stated unless the kept plan guesses it.
+    pub(super) fn own(&self, own: &'static str) -> Expr {
+        if self.kept_plan_guesses() {
+            Expr::val(own)
+        } else {
+            literal::own(own)
+        }
+    }
+
+    /// The condition that is true, stated unless the kept plan guesses it.
+    pub(super) fn yes(&self) -> Expr {
+        if self.kept_plan_guesses() {
+            Expr::val(true)
+        } else {
+            literal::yes()
+        }
     }
 
     /// The top-level conjuncts of `filter` an index serves, in the order the

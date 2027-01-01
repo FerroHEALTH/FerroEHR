@@ -58,6 +58,15 @@ impl Holders {
     }
 }
 
+/// Who has an identifier at the Registry.
+#[derive(Default)]
+pub(super) struct Holding {
+    /// The patients it gives it, a merged one as its last survivor.
+    pub(super) patients: BTreeSet<String>,
+    /// Whether it knows the domain of the identifier: one that does not has given it to nobody.
+    pub(super) domain_known: bool,
+}
+
 impl FerroEhrService {
     /// Whose the identifiers are that `events` leave unexplained on the `PERSON`s of
     /// nobody they would tie a patient to; `None` when an answer of the Registry does
@@ -85,10 +94,10 @@ impl FerroEhrService {
                 for row in rows.into_iter().take(LOOKED_UP) {
                     let asked = holders.0.entry((row.issuer.clone(), row.value.clone()));
                     if let Entry::Vacant(asked) = asked {
-                        let Some(patients) = self.patients_with(registry, &row).await? else {
+                        let Some(holding) = self.patients_with(registry, &row).await? else {
                             return Ok(None);
                         };
-                        asked.insert(patients);
+                        asked.insert(holding.patients);
                     }
                     if holders.may_be_anothers(&row, own) {
                         break;
@@ -105,10 +114,10 @@ impl FerroEhrService {
         &self,
         registry: &Subscription,
         row: &Row,
-    ) -> Result<Option<BTreeSet<String>>, ReadBackError> {
+    ) -> Result<Option<Holding>, ReadBackError> {
         let found = match registry.patients_with(&row.issuer, &row.value).await {
             Ok(Some(found)) => found,
-            Ok(None) => return Ok(Some(BTreeSet::new())),
+            Ok(None) => return Ok(Some(Holding::default())),
             Err(error @ PdqmError::Malformed(_)) => {
                 unreadable(&error);
                 return Ok(None);
@@ -125,7 +134,10 @@ impl FerroEhrService {
             };
             patients.insert(stands);
         }
-        Ok(Some(patients))
+        Ok(Some(Holding {
+            patients,
+            domain_known: true,
+        }))
     }
 
     /// The `Patient.id` of who stands for `found` at the Registry, of which nothing

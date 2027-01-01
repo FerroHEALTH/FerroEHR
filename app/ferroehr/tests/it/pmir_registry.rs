@@ -106,6 +106,19 @@ pub(crate) fn found(body: &[u8]) -> ResponseTemplate {
         .insert_header("content-type", "application/fhir+json")
 }
 
+/// The answer to the read of the patient the path of `request` names.
+pub(crate) fn read(request: &Request) -> ResponseTemplate {
+    let id = request.url.path().rsplit('/').next().unwrap_or_default();
+    let answer = match patients().get(id) {
+        Some(patient) => ResponseTemplate::new(200)
+            .set_body_json(serde_json::to_value(patient).expect("the Patient writes")),
+        None => ResponseTemplate::new(404).set_body_json(json!({
+            "resourceType": "OperationOutcome",
+            "issue": [{ "severity": "error", "code": "not-found" }] })),
+    };
+    answer.insert_header("content-type", "application/fhir+json")
+}
+
 /// The Registry, reached for as long as it is held.
 pub(crate) struct Registry {
     pub(crate) server: MockServer,
@@ -117,17 +130,7 @@ pub(crate) async fn registry() -> Registry {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path_regex("^/fhir/Patient/[^/]+$"))
-        .respond_with(|request: &Request| {
-            let id = request.url.path().rsplit('/').next().unwrap_or_default();
-            let answer = match patients().get(id) {
-                Some(patient) => ResponseTemplate::new(200)
-                    .set_body_json(serde_json::to_value(patient).expect("the Patient writes")),
-                None => ResponseTemplate::new(404).set_body_json(json!({
-                    "resourceType": "OperationOutcome",
-                    "issue": [{ "severity": "error", "code": "not-found" }] })),
-            };
-            answer.insert_header("content-type", "application/fhir+json")
-        })
+        .respond_with(read)
         .mount(&server)
         .await;
     Mock::given(method("POST"))

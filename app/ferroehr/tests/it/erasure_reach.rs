@@ -234,6 +234,9 @@ const OF_THE_PERSON: &[&str] = &[
          value, message_id) \
      VALUES (gen_random_uuid(), 'theirs', $1, 'another', gen_random_uuid(), NULL, NULL, 'refused'), \
          (gen_random_uuid(), 'theirs', $1, NULL, NULL, 'patients', 'subject-of-8686', 'refused')",
+    "INSERT INTO party.pmir_left_out_number (waiting_id, issuer, value, identifier_type) \
+     SELECT id, 'urn:example', 'number-of-8686', 'number' FROM party.pmir_waiting \
+     WHERE person_id = $1 AND survivor_pix IS NOT NULL",
     "INSERT INTO party.access_fence_party (party_id, revision, xact) \
      VALUES ($1, 1, pg_current_xact_id()) ON CONFLICT DO NOTHING",
 ];
