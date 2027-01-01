@@ -237,7 +237,11 @@ function StatedAllergies({ stated }: Readonly<{ stated: Summary['stated'] }>) {
                     <StatedList rows={allergies} label={t.stated} />
                 </>
             ) : null}
-            {more ? <p role="note" className="text-sm font-medium">{t.statedCut}</p> : null}
+            {more ? (
+                <p role="note" className="text-sm font-medium">
+                    {t.statedCut}
+                </p>
+            ) : null}
         </div>
     );
 }
