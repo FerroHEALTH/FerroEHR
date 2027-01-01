@@ -155,6 +155,31 @@ How to move a running deployment to a new release, and how long a release is sup
      them through SCIM or the Demographic API. A `PERSON` registered so binds as before.
   3. Check that the group, the role or the identity provider of every `create_at_login` grant
      is one that professionals alone have. FerroEHR takes each login that has it for one.
+- **Patients not found by their number, up to v6.0.0-rc22.** `ferroehr party-binding refill`
+  emptied the table in which a contact point's patient and the patient index's feed are looked
+  up by number. So did a first start of v6.0.0-rc4 or later on a store that v6.0.0-rc1, rc2 or
+  rc3 wrote, and a first start after an archive load into a new store. The `PERSON`s kept their
+  numbers, and a lookup by EHR id went on.
+
+  **This release needs no step for it.** After its first start the server derives the lost rows
+  from the stored `PERSON`s, in the background and while it serves. A patient is found by their
+  number once their row is back, and the messages of the feed wait until all are. The log then
+  says `wrote back the patient identifiers a refill of the party binding had lost` with the
+  number of `PERSON`s. Until you upgrade, do not run the refill.
+
+  This statement counts the live patients and those with a row, for the default patient
+  template. A patient whose `PERSON` carries no number has no row either:
+
+  <!-- patients-with-a-number -->
+  ```sql
+  SELECT count(*) AS patients, count(b.holder_id) AS with_number
+    FROM party.vo_head h
+    LEFT JOIN (SELECT DISTINCT holder_id FROM party.binding_patient_identifier) b
+           ON b.holder_id = h.vo_id
+   WHERE h.kind = 'PERSON' AND h.lifecycle_state IN ('532', '553')
+     AND lower(h.template_id) = lower('openEHR-DEMOGRAPHIC-PERSON.patient.v3.0.0');
+  ```
+
 - **Before you upgrade to v6.0.0-rc21, save your ADL 1.4 sources.** From that release on
   no address answers the source of a stored ADL 1.4 archetype. While the old release still
   runs, `GET {extensions}/definition/archetype/adl1.4` lists them and `GET

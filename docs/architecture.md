@@ -2579,7 +2579,9 @@ TRC patient resolves in the party domain alone (`patient_ehrs`): migration
 `party/0006_baseline_binding` projects the `DV_IDENTIFIER`s at the `[authz.party_binding.patient]
 identifier` path of a `PERSON` of the patient template into
 `binding_patient_identifier` at its commit, and one indexed statement finds
-the `PERSON` that carries the TRC identifier by issuer and value. Then the
+the `PERSON` that carries the TRC identifier by issuer and value. A refill writes
+the same rows, and migration `party/0047_patient_identifiers_lost` opens a step in which
+the server derives those an earlier refill lost, after its start (#8881). Then the
 `PERSON`'s references
 name its EHRs. Under `local` the identifier also names the EHR whose
 `EHR_STATUS` carries it. An identifier no `PERSON`, or more than one,

@@ -25,6 +25,9 @@ use ferroehr::service::ehr_index::types::SubjectRef;
 /// The issuer of the patients' sign-ins.
 const LOGIN: &str = "https://login.example";
 
+/// The page that gives an operator the statement that shows the loss.
+const UPGRADES: &str = include_str!("../../../../website/book/src/upgrades.md");
+
 /// The rows of every side table, by table.
 type Rows = Vec<(&'static str, Vec<String>)>;
 
@@ -248,4 +251,27 @@ async fn a_store_that_holds_every_number_opens_no_step() {
     let store = Box::pin(Store::new()).await;
     store.migrates().await;
     assert!(!store.step_is_open().await);
+}
+
+#[tokio::test]
+async fn the_statement_of_the_upgrade_page_shows_the_loss() {
+    let statement = UPGRADES
+        .split("<!-- patients-with-a-number -->")
+        .nth(1)
+        .and_then(|rest| rest.split("```").nth(1))
+        .and_then(|block| block.strip_prefix("sql"))
+        .expect("the page holds the statement")
+        .trim()
+        .trim_end_matches(';');
+    let store = Box::pin(Store::new()).await;
+    let pool = store.db.pool();
+    let counted = || async {
+        sqlx::query_as::<_, (i64, i64)>(statement)
+            .fetch_one(&pool)
+            .await
+            .expect("the statement runs")
+    };
+    assert_eq!(counted().await, (2, 2));
+    store.loses_the_numbers().await;
+    assert_eq!(counted().await, (2, 0));
 }
