@@ -6,13 +6,12 @@
 //!
 //! A generic plan does not know a bound `LIMIT` and is costed for a tenth of the
 //! rows below it (PostgreSQL, `preprocess_limit`). The text therefore states the
-//! `OFFSET 0` of each fence, the number 0 of a root node, the 1 an `EXISTS` selects
-//! and the `LIMIT` when it is one of `PAGES`, each of which is a statement of its own
-//! on a connection. Two kinds of statement state a `LIMIT`: the page
-//! [`super::newest`] walks, and one in no order that binds nothing else, which then
-//! has the plan for its values. Beside a bound value, and in any other order, the
-//! guess for the `LIMIT` is what keeps PostgreSQL from a plan that walks the store
-//! for a rare one, so the `LIMIT` stays bound there (#8870).
+//! `OFFSET 0` of each fence and the `LIMIT` when it is one of `PAGES`, each of which is
+//! a statement of its own on a connection. Two kinds of statement state a `LIMIT`: the
+//! page [`super::newest`] walks, and one that binds nothing else of the request, which
+//! then states the other numbers of ours too and has the plan for its values. Beside a
+//! bound value, in any other order and for the archetype of a whole object the guess for
+//! the `LIMIT` is the better plan, so the `LIMIT` stays bound there (#8870).
 //!
 //! Any other `LIMIT`, and a page behind an `OFFSET`, binds its numbers, so what a
 //! client sends never decides how many statements a connection holds. No openEHR
@@ -25,8 +24,10 @@ use sea_query::{QueryBuilder, SqlWriter, Value, Values};
 use sea_query_sqlx::SqlxValues;
 
 use super::SqlCtx;
+use super::from::is_vo_root_type;
 use super::newest::Walk;
-use crate::aql::ir::QueryIr;
+use super::range::names_archetype;
+use crate::aql::ir::{QueryIr, Source};
 
 /// The page sizes a statement states, the ones applications page by.
 const PAGES: [u64; 8] = [5, 10, 20, 25, 50, 100, 200, 500];
@@ -45,8 +46,8 @@ pub(super) fn page(ctx: &SqlCtx) -> Option<u64> {
     PAGES.into_iter().find(|size| *size == limit)
 }
 
-/// The writer of a statement that states its [`page`] and the numbers of our own,
-/// and binds each other value.
+/// The writer of a statement that states its [`page`] and every `OFFSET 0`, and
+/// binds each other value.
 #[derive(Debug)]
 pub(super) struct Numbered {
     sql: String,
@@ -56,8 +57,10 @@ pub(super) struct Numbered {
     walks: bool,
     /// Whether the next value is that of a `LIMIT`.
     limits: bool,
-    /// Where the text binds the size of the page.
-    sizes: Vec<Range<usize>>,
+    /// Whether the text binds the size of the page.
+    sized: bool,
+    /// Where the text binds a number it may state, and the number.
+    numbers: Vec<(Range<usize>, u64)>,
 }
 
 /// A statement as it is rendered.
@@ -86,31 +89,40 @@ impl Numbered {
         ctx.ehr_ids.is_empty().then(|| Self {
             sql: String::with_capacity(256),
             values: Vec::new(),
-            page: page(ctx).filter(|_| walk.is_some() || ir.order_by.is_empty()),
+            page: page(ctx).filter(|_| walk.is_some() || states_page(ir)),
             walks: walk.is_some(),
             limits: false,
-            sizes: Vec::new(),
+            sized: false,
+            numbers: Vec::new(),
         })
     }
 
-    /// The statement, which states the size of its page when it binds nothing else.
+    /// The statement, which states the size of its page and the numbers of ours when it
+    /// binds nothing else.
     pub(super) fn finish(mut self) -> Written {
-        let page = self
-            .page
-            .filter(|_| !self.sizes.is_empty() && self.sizes.len() == self.values.len());
-        if let Some(size) = page {
-            let size = size.to_string();
-            for place in self.sizes.into_iter().rev() {
-                self.sql.replace_range(place, &size);
+        let sized = self.sized && self.numbers.len() == self.values.len();
+        if sized {
+            for (place, number) in self.numbers.into_iter().rev() {
+                self.sql.replace_range(place, &number.to_string());
             }
             self.values.clear();
         }
         Written {
             sql: self.sql,
             values: SqlxValues(Values(self.values)),
-            sized: page.is_some(),
+            sized,
         }
     }
+}
+
+/// Whether a page of `ir` that walks no start times may state its size: it is in no
+/// order, and no source names the archetype of a whole object.
+fn states_page(ir: &QueryIr) -> bool {
+    ir.order_by.is_empty()
+        && !ir.sources.iter().any(|source| {
+            matches!(source, Source::Rm(rm) if names_archetype(rm.constraint.archetype.as_ref())
+                && rm.rm_type.names().iter().any(|name| is_vo_root_type(name)))
+        })
 }
 
 impl Write for Numbered {
@@ -129,21 +141,24 @@ impl Display for Numbered {
 impl SqlWriter for Numbered {
     fn push_param<T: QueryBuilder>(&mut self, value: Value, query_builder: &T) {
         let limits = std::mem::take(&mut self.limits);
-        let sizes = limits && self.page.is_some_and(|size| value == size.into());
-        // The number of a root node and the 1 an `EXISTS` selects are each an `i32` of ours;
-        // AQL binds its own as `i64`.
-        let ours =
-            !limits && matches!(value, Value::BigUnsigned(Some(0)) | Value::Int(Some(0 | 1)));
+        let size = self.page.filter(|size| limits && value == (*size).into());
         // NOTE: Rust std `impl Write for String`, writing to a `String` never fails.
-        if ours || (sizes && self.walks) {
+        if (!limits && value == Value::BigUnsigned(Some(0))) || (size.is_some() && self.walks) {
             let _ = query_builder.write_value(&mut self.sql, &value);
             return;
         }
+        self.sized |= size.is_some();
+        // The number of a root node and the 1 an `EXISTS` selects are each an `i32` of ours;
+        // AQL binds its own as `i64`.
+        let number = size.or(match value {
+            Value::Int(Some(ours @ (0 | 1))) => Some(ours.unsigned_abs().into()),
+            _ => None,
+        });
         let from = self.sql.len();
         self.values.push(value);
         let _ = write!(self.sql, "${}", self.values.len());
-        if sizes {
-            self.sizes.push(from..self.sql.len());
+        if let Some(number) = number {
+            self.numbers.push((from..self.sql.len(), number));
         }
     }
 

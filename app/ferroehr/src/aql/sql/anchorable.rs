@@ -91,6 +91,15 @@ impl<'a> Builder<'a> {
             .is_some_and(|filter| !self.anchorable(filter).is_empty())
     }
 
+    /// Whether the kind, the state and the template of an object stay bound, so the plan
+    /// a connection keeps guesses them: beside a value an index serves, and for a
+    /// condition in an order, where that guess is the better plan.
+    ///
+    /// Measured for #8870; no openEHR spec governs the planning of a statement.
+    pub(super) fn kept_plan_guesses(&self) -> bool {
+        (self.ir.filter.is_some() && !self.ir.order_by.is_empty()) || self.takes_anchor()
+    }
+
     /// The top-level conjuncts of `filter` an index serves, in the order the
     /// statement takes them, with the comparisons of one leaf's ranges
     /// together: the one walk [`Builder::value_anchors`] builds its anchors

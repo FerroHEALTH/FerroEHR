@@ -410,7 +410,12 @@ impl Builder<'_> {
             self.q.and_where(hot(&v, VersionRow::Tier));
         }
         if self.newest.is_none() {
-            let kinds = super::literal::classes(root.rm_type.names());
+            let names = root.rm_type.names();
+            let kinds = if self.kept_plan_guesses() {
+                names.iter().cloned().map(Expr::val).collect()
+            } else {
+                super::literal::classes(names)
+            };
             self.q.and_where(col(&v, VersionRow::Kind).is_in(kinds));
         }
         self.push_scope(&v, &root.scope, false)?;
@@ -695,10 +700,7 @@ impl Builder<'_> {
             || root_node_referenced(self.ir, plan.root, !self.named.spine);
         if !root_node_needed {
             let deleted = crate::versioning::lifecycle::state::DELETED;
-            // NOTE: PostgreSQL `neqsel`, our own design (#8870): beside a value an index serves
-            // the state stays bound, which keeps the kept plan of a store of one state on that
-            // index.
-            let deleted = if self.takes_anchor() {
+            let deleted = if self.kept_plan_guesses() {
                 Expr::val(deleted)
             } else {
                 super::literal::own(deleted)

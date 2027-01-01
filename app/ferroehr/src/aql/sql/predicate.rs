@@ -145,8 +145,8 @@ impl Builder<'_> {
 
     /// The template id `rhs` gives, for a comparison of a `COMPOSITION` root's
     /// template id for equality with one the store holds a template under, which the
-    /// text then states ([`super::literal::template`]); `None` for any other, and for a
-    /// page in an order, whose `LIMIT` the kept plan does not know.
+    /// text then states ([`super::literal::template`]); `None` for any other, and where
+    /// the kept plan guesses ([`Builder::kept_plan_guesses`]).
     ///
     /// # Errors
     /// [`SqlError::UnboundParameter`] for an unbound parameter.
@@ -160,7 +160,7 @@ impl Builder<'_> {
         let Operand::Path(PathTarget::Data(leaf)) = lhs else {
             return Ok(None);
         };
-        if !self.ir.order_by.is_empty()
+        if self.kept_plan_guesses()
             || op != CompOp::Eq
             || coercion != Coercion::Text
             || !super::value::version_template_leaf(self.ir, leaf)

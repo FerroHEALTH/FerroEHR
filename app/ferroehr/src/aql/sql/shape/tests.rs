@@ -760,8 +760,18 @@ fn a_population_search_states_only_what_the_query_names() {
         50,
     );
     assert!(
-        archetype.contains("'encounter'") && archetype.contains("LIMIT 50"),
+        archetype.contains("'encounter'") && !archetype.contains("LIMIT 50"),
         "{archetype}"
+    );
+    let inside = text(
+        "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c \
+         CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.lab.v1]",
+        "",
+        50,
+    );
+    assert!(
+        inside.contains("'lab'") && inside.contains("LIMIT 50"),
+        "{inside}"
     );
     let uids = "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c";
     let listed = text(uids, "", 50);
@@ -775,7 +785,9 @@ fn a_population_search_states_only_what_the_query_names() {
         50,
     );
     assert!(
-        !ordered.contains("lab results") && !ordered.contains("LIMIT 50"),
+        !ordered.contains("lab results")
+            && !ordered.contains("LIMIT 50")
+            && !ordered.contains("'COMPOSITION'"),
         "{ordered}"
     );
     let by_value = text(
