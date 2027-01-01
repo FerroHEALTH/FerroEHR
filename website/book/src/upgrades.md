@@ -138,12 +138,12 @@ How to move a running deployment to a new release, and how long a release is sup
   The query misses a system whose identifier has no type; ask for that one by its issuer. It
   also misses a version that a later one has replaced.
 - **With an identity feed, upgrade FerroEHR before FerroPIX v0.0.80, and read afterwards what is
-  still refused.** When a steward took two patients apart, v6.0.0-rc21 refused the message as
-  `pseudonym-held`, and the record they shared went on opening by the first one's number.
-  Stop every server of v6.0.0-rc21 before the first newer one starts. The new one works each
-  refused message in once more by itself, the oldest first, for every patient it can. One
-  refused as `unanswered` waits for your retry. **Until that is done, such a record still
-  shows one patient's results at the other.** Then read
+  still refused.** When a steward took two patients apart, v6.0.0-rc22 and earlier refused the
+  message as `pseudonym-held`, and the record they shared went on opening by the first one's
+  number. Stop every server of v6.0.0-rc22 or earlier before the first newer one starts. The
+  new one works each refused message in once more by itself, the oldest first, for every patient
+  it can. One refused as `unanswered` waits for your retry. **Until that is done, such a record
+  still shows one patient's results at the other.** Then read
   `ferroehr pmir list --operator <name>`: it names what is still refused, and the records
   that wait for a steward:
   [a record in doubt](installation/config-integrations.md#a-record-in-doubt).
