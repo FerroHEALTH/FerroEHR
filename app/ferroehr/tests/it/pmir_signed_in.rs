@@ -350,6 +350,8 @@ async fn fences(db: &testkit::TestDb) -> (i64, i64) {
 async fn the_first_start_after_the_upgrade_raises_one_fence() {
     let db = testkit::db().await.expect("testkit database");
     let svc = consumer(&db).await;
+    let lease = svc.take_binding_lease(Uuid::now_v7()).await;
+    lease.expect("the earlier release filled the store");
     for (login, nat) in [("sub-1", "NAT-1"), ("sub-2", "NAT-2")] {
         let one = Patient::registered(&svc).await;
         person(
