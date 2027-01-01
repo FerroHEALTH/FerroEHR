@@ -7,7 +7,6 @@
 //! not tied. PMIR 1.6.0 §2:3.93.4.1.3 leaves the Consumer's handling to its capabilities:
 //! our own design.
 
-use crate::ehr_index_ihe::CLINICAL;
 use crate::fixtures::status_naming;
 use crate::patient_index::NATIONAL;
 use crate::pmir_no_holder::applied;
@@ -118,7 +117,12 @@ async fn applied_in_part(svc: &FerroEhrService) -> [EhrId; 2] {
     applied(svc).await;
     let other = patient_with_ehr(svc, "C", &["NAT-C", "NAT-N"]).await;
     receive(svc, "aside", &two.first(&["NAT-A", "NAT-D", "NAT-N"])).await;
-    assert_eq!(apply(svc).await, Some(refused("aside", Refusal::Contested)));
+    let turn = apply(svc).await;
+    assert_eq!(
+        turn,
+        Some(refused("aside", Refusal::Contested)),
+        "a PERSON of nobody has the number"
+    );
     let of_first = two.first.2;
     opens(svc, [&[of_first], &[other], &[]]).await;
     [of_first, other]
