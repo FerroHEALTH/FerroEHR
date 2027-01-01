@@ -22,7 +22,8 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::body::{SubjectRef, named};
-use super::{ChangeKind, FeedEvent, Identifier, Refusal};
+use super::question::Placed;
+use super::{ChangeKind, FeedEvent, Identifier, Refusal, number, waiting};
 use crate::party_binding::grants::caller::patient::{self, CarriedRow};
 use crate::storage::error::StorageError;
 
@@ -78,7 +79,8 @@ pub(super) async fn identity_of(
     .await?)
 }
 
-/// The rows of every `PERSON` that carries `identifier`, split or not.
+/// The rows of every `PERSON` that carries `identifier`, split or not. A sign-in's is no
+/// number of a patient, whatever its issuer and value (#8867).
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -131,7 +133,7 @@ pub(super) struct Row {
 }
 
 /// The patient identifier rows of `person` that match none of `announced`
-/// by value; every row for an empty `announced`.
+/// by value, without a sign-in's; every such row for an empty `announced`.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -144,7 +146,7 @@ pub(super) async fn unannounced(
     let values: Vec<&str> = announced.iter().map(|i| i.value.as_str()).collect();
     let rows: Vec<(String, String, String)> = sqlx::query_as(
         "SELECT b.issuer, b.value, b.identifier_type FROM binding_patient_identifier b \
-         WHERE b.holder_id = $1 \
+         WHERE b.holder_id = $1 AND b.sign_in IS NOT TRUE \
            AND NOT EXISTS (SELECT 1 FROM unnest($2::text[], $3::text[]) AS a(issuer, value) \
              WHERE a.issuer = b.issuer AND a.value = b.value) \
          ORDER BY b.ordinal",
@@ -166,7 +168,9 @@ pub(super) async fn unannounced(
 
 /// Whether what `stated` says of an identity is not what the store holds of it
 /// as `known`: the merge it stands in, or, for one that stands alone, the
-/// identifiers and pseudonyms its `PERSON` carries.
+/// identifiers and pseudonyms its `PERSON` carries. A number it waits for while another
+/// patient has it (`number`) is no difference, and nothing that waits for an
+/// administrator is (`waiting`).
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -179,6 +183,10 @@ pub(super) async fn differs(
     if !merge && *known == Identity::default() {
         return Ok(false);
     }
+    let Some(stated) = &waiting::without_waiting(conn, stated).await? else {
+        return Ok(false);
+    };
+    let stated = &number::without_claimed(conn, stated).await?;
     if moves(conn, known, stated).await? {
         return Ok(true);
     }
@@ -493,6 +501,37 @@ pub(super) async fn moved_into(
     Ok(moved)
 }
 
+/// Those of `declarers`, the `PERSON`s that declare the pseudonym `held`, that do not
+/// have it: once its holder is named, or nobody can have it, each one that is not of the
+/// holder, and else those of the patients whose own word says so. A patient's `PERSON`s
+/// are those of their identity and of the survivors it stands merged into.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(super) async fn declared_astray(
+    conn: &mut PgConnection,
+    held: &Placed,
+    declarers: &[Uuid],
+) -> Result<Vec<Uuid>, StorageError> {
+    Ok(sqlx::query_scalar(
+        "WITH RECURSIVE line (pix_id, person_id, merged_into, has) AS ( \
+           SELECT pix_id, person_id, merged_into, pix_id IS NOT DISTINCT FROM $2 \
+             FROM pmir_identity WHERE pix_id = $2 OR pix_id = ANY ($3) \
+           UNION SELECT i.pix_id, i.person_id, i.merged_into, l.has FROM pmir_identity i \
+             JOIN line l ON i.pix_id = l.merged_into) \
+         SELECT d.id FROM unnest($1::uuid[]) d (id) \
+         WHERE NOT EXISTS (SELECT FROM line l WHERE l.has AND l.person_id = d.id) \
+           AND ($4 OR EXISTS (SELECT FROM line l WHERE NOT l.has AND l.person_id = d.id)) \
+         ORDER BY d.id",
+    )
+    .bind(declarers)
+    .bind(&held.holder)
+    .bind(&held.without)
+    .bind(held.holder.is_some() || held.nobodys)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
 /// The one `DV_IDENTIFIER.type` the patient `PERSON`s carry identifiers of
 /// `issuer` with, so a linked identifier is written as its domain's others
 /// are; `None` when they carry none
@@ -506,7 +545,7 @@ pub(super) async fn domain_type(
 ) -> Result<Option<String>, StorageError> {
     let types: Vec<String> = sqlx::query_scalar(
         "SELECT DISTINCT identifier_type FROM binding_patient_identifier WHERE issuer = $1 \
-         ORDER BY 1 LIMIT 2",
+           AND sign_in IS NOT TRUE ORDER BY 1 LIMIT 2",
     )
     .bind(issuer)
     .fetch_all(&mut *conn)

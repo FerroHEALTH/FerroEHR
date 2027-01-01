@@ -25,7 +25,7 @@ const HOSPITAL: &str = "2c3d4e5f-6a7b-4c8d-9e0f-a1b2c3d4e5f7";
 
 /// A policy over the default archetype, with `care` as its care relationship
 /// requirement.
-fn policy(care: bool) -> Value {
+pub(crate) fn policy(care: bool) -> Value {
     json!({
         "_type": "ACCESS_POLICY",
         "name": { "_type": "DV_TEXT", "value": "Hospital access policy" },
@@ -77,7 +77,7 @@ fn replica(pool: &sqlx::PgPool) -> FerroEhrService {
 }
 
 /// The version uid of the first write.
-async fn create(svc: &FerroEhrService, body: &Value) -> String {
+pub(crate) async fn create(svc: &FerroEhrService, body: &Value) -> String {
     svc.put_access_policy(&PolicyPrecondition::Create, body)
         .await
         .expect("the first version commits")

@@ -22,6 +22,28 @@ use crate::storage::ehr_repo::Restriction;
 tokio::task_local! {
     /// The running replay after a restore puts back what was stored under a restriction.
     static PUTTING_BACK: ();
+    /// The two EHRs the running move of a document a person ordered is between.
+    static MOVING: [EhrId; 2];
+}
+
+/// Runs `fut` as the move of a document from one EHR of `between` to the other, or the
+/// reading it needs: a restriction of processing of either is no bar to storing it where it
+/// belongs (GDPR Art. 18(2), "with the exception of storage" and "for the protection of the
+/// rights of another natural or legal person"). No openEHR spec governs it: our own design
+/// (#8847).
+pub(crate) fn moving<F: Future>(between: [EhrId; 2], fut: F) -> impl Future<Output = F::Output> {
+    MOVING.scope(between, fut)
+}
+
+/// Whether the running work may process `ehr_id` under its restriction: the replay after a
+/// restore, or an ordered move of a document out of it or into it.
+pub(crate) fn passes(ehr_id: Option<EhrId>) -> bool {
+    is_put_back()
+        || ehr_id.is_some_and(|ehr_id| {
+            MOVING
+                .try_with(|between| between.contains(&ehr_id))
+                .unwrap_or(false)
+        })
 }
 
 /// Runs `fut` as the replay after a restore: it reads and writes back what the lost store
@@ -44,7 +66,7 @@ pub(crate) fn is_put_back() -> bool {
 /// or an attestation is refused. The marks of the EHR and of the object are
 /// read inside the commit transaction, or taken from `known` when the caller
 /// read them on the same connection ([`Known`]). The replay after a restore passes
-/// ([`putting_back`]). The answer carries the
+/// ([`putting_back`]), and so does an ordered move ([`moving`]). The answer carries the
 /// access evaluator's verdict of the EHR for [`WriteGate::admit_written`].
 /// No openEHR spec governs restriction of processing: our own design.
 ///
@@ -58,7 +80,7 @@ pub(crate) async fn ensure_not_restricted_tx(
     known: &Known,
 ) -> Result<Option<WriteGate>, ServiceError> {
     let mut seen = Revision::default();
-    let stored_again = is_put_back();
+    let stored_again = passes(ehr_id);
     if let Some(ehr_id) = ehr_id {
         let read = match known.restriction.clone() {
             Some(read) => read,
@@ -309,6 +331,8 @@ pub(crate) struct Known {
     /// The written object's own restriction mark; `None` makes the gate read
     /// it.
     pub(crate) object_restricted: Option<bool>,
+    /// Since when nobody knows which of two patients the EHR is of (#8840).
+    pub(crate) in_doubt_since: Option<jiff::Timestamp>,
 }
 
 impl Known {
@@ -318,6 +342,7 @@ impl Known {
             now: Some(now),
             restriction: None,
             object_restricted: None,
+            in_doubt_since: None,
         }
     }
 }
@@ -329,6 +354,17 @@ impl super::change::Write {
         Self {
             known: Known {
                 restriction: Some(restriction),
+                ..self.known
+            },
+            ..self
+        }
+    }
+
+    /// The same write, into an EHR of which nobody knows since `since` whose it is.
+    pub(crate) fn in_doubt(self, since: Option<jiff::Timestamp>) -> Self {
+        Self {
+            known: Known {
+                in_doubt_since: since,
                 ..self.known
             },
             ..self

@@ -494,6 +494,37 @@ async fn eva_reads_her_whole_record_and_nobody_elses() {
     ledger.verify(&world).await;
 }
 
+/// A number of Eva that the patient index states for two others as well closes the record
+/// to a caller who has the number alone. Dr. Jansen has a stored care relation, Dr. Bakker an
+/// emergency, and Eva is the patient herself: each reads as before (#8857).
+#[tokio::test]
+async fn a_number_of_two_patients_leaves_care_an_emergency_and_the_patient_their_way_in() {
+    let world = Box::pin(world()).await;
+    let number = (crate::hospital::world::PATIENTS, "eva-login");
+    crate::contact_point_http::stated_for(&world.pool, number, &["pix-a", "pix-b"]).await;
+    let stated = ferroehr::service::ehr_index::types::SubjectRef::person(number.1, number.0);
+    assert_eq!(
+        world
+            .svc
+            .stated_patient(&stated)
+            .await
+            .expect("the store answers"),
+        ferroehr::service::ehr_index::provider::StatedPatient::NumberOfMoreThanOne,
+        "the number alone opens nothing"
+    );
+
+    let answer = read(&world, "jansen", &world.encounter, Some("TREAT")).await;
+    answered(&answer, StatusCode::OK, None);
+    let (found, answer) = queried(&world, "jansen", Some("TREAT")).await;
+    answered(&answer, StatusCode::OK, None);
+    assert!(!found.is_empty(), "her query answers: {}", answer.body);
+    let answer = read(&world, "bakker", &world.hiv, Some("ETREAT")).await;
+    answered(&answer, StatusCode::OK, None);
+    let eva = format!("eva:{}", world.ehr);
+    let answer = read(&world, &eva, &world.encounter, None).await;
+    answered(&answer, StatusCode::OK, None);
+}
+
 /// Frank, Eva's representative, reads her record under the delegation she
 /// gave him, and reaches neither Gina's record nor any other.
 #[tokio::test]

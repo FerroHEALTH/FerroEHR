@@ -402,7 +402,7 @@ pub(crate) async fn create_relationship(
     svc: &ferroehr::service::FerroEhrService,
     version: WriteRequest<openehr_rm::prelude::PartyRelationship>,
 ) -> Result<VoId, ferroehr::error::ServiceError> {
-    let created = svc.party_relationship_create(version).await?;
+    let created = Box::pin(svc.party_relationship_create(version)).await?;
     Ok(written_vo(&created))
 }
 

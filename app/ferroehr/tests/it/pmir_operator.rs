@@ -111,9 +111,9 @@ fn link(pix: &str) -> Notice {
     )))
 }
 
-/// Two bound identities, and the message `contested` about the second one
-/// that drops its own identifier `NAT-B`, split at receipt, and takes `NAT-A`
-/// from the first, refused as contested.
+/// Two bound identities, and the message `refused` about the second one
+/// that drops its own identifier `NAT-B`, split at receipt, and links one of a
+/// domain with no type.
 async fn refused_with_split(svc: &FerroEhrService) -> (EhrId, EhrId) {
     let a = patient_with_ehr(svc, "A", &["NAT-A"]).await;
     let b = patient_with_ehr(svc, "B", &["NAT-B"]).await;
@@ -133,14 +133,17 @@ async fn refused_with_split(svc: &FerroEhrService) -> (EhrId, EhrId) {
     );
     receive(
         svc,
-        "contested",
-        &[Notice::Updated(Box::new(national(&pix_b, &["NAT-A"])))],
+        "refused",
+        &[Notice::Updated(Box::new(fhir_patient(
+            &pix_b,
+            &[(OTHER, "OTHER-1")],
+        )))],
     )
     .await;
     assert_eq!(
         apply(svc).await,
-        Some(refused("contested", Refusal::Contested)),
-        "NAT-A is still held by the first identity"
+        Some(refused("refused", Refusal::UnknownDomainType)),
+        "the domain has no type"
     );
     (a, b)
 }
@@ -256,7 +259,7 @@ async fn a_discard_keeps_the_splits_until_a_decision_lifts_them() {
     assert_eq!(
         settle(
             &svc,
-            "contested",
+            "refused",
             Decision::Discard,
             "the Registry is corrected"
         )
@@ -276,7 +279,7 @@ async fn a_discard_keeps_the_splits_until_a_decision_lifts_them() {
     );
     let row: (String, Option<String>, Option<String>, bool) = sqlx::query_as(
         "SELECT state, decision, decided_by, events IS NULL FROM party.pmir_message \
-         WHERE message_id = 'contested'",
+         WHERE message_id = 'refused'",
     )
     .fetch_one(&db.pool())
     .await
@@ -291,13 +294,13 @@ async fn a_discard_keeps_the_splits_until_a_decision_lifts_them() {
         ),
         "the settlement is recorded and the identifiers are cleared"
     );
-    let again = settle(&svc, "contested", Decision::Discard, "twice")
+    let again = settle(&svc, "refused", Decision::Discard, "twice")
         .await
         .expect_err("a discarded message is not discarded again");
     assert!(matches!(again, ServiceError::Conflict(_)), "{again:?}");
 
     assert_eq!(
-        settle(&svc, "contested", Decision::LiftSplits, "B keeps NAT-B")
+        settle(&svc, "refused", Decision::LiftSplits, "B keeps NAT-B")
             .await
             .expect("the lift commits"),
         1

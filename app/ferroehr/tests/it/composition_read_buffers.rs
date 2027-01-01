@@ -67,14 +67,14 @@ async fn snapshot(conn: &mut PgConnection) -> String {
         .expect("a snapshot")
 }
 
-/// The shared buffers and the execution time of `sql` bound to `binds`.
+/// The shared buffers, the execution time and the plan of `sql` bound to `binds`.
 async fn explained(
     conn: &mut PgConnection,
     sql: &str,
     vo_id: VoId,
     tree: Option<i32>,
     ride: bool,
-) -> (u64, f64) {
+) -> (u64, f64, Value) {
     let text = format!("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) {sql}");
     let mut query = sqlx::query_scalar::<_, Value>(sqlx::AssertSqlSafe(text)).bind(vo_id);
     if let Some(trunk) = tree {
@@ -90,10 +90,11 @@ async fn explained(
         .filter_map(|key| root.get(*key).and_then(Value::as_u64))
         .sum();
     let time = plan[0]["Execution Time"].as_f64().unwrap_or_default();
-    (buffers, time)
+    (buffers, time, plan)
 }
 
-/// The judged read of one composition reads its head and its version.
+/// The judged read of one composition reads its head and its version. One past its ceiling
+/// prints its plan.
 #[tokio::test]
 async fn a_judged_composition_read_reads_its_head_and_its_version() {
     let db = testkit::db().await.expect("testkit database");
@@ -104,7 +105,7 @@ async fn a_judged_composition_read_reads_its_head_and_its_version() {
         .await
         .expect("a connection");
     let mut report = String::new();
-    let mut over = false;
+    let mut over = String::new();
     for (name, sql, tree, ride, ceiling) in [
         ("current", JUDGED_CURRENT.plain, None, false, CEILING),
         ("current, riding", JUDGED_CURRENT.ride, None, true, CEILING),
@@ -131,11 +132,13 @@ async fn a_judged_composition_read_reads_its_head_and_its_version() {
             EARLIER_CEILING,
         ),
     ] {
-        let mut read = (0, 0.0);
+        let mut read = (0, 0.0, Value::Null);
         for _ in 0..3 {
             read = explained(&mut conn, sql, vo_id, tree, ride).await;
         }
-        over |= read.0 > ceiling;
+        if read.0 > ceiling {
+            writeln!(over, "{name}:\n{:#}", read.2).expect("a String takes the plan");
+        }
         writeln!(
             report,
             "{name}: {} buffers (ceiling {ceiling}), {:.3} ms",
@@ -144,5 +147,8 @@ async fn a_judged_composition_read_reads_its_head_and_its_version() {
         .expect("a String takes the report");
     }
     eprintln!("{report}");
-    assert!(!over, "a judged read reads past its ceiling:\n{report}");
+    assert!(
+        over.is_empty(),
+        "a judged read reads past its ceiling:\n{report}\n{over}"
+    );
 }

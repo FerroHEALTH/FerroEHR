@@ -73,7 +73,10 @@ impl FerroEhrService {
     ) -> Result<Option<Holders>, ReadBackError> {
         let mut holders = Holders::default();
         for event in events {
-            if matches!(event.kind, ChangeKind::Delete | ChangeKind::Unanswered) {
+            if matches!(
+                event.kind,
+                ChangeKind::Delete | ChangeKind::Unanswered | ChangeKind::Approved
+            ) {
                 continue;
             }
             let own = owner::stands_for(events, &event.id);
@@ -98,7 +101,7 @@ impl FerroEhrService {
 
     /// The patients the Registry gives the identifier of `row`, a merged one as its
     /// last survivor; `None` when the answer does not read or is not whole.
-    async fn patients_with(
+    pub(super) async fn patients_with(
         &self,
         registry: &Subscription,
         row: &Row,

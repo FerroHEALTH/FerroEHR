@@ -86,7 +86,8 @@ impl FerroEhrService {
             .map_err(ServiceError::Storage)?;
         let record = self.mark_record(EventActionCode::Create, ehr_id, vo_id, RESTRICTION);
         self.commit_mark_recorded(tx, Some(record)).await?;
-        Ok(())
+        drop(conn);
+        self.follow_restrictions().await
     }
 
     /// Puts back `row`, a request of the register a restored store lost, or the
@@ -119,7 +120,7 @@ impl FerroEhrService {
         // The change feed has to serve again what the lift shows. A request beside it
         // was made for itself and stays in force.
         if row.lifted_at.is_some() && in_force.next() == Some(row.id) && in_force.next().is_none() {
-            return self.lift_restriction(ehr_id, vo_id).await;
+            return self.lift_registered(ehr_id, vo_id).await;
         }
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await.map_err(ServiceError::Database)?;
@@ -147,6 +148,16 @@ impl FerroEhrService {
     /// The [`Self::restrict_processing`] rejections, minus the ground check, and `conflict`
     /// (`409`) for an erased EHR that a replay after a restore holds: the act is closed first.
     pub async fn lift_restriction(
+        &self,
+        ehr_id: EhrId,
+        vo_id: Option<VoId>,
+    ) -> Result<(), ServiceError> {
+        self.lift_registered(ehr_id, vo_id).await?;
+        self.follow_restrictions().await
+    }
+
+    /// [`Self::lift_restriction`] of the one EHR, whatever records follow it.
+    async fn lift_registered(
         &self,
         ehr_id: EhrId,
         vo_id: Option<VoId>,

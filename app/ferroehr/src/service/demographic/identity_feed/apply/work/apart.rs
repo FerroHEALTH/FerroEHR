@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! How an apply keeps two patients apart: the undoing of a merge, the identifier
-//! of a patient without a `PERSON`, and the order a message is worked in.
+//! How an apply keeps two patients apart: the undoing of a merge, and the order a
+//! message is worked in.
 //!
 //! A message states its patients together, so the order of its changes says
 //! nothing: what it takes apart is taken apart first, and what it merges into a
@@ -12,8 +12,8 @@
 use sqlx::PgConnection;
 
 use super::super::super::body::{SubjectRef, declares, named};
-use super::super::super::plan;
 use super::super::super::{ChangeKind, FeedEvent, Refusal, owner};
+use super::super::super::{plan, question, waiting};
 use super::super::ApplyError;
 use super::Work;
 
@@ -21,13 +21,30 @@ impl Work<'_> {
     /// Works in every change of the message: what it undoes first, and whom it deletes
     /// last, so the `PERSON` of a deleted patient is nobody's to none of the others.
     ///
+    /// `told` is the message as it was received: the Registry's present state, which takes
+    /// the place of a change, may name no pseudonym.
+    ///
     /// # Errors
-    /// Those of [`Self::unmerge`] and [`Self::event`].
+    /// Those of [`Self::unmerge`], [`Self::event`] and [`Self::keep_claims`].
     pub(in super::super) async fn work_in(
         &mut self,
         tx: &mut PgConnection,
+        told: &[FeedEvent],
     ) -> Result<(), ApplyError> {
+        if let Some((id, digest)) = &self.message.approves
+            && let Some(wait) = waiting::by_id(tx, *id).await?
+        {
+            self.outdated = self.service.pmir_shown(tx, &wait).await?.digest != *digest;
+            self.approved = (!self.outdated).then_some(wait);
+        }
+        self.held = question::hold(tx, told).await?;
+        self.give_up(tx).await?;
         self.undoings(tx).await?;
+        // NOTE: our own design (#8865), the merge records where a pseudonym came from, and the word held
+        // says whose it is, which may be newer; it can be judged once the two stand apart.
+        if self.undid {
+            self.give_up(tx).await?;
+        }
         let events = &{ self.message }.events;
         let (deleted, others): (Vec<&FeedEvent>, Vec<&FeedEvent>) = events
             .iter()
@@ -35,7 +52,7 @@ impl Work<'_> {
         for event in others.into_iter().chain(deleted) {
             self.event(tx, event).await?;
         }
-        Ok(())
+        self.keep_claims(tx).await
     }
 
     /// Undoes every merge the message states undone, before any of its patients is
@@ -56,6 +73,14 @@ impl Work<'_> {
                     .is_some_and(|known| known.merged_into.is_some())
             {
                 self.unmerge(tx, &event.id).await?;
+            }
+            // NOTE: our own design (#8867), a merge that waits moved nothing, so its undoing takes it
+            // off the list and no more.
+            let survivor = waiting::survivor_of(tx, &event.id).await?;
+            let elsewhere =
+                event.kind == ChangeKind::Merge && event.replaced_by.as_ref() != survivor.as_ref();
+            if survivor.is_some() && (undoes || elsewhere || event.kind == ChangeKind::Delete) {
+                waiting::end_merge(tx, &event.id).await?;
             }
         }
         Ok(())
@@ -129,6 +154,7 @@ impl Work<'_> {
                     .filter(|s| named(&brought.standing, s) || !named(&brought.reverted, s))
                     .cloned()
                     .collect();
+                self.may_move([from, to], &subjects);
                 self.rehome(from, to, &subjects, &needed).await?;
                 let theirs: Vec<SubjectRef> = subjects
                     .into_iter()
@@ -178,6 +204,7 @@ impl Work<'_> {
     ) -> Result<(), ApplyError> {
         let trail = plan::trail(tx, merge).await?;
         for (from, subjects) in &trail.homes {
+            self.may_move([*from, *from], subjects);
             self.take_off(*from, subjects).await?;
         }
         for moved in std::iter::once(merge).chain(&trail.onward) {
@@ -241,29 +268,6 @@ impl Work<'_> {
         .bind(lent.person)
         .execute(&mut *tx)
         .await?;
-        Ok(())
-    }
-
-    /// Takes the identifiers `event` announces for an identity without a `PERSON`
-    /// off every `PERSON` that carries one, each of them another patient's.
-    ///
-    /// # Errors
-    /// [`Refusal::Contested`] when the patient of one does not give it up here: the
-    /// Registry and that `PERSON` disagree on whose it is.
-    pub(super) async fn withdraw(
-        &mut self,
-        tx: &mut PgConnection,
-        event: &FeedEvent,
-    ) -> Result<(), ApplyError> {
-        for identifier in &event.identifiers {
-            for row in plan::carried(tx, identifier).await? {
-                if !self.gives_up(tx, row.holder, identifier).await? {
-                    return Err(ApplyError::Refused(Refusal::Contested));
-                }
-                self.remove(row.holder, &row.issuer, &row.value, &row.identifier_type)
-                    .await?;
-            }
-        }
         Ok(())
     }
 }

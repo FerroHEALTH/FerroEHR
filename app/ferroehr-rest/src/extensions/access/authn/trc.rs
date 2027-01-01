@@ -26,6 +26,7 @@ use std::sync::Arc;
 use axum::extract::Request;
 use axum::response::{IntoResponse as _, Response};
 use ferroehr::party_binding::grants::caller::care_of::ProviderKey;
+use ferroehr::service::ehr_index::provider::StatedPatient;
 use ferroehr::service::ehr_index::types::SubjectRef;
 use ferrohealth_smart::federation::contact::{EhdsiCode, TrcPatientId};
 use ferrohealth_smart::guard::Requirement;
@@ -184,8 +185,11 @@ async fn confine(
             Some(principal.clone()),
         ));
     };
-    let resolved = match layer.service.patient_ehrs(&subject).await {
-        Ok(resolved) => resolved,
+    let resolved = match layer.service.stated_patient(&subject).await {
+        Ok(StatedPatient::Ehrs(resolved)) => resolved,
+        Ok(StatedPatient::NumberOfMoreThanOne) => {
+            return Some(mismatch(principal, not_found, Unheld::SharedNumber));
+        }
         Err(error) => {
             tracing::warn!(
                 error = %ferroehr::error::ErrorChain::new(&error),
@@ -206,7 +210,7 @@ async fn confine(
             .find(|ehr| target.eq_ignore_ascii_case(&ehr.to_string()))
     });
     let Some(ehr) = held else {
-        return Some(mismatch(principal, not_found));
+        return Some(mismatch(principal, not_found, Unheld::AnotherPatients));
     };
     principal.access = Access::Caller(Arc::new(
         Caller::clone(caller).with_extension(TrcPatientEhr(ehr)),
@@ -244,30 +248,48 @@ fn subject(patient: &TrcPatientId) -> SubjectRef {
     SubjectRef::person(patient.value(), patient.system())
 }
 
+/// Why a contact point's request reaches no EHR of its TRC patient.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Unheld {
+    /// It names no EHR of theirs.
+    AnotherPatients,
+    /// The patient index states their number for another patient as well (#8857).
+    SharedNumber,
+}
+
 /// The `trc-patient-mismatch` answer to `principal`, opening its detail with
 /// the service's `not_found` code, recorded under
-/// `refused-trc-patient-mismatch`, a security event.
-fn mismatch(principal: &Principal, not_found: &'static str) -> Response {
-    tracing::warn!(
-        reason = "refused-trc-patient-mismatch",
-        "a contact point's request reached beyond the patient of its TRC"
-    );
-    let mut resp = RestError::from(ApiError::NotFound(format!(
-        "{not_found}: no data is available for the patient of the treatment relationship \
-         confirmation"
-    )))
-    .of_kind(Kind::TrcPatientMismatch)
-    .into_response();
-    resp.extensions_mut()
-        .insert(crate::system_log::refusals::Reason(
+/// `refused-trc-patient-mismatch`, a security event, with why when the number is one of
+/// more than one patient.
+fn mismatch(principal: &Principal, not_found: &'static str, why: Unheld) -> Response {
+    let (reason, said) = match why {
+        Unheld::AnotherPatients => (
             "refused-trc-patient-mismatch",
-        ));
+            "no data is available for the patient of the treatment relationship confirmation",
+        ),
+        Unheld::SharedNumber => (
+            "refused-patient-number-shared",
+            super::attested::SHARED_NUMBER,
+        ),
+    };
+    tracing::warn!(
+        reason,
+        "a contact point's request reaches no EHR of the patient of its TRC"
+    );
+    let mut resp = RestError::from(ApiError::NotFound(format!("{not_found}: {said}")))
+        .of_kind(Kind::TrcPatientMismatch)
+        .into_response();
+    resp.extensions_mut()
+        .insert(crate::system_log::refusals::Reason(reason));
     if let Some(mut record) =
         super::record::refused("refused-trc-patient-mismatch", None, None, Some(principal))
     {
         record
             .detail
             .insert("ehdsi-code".to_owned(), vec![not_found.to_owned()]);
+        if why == Unheld::SharedNumber {
+            super::record::shared_number(&mut record);
+        }
         resp.extensions_mut().insert(record);
     }
     resp.extensions_mut().insert(Arc::new(principal.clone()));

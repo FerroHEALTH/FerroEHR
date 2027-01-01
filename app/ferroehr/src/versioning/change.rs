@@ -107,6 +107,9 @@ pub struct Committed {
     pub subject_moved: bool,
     /// What the commit's answer counts over the version's notices.
     pub notices: crate::versioning::notice::CommitNotices,
+    /// Since when nobody knows which of two patients the EHR is of, as the answer tells
+    /// its caller (#8840).
+    pub in_doubt_since: Option<jiff::Timestamp>,
 }
 
 /// The outcome of one CONTRIBUTION commit.
@@ -131,6 +134,8 @@ pub struct CommittedContribution {
     /// The places, in the settings written, of the directives of an `EHR_ACCESS`
     /// version that name a category of data and cover nothing now.
     pub uncovering: Vec<usize>,
+    /// As [`Committed::in_doubt_since`].
+    pub in_doubt_since: Option<jiff::Timestamp>,
 }
 
 impl Committed {
@@ -1185,5 +1190,6 @@ pub(crate) async fn commit_contribution(
         time_committed: contribution_time,
         versions: committed,
         uncovering: Vec::new(),
+        in_doubt_since: None,
     })
 }
