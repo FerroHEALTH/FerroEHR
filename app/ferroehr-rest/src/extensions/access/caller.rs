@@ -27,6 +27,7 @@
 use std::sync::Arc;
 
 use ferroehr::access_eval::condition::{Asking, RecordFacts, RequestAccess};
+use ferroehr::access_eval::justification::Reason;
 use ferroehr::access_eval::procedure::Caller;
 use ferroehr::config::authz::EhrAccessDefault;
 use ferroehr::ids::EhrId;
