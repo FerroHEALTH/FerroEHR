@@ -44,12 +44,12 @@ pub(crate) async fn any(
             return Ok(false);
         };
         let heads = stored_heads(conn, mapping, Kind::Person, Some(&ids), None).await?;
-        let lost = heads.iter().any(|head| {
+        let missed = heads.iter().any(|head| {
             head.grant_head()
                 .live()
                 .is_some_and(|facts| !facts.patient_identifiers.is_empty())
         });
-        if lost {
+        if missed {
             return Ok(true);
         }
         after = last;

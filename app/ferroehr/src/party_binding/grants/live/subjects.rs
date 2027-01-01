@@ -9,6 +9,7 @@
 //! governs where the subject's party is found: our own design (#5634).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::Ordering;
 
 use uuid::Uuid;
 
