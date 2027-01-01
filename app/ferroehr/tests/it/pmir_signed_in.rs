@@ -391,3 +391,58 @@ async fn the_first_start_after_the_upgrade_raises_one_fence() {
     lease.expect("another one starts");
     assert_eq!(fences(&db).await, after);
 }
+
+/// `database.statement_timeout` does not stop the first start after the upgrade, however long
+/// the store makes its statement, and bounds every session of the pool again after it.
+#[tokio::test]
+async fn the_first_start_after_the_upgrade_outlives_the_statement_timeout() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let lease = svc.take_binding_lease(Uuid::now_v7()).await;
+    lease.expect("the earlier release filled the store");
+    let one = Patient::registered(&svc).await;
+    person(&svc, &one, &[(LOGIN, "sub-1", "login")]).await;
+    for statement in [
+        "UPDATE party.binding_patient_identifier SET sign_in = NULL",
+        "CREATE FUNCTION party.outlast() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN \
+           PERFORM pg_sleep(2 * EXTRACT(EPOCH FROM current_setting('statement_timeout')::interval)); \
+           RETURN NULL; END $$",
+        "CREATE TRIGGER outlast BEFORE UPDATE ON party.binding_patient_identifier \
+           FOR EACH STATEMENT EXECUTE FUNCTION party.outlast()",
+    ] {
+        sqlx::query(statement)
+            .execute(&db.pool())
+            .await
+            .expect("a statement that outlasts the timeout it runs under");
+    }
+    let mut bounded = ferroehr::db::DbConfig::new(db.url());
+    bounded.statement_timeout = ferrohealth_config::units::Duration::from_millis(12_345);
+    let pools = ferroehr::db::connect_domains(&bounded)
+        .await
+        .expect("the pools of the new release");
+    let upgraded = crate::policy_fixtures::granting(FerroEhrService::new(&pools)).await;
+
+    let lease = upgraded.take_binding_lease(Uuid::now_v7()).await;
+    lease.expect("the start runs to its end");
+
+    let unsaid: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM party.binding_patient_identifier WHERE sign_in IS NULL",
+    )
+    .fetch_one(&db.pool())
+    .await
+    .expect("the identifiers read");
+    assert_eq!(unsaid, 0, "each identifier is said");
+    let mut sessions = Vec::new();
+    for _ in 0..pools.party.size() {
+        let mut session = ferroehr::db::acquire::acquire(&pools.party)
+            .await
+            .expect("a session of the pool");
+        let timeout: String = sqlx::query_scalar("SHOW statement_timeout")
+            .fetch_one(&mut *session)
+            .await
+            .expect("its timeout reads");
+        assert_eq!(timeout, "12345ms", "the timeout stands again");
+        sessions.push(session);
+    }
+    assert!(!sessions.is_empty(), "the start used a session");
+}
