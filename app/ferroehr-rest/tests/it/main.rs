@@ -180,6 +180,7 @@ mod person_log_while_held_http;
 mod pmir_approved_http;
 mod pmir_feed_http;
 mod pmir_signed_in_http;
+mod pmir_taken_off_http;
 mod policy_fixture;
 mod policy_grants_http;
 mod policy_registers_http;

@@ -118,6 +118,8 @@ pub struct RefusedList {
     /// The merges that stand with a sign-in or a representation on a `PERSON` of theirs,
     /// oldest first.
     pub standing_merges: Vec<merged::Standing>,
+    /// The `PERSON`s with a sign-in or a representation that declare more than one pseudonym.
+    pub several_pseudonyms: Vec<merged::Several>,
     /// The records whose pseudonym was in question and that wait for a person.
     pub records_in_doubt: Vec<RecordInDoubt>,
     /// The numbers the Registry states for more than one patient.
@@ -227,6 +229,7 @@ impl FerroEhrService {
             messages: listed,
             waiting: self.waiting_rows(None).await?,
             standing_merges: self.pmir_standing_merges().await?,
+            several_pseudonyms: self.pmir_several_pseudonyms().await?,
             records_in_doubt: self.records_in_doubt().await?,
             numbers_of_two: self.numbers_of_two().await?,
             feed: self.pmir_standing().await?,

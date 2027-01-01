@@ -78,7 +78,8 @@ pub(crate) enum Reader {
 /// One patient of the Registry, with their record here. Whoever reads it signs in as `user`.
 pub(crate) struct Somebody {
     pix: String,
-    pseudonym: String,
+    pub(crate) person: VoId,
+    pub(crate) pseudonym: String,
     number: &'static str,
     user: &'static str,
     pub(crate) ehr: String,
@@ -90,7 +91,7 @@ pub(crate) struct Somebody {
 pub(crate) struct World {
     _db: testkit::TestDb,
     pub(crate) svc: Arc<FerroEhrService>,
-    app: Router,
+    pub(crate) app: Router,
     stated: Arc<Mutex<BTreeMap<String, Patient>>>,
     _registry: stub_server::MockServer,
     subscription: Subscription,
@@ -170,6 +171,7 @@ impl Somebody {
                     let pix = Uuid::now_v7().to_string();
                     let own = Self {
                         pix,
+                        person: other,
                         pseudonym,
                         number,
                         user,
@@ -189,6 +191,7 @@ impl Somebody {
         let ehr = ehr_naming(svc, CLINICAL, &pseudonym).await;
         Self {
             pix: Uuid::now_v7().to_string(),
+            person: patient,
             pseudonym,
             number,
             user,
@@ -358,6 +361,36 @@ impl World {
         assert_eq!(applied, [Applied::Applied(id.to_owned())]);
     }
 
+    /// The Registry deletes Eva.
+    pub(crate) async fn deletes_eva(&self) {
+        let identifiers = [(NATIONAL, self.eva.number)];
+        let gone = Notice::Deleted(Box::new(patient(&self.eva.pix, &identifiers)));
+        self.stated
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&self.eva.pix);
+        let applied = self.sends("deleted", &[gone]).await;
+        assert_eq!(applied, [Applied::Applied("deleted".to_owned())]);
+    }
+
+    /// The Registry states Eva with the numbers and the pseudonyms of both, in the message `id`.
+    pub(crate) async fn states_both(&self, id: &str) {
+        let notice = Notice::Updated(Box::new(self.both()));
+        let applied = self.sends(id, &[notice]).await;
+        assert_eq!(applied, [Applied::Applied(id.to_owned())]);
+    }
+
+    /// Eva as the Registry states them after the merge.
+    fn both(&self) -> Patient {
+        let both = [
+            (NATIONAL, self.eva.number),
+            (NATIONAL, self.ben.number),
+            (CLINICAL, self.eva.pseudonym.as_str()),
+            (CLINICAL, self.ben.pseudonym.as_str()),
+        ];
+        patient(&self.eva.pix, &both)
+    }
+
     /// The Registry merges Ben into Eva; what the applier made of the message.
     pub(crate) async fn merges(&self) -> Vec<Applied> {
         let gone = Patient {
@@ -372,15 +405,9 @@ impl World {
             }],
             ..patient(&self.ben.pix, &[])
         };
-        let both = [
-            (NATIONAL, self.eva.number),
-            (NATIONAL, self.ben.number),
-            (CLINICAL, self.eva.pseudonym.as_str()),
-            (CLINICAL, self.ben.pseudonym.as_str()),
-        ];
         let notices = [
             Notice::Merged(Box::new(gone)),
-            Notice::Updated(Box::new(patient(&self.eva.pix, &both))),
+            Notice::Updated(Box::new(self.both())),
         ];
         self.sends("merge", &notices).await
     }
