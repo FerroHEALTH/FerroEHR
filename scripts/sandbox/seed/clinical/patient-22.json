@@ -1,0 +1,129 @@
+{
+  "kept": {
+    "day": "2009-02-09",
+    "time": "11:00",
+    "by": "Alice Bloom"
+  },
+  "problems": [
+    {
+      "name": "Chronic obstructive pulmonary disease",
+      "onset": "1994-10-10",
+      "severity": "Severe"
+    },
+    {
+      "name": "Osteoarthritis of knee",
+      "onset": "1999-03-22",
+      "severity": "Moderate"
+    }
+  ],
+  "allergy": {
+    "substance": "Morphine",
+    "reaction": "Confusion",
+    "severity": "Moderate",
+    "status": "Likely",
+    "criticality": "Low"
+  },
+  "medicines": [
+    {
+      "name": "Tiotropium 18 micrograms inhalation powder",
+      "dose": "1 capsule inhaled once daily",
+      "route": "Inhalation",
+      "for": "Chronic obstructive pulmonary disease",
+      "since": "2005-11-07"
+    },
+    {
+      "name": "Salbutamol 100 micrograms inhaler",
+      "dose": "2 puffs up to four times daily",
+      "route": "Inhalation",
+      "for": "Chronic obstructive pulmonary disease",
+      "since": "1994-10-10"
+    }
+  ],
+  "result": {
+    "test": "C-reactive protein",
+    "value": 12,
+    "units": "mg/L",
+    "low": 0,
+    "high": 10,
+    "day": "2009-02-06"
+  },
+  "vital_signs": [
+    {
+      "day": "2008-09-08",
+      "time": "11:20",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 138,
+      "diastolic": 76,
+      "pulse": 82,
+      "temperature": 36.4,
+      "respiration": 20,
+      "oxygen": 92,
+      "weight": 52.7,
+      "height": 160
+    },
+    {
+      "day": "2008-12-08",
+      "time": "11:15",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 134,
+      "diastolic": 74,
+      "pulse": 86,
+      "temperature": 36.5,
+      "respiration": 22,
+      "oxygen": 91,
+      "weight": 51.2
+    },
+    {
+      "day": "2009-02-09",
+      "time": "10:50",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 130,
+      "diastolic": 72,
+      "pulse": 90,
+      "temperature": 36.7,
+      "respiration": 23,
+      "oxygen": 90,
+      "weight": 49.8
+    },
+    {
+      "day": "2009-03-12",
+      "time": "17:35",
+      "by": "Oskar Nyman",
+      "setting": "emergency care",
+      "systolic": 108,
+      "diastolic": 62,
+      "pulse": 112,
+      "temperature": 38.9,
+      "respiration": 30,
+      "oxygen": 85,
+      "weight": 49.1
+    }
+  ],
+  "laboratory": [
+    {
+      "day": "2009-03-12",
+      "time": "18:00",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 33,
+        "AST": 42,
+        "GGT": 47,
+        "ALP": 98,
+        "TBIL": 14,
+        "ALB": 29
+      }
+    }
+  ],
+  "letters": [
+    {
+      "day": "2009-03-13",
+      "time": "09:20",
+      "by": "Priya Raman",
+      "title": "Admission letter",
+      "text": "Admitted yesterday evening with pneumonia of the right lower lobe and severe chronic obstructive pulmonary disease. Temperature 38.9 °C, oxygen saturation 85 % without oxygen. Treated with oxygen, antibiotics and prednisolone. She and her daughters have chosen against ventilation."
+    }
+  ]
+}

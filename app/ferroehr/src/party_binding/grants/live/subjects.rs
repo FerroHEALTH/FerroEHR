@@ -9,6 +9,7 @@
 //! governs where the subject's party is found: our own design (#5634).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::PoisonError;
 
 use uuid::Uuid;
 
@@ -16,11 +17,23 @@ use super::{GrantsUnavailable, LiveGrants};
 use crate::access_eval::care_tie::Tie;
 use crate::access_eval::condition::care::CaredSubject;
 use crate::db::acquire::acquire;
+use crate::party_binding::BindingMapping;
 use crate::party_binding::grants::caller::care_of::CareOf;
 use crate::party_binding::grants::caller::facts::CallerFacts;
+use crate::party_binding::store::lost::{self, MissingNumbers};
 use crate::storage::access_projection::EhrSubject;
 use crate::storage::error::StorageError;
 use crate::versioning::episode::EpisodeKey;
+
+/// The patient `PERSON`s an identifier names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Carriers {
+    /// Those that carry it, sorted; none for an identifier of nobody here.
+    Persons(Vec<Uuid>),
+    /// Whose it is cannot be said now: the store misses rows a refill lost, or a `PERSON`
+    /// that carries it is closed until the Patient Identity Registry was asked (#8881).
+    Unsure,
+}
 
 impl LiveGrants {
     /// The `PERSON` the EHR subject reference `subject` names.
@@ -88,19 +101,60 @@ impl LiveGrants {
     /// statement. The issuer is the identifier's domain (RM
     /// Demographic IM §2.1.3); reading it so is our own design (#5648).
     ///
+    /// [`Carriers::Unsure`] while the store misses rows, or one of them is
+    /// closed until the Patient Identity Registry was asked (#8881): what it holds is then
+    /// no answer to whose the number is.
+    ///
     /// # Errors
     /// [`GrantsUnavailable`] when the read fails.
     pub async fn patients_carrying(
         &self,
         issuer: &str,
         value: &str,
-    ) -> Result<Vec<Uuid>, GrantsUnavailable> {
+    ) -> Result<Carriers, GrantsUnavailable> {
+        if self.missing_numbers().is_some() {
+            return Ok(Carriers::Unsure);
+        }
         let mut conn = acquire(&self.pool).await.map_err(StorageError::from)?;
-        let patients =
+        let carrying =
             crate::party_binding::grants::caller::patient::carrying(&mut conn, issuer, value)
                 .await?;
-        crate::party_binding::request::consulted_all(patients.iter().copied());
-        Ok(patients)
+        crate::party_binding::request::consulted_all(carrying.iter().map(|(person, _)| *person));
+        if carrying.iter().any(|(_, closed)| *closed) {
+            return Ok(Carriers::Unsure);
+        }
+        Ok(Carriers::Persons(
+            carrying.into_iter().map(|(person, _)| person).collect(),
+        ))
+    }
+
+    /// Why the store missed patient identifiers when this process looked
+    /// ([`Self::look_for_missing_numbers`]); `None` when it had them all.
+    #[must_use]
+    pub fn missing_numbers(&self) -> Option<MissingNumbers> {
+        *self
+            .missing_numbers
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Looks once whether a `PERSON` carries a patient identifier at the path of
+    /// `mapping` and has no row, and why. Until this process ends each look-up by number is unsure
+    /// then, since a commit writes back the rows of its own `PERSON` alone.
+    ///
+    /// # Errors
+    /// [`StorageError`] when the store does not answer or a body does not read.
+    pub async fn look_for_missing_numbers(
+        &self,
+        mapping: &BindingMapping,
+    ) -> Result<Option<MissingNumbers>, StorageError> {
+        let mut conn = acquire(&self.pool).await?;
+        let missing = lost::look(&mut conn, mapping).await?;
+        *self
+            .missing_numbers
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = missing;
+        Ok(missing)
     }
 
     /// The care relationships of the subject `subject`: each

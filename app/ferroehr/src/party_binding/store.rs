@@ -49,6 +49,7 @@ use crate::versioning::{Kind, SigningCtx};
 mod conflict;
 pub mod held;
 mod last;
+pub mod lost;
 mod settle;
 mod standalone;
 mod wanted;
@@ -431,7 +432,7 @@ pub async fn refill(tx: &mut PgConnection, mapping: &BindingMapping) -> Result<(
     ] {
         sqlx::query(statement).execute(&mut *tx).await?;
     }
-    refill_grants(tx).await?;
+    refill_grants(tx, mapping).await?;
     standalone::refill(tx).await?;
     for kind in [Kind::Person, Kind::Group] {
         let mut after = None;
@@ -459,26 +460,38 @@ pub async fn refill(tx: &mut PgConnection, mapping: &BindingMapping) -> Result<(
 /// Rebuilds every grant row from the `ACTOR` and `ROLE` versions alone, on
 /// `tx`, and stamps every party's grants.
 ///
+/// `mapping` names the patient template, whose identifiers are rebuilt with them (#8881).
+/// When the store had lost one of them, no number finds a patient until the Patient
+/// Identity Registry was asked about them; after a change of the patient mapping only a
+/// patient the feed knows and who had none is closed so.
+///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure, the unique violation of
 /// two `AGENT`s naming one client included.
-pub async fn refill_grants(tx: &mut PgConnection) -> Result<(), StorageError> {
+pub async fn refill_grants(
+    tx: &mut PgConnection,
+    mapping: &BindingMapping,
+) -> Result<(), StorageError> {
     crate::party_binding::fence::everyone(&mut *tx).await?;
-    grants::store::clear(tx).await?;
+    let changed = lost::changed(tx, mapping).await?;
+    grants::caller::closed::mark(tx, changed).await?;
+    grants::refill::clear(tx).await?;
     for kind in grants::store::HOLDERS {
         let mut after = None;
         loop {
-            let page = stored_heads(tx, &BindingMapping::default(), kind, None, after).await?;
+            let page = stored_heads(tx, mapping, kind, None, after).await?;
             let Some(last) = page.last() else {
                 break;
             };
             after = Some(last.vo_id);
-            for head in &page {
-                grants::store::write(tx, kind, head.grant_head()).await?;
-            }
+            grants::refill::fill(tx, kind, page.iter().map(Head::grant_head)).await?;
         }
     }
-    grants::store::refilled(tx).await
+    if grants::caller::closed::settle(tx, changed).await? {
+        crate::service::demographic::identity_feed::standing::read_again(tx).await?;
+    }
+    lost::record(tx, mapping).await?;
+    grants::refill::refilled(tx).await
 }
 
 /// Which rows [`write_persons`] writes.

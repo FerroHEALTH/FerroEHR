@@ -101,6 +101,7 @@ const NOT_OF_A_PERSON: &[(&str, &str)] = &[
     ("binding_group_revision", "a counter of a GROUP"),
     ("binding_key_space", "an issuer"),
     ("binding_lease", "a server process"),
+    ("binding_patient_mapping", "a digest of the configuration"),
     ("binding_state", "whether the binding was filled"),
     (
         "blob_collected",
@@ -208,6 +209,7 @@ const OF_THE_PERSON: &[&str] = &[
     "INSERT INTO party.scim_contact_erasure (party_id, erased_at) VALUES ($1, now())",
     "INSERT INTO party.pmir_identity (pix_id, person_id, announced) \
      VALUES ('theirs', $1, '[[\"patients\", \"subject-of-8686\"]]'), ('another', NULL, '[]')",
+    "INSERT INTO party.pmir_closed_number (person_id) VALUES ($1)",
     "INSERT INTO party.pmir_question (id, namespace, value, state, patients, without, since, stated) \
      SELECT gen_random_uuid(), 'patients', b.subject_id, 'open', '{theirs}', '{}', now(), true \
      FROM party.binding_record_subject b WHERE b.holder_id = $1 AND b.ordinal = 900",

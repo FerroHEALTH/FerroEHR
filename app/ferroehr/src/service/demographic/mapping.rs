@@ -354,7 +354,11 @@ impl FerroEhrService {
     pub async fn refill_binding(&self, ttl: std::time::Duration) -> Result<(), FillError> {
         self.copying_fences(async {
             if self.binding.is_empty() {
-                return crate::party_binding::fill::refill_grants(&self.demographic_pool).await;
+                return crate::party_binding::fill::refill_grants(
+                    &self.demographic_pool,
+                    &self.binding,
+                )
+                .await;
             }
             crate::party_binding::fill::refill(&self.demographic_pool, &self.binding, ttl).await
         })
@@ -416,6 +420,7 @@ impl FerroEhrService {
     pub async fn read_grants(&self) -> Result<(), FillError> {
         self.copying_fences(crate::party_binding::fill::fill_grants_once(
             &self.demographic_pool,
+            &self.binding,
         ))
         .await?;
         self.grants

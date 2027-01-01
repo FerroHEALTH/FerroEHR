@@ -692,6 +692,17 @@ impl BindingMapping {
         crate::digest::sha256_hex(&text)
     }
 
+    /// What the patient identifier rows are derived by: the patient template, the path of its
+    /// identifiers and the types of a sign-in, as a digest. [`Self::digest`] leaves them out.
+    #[must_use]
+    pub fn patient_digest(&self) -> String {
+        let (template, path) = self.patient_identifier_path().unwrap_or_default();
+        crate::digest::sha256_hex(&format!(
+            "{template}\u{1f}{path}\n{}",
+            self.sign_in_types().join("\u{1f}")
+        ))
+    }
+
     /// The key spaces the mapping derives key rows in: each issuer a key
     /// selector lists.
     #[must_use]

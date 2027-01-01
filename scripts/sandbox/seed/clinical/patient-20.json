@@ -1,0 +1,81 @@
+{
+  "kept": {
+    "day": -88,
+    "time": "08:55",
+    "by": "Alice Bloom"
+  },
+  "problems": [
+    {
+      "name": "Seasonal allergic rhinitis",
+      "onset": "2012-05-28",
+      "severity": "Mild"
+    },
+    {
+      "name": "Fracture of left clavicle",
+      "onset": "2019-07-13",
+      "severity": "Moderate",
+      "resolved": "2019-09-30"
+    }
+  ],
+  "allergy": {
+    "substance": "Grass pollen",
+    "reaction": "Sneezing and itching eyes",
+    "severity": "Mild",
+    "status": "Confirmed",
+    "criticality": "Low"
+  },
+  "medicines": [
+    {
+      "name": "Cetirizine 10 mg tablet",
+      "dose": "1 tablet once daily in the pollen season",
+      "route": "Oral",
+      "for": "Seasonal allergic rhinitis",
+      "since": "2016-05-02"
+    }
+  ],
+  "vital_signs": [
+    {
+      "day": -220,
+      "time": "08:30",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 124,
+      "diastolic": 76,
+      "pulse": 64,
+      "temperature": 36.6,
+      "respiration": 14,
+      "oxygen": 99,
+      "weight": 76.4,
+      "height": 184
+    },
+    {
+      "day": -88,
+      "time": "08:40",
+      "by": "Bilal Farouk",
+      "setting": "primary medical care",
+      "systolic": 122,
+      "diastolic": 74,
+      "pulse": 60,
+      "temperature": 36.5,
+      "respiration": 13,
+      "oxygen": 99,
+      "weight": 77
+    }
+  ],
+  "laboratory": [
+    {
+      "day": -90,
+      "time": "08:10",
+      "by": "Demo Regional Laboratory",
+      "results": {
+        "ALT": 23,
+        "AST": 25,
+        "GGT": 18,
+        "ALP": 74,
+        "TBIL": 12,
+        "ALB": 47
+      }
+    }
+  ],
+  "letters": []
+}

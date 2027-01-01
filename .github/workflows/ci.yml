@@ -1026,6 +1026,12 @@ jobs:
       - name: hosted-deploy-script / The embedded deploy script's verb contract refuses a caller of a verb it lacks
         if: ${{ !cancelled() }}
         run: bash scripts/checks/hosted-deploy-script.sh --self-test
+      - name: sandbox-seed-records / The records a visitor of the sandbox meets hold values a person can have
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/sandbox-seed-records.sh
+      - name: sandbox-seed-records / The check refuses a generated value, a wrong date and a placeholder
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/sandbox-seed-records.sh --self-test
       - name: hosted-deploy-script / The FerroPIX rollout's --check pulls no image onto the app box, and it runs only at the release the sandbox serves
         if: ${{ !cancelled() }}
         run: bash deploy/hosted/sandbox-ferropix-rollout.sh --self-test
