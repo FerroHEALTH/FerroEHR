@@ -191,7 +191,7 @@ impl Joined {
     }
 
     /// Eva signed in and had the merge confirmed before the upgrade that asks for it.
-    async fn signed_in_before() -> Self {
+    pub(crate) async fn signed_in_before() -> Self {
         let joined = Self::new().await;
         confirm(&joined.svc, Which::One(standing(&joined.db).await[0])).await;
         joined.sign_in().await.expect("confirmed, she gets one");

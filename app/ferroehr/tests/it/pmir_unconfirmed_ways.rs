@@ -149,13 +149,13 @@ async fn at_once(opens: Opens, merge_first: bool) {
     let pseudonyms = of(&db, eva).await;
     let merge = pair.merge(&["NAT-EVA", "NAT-BEN"]);
     receive(&svc, "merge", &merge).await;
-    let held = match (merge_first, opens) {
+    let stops_at = match (merge_first, opens) {
         (true, _) => "LOCK TABLE party.pmir_merge IN SHARE MODE",
         (false, Opens::Representation) => "LOCK TABLE party.binding_representation IN SHARE MODE",
         (false, Opens::SignIn) => "LOCK TABLE party.binding_identifier IN SHARE MODE",
     };
     let mut hold = pool.begin().await.expect("the hold begins");
-    sqlx::query(held)
+    sqlx::query(stops_at)
         .execute(&mut *hold)
         .await
         .expect("the table is held");
