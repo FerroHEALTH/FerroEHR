@@ -273,7 +273,10 @@ pub(super) async fn keep_pseudonyms(
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
-pub(super) async fn waiting_into(conn: &mut PgConnection, pix: &str) -> Result<Vec<Uuid>, StorageError> {
+pub(super) async fn waiting_into(
+    conn: &mut PgConnection,
+    pix: &str,
+) -> Result<Vec<Uuid>, StorageError> {
     Ok(sqlx::query_scalar(
         "WITH RECURSIVE step (pix_id, next) AS ( \
            SELECT pix_id, merged_into FROM pmir_identity WHERE merged_into IS NOT NULL \
