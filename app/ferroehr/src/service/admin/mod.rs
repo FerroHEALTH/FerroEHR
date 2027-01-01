@@ -57,7 +57,6 @@ pub mod existence;
 mod followed;
 pub mod integrity;
 pub mod marks;
-pub mod moved_away;
 pub mod policy_register;
 pub mod recovery;
 pub mod types;

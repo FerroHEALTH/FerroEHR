@@ -5,14 +5,16 @@
 //! are told of the move, and the operator sees what the copy does not have until it is set
 //! there or dismissed. No openEHR spec governs it: our own design.
 
+use ferroehr::db::acquire::acquire;
 use ferroehr::error::ServiceError;
 use ferroehr::ids::{EhrId, VoId};
 use ferroehr::policy_register::Register;
 use ferroehr::service::FerroEhrService;
-use ferroehr::service::admin::moved_away::MovedAway;
 use ferroehr::service::demographic::identity_feed::in_doubt::sorting::SortedRecord;
 use ferroehr::service::demographic::identity_feed::not_on_copy::NotOnCopy;
+use ferroehr::storage::marked_after_move::Copied;
 use ferroehr::versioning::committer::with_committer;
+use sqlx::Connection as _;
 use uuid::Uuid;
 
 use crate::pmir_doubt_back::{copy_in, takes_back};
@@ -36,11 +38,7 @@ async fn delays(svc: &FerroEhrService) {
 }
 
 /// Sets `mark` on the document `object` of `ehr`; what whoever sets it is told.
-async fn sets(
-    svc: &FerroEhrService,
-    mark: &str,
-    (ehr, object): (EhrId, Uuid),
-) -> Option<MovedAway> {
+async fn sets(svc: &FerroEhrService, mark: &str, (ehr, object): (EhrId, Uuid)) -> Option<Copied> {
     let object = VoId(object);
     let set = match mark {
         "restriction" => {
@@ -107,8 +105,8 @@ async fn whoever_marks_a_moved_document_is_told_and_the_operator_sees_it_until_t
         let told = sets(&svc, mark, (two.ehr, document)).await;
         let told = told.unwrap_or_else(|| panic!("{mark}: told of the move"));
         assert_eq!(
-            told.version_uid.as_deref(),
-            Some(version.as_str()),
+            (told.ehr_id, told.version_uid.as_str()),
+            (own, version.as_str()),
             "{mark}"
         );
     }
@@ -146,7 +144,7 @@ async fn a_mark_the_copy_has_already_leaves_the_operator_nothing_to_do() {
         assert!(told.is_some(), "{mark}: told of the move all the same");
     }
 
-    assert!(reads(&svc, two.ehr).await.not_on_copy.is_empty());
+    assert_eq!(reads(&svc, two.ehr).await.not_on_copy, []);
 }
 
 #[tokio::test]
@@ -191,7 +189,7 @@ async fn a_restriction_that_is_lifted_leaves_nothing_to_do() {
         .await
         .expect("lifted");
 
-    assert!(reads(&svc, two.ehr).await.not_on_copy.is_empty());
+    assert_eq!(reads(&svc, two.ehr).await.not_on_copy, []);
 }
 
 /// The document is at its third place then: what is set on the first concerns the third.
@@ -218,7 +216,7 @@ async fn the_copy_of_a_document_that_came_back_is_the_one_that_stands() {
 
     for (ehr, object) in [(two.ehr, document), (own, passed)] {
         let told = sets(&svc, "retention-hold", (ehr, object)).await;
-        let version = told.and_then(|told| told.version_uid).expect("the copy");
+        let version = told.expect("the copy").version_uid;
         assert!(version.starts_with(&stands), "{version} is not {stands}");
     }
     let listed = reads(&svc, two.ehr).await.not_on_copy;
@@ -230,7 +228,7 @@ async fn the_copy_of_a_document_that_came_back_is_the_one_that_stands() {
         None,
         "it stands"
     );
-    assert!(reads(&svc, two.ehr).await.not_on_copy.is_empty());
+    assert_eq!(reads(&svc, two.ehr).await.not_on_copy, []);
 }
 
 /// Each act waits for a move that holds its locks, and is told of it once the move ends.
@@ -243,7 +241,8 @@ async fn a_mark_that_waits_for_a_move_is_told_of_it() {
         let pool = db.pool();
         let (two, document, own) = nobodys(&svc).await;
         // The move stops here, behind its own locks, until this transaction ends.
-        let mut before = pool.begin().await.expect("a transaction");
+        let mut conn = acquire(&pool).await.expect("a connection");
+        let mut before = conn.begin().await.expect("a transaction");
         sqlx::query(
             "INSERT INTO clinical.undone_merge_decision \
                     (merge_id, ehr_id, vo_id, decision, reason, decided_by, done_at) \
@@ -274,7 +273,7 @@ async fn a_mark_that_waits_for_a_move_is_told_of_it() {
 
         let record = record.expect("it goes");
         let told = told.unwrap_or_else(|| panic!("{mark}: told of the move"));
-        assert_eq!(told.version_uid, Some(became(&record)), "{mark}");
+        assert_eq!(told.version_uid, became(&record), "{mark}");
         assert_eq!(open(&reads(&svc, two.ehr).await).marks, [mark]);
     }
 }

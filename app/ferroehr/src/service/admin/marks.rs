@@ -25,8 +25,7 @@ use crate::error::refusal::Missing;
 use crate::extensions::outbox::lifted::{self, Mark};
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
-use crate::service::admin::moved_away::MovedAway;
-use crate::storage::marked_after_move::{DocumentMark, marked};
+use crate::storage::marked_after_move::{Copied, DocumentMark, marked};
 use crate::storage::marks;
 use crate::system_log::event::{
     AccessDomain, AuditEvent, EventActionCode, EventOutcome, ObjectClass,
@@ -60,8 +59,8 @@ impl FerroEhrService {
     /// from it, so recording the same restriction twice is two evidence rows
     /// and one mark.
     ///
-    /// It answers that the document was moved to another record, whose copy is not
-    /// restricted by this (#8907).
+    /// It answers where the copy of a document that was moved is, which this does not
+    /// restrict (#8907). Only who may read that record is told where.
     ///
     /// # Errors
     /// - `precondition_violation` (`400`) — a ground outside
@@ -76,7 +75,7 @@ impl FerroEhrService {
         vo_id: Option<VoId>,
         ground: &str,
         note: Option<&str>,
-    ) -> Result<Option<MovedAway>, ServiceError> {
+    ) -> Result<Option<Copied>, ServiceError> {
         if !RESTRICTION_GROUNDS.contains(&ground) {
             return Err(ServiceError::precondition(format!(
                 "restriction ground {ground:?} is not one of {}",
@@ -97,7 +96,7 @@ impl FerroEhrService {
         self.commit_mark_recorded(tx, Some(record)).await?;
         drop(conn);
         self.follow_restrictions().await?;
-        Ok(self.told_of_copy(copied).await)
+        Ok(copied)
     }
 
     /// Puts back `row`, a request of the register a restored store lost, or the
@@ -492,8 +491,9 @@ impl FerroEhrService {
     /// EPDV Art. 10 Abs. 2 lit. b lets the patient ask that named data be
     /// exempted from the twenty-year destruction of Abs. 1 lit. d
     /// (`docs/law/ch/epdv/text-de.html`); this is the exemption at object
-    /// grain, and `retention_due` counts what it covers. A hold answers that the document
-    /// was moved to another record, whose copy it does not hold (#8907).
+    /// grain, and `retention_due` counts what it covers. A hold answers where the
+    /// copy of a document that was moved is, which it does not hold (#8907). Only who may
+    /// read that record is told where.
     ///
     /// # Errors
     /// - `versioned_object_does_not_exist` (`404`) — the object is unknown.
@@ -503,7 +503,7 @@ impl FerroEhrService {
         &self,
         vo_id: VoId,
         held: bool,
-    ) -> Result<Option<MovedAway>, ServiceError> {
+    ) -> Result<Option<Copied>, ServiceError> {
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await.map_err(ServiceError::Database)?;
         let Some(owner) = marks::set_retention_hold(&mut tx, vo_id, held)
@@ -528,8 +528,7 @@ impl FerroEhrService {
         let record =
             owner.map(|ehr_id| self.mark_record(action, ehr_id, Some(vo_id), RETENTION_HOLD));
         self.commit_mark_recorded(tx, record).await?;
-        drop(conn);
-        Ok(self.told_of_copy(copied).await)
+        Ok(copied)
     }
 
     /// What has fallen due, oldest first.

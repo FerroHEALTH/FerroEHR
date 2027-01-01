@@ -27,10 +27,9 @@ use crate::ids::{EhrId, VoId};
 use crate::policy_register::access_delay::AccessDelayPolicy;
 use crate::service::FerroEhrService;
 use crate::service::admin::marks::{self, no_such_object};
-use crate::service::admin::moved_away::MovedAway;
 use crate::service::demographic::identity_feed::undone;
 use crate::storage::access_delay;
-use crate::storage::marked_after_move::{DocumentMark, marked};
+use crate::storage::marked_after_move::{Copied, DocumentMark, marked};
 use crate::system_log::event::EventActionCode;
 #[cfg(feature = "fhir")]
 use crate::system_log::store::TrailReader;
@@ -68,8 +67,9 @@ impl FerroEhrService {
     /// `note`.
     ///
     /// The limit counts from the first hold of the composition's latest version,
-    /// so a repeated hold does not outlast it. It answers that the document was moved to
-    /// another record, where the patient reads the copy all the same (#8907).
+    /// so a repeated hold does not outlast it. It answers where the copy of a
+    /// document that was moved is, which the patient reads all the same (#8907). Only who
+    /// may read that record is told where.
     ///
     /// # Errors
     /// - `precondition_violation` (`400`) — the delay is not enabled, an id or
@@ -85,7 +85,7 @@ impl FerroEhrService {
         vo_id: VoId,
         until: Option<&str>,
         note: Option<&str>,
-    ) -> Result<Option<MovedAway>, ServiceError> {
+    ) -> Result<Option<Copied>, ServiceError> {
         // NOTE: EHDS Art. 3(3) is a Member State option; with the access-delay register
         // off, Art. 3(1) immediate access holds and no hold may be placed.
         let Some(policy) = self.access_delay_policy() else {
@@ -130,8 +130,7 @@ impl FerroEhrService {
         let mut record = self.mark_record(EventActionCode::Create, ehr_id, Some(vo_id), REGISTER);
         crate::system_log::stamp_origin(&mut record);
         self.commit_act_recorded(tx, vec![record]).await?;
-        drop(conn);
-        Ok(self.told_of_copy(copied).await)
+        Ok(copied)
     }
 
     /// Release every hold of one composition still in force, so the person

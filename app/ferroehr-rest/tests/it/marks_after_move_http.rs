@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 use crate::access_justified_http::{Deployment, basic};
 use crate::common::{self, BASE, EXT};
+use crate::smart_http::{config, issuer, token};
 
 /// A document of one record and its copy in another patient's.
 struct Moved {
@@ -153,4 +154,63 @@ async fn a_restriction_of_the_other_record_leaves_the_move_alone_too() {
         .expect("restricted");
 
     moved.assert_told(Some("document-moved")).await;
+}
+
+/// A new record through the token `credential`: its id and the version of its `EHR_STATUS`.
+async fn creates(app: &axum::Router, credential: &str) -> (String, String) {
+    let request = common::req("POST", format!("{BASE}/ehr"))
+        .auth(credential)
+        .accept("application/json")
+        .header("Prefer", "return=representation");
+    let (status, _, body) = common::send(app, request.build()).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let ehr: Value = serde_json::from_str(&body).expect("EHR json");
+    let text = |value: &Value| value.as_str().expect("an id").to_owned();
+    (
+        text(&ehr["ehr_id"]["value"]),
+        text(&ehr["ehr_status"]["uid"]["value"]),
+    )
+}
+
+/// SMART on openEHR, `master08-scopes.adoc` §Resource Scopes: a token that administers and
+/// reads no clinical data is not told where the document is.
+#[tokio::test]
+async fn a_token_that_reads_no_record_is_told_of_the_move_alone() {
+    let issuer = issuer().await;
+    let mut config = config(&issuer.uri(), false);
+    config.api.admin = true;
+    let (db, app) = common::app(config).await;
+    let with = |scope: &str| token(&issuer.uri(), scope, &json!({}));
+    let all = with(common::FULL_SCOPES);
+    let (ehr, status) = creates(&app, &all).await;
+    let (other, copy) = creates(&app, &all).await;
+    let vo = status.split("::").next().expect("an id").to_owned();
+    sqlx::query(
+        "INSERT INTO clinical.undone_merge_decision (merge_id, ehr_id, vo_id, decision, \
+                reason, decided_by, done_at, to_ehr_id, moved_from, moved_to) \
+         VALUES (gen_random_uuid(), $1::uuid, $2::uuid, 'move', 'theirs', 'an operator', \
+                now(), $3::uuid, $4, $5)",
+    )
+    .bind(&ehr)
+    .bind(&vo)
+    .bind(&other)
+    .bind(&status)
+    .bind(&copy)
+    .execute(&db.pool())
+    .await
+    .expect("the move is kept");
+
+    let named = format!("document-moved={copy}");
+    for (scope, expected) in [
+        ("user/composition-*.r __ferroehr.platform", named.as_str()),
+        ("__ferroehr.platform", "document-moved"),
+    ] {
+        let hold = json!({"vo_id": vo, "held": true});
+        let request = common::req("POST", format!("{EXT}/admin/retention/hold"))
+            .auth(&with(scope))
+            .json(hold.to_string());
+        let (code, headers, body) = common::send(&app, request.build()).await;
+        assert_eq!(code, StatusCode::NO_CONTENT, "{scope}: {body}");
+        assert_eq!(headers["ferroehr-notices"], expected, "{scope}");
+    }
 }

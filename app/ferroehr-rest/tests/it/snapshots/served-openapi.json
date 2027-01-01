@@ -297,10 +297,10 @@
             "description": "The hold is recorded. A patient-context read, query or export treats the composition as absent until a release or `until`; a professional reads it as before.",
             "headers": {
               "ferroehr-notices": {
-                "description": "OUR EXTENSION: `document-moved`: the document was moved to another record before, and its copy there has no such hold. For a caller who may read that record `document-moved=<version_uid>` names the version it became. Absent for a document that was not moved.",
                 "schema": {
                   "type": "string"
-                }
+                },
+                "description": "OUR EXTENSION: `document-moved`: the document was moved to another record before, and its copy there has no such hold. For a caller who may read that record `document-moved=<version_uid>` names the version it became. Absent for a document that was not moved."
               }
             }
           },
@@ -1860,10 +1860,10 @@
             "description": "The restriction is recorded and the marks it implies are in force. No body: the register is read back through `GET /admin/restriction`.",
             "headers": {
               "ferroehr-notices": {
-                "description": "OUR EXTENSION: `document-moved`: the document was moved to another record before, and its copy there has no such restriction. For a caller who may read that record `document-moved=<version_uid>` names the version it became. Absent for a document that was not moved.",
                 "schema": {
                   "type": "string"
-                }
+                },
+                "description": "OUR EXTENSION: `document-moved`: the document was moved to another record before, and its copy there has no such restriction. For a caller who may read that record `document-moved=<version_uid>` names the version it became. Absent for a document that was not moved."
               }
             }
           },
@@ -2420,10 +2420,10 @@
             "description": "The hold is in force (or released). A held object is counted separately in the due list and is never part of what a disposal would cover.",
             "headers": {
               "ferroehr-notices": {
-                "description": "OUR EXTENSION: `document-moved`: the document was moved to another record before, and its copy there has no such hold. For a caller who may read that record `document-moved=<version_uid>` names the version it became. Absent for a document that was not moved.",
                 "schema": {
                   "type": "string"
-                }
+                },
+                "description": "OUR EXTENSION: `document-moved`: the document was moved to another record before, and its copy there has no such hold. For a caller who may read that record `document-moved=<version_uid>` names the version it became. Absent for a document that was not moved."
               }
             }
           },

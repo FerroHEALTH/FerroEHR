@@ -163,7 +163,7 @@ async fn delay(state: AppState, parts: RequestParts) -> Result<Response, RestErr
         .backend()
         .delay_person_access(parse_ehr_id(ehr_id)?, parse_vo_id(vo_id)?, until, note)
         .await?;
-    Ok(super::marks::marked(moved.as_ref()))
+    Ok(super::moved_away::marked(&state, moved).await)
 }
 
 /// The `admin_release_access_delay` operation.

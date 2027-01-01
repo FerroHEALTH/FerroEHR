@@ -33,15 +33,14 @@ use http::StatusCode;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use ferroehr::service::admin::moved_away::MovedAway;
 use ferroehr::storage::marks::RetentionPeriod;
 use openehr_its::rest::runtime::ApiError;
 
 use super::body::{AdminRefusal, RegisterReadRefusal, optional_str, required_query, required_str};
+use super::moved_away::marked;
 use crate::api::refusals::JsonBodyRequired;
 use crate::api::{RequestParts, guarded_handler};
 use crate::overview::error::RestError;
-use crate::overview::negotiate::notices::set_document_moved;
 use crate::overview::version_id::{parse_ehr_id, parse_vo_id};
 use crate::state::AppState;
 use crate::{negotiate, params};
@@ -501,7 +500,7 @@ pub(crate) async fn restrict_processing(
             note,
         )
         .await?;
-    Ok(marked(moved.as_ref()))
+    Ok(marked(&state, moved).await)
 }
 
 /// The `admin_restriction_register` operation.
@@ -677,14 +676,7 @@ pub(crate) async fn retention_hold(
         .backend()
         .set_retention_hold(parse_vo_id(required_str(&body, "vo_id")?)?, held)
         .await?;
-    Ok(marked(moved.as_ref()))
-}
-
-/// The `204` of a mark on one document, which says when that was moved.
-pub(super) fn marked(moved: Option<&MovedAway>) -> Response {
-    let mut resp = negotiate::body::empty(StatusCode::NO_CONTENT);
-    set_document_moved(&mut resp, moved);
-    resp
+    Ok(marked(&state, moved).await)
 }
 
 /// The `admin_retention_due` operation.

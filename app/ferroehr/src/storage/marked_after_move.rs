@@ -46,8 +46,9 @@ pub struct Copied {
     pub version_uid: String,
 }
 
-/// Notes on `tx`, which has set `mark` on the document `vo_id`, that its copy does not have
-/// it, and answers where the copy is; `None` for a document that was not moved. A `mark` on
+/// Notes that the copy of the document `vo_id` does not have `mark`, which `tx` has set.
+///
+/// It answers where the copy is, and `None` for a document that was not moved. A `mark` on
 /// the copy itself ends what was noted for the documents it was before.
 ///
 /// The mark is written first: it waits for a move under way, which this read then sees.
@@ -139,9 +140,10 @@ pub struct Uncovered {
     pub dismissed_reason: Option<String>,
 }
 
-/// The documents moved for the merge or the question `merge` that have marks their copies do
-/// not have, or had and somebody dismissed them. A mark that is lifted or has run out on the
-/// document itself is not among them.
+/// The documents moved for the merge or the question `merge` with marks their copies lack.
+///
+/// Those somebody dismissed are among them, and a mark that is lifted or has run out on the
+/// document itself is not.
 ///
 /// # Errors
 /// [`StorageError`] when no connection is free or the read fails.
