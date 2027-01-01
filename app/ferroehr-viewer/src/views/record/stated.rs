@@ -58,6 +58,8 @@ pub struct Stated {
     /// Those that information is not available, newest first, whatever it is
     /// about: their archetype has no code for it.
     pub unavailable: Vec<Statement>,
+    /// Whether the record holds more statements than were read.
+    pub more: bool,
 }
 
 impl From<Entries> for Stated {
@@ -77,6 +79,7 @@ impl From<Entries> for Stated {
         Self {
             allergies,
             unavailable,
+            more: list.more,
         }
     }
 }

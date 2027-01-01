@@ -6,6 +6,7 @@
 //! that information is not available, each in its author's words.
 
 use app::cdr::filed::{STATED, STATED_SECTIONS};
+use app::cdr::record::MOST;
 use laravel::testing::{MakesHttpRequests as _, TestResponse};
 use wiremock::matchers::{body_string_contains, method, path};
 use wiremock::{Mock, ResponseTemplate};
@@ -135,6 +136,7 @@ async fn what_is_stated_as_not_available_is_listed_with_its_reasons() {
     let page = summary_page(&viewer).await;
     let page = page.assert_inertia();
     page.has_count("summary.stated.value.allergies", 0)
+        .equals("summary.stated.value.more", false)
         .has_count("summary.stated.value.unavailable", 3)
         .equals("summary.stated.value.unavailable.0.words", allergies)
         .has_count("summary.stated.value.unavailable.0.details", 2)
@@ -161,6 +163,22 @@ async fn statements_that_could_not_be_read_are_their_failure_beside_the_allergie
         .await
         .assert_inertia()
         .equals("summary.stated.state", "failed")
-        .equals("summary.allergies.state", "read")
-        .equals("summary.cut.stated", false);
+        .equals("summary.allergies.state", "read");
+}
+
+/// The statements the limit cuts off could hold an exclusion of adverse
+/// reactions, so the page is told that there are more.
+#[tokio::test]
+async fn statements_the_limit_cuts_off_say_that_there_are_more() {
+    for (held, more) in [(MOST, false), (MOST + 1, true)] {
+        let viewer = Viewer::start().await.expect("the viewer starts");
+        let other = [Some("at0005"), Some("No known medications"), None, None];
+        let rows = vec![stated_row("exclusion_global.v1", other, ""); held];
+        answer(&viewer, STATED, &rows).await;
+        summary_page(&viewer)
+            .await
+            .assert_inertia()
+            .has_count("summary.stated.value.allergies", 0)
+            .equals("summary.stated.value.more", more);
+    }
 }

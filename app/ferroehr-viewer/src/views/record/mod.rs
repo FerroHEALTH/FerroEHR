@@ -187,8 +187,6 @@ pub struct Cut {
     pub medication: bool,
     /// The allergies and intolerances.
     pub allergies: bool,
-    /// The statements that something is not there or not known.
-    pub stated: bool,
 }
 
 /// A draft that stands over a finished version, with the way to both.

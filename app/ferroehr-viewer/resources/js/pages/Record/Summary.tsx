@@ -101,9 +101,9 @@ type Summary = {
     medication: Part<Order[]>;
     unnamedSteps: number;
     allergies: Part<Allergy[]>;
-    stated: Part<{ allergies: Statement[]; unavailable: Statement[] }>;
+    stated: Part<{ allergies: Statement[]; unavailable: Statement[]; more: boolean }>;
     vitals: Part<Reading[]>;
-    cut: { problems: boolean; medication: boolean; allergies: boolean; stated: boolean };
+    cut: { problems: boolean; medication: boolean; allergies: boolean };
 };
 
 /** The most entries a rail card shows; the rest are a click on its All link away. */
@@ -218,9 +218,8 @@ function PastAllergies({ rows }: Readonly<{ rows: PastAllergy[] }>) {
  * What the record states about allergies as a whole, under the allergies it holds: both are shown, and
  * neither is judged by the other. A read that failed says so, since the record can state something.
  */
-function StatedAllergies({ stated, cut }: Readonly<{ stated: Summary['stated']; cut: boolean }>) {
+function StatedAllergies({ stated }: Readonly<{ stated: Summary['stated'] }>) {
     const t = useViewerMessages().summary;
-    const { number } = useFormat();
     if (stated.state === 'failed')
         return (
             <div className="flex flex-col gap-2 border-t pt-3">
@@ -228,8 +227,8 @@ function StatedAllergies({ stated, cut }: Readonly<{ stated: Summary['stated']; 
                 <FailureNote failure={stated.failure} />
             </div>
         );
-    const { allergies, unavailable } = stated.value;
-    if (allergies.length === 0 && !cut) return null;
+    const { allergies, more } = stated.value;
+    if (allergies.length === 0 && !more) return null;
     return (
         <div className="flex flex-col gap-2 border-t pt-3">
             {allergies.length > 0 ? (
@@ -238,11 +237,7 @@ function StatedAllergies({ stated, cut }: Readonly<{ stated: Summary['stated']; 
                     <StatedList rows={allergies} label={t.stated} />
                 </>
             ) : null}
-            {cut ? (
-                <p role="note" className="text-sm font-medium">
-                    {fill(t.statedCut, { count: number(allergies.length + unavailable.length) })}
-                </p>
-            ) : null}
+            {more ? <p role="note" className="text-sm font-medium">{t.statedCut}</p> : null}
         </div>
     );
 }
@@ -371,7 +366,7 @@ export default function RecordSummary({
     const stated = summary.stated.state === 'read' ? summary.stated.value : null;
     // Only a whole read of the statements that held none can say that the record states none.
     const noAllergies =
-        stated !== null && stated.allergies.length === 0 && !summary.cut.stated ? t.nothingStated : t.noAllergies;
+        stated !== null && stated.allergies.length === 0 && !stated.more ? t.nothingStated : t.noAllergies;
     return (
         <>
             <Head title={title} />
@@ -389,7 +384,7 @@ export default function RecordSummary({
                             none={pastAllergies.length > 0 ? t.noActiveAllergies : noAllergies}
                             past={
                                 <>
-                                    <StatedAllergies stated={summary.stated} cut={summary.cut.stated} />
+                                    <StatedAllergies stated={summary.stated} />
                                     <PastAllergies rows={pastAllergies} />
                                 </>
                             }

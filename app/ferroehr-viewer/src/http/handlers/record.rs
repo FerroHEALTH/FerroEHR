@@ -82,7 +82,6 @@ pub async fn summary(
             problems: cut(&problems),
             medication: medication_cut,
             allergies: cut(&allergies),
-            stated: cut(&stated),
         },
         more_drafts: drafts.as_ref().is_ok_and(|drafts| drafts.more),
         total: Part::of("count of the compositions", total, std::convert::identity),

@@ -35,7 +35,7 @@ export const summary: typeof en.summary = {
         'Het CDR gaf geen allergie terug, en geen vermelding dat de patiënt er geen heeft. De patiënt kan er toch een hebben.',
     stated: 'Vermeld in het dossier',
     statedUnread: 'Wat het dossier over allergieën vermeldt, kon niet worden gelezen.',
-    statedCut: 'Alleen de nieuwste {count} vermeldingen zijn gelezen. Het dossier bevat er meer.',
+    statedCut: 'Alleen de nieuwste vermeldingen zijn gelezen. Het dossier bevat er meer.',
     unavailable: 'Vermeld als niet beschikbaar',
     wordless: 'Een vermelding zonder woorden',
     allStated: 'Toon alle {count}',

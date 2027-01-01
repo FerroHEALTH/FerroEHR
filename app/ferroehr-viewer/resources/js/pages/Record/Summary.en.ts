@@ -33,7 +33,7 @@ export const summary = {
         'The CDR returned no allergy, and no statement that the patient has none. The patient can still have one.',
     stated: 'Stated in the record',
     statedUnread: 'What the record states about allergies could not be read.',
-    statedCut: 'Only the newest {count} statements were read. The record holds more.',
+    statedCut: 'Only the newest statements were read. The record holds more.',
     unavailable: 'Stated as not available',
     wordless: 'A statement without words',
     allStated: 'Show all {count}',
