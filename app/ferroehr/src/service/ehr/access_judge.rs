@@ -25,7 +25,6 @@ use crate::error::ServiceError;
 use crate::ids::EhrId;
 use crate::service::FerroEhrService;
 use crate::storage::access_projection::{EhrSubject, Revision};
-use crate::storage::ehr_repo::RecordNotices;
 use crate::storage::error::StorageError;
 
 /// An EHR that names `subject` and was not written yet, as the evaluator reads it.
@@ -262,47 +261,15 @@ impl FerroEhrService {
         Ok(present)
     }
 
-    /// What the running request is told of the whole record of the EHR `ehr_id` a query names,
-    /// as the answer that opens the record tells it; `None` when the EHR reads as absent.
-    ///
-    /// Nobody is told of a record they may not open: one that is refused, and one under a
-    /// restriction of processing. The caller is judged on the settings the store holds. No
-    /// openEHR spec governs it: our own design (#8896).
-    ///
-    /// # Errors
-    /// As [`Self::visible_ehr_ids`].
-    pub(crate) async fn named_ehr_notices(
-        &self,
-        ehr_id: EhrId,
-    ) -> Result<Option<RecordNotices>, ServiceError> {
-        let read = crate::storage::ehr_repo::named_ehr(&self.pool, ehr_id)
-            .await
-            .map_err(unresolved)?;
-        let Some(read) = read else {
-            return Ok(None);
-        };
-        if let Some(access) = current() {
-            self.ehr_verdict(&access, ehr_id).await?;
-            self.ehr_verdict_at(&access, ehr_id, &read.access_revision)
-                .await?;
-        }
-        let answer = self.answer_on(ehr_id).await?;
-        if matches!(answer, Outcome::Absent(_)) {
-            return Ok(None);
-        }
-        Ok(Some(if answer == Outcome::Admit && !read.restricted {
-            super::doubt::told(ehr_id, read.notices)
-        } else {
-            RecordNotices::default()
-        }))
-    }
-
     /// The answer of the running request on the EHR `ehr_id` itself, noted when it reads as
     /// absent; outside a request it is admitted.
     ///
     /// # Errors
     /// As [`Self::ehr_verdict`].
-    async fn answer_on(&self, ehr_id: EhrId) -> Result<Outcome, ServiceError> {
+    pub(in crate::service) async fn answer_on(
+        &self,
+        ehr_id: EhrId,
+    ) -> Result<Outcome, ServiceError> {
         let Some(access) = current() else {
             return Ok(Outcome::Admit);
         };
@@ -798,7 +765,7 @@ fn within_episodes(
 }
 
 /// The failure of a read of the EHRs a request names.
-fn unresolved(error: StorageError) -> ServiceError {
+pub(in crate::service) fn unresolved(error: StorageError) -> ServiceError {
     match error {
         StorageError::Acquire(acquire) => ServiceError::Acquire(acquire),
         other => ServiceError::internal("resolve the requested ehr_ids", other),

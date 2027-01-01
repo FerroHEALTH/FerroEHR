@@ -32,12 +32,11 @@ use crate::aql::error::{AqlError, ExecError};
 use crate::aql::ir::{Params, QueryDomain, QueryIr};
 use crate::aql::sql::SqlCtx;
 use crate::aql::sql::readers::PolicyParties;
-use crate::error::refusal::{Missing, Refusal, Refused};
+use crate::error::refusal::{Refusal, Refused};
 use crate::error::{ErrorChain, ServiceError};
 use crate::service::FerroEhrService;
 use crate::service::demographic::care_query::QueryCare;
 use crate::service::query::request::{AqlQueryRequest, QueryOutcome};
-use crate::storage::ehr_repo::RecordNotices;
 use crate::storage::error::StorageError;
 use crate::system_log::categories::{AccessedContent, ContentIds};
 
@@ -192,13 +191,7 @@ impl FerroEhrService {
         let bounds = apply_result_ceiling(limit, self.query_result_ceiling)?;
         // Multi-EHR scoping (`ehr_ids: List<UUID>`): an absent id raises
         // `ehr_id_does_not_exist`.
-        let notices = match (request.ehr_scope_kind, request.ehr_ids.as_slice()) {
-            (aql::sql::EhrScopeKind::Named, [named]) => self.check_named_ehr(*named).await?,
-            (_, ids) => {
-                self.check_ehr_ids(ids).await?;
-                RecordNotices::default()
-            }
-        };
+        let notices = self.check_request_ehrs(request).await?;
         let pinned = pinned_ehrs(ir, params, request);
         let mut ehr_access = Box::pin(self.domain_condition(ir.domain, request, pinned.as_deref()))
             .await
@@ -403,46 +396,6 @@ impl FerroEhrService {
         aql::check_params(&plan.ir, params).map_err(Failure::plan)?;
         Ok(Planned::Single(plan))
     }
-
-    /// Check that every EHR the request scopes exists. An empty list scopes
-    /// nothing (the population gate over `is_queryable` EHRs applies).
-    ///
-    /// # Errors
-    ///
-    /// [`Failure`] (all labelled `analysis_error`) on a database fault during
-    /// the existence check (exception), or a listed EHR that does not exist
-    /// (`ehr_id_does_not_exist`).
-    pub(super) async fn check_ehr_ids(&self, ids: &[EhrId]) -> Result<(), Failure> {
-        if ids.is_empty() {
-            return Ok(());
-        }
-        // Verify existence in one round-trip and report the first absent id, as
-        // a set: a cohort names 100 000 EHRs and a probe per id is quadratic (#3159).
-        let present = self.visible_ehr_ids(ids).await.map_err(Failure::analysis)?;
-        ids.iter()
-            .find(|id| !present.contains(&id.0))
-            .map_or(Ok(()), |missing| Err(no_such_ehr(*missing)))
-    }
-
-    /// Checks that the one EHR the request names exists, and answers what the caller is told of
-    /// its whole record, read with that check (#8896).
-    ///
-    /// # Errors
-    /// As [`Self::check_ehr_ids`].
-    async fn check_named_ehr(&self, ehr_id: EhrId) -> Result<RecordNotices, Failure> {
-        self.named_ehr_notices(ehr_id)
-            .await
-            .map_err(Failure::analysis)?
-            .ok_or_else(|| no_such_ehr(ehr_id))
-    }
-}
-
-/// The refusal of a query that names the EHR `missing`, which does not exist for its caller.
-fn no_such_ehr(missing: EhrId) -> Failure {
-    Failure::analysis(ServiceError::not_found(
-        Missing::Ehr,
-        format!("no EHR with id {missing}"),
-    ))
 }
 
 /// The refusal of a query of EHR or party data by a person who names no EHR,
