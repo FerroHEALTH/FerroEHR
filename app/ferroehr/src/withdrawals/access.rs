@@ -167,7 +167,7 @@ pub struct EhrAccess {
     /// The canonical text of `EHR_ACCESS.settings`; `None` for none.
     pub settings: Option<String>,
     /// The documents that were moved out of it and are in another EHR now (#8908). A line of
-    /// v6.0.0-rc22 or earlier has none, which says nothing.
+    /// v6.0.0-rc23 or earlier has none, which says nothing.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub moved: Vec<MovedOn>,
 }
