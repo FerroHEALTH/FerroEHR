@@ -203,7 +203,15 @@ const SILENT_EHR = '5a0c7d1e-3b42-4f6a-9d85-1c2e3f4a5b03';
 /** A statement of a record: its archetype, what it excludes, its words, its comment, its reason and its two times. */
 function statement(place: number, archetype: string, cells: (string | null)[], start: string | null): unknown[] {
     const uid = `6b1d8e2f-0000-4a5b-8c6d-${String(place).padStart(12, '0')}::example.cdr::1`;
-    return [uid, '532', { _type: 'PARTY_SELF' }, `openEHR-EHR-EVALUATION.${archetype}`, ...cells, start, '2025-06-03T08:10:00Z'];
+    return [
+        uid,
+        '532',
+        { _type: 'PARTY_SELF' },
+        `openEHR-EHR-EVALUATION.${archetype}`,
+        ...cells,
+        start,
+        '2025-06-03T08:10:00Z',
+    ];
 }
 
 /** The statements of the records that hold some: short and long ones, older than the allergies beside them. */
@@ -224,14 +232,20 @@ function statements(ehrId: string | undefined): unknown[][] {
     if (ehrId !== STATED_EHR) return [];
     const unconscious =
         'The patient was brought in unconscious after an accident and no relative or general practitioner could be reached';
-    const absences = ['allergies', 'current medication', 'past procedures', 'immunisations', 'implants', 'pregnancy'].map(
-        (kind, index) =>
-            statement(
-                2 + index,
-                'absence.v2',
-                [null, `No information about ${kind}`, null, index === 0 ? unconscious : null],
-                index % 2 === 0 ? '2023-07-14T22:40:00+02:00' : null,
-            ),
+    const absences = [
+        'allergies',
+        'current medication',
+        'past procedures',
+        'immunisations',
+        'implants',
+        'pregnancy',
+    ].map((kind, index) =>
+        statement(
+            2 + index,
+            'absence.v2',
+            [null, `No information about ${kind}`, null, index === 0 ? unconscious : null],
+            index % 2 === 0 ? '2023-07-14T22:40:00+02:00' : null,
+        ),
     );
     return [exclusion, other, ...absences];
 }
