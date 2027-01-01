@@ -97,4 +97,4 @@ A query, the read of one document and the write of a document do not carry the n
 - **Some rules of a template are not checked:** an open slot that demands several fillers takes one (#8751), a name outside a closed list is taken (#8766), a container the template says nothing about is not counted (#8768), and in ADL 2 the zone and the numbers of a date pattern are not looked at (#8787).
 - AQL takes `P12M` for less than `P1Y` (#8784).
 - Under `stable`, archetypes and templates are still judged by RM 1.2 (#8655).
-- A policy you make stricter while an import runs, or while a CONTRIBUTION with more than compositions is checked, does not decide that one (#8602).
+- When you make a policy stricter while an import runs, or while a CONTRIBUTION is checked that holds anything besides compositions, that one is still judged by the earlier policy (#8602).
