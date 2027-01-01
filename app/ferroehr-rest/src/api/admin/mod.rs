@@ -15,6 +15,7 @@ mod body;
 pub mod ehr_access;
 pub mod existence;
 pub mod marks;
+mod moved_away;
 pub(crate) mod openapi_routes;
 pub(crate) mod operations;
 pub mod outbox;

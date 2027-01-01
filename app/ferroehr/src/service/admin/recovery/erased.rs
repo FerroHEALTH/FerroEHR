@@ -224,6 +224,7 @@ impl FerroEhrService {
         }
         // NOTE: GDPR Art. 18(1)(a), until the controller has verified whose data they are.
         self.restrict_processing(ehr, None, "gdpr-18-1-a", Some(HELD_NOTE))
-            .await
+            .await?;
+        Ok(())
     }
 }

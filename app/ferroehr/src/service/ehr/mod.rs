@@ -63,6 +63,7 @@ mod latest_heads;
 pub(in crate::service) mod meta;
 mod named_objects;
 pub mod object;
+mod opens;
 pub mod opt_out_override;
 pub mod read_ahead;
 pub mod rendered;

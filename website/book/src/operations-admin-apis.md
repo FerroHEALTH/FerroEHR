@@ -330,7 +330,7 @@ anything.
 
 | Route | Body or parameter | Success |
 |---|---|---|
-| `POST {ext}/admin/restriction` | `{"ehr_id": "…", "vo_id": "…"?, "ground": "…", "note": "…"?}` | **204**: the restriction is recorded and in force |
+| `POST {ext}/admin/restriction` | `{"ehr_id": "…", "vo_id": "…"?, "ground": "…", "note": "…"?}` | **204**: the restriction is recorded and in force. On a document that was moved to another record the header `ferroehr-notices` says [`document-moved`](installation/config-integrations.md#a-record-in-doubt): its copy there has none |
 | `GET {ext}/admin/restriction` | `?ehr_id=…` | **200**: the register, newest request first, lifts included |
 | `POST {ext}/admin/restriction/lift` | `{"ehr_id": "…", "vo_id": "…"?}` | **204**: every in-force restriction at that grain is lifted. **409**: a replay holds the EHR ([a record the replay holds](database-operations.md#a-record-the-replay-holds)) |
 | `POST {ext}/admin/research-objection` | `{"ehr_id": "…", "objected": true, "ground": "…"?}` | **204**: the objection, its override, or its withdrawal is recorded |
@@ -339,10 +339,10 @@ anything.
 | `GET {ext}/admin/retention/policy` | — | **200**: the whole retention register, each period with its `category` and `origin` (`null` for every object of the kind, or every origin) |
 | `PUT {ext}/admin/retention/anchor` | `{"ehr_id": "…", "jurisdiction": "…", "anchored_at": "…"?, "hold_at": "…"?, "hold_ground": "…"?}` | **204**: the EHR's anchor and any whole-record hold |
 | `GET {ext}/admin/retention/anchor` | `?ehr_id=…` | **200**: `{"anchor": {"jurisdiction": …, "anchored_at": …, "hold_at": …, "hold_ground": …}}`, or `{"anchor": null}` while none is recorded |
-| `POST {ext}/admin/retention/hold` | `{"vo_id": "…", "held": true}` | **204**: the per-object exemption is placed or released |
+| `POST {ext}/admin/retention/hold` | `{"vo_id": "…", "held": true}` | **204**: the per-object exemption is placed or released. `document-moved` as for a restriction |
 | `GET {ext}/admin/retention/hold` | `?ehr_id=…` | **200**: `{"holds": [{"vo_id": …, "held_at": …}]}`, the EHR's held objects, newest hold first |
 | `GET {ext}/admin/retention/due` | `?limit=100` | **200**: what has run out, oldest first, per period and category, with the due and held object counts |
-| `POST {ext}/admin/access-delay` | `{"ehr_id": "…", "vo_id": "…", "until": "…"?, "note": "…"}` | **204**: the composition is withheld from the person under EHDS Art. 3(3), for the reason `note` states, until `until` (an RFC 3339 instant) or for the access-delay register's `max_delay`, which counts from the first hold of its latest version; **400** without a reason, once that limit has passed, and while the [access-delay register](installation/config-auth.md#the-access-delay-register) is off |
+| `POST {ext}/admin/access-delay` | `{"ehr_id": "…", "vo_id": "…", "until": "…"?, "note": "…"}` | **204**: the composition is withheld from the person under EHDS Art. 3(3), for the reason `note` states, until `until` (an RFC 3339 instant) or for the access-delay register's `max_delay`, which counts from the first hold of its latest version; **400** without a reason, once that limit has passed, and while the [access-delay register](installation/config-auth.md#the-access-delay-register) is off. `document-moved` as for a restriction, and the copy is held until the same time |
 | `GET {ext}/admin/access-delay` | `?ehr_id=…` | **200**: the access-delay register, newest hold first, each with its `basis` (`category` or `professional`), its end and its release |
 | `POST {ext}/admin/access-delay/release` | `{"ehr_id": "…", "vo_id": "…"}` | **204**: every hold of the composition still in force is released, and the person reads it |
 | `POST {ext}/ehr/{ehr_id}/versioned_composition/{versioned_object_uid}/access-delay/release` | none | **204**: the treating professional's release from the clinical surface, with the checks of a write to that EHR; **403** to a request that may be the person's |
