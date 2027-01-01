@@ -32,6 +32,7 @@ use crate::party_binding::store::{
     self,
     held::{self, HeldSelector},
 };
+use crate::service::demographic::identity_feed::apply::APPLY_LOCK;
 use crate::storage::error::StorageError;
 
 /// The advisory lock key the fill and the refill take, so two replicas
@@ -86,6 +87,17 @@ pub enum FillError {
     Duplicate {
         /// Each value two or more parties carry.
         duplicates: Vec<Duplicate>,
+    },
+    /// A fill would turn on sign-ins that open records joined by merges nobody confirmed.
+    #[error(
+        "the party binding cannot be filled: a sign-in that is stored but not in use yet would \
+         open a record joined by a merge nobody confirmed, {}: look at each with `ferroehr pmir \
+         approve`, which confirms it, or have it undone at the Registry",
+        merges.iter().map(Uuid::to_string).collect::<Vec<_>>().join(" and ")
+    )]
+    Unconfirmed {
+        /// Each merge by its id.
+        merges: Vec<Uuid>,
     },
     /// The party store failed.
     #[error("the party binding side table could not be filled")]
@@ -178,6 +190,7 @@ impl Lease {
             Some(stored) if stored == running => false,
             Some(stored) => return Err(FillError::Digest { stored, running }),
             None => {
+                hold_merges(&mut tx).await?;
                 hold_commits(&mut tx).await?;
                 fill(&mut tx, mapping).await?;
                 store_digest(&mut tx, &running).await?;
@@ -231,8 +244,10 @@ impl Lease {
     ///
     /// # Errors
     /// [`FillError::Duplicate`] naming the parties when a fill finds a value
-    /// two parties carry under its issuer, which leaves that key space
-    /// `pending` and looks again after five minutes; [`FillError::Storage`]
+    /// two parties carry under its issuer, and [`FillError::Unconfirmed`] naming
+    /// the merges when it finds a key of a `PERSON` whose record nobody
+    /// confirmed: each leaves that key space `pending` and looks again after
+    /// five minutes; [`FillError::Storage`]
     /// when the party store fails.
     pub async fn tend(&self) -> Result<(), FillError> {
         self.renew().await?;
@@ -262,6 +277,12 @@ impl Lease {
             let mut conn = acquire(&self.pool).await?;
             let mut tx = conn.begin().await?;
             lock(&mut tx).await?;
+            hold_merges(&mut tx).await?;
+            let merges = store::kept_from(&mut tx, &self.mapping, Some(&issuer)).await?;
+            if !merges.is_empty() {
+                self.stall(&issuer);
+                return Err(FillError::Unconfirmed { merges });
+            }
             key_space::start_fill(&mut tx, &self.mapping, &issuer, LEASE_TTL).await?;
             // NOTE: our own design (#5762), the binding fill, which runs at boot and in the background.
             tx.commit().await?;
@@ -380,6 +401,7 @@ pub async fn refill(
     sqlx::query("DELETE FROM binding_lease")
         .execute(&mut *tx)
         .await?;
+    hold_merges(&mut tx).await?;
     hold_commits(&mut tx).await?;
     fill(&mut tx, mapping).await?;
     store_digest(&mut tx, &mapping.digest()).await?;
@@ -440,6 +462,17 @@ pub async fn digest(pool: &PgPool) -> Result<Option<String>, FillError> {
 async fn lock(tx: &mut PgConnection) -> Result<(), FillError> {
     sqlx::query("SELECT pg_advisory_xact_lock($1)")
         .bind(LOCK)
+        .execute(&mut *tx)
+        .await?;
+    Ok(())
+}
+
+/// Has every merge of the patient identity feed, and every confirmation of one, wait until
+/// the transaction `tx` ends. It comes before the other locks of a fill, as the applier
+/// takes it before it commits a party.
+async fn hold_merges(tx: &mut PgConnection) -> Result<(), FillError> {
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(APPLY_LOCK)
         .execute(&mut *tx)
         .await?;
     Ok(())
@@ -512,11 +545,16 @@ async fn store_digest(tx: &mut PgConnection, digest: &str) -> Result<(), FillErr
     Ok(())
 }
 
-/// Fills the table from the versions, refusing a value two parties carry.
+/// Fills the table from the versions, refusing a value two parties carry and a sign-in that
+/// was not in use on a `PERSON` whose record nobody confirmed.
 async fn fill(tx: &mut PgConnection, mapping: &BindingMapping) -> Result<(), FillError> {
     let duplicates = duplicates(held::held_selectors(tx, mapping).await?);
     if !duplicates.is_empty() {
         return Err(FillError::Duplicate { duplicates });
+    }
+    let merges = store::kept_from(tx, mapping, None).await?;
+    if !merges.is_empty() {
+        return Err(FillError::Unconfirmed { merges });
     }
     store::refill(tx, mapping).await?;
     Ok(())

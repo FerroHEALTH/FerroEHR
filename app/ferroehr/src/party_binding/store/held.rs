@@ -6,13 +6,13 @@
 //! A fill holds each value to one party by them, and the pre-flight reports
 //! them. No openEHR spec governs the side table: our own design.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
 use super::{DELETED, stored_heads};
-use crate::party_binding::BindingMapping;
+use crate::party_binding::{BindingMapping, joined};
 use crate::storage::error::StorageError;
 use crate::versioning::Kind;
 
@@ -98,6 +98,54 @@ pub async fn held_selectors(
     out.sort();
     out.dedup();
     Ok(out)
+}
+
+/// The merges nobody confirmed that keep a key from being written by a fill under `mapping`,
+/// of `issuer` alone when one is given: each by its id, where a `PERSON` that holds a record
+/// by it carries a key that is no live row yet.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(crate) async fn kept_from(
+    tx: &mut PgConnection,
+    mapping: &BindingMapping,
+    issuer: Option<&str>,
+) -> Result<Vec<Uuid>, StorageError> {
+    let holders = joined::everybody(tx).await?;
+    let mut persons: Vec<Uuid> = holders.iter().map(|(person, _)| *person).collect();
+    persons.dedup();
+    if persons.is_empty() {
+        return Ok(Vec::new());
+    }
+    let live: BTreeSet<(Uuid, String, String)> = sqlx::query_as(
+        "SELECT party_id, issuer, value FROM binding_identifier \
+         WHERE selector = 'key' AND retired_at IS NULL AND party_id = ANY ($1)",
+    )
+    .bind(&persons)
+    .fetch_all(&mut *tx)
+    .await?
+    .into_iter()
+    .collect();
+    let heads = stored_heads(tx, mapping, Kind::Person, Some(&persons), None).await?;
+    let anew: BTreeSet<Uuid> = heads
+        .iter()
+        .filter(|head| head.lifecycle_state != DELETED)
+        .filter(|head| {
+            head.facts.as_ref().is_some_and(|facts| {
+                joined::keys(mapping, facts)
+                    .into_iter()
+                    .filter(|(of, _)| issuer.is_none_or(|issuer| of == issuer))
+                    .any(|(of, value)| !live.contains(&(head.vo_id, of, value)))
+            })
+        })
+        .map(|head| head.vo_id)
+        .collect();
+    let merges: BTreeSet<Uuid> = holders
+        .into_iter()
+        .filter(|(person, _)| anew.contains(person))
+        .map(|(_, merge)| merge)
+        .collect();
+    Ok(merges.into_iter().collect())
 }
 
 /// The fold of each of `values`, as `party.binding_fold` compares a

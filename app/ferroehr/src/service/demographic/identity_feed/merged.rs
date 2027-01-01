@@ -18,6 +18,7 @@ use super::shown::Party;
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::ids::EhrId;
+use crate::party_binding::joined::joined_holds;
 use crate::service::FerroEhrService;
 use crate::storage::error::StorageError;
 use crate::system_log::event::EventActionCode;
@@ -26,15 +27,22 @@ use crate::system_log::event::EventActionCode;
 /// or a name.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Standing {
+    /// What `ferroehr pmir approve` names it by.
+    pub id: Uuid,
     /// The message that made it.
     pub message_id: String,
     /// When it was applied.
     pub applied_at: jiff::Timestamp,
-    /// Who approved it; absent when nobody was asked.
+    /// Who confirmed it; absent while nobody did, and no sign-in or representative is given on
+    /// the survivor's `PERSON` until then.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub approved_by: Option<String>,
-    /// The merged patient.
-    pub patient: Party,
+    /// When a sign-in or a representative was last refused for want of that.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refused_at: Option<jiff::Timestamp>,
+    /// The merged patient; absent when their `PERSON` was erased or is another patient's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub patient: Option<Party>,
     /// The patient whose `PERSON` holds the records by now.
     pub survivor: Party,
     /// The records it moved.
@@ -63,7 +71,7 @@ pub struct Several {
 }
 
 /// The object id prefix the reading of a merge is recorded under.
-const MERGE: &str = "pmir-merge";
+pub(super) const MERGE: &str = "pmir-merge";
 /// The operation of reading a merge.
 const READ_MERGE: &str = "admin_pmir_merge_read";
 /// The object id prefix the reading of a `PERSON` with several pseudonyms is recorded under.
@@ -74,11 +82,13 @@ const READ_SEVERAL: &str = "admin_pmir_pseudonyms_read";
 /// A merge that stands, with whose `PERSON` holds a record subject it moved.
 #[derive(sqlx::FromRow)]
 struct Row {
+    id: Uuid,
     message_id: String,
     applied_at: jiff_sqlx::Timestamp,
-    approved_by: Option<String>,
+    confirmed_by: Option<String>,
+    refused_at: Option<jiff_sqlx::Timestamp>,
     merged_pix: String,
-    merged_person: Uuid,
+    merged_person: Option<Uuid>,
     holder_pix: Option<String>,
     holder_id: Uuid,
     subjects: sqlx::types::Json<Vec<SubjectRef>>,
@@ -104,32 +114,34 @@ macro_rules! protected {
     };
 }
 
-/// The merges that stand where the merged `PERSON`, or the one that holds a record subject
-/// it moved, has a sign-in or a representation that is live or still to begin.
+/// The merges that stand, each with the `PERSON` that holds a record by it, where that one or
+/// the merged `PERSON` has a sign-in or a representation that is live or still to begin, or one
+/// was refused because nobody confirmed the merge: those first. Only the merge `$1`, whoever
+/// reaches it, when one is given.
 const STANDING: &str = concat!(
-    "WITH moved AS ( \
-       SELECT m.message_id, m.applied_at, m.merged_pix, m.merged_person, s.holder_id, \
-              jsonb_agg(jsonb_build_array(s.namespace, s.subject_id) \
-                        ORDER BY s.namespace, s.subject_id) AS subjects \
-         FROM pmir_merge m \
-         CROSS JOIN LATERAL jsonb_array_elements(m.subjects) AS e (subject) \
-         JOIN binding_record_subject s \
-           ON s.namespace = e.subject ->> 0 \
-          AND s.subject_id IN (e.subject ->> 1, lower(e.subject ->> 1), upper(e.subject ->> 1)) \
-        WHERE m.reverted_by IS NULL AND m.merged_person IS NOT NULL \
-          AND s.holder_id <> m.merged_person \
-        GROUP BY m.id, s.holder_id), \
-     protected AS (",
+    "WITH declared AS (SELECT holder_id, namespace, subject_id FROM binding_record_subject), ",
+    joined_holds!(),
+    ", protected AS (",
     protected!(),
-    ") SELECT d.message_id, d.applied_at, d.merged_pix, d.merged_person, d.holder_id, d.subjects, \
-            i.pix_id AS holder_pix, \
-            CASE WHEN g.approves IS NOT NULL THEN g.decided_by END AS approved_by \
-       FROM moved d \
-       JOIN pmir_message g ON g.message_id = d.message_id \
-       LEFT JOIN pmir_identity i ON i.person_id = d.holder_id AND i.merged_into IS NULL \
-      WHERE d.merged_person IN (SELECT party_id FROM protected) \
-         OR d.holder_id IN (SELECT party_id FROM protected) \
-      ORDER BY d.applied_at, d.merged_pix, d.holder_id"
+    ") SELECT m.id, m.message_id, m.applied_at, m.confirmed_by, m.merged_pix, m.merged_person, \
+            CASE WHEN m.confirmed_by IS NULL THEN m.refused_at END AS refused_at, \
+            h.holder_id, i.pix_id AS holder_pix, \
+            (SELECT COALESCE(jsonb_agg(jsonb_build_array(d.namespace, d.subject_id) \
+                                       ORDER BY d.namespace, d.subject_id), '[]') \
+               FROM declared d WHERE d.holder_id = h.holder_id \
+                AND (m.merged_person = m.survivor_person OR EXISTS ( \
+                     SELECT FROM jsonb_array_elements(m.subjects) AS e (subject) \
+                      WHERE d.namespace = e.subject ->> 0 \
+                        AND lower(d.subject_id) = lower(e.subject ->> 1)))) AS subjects \
+       FROM holds h \
+       JOIN pmir_merge m ON m.id = h.id \
+       LEFT JOIN pmir_identity i ON i.person_id = h.holder_id AND i.merged_into IS NULL \
+      WHERE CASE WHEN $1::uuid IS NOT NULL THEN m.id = $1 \
+                 ELSE (m.confirmed_by IS NULL AND m.refused_at IS NOT NULL) \
+                   OR m.merged_person IN (SELECT party_id FROM protected) \
+                   OR h.holder_id IN (SELECT party_id FROM protected) END \
+      ORDER BY (m.confirmed_by IS NULL AND m.refused_at IS NOT NULL) DESC, m.applied_at, \
+               m.merged_pix, h.holder_id"
 );
 
 /// The `PERSON`s with a sign-in or a representation that is live or still to begin and more
@@ -151,54 +163,101 @@ const SEVERAL_DECLARED: &str = concat!(
       ORDER BY d.holder_id"
 );
 
+/// What to do about a merge that is wrong.
+macro_rules! wrong {
+    () => {
+        "When it is wrong, have it undone at the Registry: each record goes back to its patient, \
+         and the merge leaves this list. When the Registry cannot undo it, because it deleted the \
+         survivor, take the merged patient's pseudonym off the survivor's PERSON over the \
+         Demographic API and write it on the merged patient's."
+    };
+}
+
+/// What to do about a merge somebody confirmed.
+const WRONG: &str = concat!(
+    "When the merge is right, nothing: it stays listed. ",
+    wrong!()
+);
+
+/// What to do about a merge nobody confirmed.
+const OPEN: &str = concat!(
+    "When the merge is right, approve it with `ferroehr pmir approve` and its id: until then the \
+     survivor's PERSON gets no new sign-in and no new representative. ",
+    wrong!()
+);
+
 impl FerroEhrService {
-    /// The merges that stand with a sign-in or a representation on a `PERSON` of theirs,
-    /// oldest first, each recorded as read by the request's operator.
+    /// The merges [`STANDING`] reads, or only that of `one`, each recorded as read by the
+    /// request's operator.
     ///
     /// # Errors
     /// [`ServiceError`] when a store does not answer or the audit trail refuses a record.
-    pub(super) async fn pmir_standing_merges(&self) -> Result<Vec<Standing>, ServiceError> {
+    pub(super) async fn pmir_standing_merges(
+        &self,
+        one: Option<Uuid>,
+    ) -> Result<Vec<Standing>, ServiceError> {
         let mut conn = acquire(&self.demographic_pool).await?;
         let rows: Vec<Row> = sqlx::query_as(STANDING)
+            .bind(one)
             .fetch_all(&mut *conn)
             .await
             .map_err(StorageError::from)?;
         let mut standing = Vec::with_capacity(rows.len());
         for row in rows {
-            let patient = self
-                .waiting_party(&mut conn, Some(&row.merged_pix), row.merged_person)
-                .await?;
+            let patient = match row.merged_person.filter(|person| *person != row.holder_id) {
+                Some(person) => Some(
+                    self.waiting_party(&mut conn, Some(&row.merged_pix), person)
+                        .await?,
+                ),
+                None => None,
+            };
             let survivor = self
                 .waiting_party(&mut conn, row.holder_pix.as_deref(), row.holder_id)
                 .await?;
             self.record_party_access(
                 EventActionCode::Read,
-                format!("{MERGE}:{}", row.message_id),
+                format!("{MERGE}:{}", row.id),
                 Some(READ_MERGE),
             )
             .await?;
             let reached = reaching(&survivor);
             let closed = patient
-                .readers(Some(&survivor))
-                .into_iter()
+                .iter()
+                .flat_map(|patient| patient.readers(Some(&survivor)))
                 .map(|reader| format!("{reader} does not reach the records in ehr_ids."));
             standing.push(Standing {
                 since_the_merge: reached.into_iter().chain(closed).collect(),
+                id: row.id,
                 message_id: row.message_id,
                 applied_at: row.applied_at.to_jiff(),
-                approved_by: row.approved_by,
+                what_to_do: match row.confirmed_by {
+                    Some(_) => WRONG,
+                    None => OPEN,
+                },
+                approved_by: row.confirmed_by,
+                refused_at: row.refused_at.map(jiff_sqlx::Timestamp::to_jiff),
                 patient,
                 survivor,
                 ehr_ids: self.ehrs_under(&row.subjects.0).await?,
-                what_to_do: "When the merge is right, nothing: it stays listed. When it is wrong, \
-                             have it undone at the Registry: each record goes back to its patient, \
-                             and the merge leaves this list. When the Registry cannot undo it, \
-                             because it deleted the survivor, take the merged patient's pseudonym \
-                             off the survivor's PERSON over the Demographic API and write it on \
-                             the merged patient's.",
             });
         }
         Ok(standing)
+    }
+
+    /// How many merges stand that nobody confirmed.
+    ///
+    /// # Errors
+    /// [`ServiceError`] when the store does not answer.
+    pub(super) async fn pmir_unconfirmed_count(&self) -> Result<u64, ServiceError> {
+        let mut conn = acquire(&self.demographic_pool).await?;
+        let count: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM pmir_merge WHERE reverted_by IS NULL AND confirmed_by IS NULL",
+        )
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(StorageError::from)?;
+        u64::try_from(count)
+            .map_err(|error| ServiceError::internal("counting the merges to confirm", error))
     }
 
     /// The `PERSON`s with a sign-in or a representation that declare more than one pseudonym of

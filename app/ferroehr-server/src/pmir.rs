@@ -21,9 +21,11 @@ use std::time::Duration;
 
 use anyhow::Context as _;
 use clap::Subcommand;
+use ferroehr::error::ServiceError;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::identity_feed::approval::Decided;
 use ferroehr::service::demographic::identity_feed::config::FEED_PATH;
+use ferroehr::service::demographic::identity_feed::confirmed::{Outcome, Which};
 use ferroehr::service::demographic::identity_feed::health::{FeedHealth, RefusedMessagesHealth};
 use ferroehr::service::demographic::identity_feed::operator::Decision;
 use ferroehr::service::demographic::identity_feed::read_back::ReadBack;
@@ -84,15 +86,29 @@ pub enum FeedCmd {
         operator: String,
     },
     /// Approve a merge or a pseudonym that waits because a `PERSON` of it has a sign-in
-    /// or a representation. Without `--yes` it prints both `PERSON`s, the records
+    /// or a representation, or confirm merges that stand although nobody was asked. Without `--yes` it prints both `PERSON`s, the records
     /// concerned, whom the approval opens them for and closes them to, what holds until
     /// then and a `digest` of it all, and approves nothing. With `--yes` and that digest a
     /// running replica asks the Registry once more and works it in. When a record, a number
     /// or somebody who reaches the records came or went since, nothing is approved and the
     /// new state is printed.
+    ///
+    /// A merge that stands moves nothing when it is confirmed: its `PERSON` can be given a
+    /// sign-in or a representative again. `--applied-until` confirms every one applied until
+    /// then, for a hospital that checked its merges in its own index; it prints how many.
     Approve {
-        /// The `id` under `waiting` in `list`.
-        id: uuid::Uuid,
+        /// The `id` under `waiting` or `standing_merges` in `list`.
+        #[arg(
+            required_unless_present = "applied_until",
+            conflicts_with = "applied_until"
+        )]
+        id: Option<uuid::Uuid>,
+        /// Confirm every merge nobody confirmed that was applied until this moment (RFC 3339).
+        #[arg(long, value_name = "TIMESTAMP")]
+        applied_until: Option<jiff::Timestamp>,
+        /// Why a merge that stands is right, 1 to 1000 characters naming no identifier.
+        #[arg(long, value_name = "TEXT")]
+        reason: Option<String>,
         /// Approve what was printed with this `digest`.
         #[arg(long, value_name = "DIGEST")]
         yes: Option<String>,
@@ -289,26 +305,21 @@ async fn act(
                     let retried = service.pmir_retry(message_id).await.context("retrying")?;
                     Ok(serde_json::to_string_pretty(&retried)?)
                 }
-                FeedCmd::Approve { id, yes: None, .. } => {
-                    let waiting = service.pmir_waiting_one(*id).await.context("reading")?;
-                    Ok(serde_json::to_string_pretty(&waiting)?)
-                }
                 FeedCmd::Approve {
                     id,
-                    yes: Some(digest),
+                    applied_until,
+                    reason,
+                    yes,
                     ..
-                } => match service
-                    .pmir_approve(*id, digest)
+                } => {
+                    approve(
+                        service,
+                        (*id, *applied_until),
+                        yes.as_deref(),
+                        reason.as_deref(),
+                    )
                     .await
-                    .context("approving")?
-                {
-                    Decided::Approved(approved) => Ok(serde_json::to_string_pretty(&approved)?),
-                    Decided::Changed(waiting) => anyhow::bail!(
-                        "nothing is approved: {id} is not what was printed with that digest. It \
-                         stands so by now:\n{}",
-                        serde_json::to_string_pretty(&waiting)?
-                    ),
-                },
+                }
                 FeedCmd::ReadBack { .. } => {
                     let standing = service.pmir_read_back().await.context("reading back")?;
                     Ok(serde_json::to_string_pretty(&standing)?)
@@ -339,6 +350,68 @@ async fn act(
         },
     )
     .await
+}
+
+/// Prints what waits as the id, or the merges that stand, or approves them as they were printed
+/// with the digest `yes`; the JSON answer.
+async fn approve(
+    service: &FerroEhrService,
+    (id, until): (Option<uuid::Uuid>, Option<jiff::Timestamp>),
+    yes: Option<&str>,
+    reason: Option<&str>,
+) -> anyhow::Result<String> {
+    let which = match (id, until) {
+        (Some(id), _) => match service.pmir_waiting_one(id).await {
+            Ok(waiting) => {
+                anyhow::ensure!(reason.is_none(), "--reason is for a merge that stands");
+                return match yes {
+                    Some(digest) => approve_waiting(service, id, digest).await,
+                    None => Ok(serde_json::to_string_pretty(&waiting)?),
+                };
+            }
+            Err(ServiceError::NotFound(_)) => Which::One(id),
+            Err(error) => return Err(error).context("reading"),
+        },
+        (None, Some(until)) => Which::Until(until),
+        (None, None) => anyhow::bail!("name an id or --applied-until"),
+    };
+    let Some(digest) = yes else {
+        let merges = service.pmir_to_confirm(which).await.context("reading")?;
+        return Ok(serde_json::to_string_pretty(&merges)?);
+    };
+    let reason = reason.context("--reason says why the merge is right")?;
+    match service
+        .pmir_confirm(which, digest, reason)
+        .await
+        .context("confirming")?
+    {
+        Outcome::Confirmed(confirmed) => Ok(serde_json::to_string_pretty(&confirmed)?),
+        Outcome::Changed(merges) => anyhow::bail!(
+            "nothing is confirmed: this is not what was printed with that digest. It stands so by \
+             now:\n{}",
+            serde_json::to_string_pretty(&merges)?
+        ),
+    }
+}
+
+/// Approves what waits as `id`, as it was printed with `digest`; the JSON answer.
+async fn approve_waiting(
+    service: &FerroEhrService,
+    id: uuid::Uuid,
+    digest: &str,
+) -> anyhow::Result<String> {
+    match service
+        .pmir_approve(id, digest)
+        .await
+        .context("approving")?
+    {
+        Decided::Approved(approved) => Ok(serde_json::to_string_pretty(&approved)?),
+        Decided::Changed(waiting) => anyhow::bail!(
+            "nothing is approved: {id} is not what was printed with that digest. It stands so by \
+             now:\n{}",
+            serde_json::to_string_pretty(&waiting)?
+        ),
+    }
 }
 
 /// Checks the subscription now and every [`CHECK_EVERY`], every [`RETRY`]

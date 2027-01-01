@@ -155,6 +155,8 @@ pub enum Clash {
     DuplicateEhrId,
     /// An EHR for this subject exists.
     EhrForSubject,
+    /// A merge of the patient identity feed nobody confirmed joined the record (#8869).
+    Unconfirmed,
     /// Any other state conflict, the storage-classified one included.
     State,
 }
