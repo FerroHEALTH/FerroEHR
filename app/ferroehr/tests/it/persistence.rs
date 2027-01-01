@@ -201,6 +201,7 @@ async fn migrations_apply_cleanly_and_idempotently() {
             "pmir_closed_number",
             "pmir_feed",
             "pmir_identity",
+            "pmir_left_out_number",
             "pmir_merge",
             "pmir_message",
             "pmir_number_claim",

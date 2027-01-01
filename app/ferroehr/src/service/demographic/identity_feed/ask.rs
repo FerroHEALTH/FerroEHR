@@ -19,6 +19,7 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::apply::{APPLY_LOCK, IDLE};
+use super::holders::Holding;
 use super::number::{self, Claim};
 use super::plan;
 use super::read_back::ReadBackError;
@@ -260,7 +261,8 @@ impl FerroEhrService {
     ) -> Result<Whose, ReadBackError> {
         let mut claims = BTreeSet::new();
         for row in rows {
-            let Some(mut patients) = self.patients_with(registry, row).await? else {
+            let Some(Holding { mut patients, .. }) = self.patients_with(registry, row).await?
+            else {
                 return Ok(Whose::Unreadable);
             };
             if !patients.remove(pix) {
@@ -276,17 +278,24 @@ impl FerroEhrService {
         Ok(Whose::Answered(claims))
     }
 
-    /// Counts the patients still to ask about, and for how long the first one waits.
+    /// Counts the patients still to ask about, one with a left out number (#8878) among them,
+    /// and for how long the first one waits.
     ///
     /// # Errors
     /// [`ServiceError`] when the store does not answer.
     pub async fn pmir_to_ask_count(&self) -> Result<(), ServiceError> {
         let mut conn = acquire(&self.demographic_pool).await?;
         let (waiting, seconds): (i64, i64) = sqlx::query_as(
-            "SELECT count(*), COALESCE(EXTRACT(EPOCH FROM now() - min(numbers_to_ask_since)), 0) \
-                    ::bigint \
-               FROM pmir_identity WHERE numbers_to_ask_since IS NOT NULL \
-                AND person_id IS NOT NULL AND merged_into IS NULL",
+            "SELECT count(DISTINCT person_id), \
+                    COALESCE(EXTRACT(EPOCH FROM now() - min(since)), 0)::bigint \
+               FROM (SELECT person_id, numbers_to_ask_since AS since FROM pmir_identity \
+                      WHERE numbers_to_ask_since IS NOT NULL \
+                        AND person_id IS NOT NULL AND merged_into IS NULL \
+                     UNION ALL SELECT w.person_id, n.since FROM pmir_left_out_number n \
+                       JOIN pmir_waiting w ON w.id = n.waiting_id \
+                       JOIN binding_patient_identifier b ON b.holder_id = w.person_id \
+                        AND b.issuer = n.issuer AND b.value = n.value \
+                        AND b.sign_in IS NOT TRUE) still",
         )
         .fetch_one(&mut *conn)
         .await

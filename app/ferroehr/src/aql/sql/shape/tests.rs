@@ -4,6 +4,8 @@
 //! A statement bound from a shape is the statement the request's own build
 //! renders, byte for byte and value for value.
 
+mod stated;
+
 use std::sync::Arc;
 
 use openehr_rm::draft::access_control::terminology::Refusal;
@@ -536,7 +538,7 @@ fn a_demographic_statement_carries_no_per_ehr_gate() {
         clinical.sql
     );
     assert!(
-        format!("{:?}", clinical.values.0.0).contains("EHR_ACCESS"),
+        clinical.sql.contains("'EHR_ACCESS'"),
         "a clinical statement gates the EHR_ACCESS objects"
     );
     assert!(
@@ -551,7 +553,8 @@ fn a_demographic_statement_carries_no_per_ehr_gate() {
         demographic.sql
     );
     assert!(
-        !format!("{:?}", demographic.values.0.0).contains("EHR_ACCESS"),
+        !demographic.sql.contains("EHR_ACCESS")
+            && !format!("{:?}", demographic.values.0.0).contains("EHR_ACCESS"),
         "a demographic statement gates no EHR_ACCESS object"
     );
     assert!(

@@ -1,0 +1,12 @@
+{
+  "issue": 8870,
+  "date": "2027-01-01",
+  "host": "a GitHub-hosted ubuntu-latest runner, PostgreSQL 18.7, run 53124688265",
+  "method": "the sum of pg_backend_memory_contexts on one connection after eight runs of the search by template, a page of 100 whole compositions, for each of n templates; the change of #8870 against main 74e014cc9c on the same store",
+  "kept_texts": 16,
+  "clinical_pool": 11,
+  "connection_mib": {
+    "main": { "1": 2.67, "16": 2.67, "32": 2.67, "64": 2.67 },
+    "stated": { "1": 2.68, "8": 5.01, "16": 7.62, "32": 12.89, "64": 23.48 }
+  }
+}

@@ -298,14 +298,18 @@ pub async fn templates(
         .collect()
 }
 
-/// Every stored `(hrid, parent_hrid)` specialisation edge.
+/// Every stored `(hrid, parent_hrid)` specialisation edge, and every provisioned
+/// template id as it is stored, with no parent.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
-pub async fn parent_edges(pool: &PgPool) -> Result<Vec<(String, String)>, StorageError> {
-    Ok(
-        sqlx::query_as("SELECT hrid, parent_hrid FROM adl2_artefact WHERE parent_hrid IS NOT NULL")
-            .fetch_all(&mut *acquire(pool).await?)
-            .await?,
+pub async fn edges_and_templates(
+    pool: &PgPool,
+) -> Result<Vec<(String, Option<String>)>, StorageError> {
+    Ok(sqlx::query_as(
+        "SELECT hrid, parent_hrid FROM adl2_artefact WHERE parent_hrid IS NOT NULL \
+         UNION ALL SELECT template_id, NULL FROM template_ref WHERE provisioned",
     )
+    .fetch_all(&mut *acquire(pool).await?)
+    .await?)
 }
