@@ -153,7 +153,7 @@ impl Work<'_> {
     /// off it and that `event`, which states that merge, states for them (#8878).
     ///
     /// # Errors
-    /// What [`Self::gain`] returns.
+    /// What `gain` returns.
     pub(super) async fn come_back(
         &mut self,
         tx: &mut PgConnection,

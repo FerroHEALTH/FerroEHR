@@ -466,7 +466,7 @@ async fn a_left_out_number_goes_with_an_undone_merge_and_is_asked_about_anew() {
     let rendered = telemetry.render_prometheus().expect("the metrics render");
     assert_eq!(sample(&rendered, PMIR_NUMBERS_TO_ASK), 0);
 
-    worked_in(&held.svc, "merged again", &held.ben_has_his(&["NAT-EVA"])).await;
+    worked_in(&held.svc, "merged-again", &held.ben_has_his(&["NAT-EVA"])).await;
     assert_eq!(held.finds("NAT-BEN").await, None, "until the answer");
     assert_eq!(held.asks().await, 1);
     held.pair.assert_apart(&held.db, &held.svc).await;
