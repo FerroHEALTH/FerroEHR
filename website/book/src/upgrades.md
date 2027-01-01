@@ -193,6 +193,75 @@ How to move a running deployment to a new release, and how long a release is sup
      them through SCIM or the Demographic API. A `PERSON` registered so binds as before.
   3. Check that the group, the role or the identity provider of every `create_at_login` grant
      is one that professionals alone have. FerroEHR takes each login that has it for one.
+- **Patients not found by their number, up to v6.0.0-rc22.** `ferroehr party-binding refill`
+  emptied the table in which a contact point's patient and the patient index's feed are looked
+  up by number. So did a first start of v6.0.0-rc4 or later on a store that v6.0.0-rc1, rc2 or
+  rc3 wrote, a first start after an archive load into a new store, and the first start after you
+  added the first person or group template to a mapping that named only the patient. The `PERSON`s kept their
+  numbers, and a lookup by EHR id went on.
+
+  **If your store lost them, run the refill once under this release.** The start says so in the
+  log, and the health page reads `DEGRADED` under `patient_numbers`. Until the refill a look-up
+  by number is refused with an error, and no message of a patient index is applied. Stop every
+  replica, run `ferroehr party-binding refill`, and start them again. The refill writes the
+  numbers from the stored `PERSON`s. Until you upgrade, do not run it.
+
+  Where the feed of a patient index has sent messages, the restored numbers stay closed until
+  the index has said whose they are, because one it took away meanwhile still stands in the
+  `PERSON`. See [numbers closed after a refill](installation/config-integrations.md#numbers-closed-after-a-refill).
+
+  **Plan the time.** The refill of 300,000 patients took 2 minutes and 42 seconds on a CI runner,
+  and a commit of a `PERSON` waits until it ends. Then the running server asks the index about
+  eight patients at the same time. 4,000 patients with one number each took 13 seconds against an
+  index that answers in 20 milliseconds. At that pace 300,000 take about 17 minutes. More numbers
+  or a slower index take longer. A patient the index took a number away from opens after they were
+  read back. That goes one patient after the other with a pause of 50 milliseconds, so more than
+  four hours for 300,000. Until a patient opens, their EHR id, their pseudonym and a care
+  relationship find the record. A contact point that asks by the number gets a `503`, and who has
+  the number alone, in an emergency too, finds no record. Nothing is to be done but for those who
+  stay closed.
+
+  Do not change `[authz.party_binding.patient]` before this release has started once on your
+  store, under the mapping it has now. From that start on the store knows which numbers it had,
+  so a refill after a change of the mapping closes nobody. Before it, a changed mapping cannot be
+  told from a loss.
+
+  **If every patient's `PERSON` was committed again since the loss**, the store has all its
+  rows. Neither the start nor the refill sees that it ever lost them, and no number is closed. A
+  number the index took away meanwhile then still opens the old patient's record. So if you ever
+  ran that refill, or had such a first start, with the feed on:
+
+  1. Run `ferroehr pmir read-back --operator <name>`. It reads every patient the feed ties to a
+     `PERSON` back from the index, and takes out each number that is no longer theirs. It does
+     not read a `PERSON` the feed ties to nobody.
+  2. Run this statement. It lists the `PERSON`s that carry one number together, which a number
+     moved to another patient leaves behind. Compare each with the index, and take the number
+     out of the `PERSON` it does not belong to:
+
+     <!-- a-number-of-two-persons -->
+     ```sql
+     SELECT issuer, array_agg(DISTINCT holder_id ORDER BY holder_id) AS persons
+       FROM party.binding_patient_identifier
+      WHERE sign_in IS NOT TRUE AND lifecycle_state IN ('532', '553')
+      GROUP BY issuer, value
+     HAVING count(DISTINCT holder_id) > 1;
+     ```
+
+  This statement counts the live patients and those with a row, for the default patient
+  template. A patient whose `PERSON` carries no number has no row either:
+
+  <!-- patients-with-a-number -->
+  ```sql
+  SELECT count(*) AS patients, count(b.holder_id) AS with_number
+    FROM party.vo_head h
+    JOIN party.version v ON v.vo_id = h.vo_id AND v.sys_version = h.trunk_head_sys_version
+    LEFT JOIN (SELECT DISTINCT holder_id FROM party.binding_patient_identifier) b
+           ON b.holder_id = h.vo_id
+   WHERE h.kind = 'PERSON' AND h.lifecycle_state IN ('532', '553')
+     AND lower(v.body::jsonb #>> '{archetype_details,template_id,value}')
+         = lower('openEHR-DEMOGRAPHIC-PERSON.patient.v3.0.0');
+  ```
+
 - **Before you upgrade to v6.0.0-rc21, save your ADL 1.4 sources.** From that release on
   no address answers the source of a stored ADL 1.4 archetype. While the old release still
   runs, `GET {extensions}/definition/archetype/adl1.4` lists them and `GET

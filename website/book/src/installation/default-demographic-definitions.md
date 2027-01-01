@@ -157,7 +157,7 @@ config:
 ```
 
 Set the mapping before the first start. The binding side table is filled
-under the mapping's digest at the first start, and a server whose mapping
-differs from it refuses to start until
+under the mapping's digest at the first start, and a server whose
+templates, selectors, role, group or membership differ refuses to start until
 [`ferroehr party-binding refill`](config-cli.md#ferroehr-party-binding-refill)
 has run with every replica stopped.
