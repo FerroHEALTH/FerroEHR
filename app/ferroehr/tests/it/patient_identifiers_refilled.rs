@@ -116,8 +116,16 @@ impl Store {
     /// patient A is found by their number.
     async fn keeps_the_numbers(&self) {
         let now = side_rows(&self.db.pool()).await;
-        assert_eq!(numbers(&now), numbers(&self.written));
-        assert_eq!(self.found().await, [self.ehr]);
+        assert_eq!(
+            numbers(&now),
+            numbers(&self.written),
+            "the rows the commits wrote"
+        );
+        assert_eq!(
+            self.found().await,
+            [self.ehr],
+            "the number finds the record"
+        );
     }
 
     /// Empties the table as a refill by an earlier release candidate does, and runs the
