@@ -994,8 +994,8 @@ kept of an erased patient. Have the erased patient's number taken away at the Re
 A release up to v6.0.0-rc22 could lose the table in which patients are looked up by number
 ([Upgrades](../upgrades.md)). What the Registry took away from a patient meanwhile was not taken
 out of their `PERSON`. So [`ferroehr party-binding refill`](config-cli.md#ferroehr-party-binding-refill)
-closes the numbers of each `PERSON` whose numbers it writes back in a store the feed has written
-to. A refill of a store that had them all closes none.
+closes the numbers of every `PERSON` when it writes back one that was missing, in a store the feed
+has written to. A refill of a store that had them all closes none.
 
 - A look-up by a closed number is refused with an error, never with "no such patient". An EHR
   id, a pseudonym and a care relationship open the record as before.

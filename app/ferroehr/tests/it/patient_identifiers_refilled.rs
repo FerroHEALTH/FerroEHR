@@ -59,6 +59,11 @@ impl Store {
     async fn new() -> Self {
         let db = testkit::db().await.expect("testkit database");
         let svc = replica(&db, EhrIndexProvider::Local).await;
+        Self::filled(db, svc).await
+    }
+
+    /// The store its patients are committed to over `svc`.
+    async fn filled(db: testkit::TestDb, svc: FerroEhrService) -> Self {
         let pseudonym = Uuid::now_v7().to_string();
         create(
             &svc,
@@ -181,11 +186,14 @@ async fn the_refill_of_the_table_alone_keeps_the_numbers() {
 
 #[tokio::test]
 async fn a_refill_under_a_mapping_of_the_patient_alone_keeps_the_numbers() {
-    let mut store = Box::pin(Store::new()).await;
+    let db = testkit::db().await.expect("testkit database");
     let alone = BindingMapping::default()
         .with_patient(PATIENT, "/details[id2]/items[id3]")
         .expect("the path compiles");
-    store.svc = store.svc.with_binding_mapping(alone);
+    let svc = replica(&db, EhrIndexProvider::Local)
+        .await
+        .with_binding_mapping(alone);
+    let store = Box::pin(Store::filled(db, svc)).await;
     store
         .svc
         .refill_binding(Duration::ZERO)
@@ -267,7 +275,11 @@ async fn a_loss_is_seen_beside_the_rows_of_a_later_commit() {
 #[tokio::test]
 async fn a_store_that_holds_every_number_lost_none() {
     let store = Box::pin(Store::new()).await;
-    let without = patient("C", &[], &[identifier(CLINICAL, "no-number", "PI")]);
+    let without = patient(
+        "C",
+        &[],
+        &[identifier(CLINICAL, &Uuid::now_v7().to_string(), "PI")],
+    );
     create(&store.svc, PartyKind::Person, &without)
         .await
         .expect("a patient without a number commits");
@@ -358,7 +370,12 @@ async fn a_refill_writes_for_every_state_what_its_commit_wrote() {
 async fn a_refill_waits_for_a_commit_under_way() {
     let store = Box::pin(Store::new()).await;
     let pool = store.db.pool();
-    let mut commit = pool.begin().await.expect("a transaction");
+    let mut conn = ferroehr::db::acquire::acquire(&pool)
+        .await
+        .expect("a connection");
+    let mut commit = sqlx::Connection::begin(&mut *conn)
+        .await
+        .expect("a transaction");
     sqlx::query("LOCK TABLE party.vo_head IN ROW EXCLUSIVE MODE")
         .execute(&mut *commit)
         .await

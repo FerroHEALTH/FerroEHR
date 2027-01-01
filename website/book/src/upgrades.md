@@ -209,6 +209,8 @@ How to move a running deployment to a new release, and how long a release is sup
   Where the feed of a patient index has sent messages, the restored numbers stay closed until
   the index has said whose they are, because one it took away meanwhile still stands in the
   `PERSON`. See [numbers closed after a refill](installation/config-integrations.md#numbers-closed-after-a-refill).
+  A store in which every patient's `PERSON` was committed again since has all its rows, so neither
+  the start nor the refill sees that it ever lost them, and closes none.
 
   This statement counts the live patients and those with a row, for the default patient
   template. A patient whose `PERSON` carries no number has no row either:
@@ -217,10 +219,12 @@ How to move a running deployment to a new release, and how long a release is sup
   ```sql
   SELECT count(*) AS patients, count(b.holder_id) AS with_number
     FROM party.vo_head h
+    JOIN party.version v ON v.vo_id = h.vo_id AND v.sys_version = h.trunk_head_sys_version
     LEFT JOIN (SELECT DISTINCT holder_id FROM party.binding_patient_identifier) b
            ON b.holder_id = h.vo_id
    WHERE h.kind = 'PERSON' AND h.lifecycle_state IN ('532', '553')
-     AND lower(h.template_id) = lower('openEHR-DEMOGRAPHIC-PERSON.patient.v3.0.0');
+     AND lower(v.body::jsonb #>> '{archetype_details,template_id,value}')
+         = lower('openEHR-DEMOGRAPHIC-PERSON.patient.v3.0.0');
   ```
 
 - **Before you upgrade to v6.0.0-rc21, save your ADL 1.4 sources.** From that release on

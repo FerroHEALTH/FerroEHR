@@ -163,8 +163,8 @@ async fn a_patient_is_found_again_once_the_registry_gives_them_their_numbers() {
     let fed = Fed::new().await;
     fed.loses_the_numbers().await;
     fed.refills().await;
-    assert_eq!(fed.finds("NAT-A").await, None);
-    assert_eq!(fed.finds("NAT-B").await, None);
+    assert_eq!(fed.finds("NAT-A").await, None, "the first is closed");
+    assert_eq!(fed.finds("NAT-B").await, None, "the second is closed");
     assert_eq!(fed.finds("NAT-X").await, Some(Vec::new()), "nobody's");
     assert_eq!(fed.listed().await.to_ask, 2);
     fed.is_reached_without_a_number().await;
@@ -188,13 +188,14 @@ async fn moved_meanwhile(apply: bool) {
         applied(&fed.svc).await;
     }
     fed.refills().await;
-    assert_eq!(fed.finds("NAT-N").await, None);
+    assert_eq!(fed.finds("NAT-N").await, None, "closed by the refill");
     assert_eq!(
         fed.asks().await,
         [
             ClosedStep::Opened,
             ClosedStep::Stays(StaysClosed::AnotherPatient)
-        ]
+        ],
+        "the second patient alone is opened"
     );
     assert_ne!(
         fed.finds("NAT-N").await,
@@ -227,13 +228,32 @@ async fn moved_meanwhile(apply: bool) {
         [ClosedStep::Opened],
         "the reading back took the number out of the PERSON"
     );
-    assert_eq!(fed.finds("NAT-A").await, Some(vec![fed.two.first.2]));
-    assert_eq!(fed.finds("NAT-N").await, Some(Vec::new()));
+    let own = fed.finds("NAT-A").await;
+    assert_eq!(own, Some(vec![fed.two.first.2]), "their own number");
+    let moved = fed.finds("NAT-N").await;
+    assert_eq!(moved, Some(Vec::new()), "the other one has no record");
 }
 
 #[tokio::test]
 async fn a_number_moved_by_an_applied_message_does_not_come_back() {
     Box::pin(moved_meanwhile(true)).await;
+}
+
+/// A commit during the loss writes back the rows of its own `PERSON`, the number taken away
+/// among them, so a row that is there proves nothing while another one is missing.
+#[tokio::test]
+async fn a_patient_committed_meanwhile_is_closed_with_the_others() {
+    let fed = Fed::new().await;
+    fed.run(
+        "DELETE FROM party.binding_patient_identifier b \
+          USING party.binding_patient_identifier n \
+          WHERE n.holder_id = b.holder_id AND n.value = 'NAT-B'",
+    )
+    .await;
+    fed.refills().await;
+    assert_eq!(fed.finds("NAT-A").await, None, "its rows were there");
+    assert_eq!(fed.finds("NAT-B").await, None, "its rows were missing");
+    assert_eq!(fed.listed().await.to_ask, 2);
 }
 
 #[tokio::test]
@@ -300,8 +320,8 @@ async fn an_operator_opens_what_the_registry_leaves_closed() {
         .find(|closed| closed.person == person)
         .expect("the first patient is listed");
     assert_eq!(first.answer, StaysClosed::NoAnswer);
-    assert_eq!(first.patients, [fed.two.first.0.clone()]);
-    assert!(!first.to_check.is_empty());
+    assert_eq!(first.patients, std::slice::from_ref(&fed.two.first.0));
+    assert!(first.to_check.contains("nobody else"), "{first:?}");
 
     let unsaid = fed.opens(person, " ").await;
     assert!(

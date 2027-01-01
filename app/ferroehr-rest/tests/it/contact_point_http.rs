@@ -691,15 +691,21 @@ async fn a_contact_point_opens_no_record_by_a_number_of_two_patients() {
     assert_eq!(status, StatusCode::OK, "{body}");
 }
 
-/// Closes the numbers of every `PERSON`, as a refill does for a store that had lost them.
-pub(crate) async fn close_numbers(pool: &sqlx::PgPool) {
+/// A `PERSON` that carries the number `id` of the domain `issuer` and is closed, as a refill
+/// leaves one the store had lost the number of.
+pub(crate) async fn close_number(pool: &sqlx::PgPool, (issuer, id): (&str, &str)) {
     sqlx::query(
-        "INSERT INTO party.pmir_closed_number (person_id) \
-         SELECT DISTINCT holder_id FROM party.binding_patient_identifier",
+        "WITH p AS (INSERT INTO party.binding_patient_identifier \
+             (holder_id, ordinal, issuer, identifier_type, value, lifecycle_state, sign_in) \
+             VALUES ($1, 0, $2, 'NI', $3, '532', false) RETURNING holder_id) \
+         INSERT INTO party.pmir_closed_number (person_id) SELECT holder_id FROM p",
     )
+    .bind(uuid::Uuid::now_v7())
+    .bind(issuer)
+    .bind(id)
     .execute(pool)
     .await
-    .expect("the numbers close");
+    .expect("the number is closed");
 }
 
 /// While the store cannot say whose the number is, a contact point is told that it cannot
@@ -709,7 +715,7 @@ async fn a_contact_point_is_not_told_nobody_while_the_number_is_closed() {
     let (db, svc, app) = serve(eprescription(24)).await;
     let mine = patient_ehr(&svc, "SYNTHETIC-1").await;
     let pool = db.pool();
-    close_numbers(&pool).await;
+    close_number(&pool, (NAMESPACE, "SYNTHETIC-1")).await;
     let credential = token(Some("SYNTHETIC-1"), PROVIDER, &json!({}));
     let (status, body) = send(&app, "GET", &format!("/ehr/{mine}"), &credential, None).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");

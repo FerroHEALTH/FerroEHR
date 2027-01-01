@@ -457,7 +457,7 @@ async fn an_attestation_by_a_closed_number_admits_nothing_and_says_so() {
     let target = patient_ehr(&svc, PATIENT).await;
     let role = agreement_role(&pool).await;
     commit(&svc, &policy(Some(naming(&role, Some(FEDERATION))))).await;
-    crate::contact_point_http::close_numbers(&pool).await;
+    crate::contact_point_http::close_number(&pool, (PATIENTS, PATIENT)).await;
     let request = common::req("GET", format!("{BASE}/ehr/{target}"))
         .auth(&token(&target, Some(PATIENT), 600))
         .accept("application/json");

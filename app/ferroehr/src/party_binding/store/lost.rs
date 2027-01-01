@@ -21,22 +21,20 @@ pub(crate) async fn any(
     conn: &mut PgConnection,
     mapping: &BindingMapping,
 ) -> Result<bool, StorageError> {
-    let Some((template, _)) = mapping.patient_identifier_path() else {
+    if mapping.patient_identifier_path().is_none() {
         return Ok(false);
-    };
+    }
     let mut after = Uuid::nil();
     loop {
         let ids: Vec<Uuid> = sqlx::query_scalar(
             "SELECT h.vo_id FROM vo_head h \
              WHERE h.kind = 'PERSON' AND h.lifecycle_state <> $1 AND h.vo_id > $2 \
-               AND (h.template_id IS NULL OR lower(btrim(h.template_id)) = $3) \
                AND NOT EXISTS (SELECT 1 FROM binding_patient_identifier b \
                                 WHERE b.holder_id = h.vo_id) \
-             ORDER BY h.vo_id LIMIT $4",
+             ORDER BY h.vo_id LIMIT $3",
         )
         .bind(DELETED)
         .bind(after)
-        .bind(template)
         .bind(PAGE)
         .fetch_all(&mut *conn)
         .await?;

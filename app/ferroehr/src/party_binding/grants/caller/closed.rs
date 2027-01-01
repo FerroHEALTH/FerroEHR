@@ -5,8 +5,10 @@
 //! asked (#8881).
 //!
 //! While a store holds no patient identifier row of a `PERSON`, the identity feed
-//! takes no number out of the body. The refill that writes the rows again closes them,
-//! in its own transaction. No openEHR spec governs it: our own design.
+//! takes no number out of the body. A commit of the `PERSON` meanwhile writes the rows
+//! of every number in the body, the one that was taken away too, so a row that is there
+//! proves nothing. The refill of a store that missed rows therefore closes every `PERSON`
+//! with a number, in its own transaction. No openEHR spec governs it: our own design.
 
 use sqlx::PgConnection;
 
@@ -34,11 +36,12 @@ pub(crate) async fn mark(tx: &mut PgConnection) -> Result<(), StorageError> {
 }
 
 /// Opens each `PERSON` the refill wrote no number for, on its `tx` once it wrote them
-/// all; whether any stays closed.
+/// all, and closes every other one when it wrote a number that was missing; whether it
+/// did.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
-pub(crate) async fn keep_written(tx: &mut PgConnection) -> Result<bool, StorageError> {
+pub(crate) async fn settle(tx: &mut PgConnection) -> Result<bool, StorageError> {
     sqlx::query(
         "DELETE FROM pmir_closed_number c \
           WHERE NOT EXISTS (SELECT FROM binding_patient_identifier b \
@@ -46,11 +49,22 @@ pub(crate) async fn keep_written(tx: &mut PgConnection) -> Result<bool, StorageE
     )
     .execute(&mut *tx)
     .await?;
-    Ok(
-        sqlx::query_scalar(
-            "SELECT EXISTS (SELECT FROM pmir_closed_number WHERE opened_at IS NULL)",
+    // NOTE: PostgreSQL 18 §9.9.5, now() is the start of the transaction, so these are the rows
+    // `mark` wrote in this refill.
+    let missed: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT FROM pmir_closed_number WHERE since = now())")
+            .fetch_one(&mut *tx)
+            .await?;
+    if missed {
+        sqlx::query(
+            "INSERT INTO pmir_closed_number (person_id) \
+             SELECT DISTINCT holder_id FROM binding_patient_identifier \
+              WHERE sign_in IS NOT TRUE \
+             ON CONFLICT (person_id) DO UPDATE SET since = now(), asked_at = NULL, \
+               answer = NULL, opened_at = NULL, opened_by = NULL, reason = NULL",
         )
-        .fetch_one(&mut *tx)
-        .await?,
-    )
+        .execute(&mut *tx)
+        .await?;
+    }
+    Ok(missed)
 }
