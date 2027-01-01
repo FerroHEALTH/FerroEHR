@@ -1377,7 +1377,7 @@ Preview an upgrade against what you have installed with
 `helm diff`, or render the new chart version and read it:
 
 ```shell
-helm template ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr --version 45.0.0-rc22 \
+helm template ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr --version 45.0.0-rc23 \
   -n ferroehr -f my-values.yaml | less
 ```
 
@@ -1526,7 +1526,7 @@ These are about FerroEHR or about your values:
 
    ```shell
    helm upgrade ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
-     --version 45.0.0-rc22 -n ferroehr -f my-values.yaml --timeout 15m \
+     --version 45.0.0-rc23 -n ferroehr -f my-values.yaml --timeout 15m \
      --set bridge.replicaCount=1 \
      --set ferropix.image.digest=sha256:5e8a2d96057a1d7d2be0a60760a4c682bf8da724a18a890064f3a2947b12d934
    ```
