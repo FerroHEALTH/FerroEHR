@@ -65,7 +65,8 @@ pub enum FeedCmd {
     /// where a `PERSON` has a sign-in or a representation, with who approved each.
     /// `several_pseudonyms` lists every such `PERSON` that declares more than one
     /// pseudonym. `closed_numbers` counts the patients no number finds until the
-    /// Registry was asked, and lists those that stay so. No identifier value is printed.
+    /// Registry was asked, and lists those that stay so. `numbers_to_give` lists who
+    /// waits for a number nobody else has any more, and why. No identifier value is printed.
     List {
         /// The operator the access records name.
         #[arg(long, value_name = "NAME")]

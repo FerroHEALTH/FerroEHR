@@ -275,6 +275,7 @@ mod pmir_registry;
 mod pmir_shared;
 mod pmir_signed_in;
 mod pmir_subscription;
+mod pmir_to_give;
 mod pmir_undone;
 mod pmir_undone_marked;
 mod pmir_undone_twice;

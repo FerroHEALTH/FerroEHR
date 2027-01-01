@@ -1040,6 +1040,20 @@ ends with the correction, and `sort-record` does not take such a record. Once th
 states the number for one of the two, that one has it after the next look of the feed,
 within some ten seconds.
 
+FerroEHR asks the Registry what it states of that patient before it gives them the number. When
+that does not settle it, they keep their place and wait, and `numbers_to_give` in the same list
+names the domain, the patient, since when they wait, how often the Registry was asked
+(`asked`), when it is asked again at the earliest (`asked_again_at`) and the reason:
+
+| `reason` | What it means | What to do |
+|---|---|---|
+| `registry-silent` | The Registry did not answer. | Nothing once it answers again. |
+| `patient-unknown` | The Registry states nothing of the patient, or of one they lead to. | Look the patient up at the Registry. |
+| `read-back-refused` | FerroEHR refused what the Registry states of the patient. | Look under `messages` for the reason, then retry or settle it. |
+
+The first question after an unsettled one comes after a minute, each next one after twice as
+long, up to an hour. The other patients are asked about meanwhile.
+
 After an erasure of the patient who has the number, the other one gets it, although the
 Registry can still state it for both. No notice and no row is left of it, since nothing is
 kept of an erased patient. Have the erased patient's number taken away at the Registry.
