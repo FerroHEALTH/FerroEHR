@@ -93,6 +93,13 @@ async fn the_summary_reads_the_header_and_each_list_of_the_ehr() {
         .equals("summary.recent.value.0.name", "Vital signs")
         .equals("summary.recent.value.0.composer.name", "Sam Example")
         .equals("summary.recent.value.0.composer.patient", false)
+        .equals(
+            "summary.recent.value.2.composer.name",
+            Option::<String>::None,
+        )
+        .equals("summary.recent.value.2.composer.reference", "PERSON")
+        .equals("summary.recent.value.2.start", Option::<String>::None)
+        .equals("summary.recent.value.2.committed", "2026-12-18T08:20:00Z")
         .equals("summary.recent.value.3.composer.patient", true)
         .equals(
             "summary.problems.value.0.name",

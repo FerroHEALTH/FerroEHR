@@ -12,6 +12,8 @@
 //! specification governs the page: our own design over the draft access log
 //! package's `ACCESS_LOG_ENTRY`, which the CDR answers to AQL.
 
+use std::collections::BTreeSet;
+
 use axum::extract::{Path, Query};
 use http::StatusCode;
 use jiff::civil::Date;
@@ -23,10 +25,11 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::cdr::access_log::{PAGE_ROWS, Span};
-use crate::cdr::{Cdr, Failure, FailureKind};
+use crate::cdr::{Cdr, Credential, Failure, FailureKind};
 use crate::config::Site;
+use crate::http::handlers::access::named;
 use crate::http::handlers::record::header_beside;
-use crate::views::access_log::{Listed, Record, Window};
+use crate::views::access_log::{Listed, Record, Who, Window};
 use crate::views::part::Part;
 use crate::views::user::Signed;
 
@@ -115,6 +118,22 @@ impl Period {
     }
 }
 
+/// Names each of `accessors` the log holds by reference, as far as the user may
+/// read the parties; the log itself keeps the reference alone.
+pub(super) async fn name_accessors(cdr: &Cdr, credential: &Credential, accessors: Vec<&mut Who>) {
+    let ids: BTreeSet<String> = accessors
+        .iter()
+        .filter_map(|who| who.party().map(str::to_owned))
+        .collect();
+    if ids.is_empty() {
+        return;
+    }
+    let (known, failure) = named(cdr.party_names(credential, &ids).await);
+    for who in accessors {
+        who.name_from(failure.is_none().then_some(&known));
+    }
+}
+
 /// `GET /patients/{ehr_id}/access-log`: a part of the records of a period.
 ///
 /// The period is the last thirty days unless the address says another. The
@@ -145,7 +164,7 @@ pub async fn index(
         Period::Whole => (None, None, None),
         Period::Days(first, last) => (None, Some(first), Some(last)),
     };
-    let log = Part::of("access log", page, |page| Window {
+    let mut log = Part::of("access log", page, |page| Window {
         days,
         from,
         to,
@@ -154,6 +173,10 @@ pub async fn index(
         capped: page.len() >= usize::from(PAGE_ROWS),
         rows: page.iter().map(Listed::from).collect(),
     });
+    if let Part::Read { value } = &mut log {
+        let accessors = value.rows.iter_mut().filter_map(Listed::accessor_mut);
+        name_accessors(&cdr, &credential, accessors.collect()).await;
+    }
     Ok(inertia::render(
         "Record/AccessLog",
         props! {
@@ -225,7 +248,7 @@ pub async fn show(
         cdr.access_log_record(&credential, ehr_id, &uid),
     );
     let record = header_beside(head, matches!(read, Ok(Some(_))))?;
-    let entry = match read.transpose() {
+    let mut entry = match read.transpose() {
         Some(read) => Part::of("access log record", read, Record::from),
         None => Part::Failed {
             failure: Failure {
@@ -234,6 +257,14 @@ pub async fn show(
             },
         },
     };
+    if let Part::Read { value } = &mut entry {
+        name_accessors(
+            &cdr,
+            &credential,
+            value.accessor_mut().into_iter().collect(),
+        )
+        .await;
+    }
     Ok(inertia::render(
         "Record/AccessLogEntry",
         props! {

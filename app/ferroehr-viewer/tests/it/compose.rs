@@ -353,6 +353,28 @@ async fn an_empty_value_writes_nothing() {
         .assert_redirect_to(format!("/patients/{EHR}/compositions/{CREATED}"));
 }
 
+/// A quantity has a unit (RM 1.2.0 `DV_QUANTITY.units`, 1..1), so a number
+/// without one is told at its field, and no document reaches the CDR.
+#[tokio::test]
+async fn a_number_without_its_unit_is_refused_at_the_unit_before_it_is_sent() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_form(&viewer).await;
+    Mock::given(method("POST"))
+        .and(path(format!(
+            "/ferroehr/rest/openehr/v1/ehr/{EHR}/composition"
+        )))
+        .respond_with(ResponseTemplate::new(500))
+        .expect(0)
+        .mount(&viewer.cdr)
+        .await;
+    let mut form = posted();
+    form.values = BTreeMap::from([(TEMPERATURE, "37.5"), (UNIT, "")]);
+    commit(&viewer, &session, &form)
+        .await
+        .assert_invalid_messages(&[(&format!("values.{UNIT}"), "required")]);
+}
+
 #[tokio::test]
 async fn a_document_the_cdr_cannot_read_keeps_the_input_with_its_400() {
     let viewer = Viewer::start().await.expect("the viewer starts");

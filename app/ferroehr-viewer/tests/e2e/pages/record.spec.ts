@@ -33,6 +33,8 @@ test('the summary of a record', async ({ page }) => {
         page.getByRole('listitem').filter({ hasText: /Penicillin G|Latex|Rhesus D antigen|Ruled out/ }),
     ).toHaveText([/^Penicillin G/, /^Latex/, /^Rhesus D antigen/, /^Ruled out: Amoxicillin$/]);
     await expect(page.getByText('Amoxicillin', { exact: true })).toHaveCount(0);
+    await expect(page.getByText('A person without a name').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText(/^Committed /).filter({ visible: true }).first()).toBeVisible();
     await capture(page, 'record-summary');
 });
 

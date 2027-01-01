@@ -218,6 +218,16 @@ const shell: ShellWords = {
         failed: 'Het CDR beantwoordde de zoekvraag niet ({status}).',
         failedPlain: 'Het CDR beantwoordde de zoekvraag niet.',
     },
+    // What a list says of a document without a composer's name or the start of its context.
+    composed: {
+        committed: 'Vastgelegd',
+        references: {
+            PERSON: 'Een persoon zonder naam',
+            ORGANISATION: 'Een organisatie zonder naam',
+            GROUP: 'Een team zonder naam',
+            AGENT: 'Een systeem zonder naam',
+        } as Record<string, string>,
+    },
     composeForm: {
         required: 'Verplicht',
         // A folded entry that holds a value.
@@ -232,6 +242,8 @@ const shell: ShellWords = {
         between: '{min} tot {max}',
         atLeast: 'Ten minste {min}',
         unitOf: 'Eenheid van {field}',
+        pickUnit: 'Eenheid',
+        unitRequired: 'Kies de eenheid van deze waarde.',
         atMost: 'Ten hoogste {max}',
         statusOf: 'Status van {field}',
         statuses: {

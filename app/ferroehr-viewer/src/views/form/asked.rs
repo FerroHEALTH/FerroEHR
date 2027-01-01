@@ -38,7 +38,8 @@ impl Field {
     /// stored without, `None` when they have each part it needs.
     ///
     /// NOTE: Simplified Formats `master05`: a typed code needs its `|value` and `|terminology`, and a
-    /// `DV_PARSABLE` its `|formalism`; RM `DV_IDENTIFIER.id` is 1..1.
+    /// `DV_PARSABLE` its `|formalism`; RM `DV_IDENTIFIER.id` and
+    /// `DV_QUANTITY.units` are 1..1.
     pub(super) fn left_out(&self, values: &BTreeMap<String, Option<String>>) -> Option<&Input> {
         let asked = |suffix: &str| {
             let mut inputs = self.inputs.iter();
@@ -56,6 +57,7 @@ impl Field {
             }
             "DV_PARSABLE" => &["value", "formalism"],
             "DV_IDENTIFIER" => &["id"],
+            "DV_QUANTITY" => &["units"],
             _ => &[],
         };
         needed

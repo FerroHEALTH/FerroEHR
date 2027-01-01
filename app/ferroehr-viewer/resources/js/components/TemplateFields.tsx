@@ -85,12 +85,13 @@ function DecimalsLine({ field, values }: Readonly<{ field: FormField; values: Va
     return <FieldDescription role="status">{counted(locale, least, t.fewerDecimals, number(least))}</FieldDescription>;
 }
 
-/** A select over `choices`, with "none" first so a value can be taken back. */
+/** A select over `choices`, with "none", or the word `blank`, first so a value can be taken back. */
 function ChoiceSelect({
     id,
     label,
     value,
     choices,
+    blank,
     invalid,
     onChange,
 }: Readonly<{
@@ -99,11 +100,13 @@ function ChoiceSelect({
     label?: string;
     value: string;
     choices: { value: string; label: string }[];
+    /** What the select says while nothing is picked, for a value that asks for one. */
+    blank?: string;
     invalid: boolean;
     onChange: (value: string) => void;
 }>) {
     const t = useViewerMessages().composeForm;
-    const items = [{ value: NONE, label: t.none }, ...choices];
+    const items = [{ value: NONE, label: blank ?? t.none }, ...choices];
     return (
         <Select
             items={items}
@@ -363,7 +366,10 @@ function TemplateField({
         />
     ) : null;
     if (pair) {
-        const error = errorOf(pair.magnitude) ?? errorOf(pair.unit);
+        const isUnitAsked = errors[`values.${pair.unit.key}`] === 'required';
+        const unitError = isUnitAsked ? t.unitRequired : errorOf(pair.unit);
+        const numberError = errorOf(pair.magnitude);
+        const error = numberError ?? unitError;
         return (
             <Field data-invalid={error ? true : undefined}>
                 <FieldLabel htmlFor={id}>
@@ -375,7 +381,7 @@ function TemplateField({
                         id={id}
                         input={pair.magnitude}
                         value={values[pair.magnitude.key] ?? ''}
-                        invalid={Boolean(error)}
+                        invalid={Boolean(numberError)}
                         onChange={(value) => onChange(pair.magnitude.key, value)}
                     />
                     {units.length === 1 ? (
@@ -386,7 +392,8 @@ function TemplateField({
                             label={fill(t.unitOf, { field: field.label })}
                             value={unitValue}
                             choices={units}
-                            invalid={false}
+                            blank={t.pickUnit}
+                            invalid={Boolean(unitError)}
                             onChange={(value) => onChange(pair.unit.key, value)}
                         />
                     )}

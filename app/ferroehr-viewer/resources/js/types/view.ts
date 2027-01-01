@@ -61,7 +61,13 @@ export type ListedPatient = PatientRow & {
 export type Draft = 'incomplete' | 'abandoned';
 
 /** Who composed a document (`views::record::writer::Writer`). */
-export type Writer = { patient: boolean; relationship: string | null; name: string | null };
+export type Writer = {
+    patient: boolean;
+    relationship: string | null;
+    name: string | null;
+    /** The class of the party the document refers to without a name. */
+    reference: string | null;
+};
 
 /** One composition of a record's list (`views::compositions::Row`). */
 export type CompositionRow = {
@@ -71,6 +77,7 @@ export type CompositionRow = {
     template: string | null;
     composer: Writer;
     start: string | null;
+    committed: string | null;
     version: number | null;
 };
 
@@ -351,6 +358,8 @@ export type LogCoded = { code: string; rubric: string };
 export type LogAccessor = {
     kind: LogCoded;
     name: string | null;
+    /** Why an accessor the log holds by reference has no name here. */
+    unnamed: 'hidden' | 'failed' | null;
     login: string | null;
     isSubject: boolean;
     roles: string[];

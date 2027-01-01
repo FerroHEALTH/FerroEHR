@@ -44,6 +44,22 @@ const ACCESSED: [number, string, string, string, string, string, string, string]
     [70, 'self', 'datasubject', '', 'R', 'ACCESS_LOG_RECORD', 'granted', ''],
 ];
 
+/** The accessors the log holds by reference alone, as FerroEHR records a bound one; the last is no party the CDR gives. */
+const REFERRED: Record<string, string> = {
+    'Dr Pat Example': '3d00dd00-0000-4000-8000-000000000002',
+    'Dr Alex Mock': '3d00dd00-0000-4000-8000-000000000005',
+    'Casey Demo': '3d00dd00-0000-4000-8000-000000000099',
+};
+
+/** The party of the accessor `who`. */
+function party(who: string) {
+    if (who === 'self') return { _type: 'PARTY_SELF' };
+    const id = REFERRED[who];
+    if (!id) return { _type: 'PARTY_IDENTIFIED', name: who };
+    const reference = { namespace: 'demographic', type: 'PERSON', id: { _type: 'HIER_OBJECT_ID', value: id } };
+    return { _type: 'PARTY_IDENTIFIED', external_ref: { _type: 'PARTY_REF', ...reference } };
+}
+
 /** The log page of the invented accesses, dated back from now so the window always holds them. */
 export function accessLogPage(offset = 0, rows?: number) {
     const base = read<Record<string, unknown>>('access-log-entry.json');
@@ -71,7 +87,7 @@ export function accessLogPage(offset = 0, rows?: number) {
                 kind: subject
                     ? coded('HL7_SecurityRoleType', 'datasubject', 'subject of care')
                     : coded('openehr_access', kind, kind),
-                party: subject ? { _type: 'PARTY_SELF' } : { _type: 'PARTY_IDENTIFIED', name: who },
+                party: party(who),
                 ...(role ? { roles: [coded('local', 'role', role)] } : {}),
             },
             items: [item],

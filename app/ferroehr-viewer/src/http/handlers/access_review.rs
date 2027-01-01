@@ -22,6 +22,7 @@ use uuid::Uuid;
 use crate::cdr::access_review::ReviewQuery;
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::config::Site;
+use crate::http::handlers::access_log::name_accessors;
 use crate::http::handlers::audit::patients_of;
 use crate::http::no_access::admitted;
 use crate::views::access_log::Ground;
@@ -144,7 +145,7 @@ async fn page(
     let review = cdr.access_log_review(credential, &query).await?;
     let ehrs: BTreeSet<Uuid> = review.entries.iter().filter_map(ehr_of).collect();
     let people = patients_of(cdr, credential, ehrs).await;
-    let rows = review
+    let mut rows: Vec<Row> = review
         .entries
         .iter()
         .map(|record| {
@@ -154,6 +155,8 @@ async fn page(
             Row::of(record, subject)
         })
         .collect();
+    let accessors = rows.iter_mut().filter_map(|row| row.listed.accessor_mut());
+    name_accessors(cdr, credential, accessors.collect()).await;
     Ok(Listing {
         rows,
         more: review.more,

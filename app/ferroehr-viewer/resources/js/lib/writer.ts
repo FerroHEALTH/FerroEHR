@@ -8,10 +8,19 @@ import type { Writer } from '@/types/view';
 /** The patient in a composer filter, beside the names; no name is empty. */
 export const PATIENT = '';
 
-/** Who composed a document: "The patient", "mother (Robin Sample)" or a name (RM 1.2.0 `COMPOSITION.composer`). */
-export function writerText(writer: Writer | null, words: Pick<EntryWords, 'patient'>): string {
+/** The words of a document's composer: the patient, and by class a party the document only refers to. */
+type WriterWords = Pick<EntryWords, 'patient'> & { references: Readonly<Record<string, string>> };
+
+/**
+ * Who composed a document: "The patient", "mother (Robin Sample)", a name, or the kind of the party it
+ * refers to without one (RM 1.2.0 `COMPOSITION.composer`).
+ */
+export function writerText(writer: Writer | null, words: WriterWords): string {
     if (writer === null) return '';
-    return writer.patient ? words.patient : whoText(writer.relationship, writer.name);
+    if (writer.patient) return words.patient;
+    const who = whoText(writer.relationship, writer.name);
+    if (who !== '' || writer.reference === null) return who;
+    return words.references[writer.reference] ?? writer.reference;
 }
 
 /** What a composer filter picked, as a page posts it. */
@@ -29,7 +38,8 @@ export function useWriter(): {
     writer: (writer: Writer | null) => string;
     choices: (names: readonly string[]) => { value: string; label: string }[];
 } {
-    const words = useViewerMessages().values.entry;
+    const { values, composed } = useViewerMessages();
+    const words = { patient: values.entry.patient, references: composed.references };
     return {
         writer: (writer) => writerText(writer, words),
         choices: (names) => [

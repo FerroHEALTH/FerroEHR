@@ -31,7 +31,7 @@ import { useFiledUnder } from '@/components/FiledUnder';
 import { OverFinished, type Unfinished } from '@/components/OverFinished';
 import { ListLacks } from '@/components/LeftOutNote';
 import { RecordHeader } from '@/components/RecordHeader';
-import { RecordedTime } from '@/components/RecordedTime';
+import { ComposedTime } from '@/components/ComposedTime';
 import { VitalSigns } from '@/components/VitalSigns';
 import { useViewerMessages } from '@/lang';
 import { isActiveOrder, isOpenOrder, orderStatus, problemsIn, useEnded, useOnset } from '@/lib/clinical';
@@ -49,6 +49,7 @@ type Recent = {
     name: string | null;
     composer: Writer | null;
     start: string | null;
+    committed: string | null;
 };
 
 /** An entry a rail card draws: what it names and the details beside it. */
@@ -211,6 +212,11 @@ export default function RecordSummary({
     const t = useViewerMessages().summary;
     const { number } = useFormat();
     const { written } = useRecorded();
+    const { committed } = useViewerMessages().composed;
+    const composedAt = (row: Recent) => {
+        if (row.start) return written(row.start);
+        return row.committed ? `${committed} ${written(row.committed)}` : '';
+    };
     const onset = useOnset();
     const ended = useEnded();
     const { standings } = useViewerMessages().problems;
@@ -360,7 +366,7 @@ export default function RecordSummary({
                                                         under={[
                                                             {
                                                                 label: t.time,
-                                                                value: row.start ? written(row.start) : '',
+                                                                value: composedAt(row),
                                                             },
                                                             { label: t.composer, value: writer(row.composer) },
                                                         ]}
@@ -381,7 +387,7 @@ export default function RecordSummary({
                                                     </TableCell>
                                                     <TableCell phone="under">{writer(row.composer)}</TableCell>
                                                     <TableCell phone="under" oneLine className="text-muted-foreground">
-                                                        {row.start ? <RecordedTime at={row.start} /> : ''}
+                                                        <ComposedTime start={row.start} committed={row.committed} />
                                                     </TableCell>
                                                 </TableRow>
                                             ))}

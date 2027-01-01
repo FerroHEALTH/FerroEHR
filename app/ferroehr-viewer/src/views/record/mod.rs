@@ -41,6 +41,8 @@ pub struct Recent {
     pub composer: Option<Writer>,
     /// When its context started.
     pub start: Option<String>,
+    /// When the version was committed.
+    pub committed: Option<String>,
 }
 
 impl fmt::Debug for Recent {
@@ -59,6 +61,7 @@ impl From<Entry> for Recent {
             name: cells.next().flatten(),
             composer: entry.composer.as_ref().map(Writer::from),
             start: cells.nth(1).flatten(),
+            committed: cells.next().flatten(),
         }
     }
 }

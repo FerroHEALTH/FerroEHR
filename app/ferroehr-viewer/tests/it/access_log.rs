@@ -161,6 +161,114 @@ async fn the_list_reads_the_window_with_the_persons_own_reads() {
         .equals("log.value.rows.3.removed", "2026-12-15T00:00:00.000Z");
 }
 
+/// The party the invented accessor refers to (`named-parties.json`).
+const PARTY: &str = "3d00dd00-0000-4000-8000-000000000002";
+
+/// A party no fixture holds.
+const STRANGER: &str = "3d00dd00-0000-4000-8000-000000000099";
+
+/// The fixture's entry, its accessor a reference to the party `id` alone, as
+/// FerroEHR records a bound one.
+fn referring(id: &str) -> String {
+    let text = fixture("access-log-entry.json").expect("a fixture");
+    let mut entry: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    let party = entry
+        .pointer_mut("/accessor/party")
+        .expect("the accessor's party");
+    *party = serde_json::from_str(&format!(
+        r#"{{"_type":"PARTY_IDENTIFIED","external_ref":{{"_type":"PARTY_REF","namespace":"demographic",
+            "type":"PERSON","id":{{"_type":"HIER_OBJECT_ID","value":"{id}"}}}}}}"#
+    ))
+    .expect("a party");
+    entry.to_string()
+}
+
+/// Answers the read of the names, asked for at most once, with `response`.
+async fn name_with(viewer: &Viewer, response: ResponseTemplate) {
+    Mock::given(method("POST"))
+        .and(path(QUERY))
+        .and(body_string_contains(
+            "SELECT p FROM PARTY p WHERE p/uid/value LIKE $p0",
+        ))
+        .respond_with(response)
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+}
+
+/// The CDR's answer with the one party PARTY names.
+fn the_party() -> ResponseTemplate {
+    let text = fixture("named-parties.json").expect("a fixture");
+    let named: std::collections::BTreeMap<String, Box<RawValue>> =
+        serde_json::from_str(&text).expect("JSON");
+    let set = named.get(PARTY).expect("the party").get().to_owned();
+    ResponseTemplate::new(200).set_body_raw(set, "application/json")
+}
+
+/// Answers the log with the entries of `accessors`, one each.
+async fn log_of(viewer: &Viewer, accessors: &[&str]) {
+    let entries: Vec<String> = accessors.iter().map(|id| referring(id)).collect();
+    let body = result_set(entries.iter().map(String::as_str));
+    answer(
+        viewer,
+        ResponseTemplate::new(200).set_body_raw(body, "application/json"),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn an_accessor_the_log_refers_to_is_named_where_the_reader_may_read_the_party() {
+    let (viewer, session) = signed_in().await;
+    log_of(&viewer, &[PARTY, STRANGER, PARTY]).await;
+    name_with(&viewer, the_party()).await;
+    let page = viewer
+        .app
+        .get(format!("/patients/{EHR}/access-log"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("log.value.rows.0.accessor.name", "Dr Pat Example")
+        .equals("log.value.rows.0.accessor.unnamed", Option::<String>::None)
+        .equals("log.value.rows.1.accessor.name", Option::<String>::None)
+        .equals("log.value.rows.1.accessor.unnamed", "hidden")
+        .equals("log.value.rows.2.accessor.name", "Dr Pat Example");
+    assert!(
+        !page.text().contains(STRANGER),
+        "the page holds no id of a party the reader may not read"
+    );
+}
+
+#[tokio::test]
+async fn an_accessor_goes_unnamed_when_the_read_of_the_names_is_refused() {
+    let (viewer, session) = signed_in().await;
+    log_of(&viewer, &[PARTY]).await;
+    name_with(&viewer, ResponseTemplate::new(403)).await;
+    let page = viewer
+        .app
+        .get(format!("/patients/{EHR}/access-log"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("log.state", "read")
+        .equals("log.value.rows.0.accessor.unnamed", "failed");
+}
+
+#[tokio::test]
+async fn one_entry_names_the_accessor_it_refers_to() {
+    let (viewer, session) = signed_in().await;
+    log_of(&viewer, &[PARTY]).await;
+    name_with(&viewer, the_party()).await;
+    viewer
+        .app
+        .get(format!("/patients/{EHR}/access-log/{ENTRY}"))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_inertia()
+        .equals("entry.value.accessor.name", "Dr Pat Example");
+}
+
 /// Mounts one answer of the log to the page at `offset` up to `to`, its first
 /// record repeated `rows` times.
 async fn answer_rows(viewer: &Viewer, offset: usize, to: &str, rows: usize) {

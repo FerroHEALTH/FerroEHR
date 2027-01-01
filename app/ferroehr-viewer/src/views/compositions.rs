@@ -30,6 +30,8 @@ pub struct Row {
     pub composer: Writer,
     /// When its context started, an RFC 3339 instant.
     pub start: Option<String>,
+    /// When the version was committed, an RFC 3339 instant.
+    pub committed: Option<String>,
     /// The version number the version id ends in.
     pub version: Option<u32>,
 }
@@ -59,6 +61,7 @@ impl From<Listed> for Row {
             template: listed.template,
             composer: Writer::from(&listed.composer),
             start: listed.start,
+            committed: listed.committed,
             version,
         }
     }
@@ -128,6 +131,7 @@ mod tests {
             composer: openehr_its::json::from_canonical_json(r#"{"_type":"PARTY_SELF"}"#)
                 .expect("a party"),
             start: None,
+            committed: None,
         }
     }
 

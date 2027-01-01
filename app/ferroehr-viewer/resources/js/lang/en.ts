@@ -216,6 +216,16 @@ const shell = {
         failed: 'The CDR did not answer the search ({status}).',
         failedPlain: 'The CDR did not answer the search.',
     },
+    // What a list says of a document without a composer's name or the start of its context.
+    composed: {
+        committed: 'Committed',
+        references: {
+            PERSON: 'A person without a name',
+            ORGANISATION: 'An organisation without a name',
+            GROUP: 'A team without a name',
+            AGENT: 'A system without a name',
+        } as Record<string, string>,
+    },
     composeForm: {
         required: 'Required',
         // A folded entry that holds a value.
@@ -230,6 +240,8 @@ const shell = {
         between: '{min} to {max}',
         atLeast: 'At least {min}',
         unitOf: 'Unit of {field}',
+        pickUnit: 'Unit',
+        unitRequired: 'Pick the unit of this value.',
         atMost: 'At most {max}',
         statusOf: 'Status of {field}',
         statuses: {

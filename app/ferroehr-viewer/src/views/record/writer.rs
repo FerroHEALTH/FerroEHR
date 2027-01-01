@@ -6,6 +6,7 @@
 
 use std::fmt;
 
+use openehr_rm::v1_2::common::generic::party_identified::PartyIdentified;
 use openehr_rm::v1_2::common::generic::party_proxy::PartyProxy;
 use serde::Serialize;
 
@@ -20,6 +21,8 @@ pub struct Writer {
     pub relationship: Option<String>,
     /// The name, when the document gives one.
     pub name: Option<String>,
+    /// The class of the party the document refers to, when it gives no name.
+    pub reference: Option<String>,
 }
 
 impl fmt::Debug for Writer {
@@ -28,12 +31,26 @@ impl fmt::Debug for Writer {
     }
 }
 
+/// The `PARTY_REF.type` of `composer`.
+fn referred(composer: &PartyProxy) -> Option<String> {
+    let reference = match composer {
+        PartyProxy::PartySelf(_) => return None,
+        PartyProxy::PartyIdentified(PartyIdentified::PartyIdentified(party)) => &party.external_ref,
+        PartyProxy::PartyIdentified(PartyIdentified::PartyRelated(party)) => &party.external_ref,
+    };
+    reference.as_ref().map(|reference| reference.r#type.clone())
+}
+
 impl From<&PartyProxy> for Writer {
     fn from(composer: &PartyProxy) -> Self {
         let other = About::other(composer);
         Self {
             patient: other.is_none(),
             relationship: other.as_ref().and_then(|other| other.relationship.clone()),
+            reference: other
+                .as_ref()
+                .filter(|other| other.name.is_none())
+                .and_then(|_| referred(composer)),
             name: other.and_then(|other| other.name),
         }
     }

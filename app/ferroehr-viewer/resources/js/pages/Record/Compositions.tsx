@@ -18,7 +18,7 @@ import { Codes } from '@/components/Codes';
 import { EmptyList } from '@/components/ArchivedNote';
 import { DraftNote } from '@/components/DraftNote';
 import { FailureNote } from '@/components/FailureNote';
-import { RecordedTime } from '@/components/RecordedTime';
+import { ComposedTime } from '@/components/ComposedTime';
 import { ListLacks } from '@/components/LeftOutNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
@@ -138,7 +138,7 @@ export default function RecordCompositions({
             enableSorting: false,
             cell: ({ row }) => (
                 <span className="text-muted-foreground">
-                    {row.original.start ? <RecordedTime at={row.original.start} /> : ''}
+                    <ComposedTime start={row.original.start} committed={row.original.committed} />
                 </span>
             ),
         },
