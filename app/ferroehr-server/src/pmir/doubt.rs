@@ -211,7 +211,8 @@ pub(super) async fn run(
 /// What a decision is, for a refusal of one that does not read.
 const DECISION: &str = "a decision: a JSON object of decision (move, back, empty, answer, \
                         nobody or withdraw), decided_by and reason, for a way back objects, for a \
-                        move versions, to, even_if_from_a_system and even_if_signed, and for an answer patient";
+                        move versions (the version_uid of each document as it was read), to, \
+                        even_if_from_a_system and even_if_signed, and for an answer patient";
 
 /// What a step on the record `ehr_id` is recorded as.
 fn act(operation: &'static str, action: EventActionCode, ehr_id: &Uuid) -> Act {

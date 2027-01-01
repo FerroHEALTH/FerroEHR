@@ -222,6 +222,28 @@ pub async fn is_withheld(conn: &mut PgConnection, vo_id: VoId) -> Result<bool, S
     Ok(withheld.unwrap_or(false))
 }
 
+/// The first of `objects` of `ehr_id` that a hold of a professional withholds from the person
+/// now; a hold of a category is placed on a copy as on any new document.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn held_by_a_professional(
+    pool: &PgPool,
+    ehr_id: EhrId,
+    objects: &[Uuid],
+) -> Result<Option<VoId>, StorageError> {
+    Ok(sqlx::query_scalar(
+        "SELECT vo_id FROM access_delay \
+          WHERE ehr_id = $1 AND vo_id = ANY ($2) AND basis = 'professional' \
+            AND released_at IS NULL AND withheld_until > now() \
+          ORDER BY vo_id LIMIT 1",
+    )
+    .bind(ehr_id)
+    .bind(objects)
+    .fetch_optional(&mut *acquire(pool).await?)
+    .await?)
+}
+
 /// The register rows of one EHR, newest hold first.
 ///
 /// # Errors
