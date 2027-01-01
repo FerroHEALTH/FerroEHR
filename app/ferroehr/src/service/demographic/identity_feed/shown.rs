@@ -67,8 +67,10 @@ impl fmt::Display for Carer {
 /// A patient of something that waits, with who reaches their record.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Party {
-    /// The Registry's `Patient.id`.
-    pub identity: String,
+    /// The Registry's `Patient.id`; absent when the Registry has no patient of this
+    /// `PERSON`, as after it deleted them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub identity: Option<String>,
     /// Their `PERSON`.
     pub person: Uuid,
     /// Whether the `PERSON` has a sign-in.
@@ -84,7 +86,7 @@ pub struct Party {
 impl Party {
     /// Whoever reaches the record of this `PERSON` and not that of `other` by a sign-in, a
     /// representation or a care relationship, in words.
-    fn readers(&self, other: Option<&Self>) -> Vec<String> {
+    pub(super) fn readers(&self, other: Option<&Self>) -> Vec<String> {
         let person = self.person;
         let own = self
             .signs_in
@@ -143,9 +145,9 @@ fn after_merge(merged: &Party, survivor: &Party) -> Vec<String> {
         .into_iter()
         .map(|reader| format!("{reader} no longer reaches the records in ehr_ids."));
     let numbers = format!(
-        "The numbers the Registry states for {} and the records in ehr_ids go to PERSON {}, so \
-         each number finds the records of both.",
-        survivor.identity, survivor.person
+        "The numbers the Registry states for the survivor and the records in ehr_ids go to PERSON \
+         {}, so each number finds the records of both.",
+        survivor.person
     );
     opens
         .chain(closes)
@@ -272,14 +274,14 @@ impl FerroEhrService {
     ) -> Result<Shown, ServiceError> {
         let moved = moved(conn, wait).await?;
         let patient = self
-            .waiting_party(conn, &wait.pix_id, wait.person_id)
+            .waiting_party(conn, Some(&wait.pix_id), wait.person_id)
             .await?;
         let survivor = match (&wait.survivor_pix, wait.survivor_person) {
-            (Some(pix), Some(person)) => Some(self.waiting_party(conn, pix, person).await?),
+            (Some(pix), Some(person)) => Some(self.waiting_party(conn, Some(pix), person).await?),
             _ => None,
         };
         let declared_by = match declarer(conn, wait).await? {
-            Some((pix, person)) => Some(self.waiting_party(conn, &pix, person).await?),
+            Some((pix, person)) => Some(self.waiting_party(conn, Some(&pix), person).await?),
             None => None,
         };
         let persons: Vec<Uuid> = std::iter::once(&patient)
@@ -288,22 +290,7 @@ impl FerroEhrService {
             .map(|party| party.person)
             .collect();
         let written = written(conn, &persons).await?;
-        let subjects: Vec<EhrSubject> = moved
-            .iter()
-            .cloned()
-            .flat_map(|(space, id)| [(space.clone(), id.to_lowercase()), (space, id)])
-            .flat_map(|(space, id)| [(space.clone(), id.to_uppercase()), (space, id)])
-            .collect::<BTreeSet<SubjectRef>>()
-            .into_iter()
-            .map(|(space, id)| EhrSubject::new(space, id))
-            .collect();
-        let ehr_ids: Vec<EhrId> = ehrs_of_subjects(&self.pool, &subjects)
-            .await?
-            .into_iter()
-            .map(|(_, ehr)| ehr)
-            .collect::<BTreeSet<EhrId>>()
-            .into_iter()
-            .collect();
+        let ehr_ids = self.ehrs_under(&moved).await?;
         let digest = digest(
             wait,
             &(
@@ -320,11 +307,38 @@ impl FerroEhrService {
         })
     }
 
-    /// The patient `identity` with the `PERSON` `person`, and who reaches their record.
-    async fn waiting_party(
+    /// The records under `subjects`, each in the case it is written in, in lower and in upper
+    /// case.
+    ///
+    /// # Errors
+    /// [`ServiceError`] when the store does not answer.
+    pub(super) async fn ehrs_under(
+        &self,
+        subjects: &[SubjectRef],
+    ) -> Result<Vec<EhrId>, ServiceError> {
+        let subjects: Vec<EhrSubject> = subjects
+            .iter()
+            .cloned()
+            .flat_map(|(space, id)| [(space.clone(), id.to_lowercase()), (space, id)])
+            .flat_map(|(space, id)| [(space.clone(), id.to_uppercase()), (space, id)])
+            .collect::<BTreeSet<SubjectRef>>()
+            .into_iter()
+            .map(|(space, id)| EhrSubject::new(space, id))
+            .collect();
+        Ok(ehrs_of_subjects(&self.pool, &subjects)
+            .await?
+            .into_iter()
+            .map(|(_, ehr)| ehr)
+            .collect::<BTreeSet<EhrId>>()
+            .into_iter()
+            .collect())
+    }
+
+    /// The patient `identity`, if the Registry has one, with the `PERSON` `person`, and who reaches their record.
+    pub(super) async fn waiting_party(
         &self,
         conn: &mut PgConnection,
-        identity: &str,
+        identity: Option<&str>,
         person: Uuid,
     ) -> Result<Party, ServiceError> {
         let (signs_in, represented_by, represents) = sqlx::query_as(
@@ -356,7 +370,7 @@ impl FerroEhrService {
             .map(Carer::of)
             .collect();
         Ok(Party {
-            identity: identity.to_owned(),
+            identity: identity.map(str::to_owned),
             person,
             signs_in,
             represented_by,
@@ -373,7 +387,7 @@ mod tests {
 
     fn party(person: u128, signs_in: bool, represented_by: &[u128]) -> Party {
         Party {
-            identity: format!("pix-{person}"),
+            identity: Some(format!("pix-{person}")),
             person: Uuid::from_u128(person),
             signs_in,
             represented_by: represented_by

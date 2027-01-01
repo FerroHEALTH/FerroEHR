@@ -1009,10 +1009,23 @@ administrator approves the merge or the Registry undoes it. What tells you is th
 `ferroehr pmir list`, the `pmir_waiting` gauge and the alert `PatientMergeWaits`, so decide on what
 waits soon. While a pseudonym waits, no number of that patient finds the records under it.
 
-**Merges an earlier candidate of v6.0.0 applied stay as they are.** They waited for nobody, the
-upgrade looks at none of them, and `ferroehr pmir list` does not show them. Where the survivor of
-such a merge has a representative, that representative reads the records of both patients. If such a merge
-is wrong, have the Registry undo it: each record then goes back to its patient.
+**Merges an earlier candidate of v6.0.0 applied stay as they are.** They waited for nobody, and the
+upgrade undoes none of them. Where the survivor of such a merge has a representative, that
+representative reads the records of both patients. `ferroehr pmir list` shows them under
+`standing_merges`: every merge that stands where one of the two has a sign-in or a representation by
+now, with the records it moved (`ehr_ids`), who reaches them (`since_the_merge`) and who approved it
+(`approved_by`, absent when nobody was asked). `several_pseudonyms` lists every `PERSON` with a
+sign-in or a representation that declares more than one pseudonym of a domain, also one no merge
+tells of, with the records (`ehr_ids`) and who reaches them (`reached_by`). Read both lists after
+the upgrade. What you can do:
+
+- **It is right:** nothing. It stays listed.
+- **It is wrong:** have the Registry undo the merge. Each record then goes back to its patient, and
+  the merge leaves the list.
+- **It is wrong and the Registry cannot undo it**, because it deleted the survivor (the entry then
+  has no `identity` for them) or because there was no merge here: take the pseudonym off the
+  survivor's `PERSON` over the Demographic API, and write it on the `PERSON` it belongs to. When the
+  Registry states it for the survivor again, it waits for an administrator.
 
 `ferroehr pmir list --operator <name>` shows each one under `waiting`: both `Patient.id`s and
 `PERSON`s, who signs in, who represents whom and in whose care each is (`cared_for_by`), the

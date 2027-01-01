@@ -61,7 +61,10 @@ pub enum FeedCmd {
     /// JSON: each with its refusal code, receipt and refusal time, attempts,
     /// the Registry's identities it names and the `PERSON`s it keeps split,
     /// as counts, and what of it was left out. `waiting` lists the merges and
-    /// pseudonyms that wait for `approve`. No identifier value is printed.
+    /// pseudonyms that wait for `approve`, and `standing_merges` those that stand
+    /// where a `PERSON` has a sign-in or a representation, with who approved each.
+    /// `several_pseudonyms` lists every such `PERSON` that declares more than one
+    /// pseudonym. No identifier value is printed.
     List {
         /// The operator the access records name.
         #[arg(long, value_name = "NAME")]

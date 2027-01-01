@@ -30,7 +30,7 @@ fn operator() -> CommitterIdentity {
 }
 
 /// The administrator approves the one merge that waits, and it is worked in.
-async fn approved(w: &World) {
+pub(crate) async fn approved(w: &World) {
     let listed = with_committer(Some(operator()), w.svc.pmir_refused())
         .await
         .expect("the list reads");
