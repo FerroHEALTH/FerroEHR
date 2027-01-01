@@ -204,6 +204,8 @@ impl FerroEhrService {
         &self,
         one: Option<Uuid>,
     ) -> Result<Vec<Waiting>, ServiceError> {
+        // Who reaches a record depends on the policy in force.
+        self.confirm_policy(false, true).await?;
         let mut conn = acquire(&self.demographic_pool).await?;
         let rows: Vec<Row> = sqlx::query_as(WAITING)
             .bind(one)

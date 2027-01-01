@@ -13,7 +13,7 @@ use crate::fixtures::{if_match, object};
 use crate::patient_index::{NATIONAL, identifier, patient};
 use crate::pmir_apart::opens;
 use crate::pmir_operator::{list, operator, retry};
-use crate::pmir_person::{Patient, consumer};
+use crate::pmir_person::{Patient, consumer, reopened};
 use crate::pmir_refusals::{CLIENT, apply};
 use crate::pmir_signed_in::worked_in;
 use crate::pmir_waiting::{Held, Pair, waiting};
@@ -223,12 +223,78 @@ async fn a_care_team_is_named_and_a_new_one_refuses_the_approval() {
 
 /// A care team in whose care `person` is for a month from today.
 async fn in_care(svc: &FerroEhrService, person: Uuid) -> Uuid {
+    stays(svc, person, (0, 30)).await
+}
+
+/// A care team in whose care `person` is from and until a day counted from today.
+async fn stays(svc: &FerroEhrService, person: Uuid, (from, until): (i64, i64)) -> Uuid {
     let (ward, _) = create(svc, PartyKind::Group, &team())
         .await
         .expect("the team commits");
-    let stay = care_of(VoId(person), ward, &interval(&day(0), Some(&day(30))));
+    let stay = care_of(VoId(person), ward, &interval(&day(from), Some(&day(until))));
     relate_as(svc, CLIENT, &stay)
         .await
         .expect("the patient is admitted");
     ward.0
+}
+
+/// A merge that waits, whose merged patient was discharged five days ago, over a store whose
+/// policy lets a care team read for fourteen days more: `writer` wrote that policy, and the
+/// care team is the second of the two.
+async fn discharged(
+    db: &testkit::TestDb,
+    svc: &FerroEhrService,
+    writer: &FerroEhrService,
+) -> (Pair, Uuid) {
+    let pair = Pair::known(db, svc, (Held::SignIn, Held::Nothing)).await;
+    worked_in(svc, "merge", &pair.merge(&["NAT-EVA", "NAT-BEN"])).await;
+    care_provider(writer, CARE_PROVIDER).await;
+    let team = stays(writer, pair.ben_person, (-20, -5)).await;
+    crate::access_policy::create(writer, &crate::access_policy::policy(false)).await;
+    (pair, team)
+}
+
+#[tokio::test]
+async fn a_care_team_in_the_grace_of_the_policy_is_named_by_whoever_looks_first() {
+    let db = testkit::db().await.expect("testkit database");
+    let server = consumer(&db).await;
+    let (_, team) = discharged(&db, &server, &server).await;
+    let command_line = reopened(&db).await;
+
+    let one = shown(&command_line).await;
+
+    let named: Vec<Uuid> = one
+        .patient
+        .cared_for_by
+        .iter()
+        .map(|one| one.party)
+        .collect();
+    assert_eq!(named, [team], "the team still reads");
+    assert_eq!(one.digest, shown(&server).await.digest, "one digest");
+}
+
+#[tokio::test]
+async fn an_approval_from_the_command_line_is_worked_in_by_the_server() {
+    let db = testkit::db().await.expect("testkit database");
+    let server = consumer(&db).await;
+    let (pair, _) = discharged(&db, &server, &server).await;
+    let command_line = reopened(&db).await;
+    let one = shown(&command_line).await;
+    let message = stored(approve(&command_line, &one).await);
+
+    assert_eq!(apply(&server).await, Some(Applied::Applied(message)));
+    pair.assert_merged(&db, &server).await;
+}
+
+#[tokio::test]
+async fn an_approval_is_worked_in_by_a_server_that_held_an_older_policy() {
+    let db = testkit::db().await.expect("testkit database");
+    let server = consumer(&db).await;
+    let elsewhere = reopened(&db).await;
+    let (pair, _) = discharged(&db, &server, &elsewhere).await;
+    let one = shown(&elsewhere).await;
+    let message = stored(approve(&elsewhere, &one).await);
+
+    assert_eq!(apply(&server).await, Some(Applied::Applied(message)));
+    pair.assert_merged(&db, &server).await;
 }
