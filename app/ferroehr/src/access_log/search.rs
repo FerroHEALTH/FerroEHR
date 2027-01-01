@@ -28,10 +28,12 @@ impl AccessLogStore {
         values: sea_query_sqlx::SqlxValues,
         places: &[String],
     ) -> Result<Vec<(AccessLogRecord, Vec<Option<i64>>)>, AccessLogError> {
-        let rows = sqlx::query_with(sqlx::AssertSqlSafe(sql), values)
-            .persistent(false)
-            .fetch_all(&mut *acquire(self.pool()).await?)
-            .await?;
+        let rows = crate::db::unkept::rows(
+            &mut *acquire(self.pool()).await?,
+            sqlx::AssertSqlSafe(sql),
+            values,
+        )
+        .await?;
         rows.iter()
             .map(|row| {
                 let places = places
