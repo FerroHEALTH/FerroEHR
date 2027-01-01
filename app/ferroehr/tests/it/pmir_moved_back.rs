@@ -225,7 +225,11 @@ async fn a_lost_way_back_is_told_in_the_record_it_left() {
     let mut one = Answered::new(true).await;
     let (away, lost) = one.backup().await;
     drop(away);
-    let copied = copy_in(&one.moves(&lost).await);
+    let mut record = one.moves(&lost).await;
+    record
+        .documents
+        .retain(|document| document.object_id == one.theirs);
+    let copied = copy_in(&record);
     drop(lost);
     let (copy, lost) = one.backup().await;
     takes_back(&lost, one.ehr, &[one.theirs])

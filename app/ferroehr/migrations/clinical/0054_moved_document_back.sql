@@ -35,13 +35,16 @@ END $do$;
 
 -- The line of a record names what moved out of it. A way back changes the line of the record
 -- the document first left too. Who decides on a document again ends what was noted of it.
+-- An erasure of the record between two moves changes where the document went, and it had left
+-- already, so nothing is noted then.
 CREATE FUNCTION document_moved() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path = clinical, pg_catalog
     AS $$
 BEGIN
     DELETE FROM moved_document_back b WHERE b.vo_id = NEW.vo_id;
-    IF NEW.decision <> 'move' OR NEW.to_ehr_id = NEW.ehr_id THEN
+    IF NEW.decision <> 'move' OR NEW.to_ehr_id = NEW.ehr_id
+       OR (TG_OP = 'UPDATE' AND OLD.decision = 'move' AND OLD.moved_to IS NOT NULL) THEN
         RETURN NULL;
     END IF;
     INSERT INTO withdrawal_note (object_id)
