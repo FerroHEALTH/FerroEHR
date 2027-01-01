@@ -1535,7 +1535,7 @@ Usage: ferroehr pmir [OPTIONS] <COMMAND>
 Commands:
   list             Print the refused messages still to retry or settle, oldest first, as JSON: each with its refusal code, receipt and refusal time, attempts, the Registry's identities it names and the `PERSON`s it keeps split, as counts, and what of it was left out. `waiting` lists the merges and pseudonyms that wait for `approve`, and `standing_merges` those that stand where a `PERSON` has a sign-in or a representation, with who approved each. `several_pseudonyms` lists every such `PERSON` that declares more than one pseudonym. `closed_numbers` counts the patients no number finds until the Registry was asked, and lists those that stay so. `numbers_to_give` lists who waits for a number nobody else has any more, and why. No identifier value is printed
   retry            Put a refused message back at its arrival position once its cause is fixed, such as a `[[pix.identifier_domain]]` entry or a grant added; a running replica applies it next. Refused when a message received after it that names one of its identities has applied
-  approve          Approve a merge or a pseudonym that waits because a `PERSON` of it has a sign-in or a representation. Without `--yes` it prints both `PERSON`s, the records concerned, whom the approval opens them for and closes them to, what holds until then and a `digest` of it all, and approves nothing. With `--yes` and that digest a running replica asks the Registry once more and works it in. When a record, a number or somebody who reaches the records came or went since, nothing is approved and the new state is printed
+  approve          Approve a merge or a pseudonym that waits because a `PERSON` of it has a sign-in or a representation, or confirm merges that stand although nobody was asked. Without `--yes` it prints both `PERSON`s, the records concerned, whom the approval opens them for and closes them to, what holds until then and a `digest` of it all, and approves nothing. With `--yes` and that digest a running replica asks the Registry once more and works it in. When a record, a number or somebody who reaches the records came or went since, nothing is approved and the new state is printed
   read-back        Read every patient the feed tied to a `PERSON` back from the Registry, for changes the feed cannot tell of: a message passed over at the Registry, or a subscription switched off and on again within a minute. A running replica begins within a minute; `list` says how far it is
   open-numbers     Open the closed numbers of a `PERSON`, each look-up by which finds the record again. The Registry is asked at once. They open when it gives them to this patient, or on your reason when no answer comes, and `to_check` says what you have to check then. A number of somebody else is told first: run it again once you checked it
   settle           Close a refused message without applying it: `discard` keeps its splits, `lift-splits` removes them so its identifiers and record subjects resolve as before the message. A discarded message may still have its splits lifted
@@ -1606,17 +1606,28 @@ Options:
 ## `ferroehr pmir approve`
 
 ```text
-Approve a merge or a pseudonym that waits because a `PERSON` of it has a sign-in or a representation. Without `--yes` it prints both `PERSON`s, the records concerned, whom the approval opens them for and closes them to, what holds until then and a `digest` of it all, and approves nothing. With `--yes` and that digest a running replica asks the Registry once more and works it in. When a record, a number or somebody who reaches the records came or went since, nothing is approved and the new state is printed
+Approve a merge or a pseudonym that waits because a `PERSON` of it has a sign-in or a representation, or confirm merges that stand although nobody was asked. Without `--yes` it prints both `PERSON`s, the records concerned, whom the approval opens them for and closes them to, what holds until then and a `digest` of it all, and approves nothing. With `--yes` and that digest a running replica asks the Registry once more and works it in. When a record, a number or somebody who reaches the records came or went since, nothing is approved and the new state is printed.
 
-Usage: ferroehr pmir approve [OPTIONS] --operator <NAME> <ID>
+A merge that stands moves nothing when it is confirmed: its `PERSON` can be given a sign-in or a representative again. `--applied-until` confirms every one applied until then, for a hospital that checked its merges in its own index; it prints how many.
+
+Usage: ferroehr pmir approve [OPTIONS] --operator <NAME> [ID]
 
 Arguments:
-  <ID>
-          The `id` under `waiting` in `list`
+  [ID]
+          The `id` under `waiting` or `standing_merges` in `list`
 
 Options:
+      --applied-until <TIMESTAMP>
+          Confirm every merge nobody confirmed that was applied until this moment (RFC 3339)
+
       --config <PATH>
           The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --reason <TEXT>
+          Why a merge that stands is right, 1 to 1000 characters naming no identifier
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
 
       --yes <DIGEST>
           Approve what was printed with this `digest`
@@ -1624,11 +1635,8 @@ Options:
       --operator <NAME>
           The operator the approval and the access record name
 
-      --set <KEY=VALUE>
-          One configuration key set over the file and the environment, as `key=value`; repeatable
-
   -h, --help
-          Print help
+          Print help (see a summary with '-h')
 ```
 
 ## `ferroehr pmir read-back`
