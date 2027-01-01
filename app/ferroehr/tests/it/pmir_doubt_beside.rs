@@ -201,10 +201,11 @@ async fn two_orders_on_one_record_are_both_carried_out() {
     let (two, [one, other], own) = with_two(&svc).await;
     let shares = ["SELECT FROM clinical.ehr WHERE id = \
                    (SELECT ehr_id FROM clinical.vo_head WHERE vo_id = $1) FOR SHARE"];
+    let (this, that) = ([one], [other]);
     let orders = async {
         tokio::join!(
-            moves(&svc, two.ehr, &[one], Some(own)),
-            moves(&svc, two.ehr, &[other], Some(own))
+            moves(&svc, two.ehr, &this, Some(own)),
+            moves(&svc, two.ehr, &that, Some(own))
         )
     };
 
@@ -221,7 +222,8 @@ async fn an_order_that_stops_on_the_way_says_how_many_are_moved() {
     let svc = consumer(&db).await;
     let pool = db.pool();
     let (two, [first, second], own) = with_two(&svc).await;
-    let moving = moves(&svc, two.ehr, &[first, second], Some(own));
+    let both = [first, second];
+    let moving = moves(&svc, two.ehr, &both, Some(own));
 
     let refused = beside(&pool, (&RESTRICTS, second), 1, moving)
         .await
