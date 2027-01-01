@@ -12,6 +12,8 @@
 #
 # A laboratory's result filed under another patient's number, and corrected later, puts a
 # pseudonym in question: the record stays open with a notice until a steward answers (#8840).
+# So do two patients a steward takes apart after they were one: after the answer their record
+# opens for the patient it names alone, or for nobody.
 #
 # Sourced by scripts/deploy-probe.sh after hospital.sh, whose helpers it
 # reuses; never run directly.
@@ -322,6 +324,14 @@ hp_feed_log() {
   done
 }
 
+# The id of the PERSON that declares the clinical pseudonym `pseudonym`, empty for none.
+hp_holder() {
+  local pseudonym="$1"
+  hdc exec -T ferroehr-postgres psql -qtAX -U "${PG_INIT_USER:-ferroehr}" -d "${PG_INIT_DB:-ferroehr}" \
+    -c "SELECT holder_id FROM party.binding_record_subject
+      WHERE namespace = '$HP_CLINICAL' AND subject_id = '$pseudonym'" 2>/dev/null </dev/null
+}
+
 # Commits the patient PERSON `body`, which declares the clinical pseudonym `pseudonym`; its id
 # in `hv <name>`. The feed makes a PERSON of a patient it hears of, so one of the two comes
 # first: on `409` the PERSON that declares the pseudonym is the patient's.
@@ -329,9 +339,7 @@ hp_patient_person() {
   local name="$1" body="$2" pseudonym="$3" holder
   h_party "$name" person "$body" && return 0
   [[ "$H_CODE" = 409 ]] || return 1
-  holder="$(hdc exec -T ferroehr-postgres psql -qtAX -U "${PG_INIT_USER:-ferroehr}" -d "${PG_INIT_DB:-ferroehr}" \
-    -c "SELECT holder_id FROM party.binding_record_subject
-      WHERE namespace = '$HP_CLINICAL' AND subject_id = '$pseudonym'" 2>/dev/null </dev/null)"
+  holder="$(hp_holder "$pseudonym")"
   hv_set "$name" "$holder"
   [[ -n "$holder" ]]
 }
@@ -368,22 +376,24 @@ hospital_pix_patients() {
   hp_whose_patients
 }
 
-# A steward merges the duplicate record into Lisa in FerroPIX.
-hp_merge_lisa() {
-  hp_steward GET "/operator/merges/preview?survivor=$(hv pix_lisa)&merged=$(hv pix_lisa_dup)"
+# A steward merges the record `hv pix_<name>_dup` into `hv pix_<name>` in FerroPIX.
+hp_merge() {
+  local name="$1"
+  hp_steward GET "/operator/merges/preview?survivor=$(hv "pix_$name")&merged=$(hv "pix_${name}_dup")"
   [[ "$PIX_CODE" = 200 ]] || probe_fail "200 for the merge preview" "$PIX_CODE ${PIX_BODY:0:300}"
   hp_steward POST /operator/merges "$(jq -c --arg r "the same patient" \
     '{survivor:.survivor.id,survivor_version:.survivor.version,merged:.merged.id,
       merged_version:.merged.version,reason:$r}' <<<"$PIX_BODY")"
   [[ "$PIX_CODE" = 200 || "$PIX_CODE" = 201 ]] || probe_fail "the steward's merge" "$PIX_CODE ${PIX_BODY:0:300}"
-  hv_set pix_merge "$(jq -r '.merge // empty' <<<"$PIX_BODY")"
+  hv_set "pix_merge_$name" "$(jq -r '.merge // empty' <<<"$PIX_BODY")"
 }
 
-# A steward undoes that merge.
-hp_revert_lisa() {
-  hp_steward GET "/operator/merges/preview?revert=$(hv pix_merge)"
+# A steward undoes that merge; the answer stays in PIX_BODY.
+hp_revert() {
+  local name="$1"
+  hp_steward GET "/operator/merges/preview?revert=$(hv "pix_merge_$name")"
   [[ "$PIX_CODE" = 200 ]] || probe_fail "200 for the revert preview" "$PIX_CODE ${PIX_BODY:0:300}"
-  hp_steward POST "/operator/merges/$(hv pix_merge)/revert" "$(jq -c --arg r "two patients" \
+  hp_steward POST "/operator/merges/$(hv "pix_merge_$name")/revert" "$(jq -c --arg r "two patients" \
     '{survivor_version:.survivor.version,reason:$r}' <<<"$PIX_BODY")"
   [[ "$PIX_CODE" = 200 || "$PIX_CODE" = 201 ]] || probe_fail "the steward's revert" "$PIX_CODE ${PIX_BODY:0:300}"
 }
@@ -493,6 +503,7 @@ hp_whose_patients() {
   h_commit c_nora 1 p:anna "$(hv ehr_nora1)" "$H_T_VITALS" || h_fail_call "a result of nora-0001"
   h_commit c_nora_lab 2 p:anna "$(hv ehr_nora1)" "$H_T_VITALS" \
     || h_fail_call "the laboratory's result, filed at nora-0001"
+  hp_apart_patients
 }
 
 # Reads the EHR `ehr` through both instances until each answers `expected`, at most a minute
@@ -544,6 +555,117 @@ hp_whose() {
   done
 }
 
+# The one patient `name` of FerroPIX, whose pseudonym is made now: a PERSON, an admission and
+# an EHR with a result.
+hp_joined_patient() {
+  local name="$1" pseudonym
+  pseudonym="$(hp_pseudonym "$name-0001")"
+  hp_patient_person "person_$name" "$(j_patient "${name^} Mulder" "$name-0001" "$pseudonym")" "$pseudonym" \
+    || h_fail_call "the PERSON of $name"
+  h_care "care_$name" 1 admin "$(j_care_of "$(hv "person_$name")" GROUP "$(hv cardiology)" \
+    "$(j_dates "$(h_day -5)" "$(h_day 30)")")" || h_fail_call "the admission of $name"
+  hp_ehr "$name" "$pseudonym" || h_fail_call "the EHR of $name"
+  h_commit "c_$name" 1 p:anna "$(hv "ehr_$name")" "$H_T_VITALS" || h_fail_call "a result of $name"
+}
+
+# Three times two records that are one person while the pseudonym is made: mila and nell, each
+# a record of the hospital and one of the laboratory with one number of the register, and olga,
+# two records of the hospital a steward merged. Written before the controller's ACCESS_POLICY.
+hp_apart_patients() {
+  local name mrn fed
+  for name in mila nell; do
+    hp_feed_numbered quickstart-source "$HP_SOURCE" "$name-0001" "R-$name" "${name^}"
+    hp_feed_numbered "$HP_LAB_CLIENT" "$HP_LAB" "lab-$name" "R-$name" "${name^}"
+    assert_eq "$(hp_person "$name-0001")" "$(HP_SOURCE="$HP_LAB" hp_person "lab-$name")" "$name is one person"
+    hp_joined_patient "$name"
+  done
+  # FerroPIX merges no two patients with different numbers of one register, so these have none.
+  for mrn in olga-0001 olga-0002; do
+    fed="$(hp_feed "$mrn" Mulder Olga)"
+    [[ "$fed" = 200 || "$fed" = 201 ]] || probe_fail "200 or 201 for the feed of $mrn" "$fed"
+  done
+  hv_set pix_olga "$(hp_person olga-0001)"
+  hv_set pix_olga_dup "$(hp_person olga-0002)"
+  hp_merge olga
+  hp_joined_patient olga
+}
+
+# Has FerroPIX announce `name` once the PERSON is there, by another given name, and asserts
+# that the record opens without a notice.
+hp_announced() {
+  local name="$1"
+  hp_feed_numbered quickstart-source "$HP_SOURCE" "$name-0001" "$2" "${name^} Alida"
+  hp_record_until "$(hv "ehr_$name")" "200 0" "the record of $name opens while the two are one"
+}
+
+# A steward takes the laboratory's record out of the person of `name`; the answer stays in
+# PIX_BODY.
+hp_take_out() {
+  local name="$1" person
+  person="$(hp_person "$name-0001")"
+  hp_steward GET "/operator/persons/$person"
+  [[ "$PIX_CODE" = 200 ]] || probe_fail "200 for the person of $name" "$PIX_CODE ${PIX_BODY:0:300}"
+  hp_steward POST "/operator/persons/$person/separate" "$(jq -c --arg s "$HP_LAB" \
+    '.records[] | select(.domain.system == $s) | {record:.id,version,reason:"two patients"}' <<<"$PIX_BODY")"
+  [[ "$PIX_CODE" = 200 ]] || probe_fail "the record of the laboratory taken out" "$PIX_CODE ${PIX_BODY:0:300}"
+}
+
+# Waits until every subscriber has taken what FerroPIX sent.
+hp_all_taken() {
+  local tries
+  for (( tries = 0; tries < 30; tries++ )); do
+    hp_steward GET /operator/deliveries
+    [[ "$PIX_CODE" = 200 && "$(jq -r '.behind | length' <<<"$PIX_BODY")" = 0 ]] && return 0
+    sleep 2
+  done
+  probe_fail "FerroEHR takes every message" "$PIX_CODE ${PIX_BODY:0:300}"
+}
+
+# After a steward took the two of `name` apart, with FerroPIX's answer in PIX_BODY: the record
+# of their time as one stays open and says that it is in doubt. Once the steward answered that
+# its pseudonym is `whose`, it opens for nobody (`neither`) or for the patient of the number
+# `value` of `system` (`second`). Dr. Jansen treats both.
+hp_apart() {
+  local name="$1" system="$2" value="$3" whose="$4" question second one pseudonym person="" n tries
+  local -a closed
+  question="$(jq -r '.questions[0] // empty' <<<"$PIX_BODY")"
+  [[ -n "$question" ]] || probe_fail "a question about the pseudonym of $name" "${PIX_BODY:0:300}"
+  second="$(HP_SOURCE="$system" hp_person "$value")"
+  [[ -n "$second" && "$second" != "$(hp_person "$name-0001")" ]] || probe_fail "two patients" "${second:-none}"
+  hp_record_until "$(hv "ehr_$name")" "200 1" "nobody knows whose the record is yet: it stays open, and says that it is in doubt"
+
+  pseudonym="$(HP_SOURCE="$system" hp_pseudonym "$value")"
+  for (( tries = 0; tries < 30; tries++ )); do
+    person="$(hp_holder "$pseudonym")"
+    [[ -n "$person" ]] && break
+    sleep 2
+  done
+  [[ -n "$person" && "$person" != "$(hv "person_$name")" ]] \
+    || probe_fail "a PERSON of the second patient" "${person:-none}"
+  h_care "care_${name}_second" 1 admin "$(j_care_of "$person" GROUP "$(hv cardiology)" \
+    "$(j_dates "$(h_day -5)" "$(h_day 30)")")" || h_fail_call "the admission of the second patient"
+
+  [[ "$whose" = second ]] && whose="$second"
+  hp_steward POST "/operator/pseudonyms/questions/$question/answer" \
+    "$(jq -nc --arg w "$whose" '{whose:$w,reason:"asked both patients"}')"
+  [[ "$PIX_CODE" = 200 || "$PIX_CODE" = 201 ]] || probe_fail "the steward's answer" "$PIX_CODE ${PIX_BODY:0:300}"
+  hp_all_taken
+  closed=("$(hp_pseudonym "$name-0001")")
+  [[ "$whose" = neither ]] && closed+=("$pseudonym")
+  for n in 1 2; do
+    if [[ "$whose" = neither ]]; then
+      hp_read_until "$n" p:anna "$(hv "ehr_$name")" "c_$name" 403 "the record opens for neither on instance $n"
+    else
+      hp_read_until "$n" p:anna "$(hv "ehr_$name")" "c_$name" 200 "the second patient has the record on instance $n"
+    fi
+    for one in "${closed[@]}"; do
+      h_call "$n" p:anna GET "/ehr?subject_id=$one&subject_namespace=$(jq -rn --arg c "$HP_CLINICAL" '$c|@uri')" "" TREAT
+      assert_eq "404" "$H_CODE" "no record opens at a patient's own pseudonym on instance $n"
+    done
+  done
+}
+
+
 hospital_pix_merge() {
   probe "P-HOSP-PIX-SETUP" "$PROBE_WORKING" "server" "#5693" \
     "Lisa and her duplicate record, fed to FerroPIX, each with its PERSON and EHR"
@@ -564,7 +686,7 @@ hospital_pix_merge() {
 
   probe "P-HOSP-PIX-MERGE" "$PROBE_WORKING" "server" "#5693" \
     "a steward's merge in FerroPIX reaches the duplicate record's EHR on both instances"
-  hp_merge_lisa
+  hp_merge lisa
   hp_read_until 2 p:anna "$(hv ehr_lisa_dup)" c_lisa_dup 200 \
     "after the merge Dr. Jansen reads the duplicate record under Lisa's care relationship"
   hp_read_until 1 p:anna "$(hv ehr_lisa_dup)" c_lisa_dup 200 \
@@ -580,7 +702,7 @@ hospital_pix_merge() {
 
   probe "P-HOSP-PIX-REVERT" "$PROBE_WORKING" "server" "#5693" \
     "a steward's revert in FerroPIX splits the duplicate record off again on both instances"
-  hp_revert_lisa
+  hp_revert lisa
   hp_read_until 1 p:anna "$(hv ehr_lisa_dup)" c_lisa_dup 403 \
     "after the revert Dr. Jansen is refused the duplicate record again"
   hp_read_until 2 p:anna "$(hv ehr_lisa_dup)" c_lisa_dup 403 \
@@ -600,13 +722,36 @@ hospital_pix_merge() {
   hp_whose
   probe_done
 
+  probe "P-HOSP-PIX-APART" "$PROBE_WORKING" "server" "#8840" \
+    "a record taken out of a patient, with an answer that nobody can tell: the record then opens for neither"
+  hp_announced mila R-mila
+  hp_take_out mila
+  hp_apart mila "$HP_LAB" lab-mila neither
+  probe_done
+
+  probe "P-HOSP-PIX-APART-SECOND" "$PROBE_WORKING" "server" "#8840" \
+    "a record taken out of a patient, with an answer that the pseudonym is the second one's: the record is theirs"
+  hp_announced nell R-nell
+  hp_take_out nell
+  hp_apart nell "$HP_LAB" lab-nell second
+  probe_done
+
+  probe "P-HOSP-PIX-REVERT-NOBODY" "$PROBE_WORKING" "server" "#8840" \
+    "an undone merge, with an answer that nobody can tell: the record then opens for neither"
+  fed="$(hp_feed olga-0001 Mulder "Olga Alida")"
+  [[ "$fed" = 200 || "$fed" = 201 ]] || probe_fail "200 or 201 for the corrected feed of olga-0001" "$fed"
+  hp_record_until "$(hv ehr_olga)" "200 0" "the record of olga opens while the two are one"
+  hp_revert olga
+  hp_apart olga "$HP_SOURCE" olga-0002 neither
+  probe_done
+
   probe "P-HOSP-PIX-STOPPED" "$PROBE_WORKING" "server" "#8342" \
     "a revert made while FerroEHR was away, past FerroPIX's last attempt, splits the record off once it is back"
-  hp_merge_lisa
+  hp_merge lisa
   hp_read_until 1 p:anna "$(hv ehr_lisa_dup)" c_lisa_dup 200 \
     "merged again, Dr. Jansen reads the duplicate record"
   hdc stop ferroehr ferroehr-2 >/dev/null 2>&1
-  hp_revert_lisa
+  hp_revert lisa
   hp_feed_stopped
   hospital_restart || probe_fail "both instances back" "not ready"
   for n in 1 2; do
