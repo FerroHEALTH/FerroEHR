@@ -296,6 +296,12 @@ const fn alone(doing: Doing) -> &'static str {
     }
 }
 
+/// Whether the scopes of the running request's principal cover the read `op` of a COMPOSITION of
+/// `template`; every caller's do without a principal, as [`pre_check`] is inert.
+pub(crate) fn reads_composition(op: &str, template: Option<&str>) -> bool {
+    current_principal().is_none_or(|principal| smart_composition(&principal, op, template).is_ok())
+}
+
 /// The SMART gate of a COMPOSITION read, on the template of the version the
 /// dispatch returned (`object`, the ids it recorded): the template its content
 /// ids name, read again only when the response names none (#5773).

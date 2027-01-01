@@ -1,91 +1,100 @@
-# 6.0.0-rc22
+# 6.0.0-rc23
 
-6.0.0-rc22 replaces 6.0.0-rc21. It is a test build and no production release. Everyone who runs a candidate should move to it; rc21 gets no repair.
+6.0.0-rc23 replaces 6.0.0-rc22. It is a test build and no production release. Everyone who runs a candidate should move to it, and first of all who lets FerroEHR follow a patient index such as FerroPIX; rc22 gets no repair.
 
-**To know before you start:**
+**Who has to act, and what to do:**
 
-1. **If FerroEHR receives messages from a patient index such as FerroPIX, and patients sign in here, this candidate does not work for you yet.** It refuses each message that changes the `PERSON` of such a patient, and the other patients in that message are not updated either. It was seen on rc21, and the code is the same here, so moving from rc21 makes it no worse. There is no way around it yet: see "Known gaps" below (#8867).
-2. **If a connection pooler stands between FerroEHR and PostgreSQL, set it to session mode before you upgrade** (PgBouncer: `pool_mode = session`), or connect to PostgreSQL directly. FerroEHR needs connections that keep their session settings, and the new server and `ferroehr db migrate` refuse any other with exit status `78` before they change anything. See [What a connection pooler must keep](https://ferroehr.eu/docs/dev/installation/several-instances.html#what-a-connection-pooler-must-keep) (#5589).
-3. **Stop every server of rc21 before the first new one starts, and copy the journal of withdrawals with the backup** if you keep one. No server of rc21 starts again on an upgraded database: the way back is the backup.
-4. **A system that writes what professionals did names their issuers.** Its `relay` grant needs a list. Without one this candidate goes on and warns; 6.0.0 refuses each such act (#8589).
-   **Do patients or their representatives write through that system, such as through the FHIR facade of FerroBRIDGE 0.0.50 or 0.0.51?** Then put the issuer of their tokens in the list too. A list without it refuses what they write with `422`, and a grant with the origin `person` does not change that for these releases (#8822).
-5. **An erasure waits for a restriction.** Where a restriction of processing is in force, the erasure of an EHR answers `409` and removes nothing (#8711).
-6. **If you allow `create_at_login`, look at your grants first.** The steps are on the page [Upgrades](https://ferroehr.eu/docs/dev/upgrades.html).
-7. **With FerroBRIDGE and FerroPIX from the chart,** FerroBRIDGE needs `system/Patient.rs` in FerroPIX, and FerroPIX needs a data steward, also at night.
-8. **A dump of rc21 or earlier is refused by `ferroehr load`,** because it does not say which records were restricted. Upgrade the source to rc22 and dump it again, or load it with `--marks-unknown` and set the marks again (#8828).
+1. **You receive messages from a patient index (`[pix]`).** Stop every server of rc22 before the migrations run, and upgrade FerroEHR before FerroPIX 0.0.80. Have a data steward ready that day. Afterwards read `ferroehr pmir list --operator <name>` and work through what it still shows: until then a record can show one patient's results at another (#8840).
+2. **Patients sign in here, or somebody represents them, and you have a patient index.** From now on a merge of such a patient waits for an administrator, without a time limit. Name who looks at the list, and read `standing_merges` and `several_pseudonyms` once: they show merges that were applied before without asking anybody (#8867, #8869).
+3. **You ran `ferroehr party-binding refill`, or your store began on rc1, rc2 or rc3.** Patients may not be found by their number. Run the refill once under this release, and plan the time for it (#8881).
+4. **You come from rc21 or earlier.** Do first what the page of [6.0.0-rc22](https://github.com/FerroHEALTH/FerroEHR/releases/tag/v6.0.0-rc22) asks, above all for a connection pooler, and read its security notices.
 
-What is new since 6.0.0-rc21:
+Everyone else stops the servers, makes a backup and upgrades. There is no new setting you must add.
 
-- **For operators: what was erased stays erased after a restore,** with a journal of withdrawals: a record made and erased after the backup, a document that was moved before its erasure, and a patient of the identity feed (#8721, #8711, #8696).
-- **For operators: a restore with a changed and then restricted record ends.** Before, the server did not start (#8824).
-- **For operators: a journal on a volume that hangs is noticed** within five seconds, and the health page says how many acts wait (#8660).
-- **For patients: a hold on a result ends, and a restriction is lifted, also while the journal cannot be written.** Both were answered `503` (#8664).
-- **For doctors and nurses: the summary shows medication and vital signs of older archetype versions.** They were missing (#8796).
-- **For who builds on the API: a document that names a missing image is told** instead of stored without a word (#8712), and an import says when a directory lost references (#8603).
-- **For operators: a dump keeps the restriction, the hold and the objection of a record.** Before, the loaded record was open (#8828).
-- **For patients: what they or their representative write through another system is stored as theirs,** when that system has a grant with the origin `person`. Under that grant it replaces nothing a professional inserted; a system that also has `relay` or `device` can still delete any document (#8822).
-- **For doctors and nurses: the lists of the viewer say that the patient or a representative wrote a document** (#8834).
-- **For doctors and nurses: a document opens also when one of its images is lost** (#8826).
-- **For doctors and nurses: the viewer shows the images of a document,** and says when one is missing (#8817).
-- **For who builds on the API: a request during which the access settings of its EHR change is answered `503`,** when it names an image, or reads or writes a directory. Before, it could answer `422`, or lose a reference of the directory (#8838).
+What is new since 6.0.0-rc22:
+
+- **For doctors and nurses: two patients who were taken apart no longer share a record unnoticed.** While nobody knows whose it is, whoever opens it is told (#8840, #8857).
+- **For doctors and nurses: a record says when documents can be missing** because a merge of two patients still waits for an administrator (#8877).
+- **For patients who sign in: a new or corrected patient number reaches them.** Before, FerroEHR refused each such message (#8867).
+- **For data stewards: documents of another patient can be moved** to the record they belong to, each with who decided it and why (#8847, #8864).
+- **For operators: one refused patient no longer holds back the others** of the same message, up to fifty of them (#8865).
+- **For operators: a refill keeps the patients' numbers.** Before, no patient was found by their number after it (#8881).
+- **For who builds on the API: a search over all patients stays fast** on a connection that has run it before (#8870), and so does opening one composition by its uid in a query (#8876).
+- **For users of the viewer: the access log names who looked,** a number asks for its unit, and a letter says what kind of party wrote it (#8891).
 
 ### Before you upgrade
 
-1. **Is there a pooler between FerroEHR and PostgreSQL, such as PgBouncer or the pooled address of a managed database?** Set it to session mode, or put the direct address in every `url`, `migrate_url` and `listen_url`. Give it at least `[database] connection_budget` server connections (40 by default) for each instance. Then run `ferroehr db verify` of the new image with the configuration of the server, before `ferroehr db migrate`, which checks only the addresses it prepares the schema on. It tries every `url` and `migrate_url` and writes nothing: exit status `78` names the one to change, and a word about a missing migration means that they are right (#5589).
-2. **Run `ferroehr config check` of the new image** on your configuration.
-3. **Give a system that also sends what names no clinician a second grant with the origin `device`,** while rc21 still runs. That is so for FerroBRIDGE with `device_identifier_issuer`. Then ask with the two queries of [Upgrades](https://ferroehr.eu/docs/dev/upgrades.html) which issuers it named so far (#8589).
-4. **Write down which EHRs are under a restriction,** if you have erasures to do: lift one before the erasure, with the person who asked for it (#8711).
-5. **If you moved documents after an undone merge and then erased the last record,** know that the upgrade empties what was left of them in the first one. Only the backup brings it back (#8711).
-6. **Take [the order of the book](https://ferroehr.eu/docs/dev/upgrades.html#upgrade-ferropix-and-ferrobridge-in-order) for FerroBRIDGE 0.0.50 and FerroPIX 0.0.79.** The book lists what to give each of them before. Stop FerroEHR too before the backup of its step 2.
-7. **Save FerroSMART's database** if you run its overlay: 0.27.1 does not start on the database of 0.28.0 (#8848).
-8. **If you use `[pix]`, name FerroEHR's client in `subscriber_client_ids`** of its pseudonym domain in FerroPIX (from 0.0.72 on, empty by default). Without it the feed carries no pseudonym, so a patient who has no `PERSON` in FerroEHR gets none, and a merge or a split of such a patient moves nothing; a `PERSON` that carries the patient's hospital number is still followed. You see it in FerroPIX's console, on the page of the pseudonym domain: "Told in the feed" says "None". **Set it there,** or with `PATCH /operator/pseudonym-domains/{id}`. That takes all three lists and a reason, and each list replaces the one before, so name the clients that are in them again. In FerroPIX's configuration file it works only for a domain FerroPIX does not have yet; on one that runs already, the file changes nothing. FerroPIX then sends the pseudonyms that exist once, and FerroEHR makes the missing `PERSON`s. A subscription made before FerroPIX 0.0.72 has to be enabled again. This point was read in the code of FerroPIX 0.0.79 and not run.
+1. **Run `ferroehr config check` of the new image** on your configuration.
+2. **With a patient index, arrange the people.** A data steward answers whose a record is, in FerroPIX. An administrator approves merges of patients who sign in or are represented. FerroPIX's [upgrade page](https://ferropix.eu/docs/operate/upgrades.html) has the query that counts the questions to expect.
+3. **With a patient index, leave `[authz.party_binding.patient]` as it is** until this release has started once on your store. After that first start FerroEHR can tell a changed mapping from lost numbers (#8881).
+4. **Did you ever run the refill?** Do not run it again under rc22. Plan the time for one under this release: 300,000 patients took 2 minutes and 42 seconds in our test, and a commit of a `PERSON` waits until it ends. With a patient index the numbers then stay closed until the index has confirmed them. At the pace we measured with 4,000 patients that is about 17 minutes for 300,000, and more than four hours for patients from whom the index took a number away (run 53107234303; both totals are calculated).
+5. **Set alarms:** the shipped alerts are in `docker/observability/alerts.yml`, and `RecordInDoubt`, `NumberOfTwoPatients` and `PatientMergeWaits` are new.
 
 ### While you upgrade
 
-1. **Stop every server of rc21.** `helm upgrade` alone does not: it replaces them one by one. So scale the Deployment of FerroEHR to 0 first, and wait until its pods are gone. A server of rc21 that runs goes on beside the migrated database, but it does not start again there: it ends with `migration 49 was previously applied but is missing`. With a journal of withdrawals the stop is needed in any case: an old server beside a new one can leave the content of an erased record in the journal until `keep_days` has passed.
+1. **Stop every server of rc22.** `helm upgrade` alone does not: the chart's migration Job runs beside the old pods. Scale the Deployment of FerroEHR to 0 first, and wait until its pods are gone. A server of rc22 that runs on refuses the messages again that the migration puts back.
 2. **Then make a backup of each database, and let it end.** With `[recovery]`, copy the journal directory now too. Try in the days before whether you can restore such a backup.
-3. **Start the new servers,** and scale the Deployment back if Helm did not. **Wait until `/health/readiness` answers `200`.** In our test the four migrations took less than a tenth of a second, but for one: it grows with the patients the identity feed names without a person in FerroEHR, and took 8.5 seconds for two million of them, on PostgreSQL 19 (run 52964051369).
+3. **Start the new servers,** and scale the Deployment back if Helm did not. **Wait until `/health/readiness` answers `200`.** Our test store had 300,000 patients of the index, two numbers each, and 600,000 messages: the party migrations `0047` to `0052` took 8 seconds and the first start 6 more, on PostgreSQL 18 (run 53086103992). The migrations after them make new, empty tables and were not timed.
+4. **Then FerroPIX, if you run it:** 0.0.80, with every earlier one stopped. The chart and the compose files of this release pin it. [Upgrades](https://ferroehr.eu/docs/dev/upgrades.html#upgrade-ferropix-and-ferrobridge-in-order) has the whole order.
 
-**From 6.0.0-rc16 to rc20,** do also what the pages of the candidates in between ask. The database of each of rc16 to rc21 moves to this one directly; the steps for your configuration and your clients add up. The page of [6.0.0-rc21](https://github.com/FerroHEALTH/FerroEHR/releases/tag/v6.0.0-rc21) has the most of them: the scope to read for a client that queries, and the longer first start on a large store.
+**What the upgrade changes by itself, with a patient index:**
 
-**To go back,** restore the backup together with the copy of the journal. Keep the newer journal: it alone says what was withdrawn after the upgrade. Do each of these acts again by hand before you let anybody in.
+- It works in each message once more that an earlier release refused, the oldest first, for every patient it can. One refused as `unanswered` waits for your retry. How long it takes depends on the index and was not measured.
+- It asks the index once about the number of every patient who has a `PERSON`. We calculated about 5 minutes for 100,000 patients with one number each, and the time the index itself needs comes on top.
+- It undoes no merge that was applied before.
+
+Without a patient index it changes no record.
+
+**From 6.0.0-rc16 to rc21,** do also what the pages of the candidates in between ask; the steps add up. In our test the databases of rc16 to rc21 moved to it directly (run 53154732967).
+
+**To go back,** restore the backup together with the copy of the journal. No server of rc22 starts on an upgraded database. Keep the newer journal: it alone says what was withdrawn after the upgrade. Do each of these acts again by hand before you let anybody in.
 
 ### After the upgrade
 
-1. **Add the list of issuers to each `relay` grant.** The log of the start and the health indicator `relay_grants` name those without one (#8589).
-2. **If you allow `create_at_login`, run `ferroehr party-binding check`** and follow the step on the page Upgrades.
-3. **With images in an object store,** run `ferroehr db sweep-blobs --apply` once (#8711).
-4. **Look for documents of patients that a relay stored as a professional's,** with the queries of the page Upgrades. Put your client's name for `lab-relay`. They miss an identifier without a type, and a document that also names a clinician is right as it is. If there are any others, give that system a grant with the origin `person` and run a release of it that writes them as the patient or a representative. Until then this candidate stores them as before, where the list has their issuer or there is none, and answers `ferroehr-notices: person-named-as-professional=1`; 6.0.0 refuses them with `422` (#8822).
+1. **With a patient index, run `ferroehr pmir list --operator <name>`** and work through it:
+
+   | The list shows | What to do |
+   |---|---|
+   | a refused message | `ferroehr pmir retry <id> --operator <name>`, the oldest first. When a later message overtook it, the retry says so and names the next step |
+   | `records_in_doubt` | look with a clinician, and have the steward answer in the index. When nobody can tell, move the documents with `ferroehr pmir sort-record` |
+   | `waiting` | look at both patients, then `ferroehr pmir approve <id> --yes <digest> --operator <name>` |
+   | `numbers_of_two` | have the steward correct the number in the index |
+   | `standing_merges`, `several_pseudonyms` | is the merge right, do nothing. Is it wrong, have the index undo it |
+
+   The page on [`[pix]`](https://ferroehr.eu/docs/dev/installation/config-integrations.html#a-record-in-doubt) explains each.
+2. **With FerroPIX that runs already, name FerroEHR's client in `subscriber_client_ids`** of its pseudonym domain, in FerroPIX's console or over its operator API. A changed configuration file does not reach a domain FerroPIX has. Without it the feed brings no pseudonym. Give FerroPIX's client the grant `write_care_relationship` first (#8840).
+3. **Look at the health page under `patient_numbers`.** `DEGRADED` with numbers that are lost asks for one refill: stop every server, run `ferroehr party-binding refill`, and start them again (#8881).
+4. **Was every `PERSON` committed again after such a loss?** Then no start sees it. The page [Upgrades](https://ferroehr.eu/docs/dev/upgrades.html) has the two steps that find a number at the wrong patient.
 
 ### What your application notices
 
 | It does | The answer |
 |---|---|
-| Erases an EHR while a restriction of processing is in force in it, or on a document that was moved into it | `409`, nothing is removed (#8711) |
-| Writes a `relay` grant without `professional_identifier_issuer` | `422` (#8589) |
-| Writes, under a grant with the list, a composition whose composer and performers have no identifier of a listed issuer | `422`, and the text says why (#8589) |
-| Signs a professional in for the first time without a `fhirUser`, under a `create_at_login` grant with `admit_assurance` alone, or with a `fhirUser` that names a `Person` | `403`, `refused-unbound` (#8831) |
-| Writes a document that names an image this server does not hold | `422`: send the image as `data` without `uri` (#8712) |
-| Asks for an erasure, a restriction, a hold or an opt-out while the journal of withdrawals does not answer | `503`, and it is not in force (#8660) |
-| Writes a document that names an image, reads or writes a directory, or queries for a `FOLDER`, while the access settings of that EHR change | `503` with `Retry-After`, and nothing is stored: send it again (#8838) |
-| Writes, through a system, a composition composed by a `PARTY_SELF` or a `PARTY_RELATED` without a grant of the origin `person`, unless a `relay` grant fits and a performer is a professional | `403`, and the text names the origin (#8822) |
-| Names, through a system, somebody else than the EHR's subject in the `external_ref` of a `PARTY_SELF` composer, or anybody in an EHR without a subject | `422`: leave the reference out (#8822) |
+| Opens a record that can hold another patient's documents, or miss some | `ferroehr-notices: record-in-doubt=<day>`. Show it: "Documents of this patient can be missing here, and some documents here can be another patient's" (#8840, #8857, #8877) |
+| Writes a new document into a record nobody can place | `409`, and the text says why (#8840) |
+| Looks for the EHR of a patient whose only record is in doubt | `404` with the same notice (#8840) |
+| Looks a patient up by a number while the store cannot say whose it is | an error that says so, and never "no such patient"; a contact point gets `503` (#8878, #8881) |
+| Asks as a contact point or a partner who has the number alone, and the index states the number for two patients | no record, with the reason (#8857) |
 
-An import can answer `ferroehr-notices: references-dropped`, `references-not-judged` or `image-missing`. The change feed can carry the erasure of one document, with `"ehr_id": null` and its `vo_id`.
+A query, the read of one document and the write of a document do not carry the notice. Open the record before you rely on a query.
 
 ### Known gaps
 
-- **A patient who can sign in here stops messages of the patient index** (#8867, in every candidate since rc1, seen in a run on rc21). If FerroEHR receives messages from a patient index and a patient can sign in here, FerroEHR refuses each message that changes this patient's `PERSON`. The whole message is refused, so the other patients in it are not updated either. `ferroehr pmir list --operator <name>` shows it with the reason `commit`; other faults have that reason too, and the server's log then says that the `PERSON` "is protected by the party binding". There is no way around it yet. Do not take the sign-in off the `PERSON` for it.
-- **Retrying an old message of the patient index can put back a pseudonym that no longer holds** (#8865, by reading, not run). It takes an operator's `ferroehr pmir retry`; nothing does it by itself. The older message is then applied as if it were still true, and the patient's number opens the record under the old pseudonym. FerroEHR refuses such a retry only when a later message about the patient was applied, and not even then when the older one was refused as `unanswered`. So before a retry look in the party database, because `ferroehr pmir list` shows refused messages alone: `SELECT message_id, state, received_at, identities FROM party.pmir_message WHERE identities && (SELECT identities FROM party.pmir_message WHERE message_id = '<older id>') ORDER BY sequence`. If a later row names one of the patients, do not retry the older message. Have the patient index announce every patient of the older message again; do not rely on `ferroehr pmir read-back` here, because in this release it can skip such a patient without saying so. Settle the older message with `--decision discard` only when the same query shows, for each of its patients, the new announcement (received after you asked for it, its id not starting with `read-back-`) as `applied`. If it is `refused` or missing, settle nothing: the older message can be the last trace of what was said about the patient. This goes before "the oldest first" in step 4 of the page on `[pix]`.
-- **Searches over all patients can slow down on a busy connection** (#8870, measured on this candidate's code, 53037480689 and 53042513408). Once one database connection has run the same search (by template, by archetype, by the kind of entry) about eight times, PostgreSQL can keep a worse plan for it: on a store of 540 compositions it then reads 4 to 14 times as much, and on one of about 60,000 a search by archetype went from about 6 to 93 ms (PostgreSQL 18). The plan does not change what the search finds. There is no setting we have measured as a way around it.
-- **5.x gets no repair.** [The 5.x line has ended](https://github.com/FerroHEALTH/FerroEHR/blob/v6.0.0-rc22/SECURITY.md#supported-versions).
-- **Two patients who were one in FerroPIX for a while (#8840):** use *Undo latest merge* there, and not *Take out*. With FerroPIX 0.0.79, *Take out* leaves the pseudonym with the first patient, so what was stored under it in that time opens at the first patient, also when it is of the second. Look at such a record by hand (read in the code, not run). Do not run a FerroPIX later than 0.0.79 with this candidate.
+- **A query does not say that documents can be missing (#8896).** An application that only queries is not told of a record in doubt, a merge that waits or an archived record. Open the record with `GET /ehr/{ehr_id}` first and show its notice.
+- **A restriction or a hold does not follow a document that was moved (#8907, by reading, not run).** Set on the old document after `ferroehr pmir sort-record` moved it, it answers with success and does not cover the copy. Set it on the copy too.
+- **A restore of the clinical database alone can bring moved documents back (#8908, by reading, not run).** They then stand again in the record they came from, and when the patient index had already answered for that record, nobody is told. Restore all databases from the same moment. If you cannot, look with `ferroehr pmir record-in-doubt <ehr_id>` at each record you sorted, and move the documents again.
+- **Who gives a sign-in or a representative after a merge is not told that it opens both records (#8869, by reading, not run).** `ferroehr pmir list` shows it afterwards under `standing_merges`. Look at that list before you give either to a patient who was merged.
+- **A patient who waits for a shared number can lose their place (#8863, by reading, not run).** When FerroEHR refuses what the index answers about them, it forgets that they wait, and a third patient can get the number without a notice. A patient the index does not answer for is asked about again without an end.
+- **A search over all patients with `matches` is slow when nothing matches and the page is small (#8904).** On about 60,000 compositions it took about 850 ms for a page of 37 or 100 rows, and 9 ms for one of 250 as long as PostgreSQL planned it for its values (PostgreSQL 18, run 53110682543). The answer is right.
+- **Changing `[authz.party_binding.patient]` is refused by no start, and patients keep their old numbers (#8882).** After a change stop every server, run `ferroehr party-binding refill` and start them again.
+- **A running server does not notice when a connection pooler is changed to transaction mode later (#8885).** Restart FerroEHR after each change of the pooler: the start checks it.
+- **5.x gets no repair.** [The 5.x line has ended](https://github.com/FerroHEALTH/FerroEHR/blob/v6.0.0-rc23/SECURITY.md#supported-versions).
 - **What was erased can still come back in some rare ways (#8829),** such as an extract of an erased EHR that is imported under another id. Keep a list of what you erased.
 - A dump does not say that a merge of a record was undone (#8843).
-- **Item tags, the documents of a CONTRIBUTION, a revision history and an extract can still come incomplete, without a word,** when the access settings of the EHR change during the request (#8854, read in the code, not run).
+- Item tags, the documents of a CONTRIBUTION, a revision history and an extract can come incomplete, without a word, when the access settings of the EHR change during the request (#8854, by reading, not run).
 - The erasure of a party still reads the whole archive of the party store, and can answer `503` on a large one (#8785).
 - An image of an erased record can stay in the object store when it cannot be deleted, and only the log says so (#8718).
 - **Some rules of a template are not checked:** an open slot that demands several fillers takes one (#8751), a name outside a closed list is taken (#8766), a container the template says nothing about is not counted (#8768), and in ADL 2 the zone and the numbers of a date pattern are not looked at (#8787).
 - AQL takes `P12M` for less than `P1Y` (#8784).
 - Under `stable`, archetypes and templates are still judged by RM 1.2 (#8655).
-- A policy you make stricter while an import runs, or while a CONTRIBUTION with more than compositions is checked, does not decide that one (#8602).
+- When you make a policy stricter while an import runs, or while a CONTRIBUTION is checked that holds anything besides compositions, that one is still judged by the earlier policy (#8602).

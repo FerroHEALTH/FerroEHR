@@ -1129,6 +1129,9 @@ pub(crate) fn directive_settings(directives: &[Value]) -> Value {
 /// access from.
 pub(crate) const REASON_HEADER: &str = "x-access-reason";
 
+/// The header the default configuration reads the declared purpose from.
+pub(crate) const PURPOSE_HEADER: &str = "x-purpose-of-use";
+
 /// A justification of an access policy for the `HL7_ActReason` `purposes`,
 /// an emergency one when `emergency`, invoked by the callers of the `access
 /// caller kind` codes `kinds`.

@@ -94,7 +94,8 @@ macro_rules! delete_ehrs {
               u AS (DELETE FROM undone_merge_decision u USING e \
                  WHERE u.ehr_id = e.id AND NOT EXISTS (SELECT 1 FROM m \
                  WHERE m.merge_id = u.merge_id AND m.vo_id = u.vo_id)), \
-              g AS (UPDATE undone_merge_decision g SET reason = '', \
+              g AS (UPDATE undone_merge_decision g SET reason = '', dismissed = (SELECT coalesce(jsonb_agg(d.one - 'reason'), '[]') \
+                 FROM jsonb_array_elements(g.dismissed) AS d (one)), \
                  decision = CASE WHEN k.erased THEN 'leave' ELSE g.decision END, \
                  to_ehr_id = k.to_ehr_id, moved_to = k.moved_to, \
                  done_at = CASE WHEN k.erased OR g.ehr_id = ANY($1) \

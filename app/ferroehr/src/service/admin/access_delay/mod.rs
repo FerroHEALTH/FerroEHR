@@ -29,7 +29,8 @@ use crate::service::FerroEhrService;
 use crate::service::admin::marks::{self, no_such_object};
 use crate::service::demographic::identity_feed::undone;
 use crate::storage::access_delay;
-use crate::system_log::event::EventActionCode;
+use crate::storage::marked_after_move::{Copied, DocumentMark, lock_records, marked};
+use crate::system_log::event::{AuditEvent, EventActionCode};
 #[cfg(feature = "fhir")]
 use crate::system_log::store::TrailReader;
 use crate::versioning::Kind;
@@ -66,7 +67,9 @@ impl FerroEhrService {
     /// `note`.
     ///
     /// The limit counts from the first hold of the composition's latest version,
-    /// so a repeated hold does not outlast it.
+    /// so a repeated hold does not outlast it. The copy of a document that
+    /// was moved is held until the same time, and it answers where that is (#8907). Only who
+    /// may read the copy is told where.
     ///
     /// # Errors
     /// - `precondition_violation` (`400`) — the delay is not enabled, an id or
@@ -82,7 +85,7 @@ impl FerroEhrService {
         vo_id: VoId,
         until: Option<&str>,
         note: Option<&str>,
-    ) -> Result<(), ServiceError> {
+    ) -> Result<Option<Copied>, ServiceError> {
         // NOTE: EHDS Art. 3(3) is a Member State option; with the access-delay register
         // off, Art. 3(1) immediate access holds and no hold may be placed.
         let Some(policy) = self.access_delay_policy() else {
@@ -111,6 +114,7 @@ impl FerroEhrService {
         }
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await.map_err(ServiceError::Database)?;
+        lock_records(&mut tx, vo_id).await?;
         let held = access_delay::hold(&mut tx, (ehr_id, vo_id), until, policy.hours(), note)
             .await
             .map_err(ServiceError::Storage)?;
@@ -123,10 +127,15 @@ impl FerroEhrService {
                 policy.hours()
             )));
         }
-        let mut record = self.mark_record(EventActionCode::Create, ehr_id, Some(vo_id), REGISTER);
-        crate::system_log::stamp_origin(&mut record);
-        self.commit_act_recorded(tx, vec![record]).await?;
-        Ok(())
+        let copied = marked(
+            &mut tx,
+            vo_id,
+            DocumentMark::AccessDelay(Some(policy.hours())),
+        )
+        .await?;
+        let records = self.hold_entries(EventActionCode::Create, (ehr_id, vo_id), copied.as_ref());
+        self.commit_act_recorded(tx, records).await?;
+        Ok(copied)
     }
 
     /// Release every hold of one composition still in force, so the person
@@ -169,18 +178,44 @@ impl FerroEhrService {
         self.check_mark_target(row.ehr_id, Some(row.vo_id)).await?;
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await.map_err(ServiceError::Database)?;
+        lock_records(&mut tx, row.vo_id).await?;
         access_delay::put(&mut tx, row)
             .await
             .map_err(ServiceError::Storage)?;
+        let copied = match row.released_at {
+            None => {
+                let hours = self.access_delay_policy().map(|policy| policy.hours());
+                marked(&mut tx, row.vo_id, DocumentMark::AccessDelay(hours)).await?
+            }
+            Some(_) => None,
+        };
         let action = if row.released_at.is_some() {
             EventActionCode::Delete
         } else {
             EventActionCode::Create
         };
-        let mut record = self.mark_record(action, row.ehr_id, Some(row.vo_id), REGISTER);
-        crate::system_log::stamp_origin(&mut record);
-        self.commit_act_recorded(tx, vec![record]).await?;
+        let records = self.hold_entries(action, (row.ehr_id, row.vo_id), copied.as_ref());
+        self.commit_act_recorded(tx, records).await?;
         Ok(())
+    }
+
+    /// The access records of an act on the hold of `held`: one in its record, and one in the
+    /// record of its copy when the hold was placed there as well (#8907).
+    fn hold_entries(
+        &self,
+        action: EventActionCode,
+        held: (EhrId, VoId),
+        copied: Option<&Copied>,
+    ) -> Vec<AuditEvent> {
+        let copy = copied.filter(|copied| copied.held);
+        std::iter::once(held)
+            .chain(copy.map(|copied| (copied.ehr_id, copied.vo_id)))
+            .map(|(ehr_id, vo_id)| {
+                let mut record = self.mark_record(action, ehr_id, Some(vo_id), REGISTER);
+                crate::system_log::stamp_origin(&mut record);
+                record
+            })
+            .collect()
     }
 
     /// The access-delay register of one EHR, newest hold first.

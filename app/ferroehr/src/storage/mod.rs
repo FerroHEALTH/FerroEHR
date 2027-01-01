@@ -342,6 +342,7 @@ pub mod header;
 pub mod instance_repo;
 pub mod integrity;
 pub mod left_behind;
+pub mod marked_after_move;
 pub mod marks;
 pub mod moved_back;
 pub mod moved_documents;

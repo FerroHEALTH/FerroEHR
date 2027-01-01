@@ -191,12 +191,13 @@ async fn erased_after_rc20(how: Erased) {
     let mut theirs = sent(&svc, &pool, b.ehr, RELATIVE, &["From Home"]).await;
     theirs.extend(sent(&svc, &pool, b.ehr, ENGINE, &["From The Ward"]).await);
     let own = sent(&svc, &pool, b.ehr, ENGINE, &["Of This Patient"]).await;
-    withheld(&pool, theirs[0], THEIR_NOTE).await;
     withheld(&pool, own[0], OWN_NOTE).await;
     as_rc20_stored_them(&pool).await;
     undo(&svc, &both).await;
     let open = review(&svc).await;
     relocate(&svc, &open, &theirs, false).await.expect("moved");
+    // Held since: a move refuses a document that a professional holds back.
+    withheld(&pool, theirs[0], THEIR_NOTE).await;
     if how == Erased::BesideRc19 {
         in_schema(
             &pool,

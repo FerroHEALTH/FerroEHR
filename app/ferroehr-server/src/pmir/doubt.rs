@@ -40,7 +40,9 @@ pub enum DoubtCmd {
     /// Move documents of a record two patients can be of, or say that a record
     /// nobody can place holds none any more, and print the record as it stands
     /// then. `move` writes each document into the record `to` and deletes it
-    /// here, both or neither. `back` undoes such a move. `empty` ends the doubt
+    /// here, both or neither. `back` undoes such a move. `dismiss` says that the copies of
+    /// moved documents under `not_on_copy` need no restriction or hold that was
+    /// set after the move. `empty` ends the doubt
     /// about the record. See with `record-in-doubt` first what a move leaves
     /// behind. For an index that asked nothing and never answers, `answer` says
     /// whose the record is and `nobody` that nobody can tell; `withdraw` takes
@@ -50,11 +52,11 @@ pub enum DoubtCmd {
         /// The record.
         ehr_id: Uuid,
         /// The file with the decision, a JSON object of `decision` (`move`,
-        /// `back`, `empty`, `answer`, `nobody`, `withdraw` or `keep`), `decided_by` (the name and role of who said whose
+        /// `back`, `keep`, `dismiss`, `empty`, `answer`, `nobody` or `withdraw`), `decided_by` (the name and role of who said whose
         /// the documents are) and `reason`; for a move `versions`, the
         /// `version_uid` of each document as it was read, and `to` (the EHR of the
-        /// patient they are about); for a way back or `keep` `objects`, each `object_id`
-        /// as `record-in-doubt` lists it; for a move also `even_if_from_a_system` and
+        /// patient they are about); for a way back, `keep` and `dismiss` `objects`, each `object_id`
+        /// as `record-in-doubt` lists it, and for `dismiss` the `marks` of each as listed; for a move also `even_if_from_a_system` and
         /// `even_if_signed`; and for an answer `patient`, one of `patients`. `-`
         /// reads standard input. The reason names no identifier.
         #[arg(long, value_name = "FILE", default_value = "-")]
@@ -89,6 +91,13 @@ enum Sorting {
     /// Documents that came back with a restore belong there.
     Keep {
         objects: Vec<Uuid>,
+        decided_by: String,
+        reason: String,
+    },
+    /// The copies need nothing of what was set on the documents after their move.
+    Dismiss {
+        objects: Vec<Uuid>,
+        marks: Vec<String>,
         decided_by: String,
         reason: String,
     },
@@ -147,6 +156,15 @@ impl Sorting {
             } => {
                 let why = (decided_by.as_str(), reason.as_str());
                 Box::pin(service.keep_documents_back(ehr_id, objects, why)).await
+            }
+            Self::Dismiss {
+                objects,
+                marks,
+                decided_by,
+                reason,
+            } => {
+                let why = (decided_by.as_str(), reason.as_str());
+                Box::pin(service.dismiss_in_doubt(ehr_id, (objects, marks), why)).await
             }
             Self::Empty { decided_by, reason } => {
                 Box::pin(service.record_in_doubt_is_empty(ehr_id, (decided_by, reason))).await
@@ -224,11 +242,10 @@ pub(super) async fn run(
 }
 
 /// What a decision is, for a refusal of one that does not read.
-const DECISION: &str = "a decision: a JSON object of decision (move, back, empty, answer, \
-                        nobody, withdraw or keep), decided_by and reason, for a way back and \
-                        for keep objects, for a move versions (the version_uid of each \
-                        document as it was read), to, even_if_from_a_system and even_if_signed, and \
-                        for an answer patient";
+const DECISION: &str = "a decision: a JSON object of decision (move, back, keep, dismiss, empty, \
+                        answer, nobody or withdraw), decided_by and reason, for a way back, keep and \
+                        dismiss objects, for dismiss also marks, for a move versions (the version_uid of each document as it was read), to, \
+                        even_if_from_a_system and even_if_signed, and for an answer patient";
 
 /// What a step on the record `ehr_id` is recorded as.
 fn act(operation: &'static str, action: EventActionCode, ehr_id: &Uuid) -> Act {

@@ -840,6 +840,46 @@ does stop it: lift that one first, and set it again on the copy.
 Art. 3(3)): the patient could read the copy before anybody explained it. Move the document once the
 hold has ended or is released. A hold by category is no obstacle, since the copy gets its own.
 
+**A restriction or a retention hold set after the move does not reach the copy.** It stays on
+the document here, for its earlier versions. A hold on the patient's own access is placed on the
+copy as well, until the same time and never past the copy's own limit, since a patient who has
+read a result cannot unread it; the register there says that it came with the move. A copy that a
+professional has released since is not held again. A release here leaves the copy held, since
+explaining the document to one patient explains nothing to the other: whoever explains it there
+releases it with `POST {ext}/admin/access-delay/release` and the `ehr_id` and `vo_id` of the copy
+([the admin APIs](../operations-admin-apis.md)). Whoever sets a restriction, a retention hold or a
+hold on the patient's own access on a document that was moved is told `document-moved` in the
+header `ferroehr-notices` of the `204`, also when they had to wait for the move. With
+`document-moved=<version_uid>` it names the copy, for a caller whose role, scopes and access
+directives let them read it there without an emergency or another stated reason. To anybody else
+it says nothing of that record. A restriction of the whole record here says nothing of the
+documents that left it.
+
+`record-in-doubt` lists for the operator, under `not_on_copy`, each such document with its
+`marks` (`restriction`, `retention-hold`) and the copy; `copy_held_until` says until when the
+copy is held from its patient, where nothing is to do. `pmir list` names the record with
+`not_on_copies`, how many documents have a mark still to set, also once nothing else is in doubt
+about it. Set the same on the copy and the entry goes; lift it on the document here and it goes
+too. Does the copy need none? Then say so, with the `object_id` and the `marks` of the entry:
+
+```json
+{
+  "decision": "dismiss",
+  "objects": ["0d6c7f1e-3b7a-4c2e-9f61-2a8e5d4c3b21"],
+  "marks": ["restriction"],
+  "decided_by": "J. de Vries, internist",
+  "reason": "the restriction is about the earlier versions"
+}
+```
+
+It is refused when somebody has set another mark since. What was dismissed stays listed, with
+who decided it, when and why.
+
+`undone-merges` and `undone-merge` say the same of the documents moved there, and the decision
+`dismiss` takes `objects`, `marks` and `reason`. Such a move takes a retention hold along and
+refuses a document that a professional holds back; that document stays undecided, so it can be
+left, or moved once the hold has ended or is released.
+
 Tell the restricted patient which document was moved and that their restriction stands
 (GDPR Art. 18(2)), and tell whoever had received the document from the wrong record
 (Art. 19).
@@ -1016,6 +1056,20 @@ record the number opens, and move what is the other one's [by hand](#by-hand): t
 ends with the correction, and `sort-record` does not take such a record. Once the Registry
 states the number for one of the two, that one has it after the next look of the feed,
 within some ten seconds.
+
+FerroEHR asks the Registry what it states of that patient before it gives them the number. When
+that does not settle it, they keep their place and wait, and `numbers_to_give` in the same list
+names the domain, the patient, since when they wait, how often the Registry was asked
+(`asked`), when it is asked again at the earliest (`asked_again_at`) and the reason:
+
+| `reason` | What it means | What to do |
+|---|---|---|
+| `registry-silent` | The Registry did not answer. | Nothing once it answers again. |
+| `patient-unknown` | The Registry states nothing of the patient, or of one they lead to. | Look the patient up at the Registry. |
+| `read-back-refused` | FerroEHR refused what the Registry states of the patient. | Look under `messages` for the reason, then retry or settle it. |
+
+The first question after an unsettled one comes after a minute, each next one after twice as
+long, up to an hour. The other patients are asked about meanwhile.
 
 After an erasure of the patient who has the number, the other one gets it, although the
 Registry can still state it for both. No notice and no row is left of it, since nothing is

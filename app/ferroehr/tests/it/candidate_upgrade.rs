@@ -24,6 +24,10 @@ const ADDED_SINCE: &[&[&str]] = &[
         "DROP FUNCTION clinical.document_back_deleted() CASCADE",
         "DROP TABLE clinical.moved_document_back",
     ],
+    &[
+        "ALTER TABLE clinical.undone_merge_decision DROP COLUMN not_on_copy, \
+       DROP COLUMN copy_held_until, DROP COLUMN dismissed",
+    ],
     &["ALTER TABLE clinical.undone_merge_decision DROP COLUMN said_by"],
     &[
         "ALTER TABLE clinical.restriction DROP COLUMN follows",

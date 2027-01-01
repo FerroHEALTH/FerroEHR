@@ -46,6 +46,7 @@ impl FerroEhrService {
             let record = records.entry(back.ehr_id).or_insert_with(|| RecordInDoubt {
                 ehr_id: back.ehr_id,
                 to_do: ToDo::StandsAgain,
+                not_on_copies: 0,
                 since,
                 patients: Vec::new(),
                 stated: false,
