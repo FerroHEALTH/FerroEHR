@@ -1533,10 +1533,11 @@ The PMIR feed: the messages refused, the patients read back and the merges that 
 Usage: ferroehr pmir [OPTIONS] <COMMAND>
 
 Commands:
-  list             Print the refused messages still to retry or settle, oldest first, as JSON: each with its refusal code, receipt and refusal time, attempts, the Registry's identities it names and the `PERSON`s it keeps split, as counts, and what of it was left out. `waiting` lists the merges and pseudonyms that wait for `approve`, and `standing_merges` those that stand where a `PERSON` has a sign-in or a representation, with who approved each. `several_pseudonyms` lists every such `PERSON` that declares more than one pseudonym. No identifier value is printed
+  list             Print the refused messages still to retry or settle, oldest first, as JSON: each with its refusal code, receipt and refusal time, attempts, the Registry's identities it names and the `PERSON`s it keeps split, as counts, and what of it was left out. `waiting` lists the merges and pseudonyms that wait for `approve`, and `standing_merges` those that stand where a `PERSON` has a sign-in or a representation, with who approved each. `several_pseudonyms` lists every such `PERSON` that declares more than one pseudonym. `closed_numbers` counts the patients no number finds until the Registry was asked, and lists those that stay so. No identifier value is printed
   retry            Put a refused message back at its arrival position once its cause is fixed, such as a `[[pix.identifier_domain]]` entry or a grant added; a running replica applies it next. Refused when a message received after it that names one of its identities has applied
   approve          Approve a merge or a pseudonym that waits because a `PERSON` of it has a sign-in or a representation. Without `--yes` it prints both `PERSON`s, the records concerned, whom the approval opens them for and closes them to, what holds until then and a `digest` of it all, and approves nothing. With `--yes` and that digest a running replica asks the Registry once more and works it in. When a record, a number or somebody who reaches the records came or went since, nothing is approved and the new state is printed
   read-back        Read every patient the feed tied to a `PERSON` back from the Registry, for changes the feed cannot tell of: a message passed over at the Registry, or a subscription switched off and on again within a minute. A running replica begins within a minute; `list` says how far it is
+  open-numbers     Open the closed numbers of a `PERSON`, each look-up by which finds the record again. One the Registry was not asked about yet is asked about at once, and opens when the numbers are theirs, or on your reason when no answer comes. One that stays under `closed_numbers` in `list` opens on your reason, because you checked what `to_check` says there
   settle           Close a refused message without applying it: `discard` keeps its splits, `lift-splits` removes them so its identifiers and record subjects resolve as before the message. A discarded message may still have its splits lifted
   undone-merges    Print the undone merges as JSON, those with something to decide first
   undone-merge     Print as JSON what was written to the records of the two patients while one merge stood: each document with who wrote it, through which system, and why it cannot be moved. The access log names each record as read
@@ -1559,7 +1560,7 @@ Options:
 ## `ferroehr pmir list`
 
 ```text
-Print the refused messages still to retry or settle, oldest first, as JSON: each with its refusal code, receipt and refusal time, attempts, the Registry's identities it names and the `PERSON`s it keeps split, as counts, and what of it was left out. `waiting` lists the merges and pseudonyms that wait for `approve`, and `standing_merges` those that stand where a `PERSON` has a sign-in or a representation, with who approved each. `several_pseudonyms` lists every such `PERSON` that declares more than one pseudonym. No identifier value is printed
+Print the refused messages still to retry or settle, oldest first, as JSON: each with its refusal code, receipt and refusal time, attempts, the Registry's identities it names and the `PERSON`s it keeps split, as counts, and what of it was left out. `waiting` lists the merges and pseudonyms that wait for `approve`, and `standing_merges` those that stand where a `PERSON` has a sign-in or a representation, with who approved each. `several_pseudonyms` lists every such `PERSON` that declares more than one pseudonym. `closed_numbers` counts the patients no number finds until the Registry was asked, and lists those that stay so. No identifier value is printed
 
 Usage: ferroehr pmir list [OPTIONS] --operator <NAME>
 
@@ -1643,6 +1644,34 @@ Options:
 
       --operator <NAME>
           The operator the access record names
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr pmir open-numbers`
+
+```text
+Open the closed numbers of a `PERSON`, each look-up by which finds the record again. One the Registry was not asked about yet is asked about at once, and opens when the numbers are theirs, or on your reason when no answer comes. One that stays under `closed_numbers` in `list` opens on your reason, because you checked what `to_check` says there
+
+Usage: ferroehr pmir open-numbers [OPTIONS] --reason <TEXT> --operator <NAME> <PERSON>
+
+Arguments:
+  <PERSON>
+          The container id of the `PERSON`, `person` in the list
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --reason <TEXT>
+          Why, 1 to 1000 characters naming no identifier
+
+      --operator <NAME>
+          The operator the row and the access record name
 
       --set <KEY=VALUE>
           One configuration key set over the file and the environment, as `key=value`; repeatable
