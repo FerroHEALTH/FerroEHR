@@ -35,7 +35,8 @@ const BY_HAND: [&str; 2] = ["restriction", "retention-hold"];
 /// Until when a professional holds a document back in these cases.
 static UNTIL: LazyLock<String> = LazyLock::new(|| {
     let day = jiff::SignedDuration::from_hours(24);
-    (jiff::Timestamp::now() + day).to_string()
+    let until = (jiff::Timestamp::now() + day).round(jiff::Unit::Microsecond);
+    until.expect("the precision of the store").to_string()
 });
 
 /// Lets a professional hold a document back from the patient.
