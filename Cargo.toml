@@ -402,7 +402,7 @@ schemars = { version = "1.2.2", default-features = false, features = ["derive", 
 # ryu (the chosen canonical REAL lexeme — spec-silent, our own design; see
 # openehr-its/src/json_codec/runtime.rs).
 serde_path_to_error = "0.1"
-quick-xml = { version = "0.42.0", features = ["serialize"] }   # verify latest 0.3x
+quick-xml = { version = "0.43.0", features = ["serialize"] }   # verify latest 0.3x
 roxmltree = "0.21"                   # read-only XML DOM — XSD reader for the XML codegen
 serde_norway = "0.9"                 # maintained serde_yaml fork — parse vendored OAS YAML for the REST codegen
 base64 = "0.23"
@@ -436,7 +436,7 @@ ryu-js = { version = "1.0.3", default-features = false }
 logos = "0.16.2"                      # DFA lexer; 0.16.2 floor: logos 0.16.1 admits logos-derive 0.16.2, which needs the 0.16.2 runtime (#7125)
 chumsky = "0.14.1"                    # 0.10 usable stable (1.0 still alpha; repo now on Codeberg)
 regex = "1"
-fancy-regex = "0.21.0"               # backreferences for cADL where needed (verify)
+fancy-regex = "0.22.0"               # backreferences for cADL where needed (verify)
 libm = "0.2.16"                      # pure-Rust libm: the EL evaluator's `^` gives one bit pattern on every target
 # parser diagnostics (great for ADL/AQL error reporting):
 
@@ -516,7 +516,7 @@ quote = { version = "1", default-features = false }
 
 # ── HTTP client & external integration ───────────────────────────────────────
 reqwest = { version = "0.13.4", default-features = false, features = ["rustls", "json", "gzip", "brotli"] }
-jsonschema = "0.66.1"               # validate against openEHR ITS-JSON schemas (verify latest)
+jsonschema = "0.67.0"               # validate against openEHR ITS-JSON schemas (verify latest)
 
 # ── Dev / test (dev-dependencies at the crate level) ─────────────────────────
 insta = { version = "1", features = ["json", "redactions", "filters"] }
