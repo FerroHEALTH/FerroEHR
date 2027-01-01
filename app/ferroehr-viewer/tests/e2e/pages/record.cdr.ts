@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import { aql, done, fixture, get, json, read, remove, type Answer, type Asked, type Reply } from '../answer.ts';
-import { TWIN_EHRS } from '../apart.ts';
+import { BESIDE_EHR, SILENT_EHR, STATED_EHR, TWIN_EHRS } from '../apart.ts';
 import { isArchived } from '../archived.ts';
 import { DRAFTS_EHR, draftedRows } from '../drafts.ts';
 
@@ -194,11 +194,6 @@ function steps(): Rows {
         ],
     };
 }
-
-/** Invented records by what they hold of allergies: statements alone, statements beside allergies, and nothing. */
-const STATED_EHR = '5a0c7d1e-3b42-4f6a-9d85-1c2e3f4a5b01';
-const BESIDE_EHR = '5a0c7d1e-3b42-4f6a-9d85-1c2e3f4a5b02';
-const SILENT_EHR = '5a0c7d1e-3b42-4f6a-9d85-1c2e3f4a5b03';
 
 /** A statement of a record: its archetype, what it excludes, its words, its comment, its reason and its two times. */
 function statement(place: number, archetype: string, cells: (string | null)[], start: string | null): unknown[] {

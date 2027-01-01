@@ -2207,7 +2207,7 @@ hospital_viewer_stated() {
     return 0
   fi
   h_viewer_page "/patients/$ehr"
-  assert_eq "200 read No known environmental allergies dated under Allergies & Intolerances" \
+  assert_eq "200 read No known allergies dated under Allergies & Intolerances" \
     "$H_CODE $(h_viewer_prop '.props.summary.stated | "\(.state) \([.value.allergies[]
       | "\(.words) \(if .start // .committed then "dated" else "undated" end) under \(.sections // [] | join("/"))"] | join(", "))"')" \
     "the exclusion of adverse reactions, and no exclusion of problems"

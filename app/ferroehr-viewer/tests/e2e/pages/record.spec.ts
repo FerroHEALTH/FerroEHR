@@ -3,6 +3,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
+import { BESIDE_EHR, SILENT_EHR, STATED_EHR } from '../apart';
 import { capture } from '../capture';
 
 test('the summary of a record', async ({ page }) => {
@@ -31,7 +32,7 @@ test('the summary of a record', async ({ page }) => {
     await expect(page.getByText('Ibuprofen 400 mg')).toBeVisible();
     await expect(
         page.getByRole('listitem').filter({ hasText: /Penicillin G|Latex|Rhesus D antigen|Ruled out/ }),
-    ).toHaveText([/^Penicillin G/, /^Latex/, /^Rhesus D antigen/, /^Ruled out: Amoxicillin.*20 Aug 2026$/]);
+    ).toHaveText([/^Penicillin G/, /^Latex/, /^Rhesus D antigen/, /^Ruled out: Amoxicillin.*20 Aug 2026, 14:00$/]);
     await expect(page.getByText('Amoxicillin', { exact: true })).toHaveCount(0);
     await expect(page.getByText('A person without a name').filter({ visible: true }).first()).toBeVisible();
     await expect(
@@ -43,10 +44,9 @@ test('the summary of a record', async ({ page }) => {
     await capture(page, 'record-summary');
 });
 
-/** The invented records of `record.cdr.ts` by what they hold of allergies. */
-const STATED = '/patients/5a0c7d1e-3b42-4f6a-9d85-1c2e3f4a5b01';
-const BESIDE = '/patients/5a0c7d1e-3b42-4f6a-9d85-1c2e3f4a5b02';
-const SILENT = '/patients/5a0c7d1e-3b42-4f6a-9d85-1c2e3f4a5b03';
+const STATED = `/patients/${STATED_EHR}`;
+const BESIDE = `/patients/${BESIDE_EHR}`;
+const SILENT = `/patients/${SILENT_EHR}`;
 
 /** The card of `page` with the title `title`. */
 const cardOf = (page: Page, title: string) =>
