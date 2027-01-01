@@ -239,6 +239,9 @@ async fn an_order_that_stops_on_the_way_says_how_many_are_moved() {
     assert!(stands(&pool, second).await, "the second one is not");
 }
 
+/// The limit of the server on a session that is idle in a transaction.
+const LIMIT: &str = "SET idle_in_transaction_session_timeout = '5s'";
+
 /// The server ends a session that is idle in a transaction for too long; the one that keeps
 /// the decision waits for as long as the documents take.
 #[tokio::test]
@@ -250,24 +253,28 @@ async fn a_way_back_keeps_its_lock_past_the_idle_limit() {
     moves(&svc, two.ehr, &[document], Some(own))
         .await
         .expect("moved");
+    // Every session the pool may open, as each has a limit of its own from its start.
+    let mut sessions = Vec::new();
+    for _ in 0..pool.options().get_max_connections() {
+        let mut session = acquire(&pool).await.expect("a session");
+        sqlx::query(LIMIT)
+            .execute(&mut *session)
+            .await
+            .expect("the limit is set");
+        sessions.push(session);
+    }
+    drop(sessions);
     let mut conn = acquire(&pool).await.expect("a connection");
     let mut other = conn.begin().await.expect("a transaction");
+    sqlx::query("SET LOCAL idle_in_transaction_session_timeout = 0")
+        .execute(&mut *other)
+        .await
+        .expect("the record is held for as long as the case needs");
     sqlx::query("SELECT FROM clinical.ehr WHERE id = $1 FOR UPDATE")
         .bind(two.ehr.0)
         .execute(&mut *other)
         .await
         .expect("the record is held");
-    let limit = format!(
-        "ALTER DATABASE \"{}\" SET idle_in_transaction_session_timeout = '5s'",
-        db.name()
-    );
-    sqlx::query(sqlx::AssertSqlSafe(limit))
-        .execute(&pool)
-        .await
-        .expect("the limit is set for each new session");
-    while let Some(old) = pool.try_acquire() {
-        old.close().await.expect("closed");
-    }
     let over = Cell::new(false);
     let back = async {
         let back = takes_back(&svc, two.ehr, &[document]).await;
@@ -283,6 +290,10 @@ async fn a_way_back_keeps_its_lock_past_the_idle_limit() {
         let mut idle = sqlx::PgConnection::connect(db.url())
             .await
             .expect("a session");
+        sqlx::query(LIMIT)
+            .execute(&mut idle)
+            .await
+            .expect("the limit is set");
         let mut began = idle.begin().await.expect("a transaction");
         let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
             .fetch_one(&mut *began)
