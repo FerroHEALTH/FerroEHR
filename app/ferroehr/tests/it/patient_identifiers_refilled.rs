@@ -59,11 +59,6 @@ impl Store {
     async fn new() -> Self {
         let db = testkit::db().await.expect("testkit database");
         let svc = replica(&db, EhrIndexProvider::Local).await;
-        Self::filled(db, svc).await
-    }
-
-    /// The store its patients are committed to over `svc`.
-    async fn filled(db: testkit::TestDb, svc: FerroEhrService) -> Self {
         let pseudonym = Uuid::now_v7().to_string();
         create(
             &svc,
@@ -184,22 +179,26 @@ async fn the_refill_of_the_table_alone_keeps_the_numbers() {
     store.keeps_the_numbers().await;
 }
 
+/// A mapping without a person names no sign-in, so the refill writes each identifier as a
+/// number.
 #[tokio::test]
 async fn a_refill_under_a_mapping_of_the_patient_alone_keeps_the_numbers() {
-    let db = testkit::db().await.expect("testkit database");
+    let mut store = Box::pin(Store::new()).await;
     let alone = BindingMapping::default()
         .with_patient(PATIENT, "/details[id2]/items[id3]")
         .expect("the path compiles");
-    let svc = replica(&db, EhrIndexProvider::Local)
-        .await
-        .with_binding_mapping(alone);
-    let store = Box::pin(Store::filled(db, svc)).await;
+    store.svc = store.svc.with_binding_mapping(alone);
     store
         .svc
         .refill_binding(Duration::ZERO)
         .await
         .expect("the refill runs");
-    store.keeps_the_numbers().await;
+    let written: Vec<String> = numbers(&store.written)
+        .iter()
+        .map(|row| row.replace("\"sign_in\": true", "\"sign_in\": false"))
+        .collect();
+    assert_eq!(numbers(&side_rows(&store.db.pool()).await), written);
+    assert_eq!(store.found().await, [store.ehr]);
 }
 
 #[tokio::test]
