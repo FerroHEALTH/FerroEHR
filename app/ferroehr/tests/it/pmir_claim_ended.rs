@@ -18,7 +18,7 @@ use crate::pmir_one_number::{Shared, both, told, unrecorded};
 use crate::pmir_operator::read_back;
 use crate::pmir_person::consumer;
 use crate::pmir_read_back::read_all;
-use crate::pmir_refusals::receive;
+use crate::pmir_refusals::{apply, receive};
 use crate::pmir_registry::{Registry, decided, domain_unknown, left_out, registry, searched};
 
 /// A patient with a record who has NAT-N, and one without a `PERSON` the Registry stated it
@@ -41,7 +41,12 @@ impl Claimed {
         applied(&svc).await;
         receive(&svc, "first", &two.first(&["NAT-A", "NAT-N"])).await;
         applied(&svc).await;
-        assert_eq!(asked(&svc, &mut Round::default()).await, Some(Asked::All));
+        let all = asked(&svc, &mut Round::default()).await;
+        assert_eq!(
+            all,
+            Some(Asked::All),
+            "the Registry answers about everybody"
+        );
         let claimed = Self {
             db,
             svc,
@@ -63,14 +68,14 @@ impl Claimed {
         .execute(&self.db.pool())
         .await
         .expect("the reading back begins");
-        assert_eq!(begun.rows_affected(), 1);
+        assert_eq!(begun.rows_affected(), 1, "there is one feed");
     }
 
     /// Everybody is read back, and what that finds is worked in.
     async fn reads_back(&self) {
         self.begins().await;
         read_all(&self.svc, &self.registry.subscription).await;
-        applied(&self.svc).await;
+        while apply(&self.svc).await.is_some() {}
     }
 
     async fn assert_claimed(&self, case: &str) {
