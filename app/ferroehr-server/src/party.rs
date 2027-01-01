@@ -12,6 +12,7 @@ use clap::Subcommand;
 use ferroehr::ids::VoId;
 use ferroehr::service::operator::Act;
 use ferroehr::system_log::event::{EventActionCode, ObjectClass};
+use ferroehr::versioning::committer::with_committer;
 
 use crate::operator::{Operator, ids, text};
 
@@ -56,7 +57,11 @@ pub async fn run(
         object_id: Some(party.to_string()),
     };
     let (in_doubt, beside) = crate::operator::run(operator, file, sets, async |session, _| {
-        let beside = session.service.records_beside(party).await?;
+        let beside = with_committer(
+            Some(session.identity().clone()),
+            session.service.records_beside(party),
+        )
+        .await?;
         let work = session.service.physical_party_delete(party);
         Ok((session.act(act, work).await?, beside))
     })

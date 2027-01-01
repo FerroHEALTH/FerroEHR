@@ -9,11 +9,13 @@ use std::collections::BTreeSet;
 
 use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
+use ferroehr::versioning::committer::with_committer;
 
 use crate::fixtures::record_notices;
 use crate::patient_index::NATIONAL;
 use crate::pmir_approval::{approved, merged_on};
 use crate::pmir_doubt_record::{restricted, writes};
+use crate::pmir_operator::operator;
 use crate::pmir_person::{Patient, consumer, states};
 use crate::pmir_refusals::apply;
 use crate::pmir_signed_in::{person, worked_in};
@@ -180,4 +182,37 @@ async fn an_erased_patient_who_waited_leaves_nothing_to_tell() {
     assert_eq!(told(&svc, ehrs).await, [None]);
     let beside = svc.records_beside(VoId(pair.eva_person)).await;
     assert_eq!(beside.expect("the stores answer"), BTreeSet::new());
+}
+
+/// The erasure of a patient who waits names the record that stays, which is recorded as
+/// read by whoever runs it.
+#[tokio::test]
+async fn naming_the_record_that_stays_is_recorded() {
+    let db = testkit::db().await.expect("testkit database");
+    let audit = ferroehr::system_log::config::AuditConfig {
+        enabled: true,
+        ..Default::default()
+    };
+    let (sender, handle) = ferroehr::system_log::sender::start(audit, None, db.pool())
+        .await
+        .expect("the audit sender");
+    let svc = consumer(&db).await.with_audit(sender);
+    let pair = Pair::known(&db, &svc, (Held::Nothing, Held::SignIn)).await;
+    worked_in(&svc, "merge", &pair.merge(&["NAT-EVA", "NAT-BEN"])).await;
+
+    let beside = with_committer(Some(operator()), svc.records_beside(VoId(pair.ben_person)))
+        .await
+        .expect("the stores answer");
+    assert_eq!(beside, BTreeSet::from([pair.eva.ehr]));
+
+    drop(svc);
+    handle.shutdown(std::time::Duration::from_secs(5)).await;
+    let read: Vec<String> = sqlx::query_scalar(
+        "SELECT ehr_id::text FROM audit.access_trail \
+         WHERE action = 'R' AND resource_id = 'record-in-doubt:ehr-wide'",
+    )
+    .fetch_all(&db.pool())
+    .await
+    .expect("the trail reads");
+    assert_eq!(read, [pair.eva.ehr.to_string()]);
 }

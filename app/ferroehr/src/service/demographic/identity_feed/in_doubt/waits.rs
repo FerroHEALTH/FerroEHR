@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 use super::super::waiting::{KeptApart, kept_apart};
+use super::sorting::REGISTER;
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
@@ -18,6 +19,7 @@ use crate::service::FerroEhrService;
 use crate::storage::access_projection::EhrSubject;
 use crate::storage::record_doubt::{Doubt, Standing};
 use crate::storage::subject_ehrs::ehrs_of_subjects;
+use crate::system_log::event::EventActionCode;
 
 impl FerroEhrService {
     /// The records of each patient of what waits, as whoever opens one is told of it. Each
@@ -46,10 +48,10 @@ impl FerroEhrService {
 
     /// The records a merge, or a pseudonym, that waits would put beside those of the `PERSON`
     /// `party`, each once. They stay when that `PERSON` is erased, and nothing here names them
-    /// together after it.
+    /// together after it. Each is recorded as read.
     ///
     /// # Errors
-    /// [`ServiceError`] when a store does not answer.
+    /// [`ServiceError`] when a store does not answer or the access trail takes no record.
     pub async fn records_beside(&self, party: VoId) -> Result<BTreeSet<EhrId>, ServiceError> {
         let mut waits = self.kept_apart().await?;
         waits.retain(|one| one.persons.contains(&party.0));
@@ -58,7 +60,12 @@ impl FerroEhrService {
         let mut subjects: Vec<EhrSubject> = others.flat_map(|(_, theirs)| theirs.clone()).collect();
         subjects.extend(waits.iter().filter_map(KeptApart::pseudonym));
         let records = ehrs_of_subjects(&self.pool, &subjects).await?;
-        Ok(records.into_iter().map(|(_, ehr)| ehr).collect())
+        let records: BTreeSet<EhrId> = records.into_iter().map(|(_, ehr)| ehr).collect();
+        for record in &records {
+            self.emit_mark_access(EventActionCode::Read, *record, None, REGISTER)
+                .await?;
+        }
+        Ok(records)
     }
 
     /// Everything that waits.
