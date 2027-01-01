@@ -212,7 +212,7 @@ impl Builder<'_> {
     }
 
     /// Whether `target` is the `uid/value` of the version alias `version`.
-    fn names_version(&self, target: &PathTarget, version: &str) -> bool {
+    pub(super) fn names_version(&self, target: &PathTarget, version: &str) -> bool {
         match target {
             PathTarget::Data(leaf) => self.version_uid_leaf(leaf) == Some((version, false)),
             PathTarget::Version {
