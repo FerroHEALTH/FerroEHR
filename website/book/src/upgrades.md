@@ -1465,10 +1465,10 @@ your release runs FerroBRIDGE or FerroPIX with real data, take the order of
 
 | Order | Product | Version |
 |---|---|---|
-| 1 | FerroEHR | 6.0.0-rc19 or later, with every FerroBRIDGE stopped |
+| 1 | FerroEHR | later than 6.0.0-rc22, with every FerroBRIDGE stopped |
 | 2 | FerroTERM | 0.8.6 |
 | 3 | FerroBRIDGE | 0.0.50, with every earlier one stopped |
-| 4 | FerroPIX | 0.0.79, with every earlier one stopped |
+| 4 | FerroPIX | 0.0.80, with every earlier one stopped |
 
 From 0.0.74 on, FerroPIX can answer two pseudonyms for a merged patient. FerroBRIDGE up to
 0.0.43 and FerroEHR up to 6.0.0-rc16 then do not find that patient. No FerroPIX
@@ -1490,6 +1490,22 @@ period sent before. This does not concern your own patient numbers in a `local` 
 - From FerroPIX 0.0.76 or 0.0.77, the first query of
   [FerroPIX's upgrade page](https://ferropix.eu/docs/operate/upgrades.html) lists the numbers that end.
   An earlier store holds no last day, so ask the source, and run the query after the update.
+
+**FerroPIX 0.0.80 asks a data steward whose a pseudonym is.** Two patients who were one in
+FerroPIX for a while shared a pseudonym, and so a record here. When they are taken apart, 0.0.80
+gives each their own and asks about the shared one. The record
+[is in doubt](installation/config-integrations.md#a-record-in-doubt) until the steward answers, and then
+follows the answer. This concerns you when FerroEHR reads FerroPIX's feed (`[pix]`):
+
+- **Upgrade FerroEHR first.** v6.0.0-rc22 refuses a message that gives a pseudonym to another
+  patient, and the record then opens by the number of neither until somebody corrects the `PERSON`
+  ([run 53039353000](https://github.com/FerroHEALTH/FerroEHR/actions/runs/53039353000)).
+- **Give FerroPIX's client the `write_care_relationship` grant** before the first message, and
+  then name FerroEHR's client in `subscriber_client_ids` of the pseudonym domain.
+- **Count the questions the upgrade will ask,** with the query of
+  [FerroPIX's upgrade page](https://ferropix.eu/docs/operate/upgrades.html), and have the steward ready that
+  day. Until the answer, results of one patient can stand in the record of the other.
+- **Set an alarm** on `ferropix_questions_pseudonyms_current` above 0.
 
 **FerroPIX 0.0.79 lets a message about another person wait for a data steward.** Under your own
 numbers, those of a `local` domain, 0.0.78 wrote such a message over the patient who has the
@@ -1621,8 +1637,9 @@ A number that was given to another patient before 0.0.77 is not protected from a
 about the first one: FerroPIX's upgrade page has the queries that find such patients. The release
 pages of [0.0.76](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.76),
 [0.0.77](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.77),
-[0.0.78](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.78) and
-[0.0.79](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.79) have the rest,
+[0.0.78](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.78),
+[0.0.79](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.79) and
+[0.0.80](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.80) have the rest,
 with the faults they know of.
 
 What FerroBRIDGE asks of its own configuration stands on the release pages of

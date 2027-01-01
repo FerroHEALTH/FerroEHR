@@ -10,6 +10,9 @@
 # care relationship, after the revert she is refused again. Everything is
 # observed over HTTP.
 #
+# A laboratory's result filed under another patient's number, and corrected later, puts a
+# pseudonym in question: the record stays open with a notice until a steward answers (#8840).
+#
 # Sourced by scripts/deploy-probe.sh after hospital.sh, whose helpers it
 # reuses; never run directly.
 
@@ -19,12 +22,16 @@ HP_PIX="http://localhost:${FERROEHR_PIX_PORT}"
 HP_SOURCE="urn:oid:2.999.1.1"
 # The clinical pseudonymisation domain.
 HP_CLINICAL="urn:oid:2.999.7.1"
+# The laboratory's domain with its Source, and an invented register whose number joins two records.
+HP_LAB="urn:oid:2.999.1.2"
+HP_LAB_CLIENT="laboratory-source"
+HP_REGISTER="urn:oid:2.999.1.9"
 
 # The FerroPIX release of the PMIR leg, pinned by digest: it authenticates its
 # ITI-93 sender (FerroPIX #655), states every Patient's `active` and links
 # (FerroPIX #656) and keeps each message until its subscriber takes it, which it
 # states of the subscription (FerroPIX #1264).
-HP_FERROPIX_IMAGE="ghcr.io/ferrohealth/ferropix:0.0.79@sha256:7d3e3e8329efc01d96bd549d0b8f3e9e25ccd4f1010fae049326997e2fc45862"
+HP_FERROPIX_IMAGE="ghcr.io/ferrohealth/ferropix:0.0.80@sha256:a3eb3bbd44b70f6ad59d1129d7b61c4f270dc71d649785865b482f465f710a13"
 
 # Writes once per run, under `dir`, a test CA and the certificate both
 # instances serve their listener with (`localhost`, `127.0.0.1`): ITI-93 needs
@@ -107,13 +114,27 @@ configs:
 
       [[trust.issuer]]
       issuer = "quickstart"
-      clients = ["quickstart-source"]
+      clients = ["quickstart-source", "laboratory-source"]
 
       [[domain]]
       system = "urn:oid:2.999.1.1"
       name = "Quickstart hospital"
       kind = "local"
       identifier_type = "PI"
+      source_client_id = "quickstart-source"
+
+      [[domain]]
+      system = "urn:oid:2.999.1.2"
+      name = "Laboratory"
+      kind = "local"
+      identifier_type = "PI"
+      source_client_id = "laboratory-source"
+
+      [[domain]]
+      system = "urn:oid:2.999.1.9"
+      name = "Invented register"
+      kind = "authoritative"
+      identifier_type = "NI"
       source_client_id = "quickstart-source"
 
       [[pseudonym_domain]]
@@ -301,6 +322,20 @@ hp_feed_log() {
   done
 }
 
+# Commits the patient PERSON `body`, which declares the clinical pseudonym `pseudonym`; its id
+# in `hv <name>`. The feed makes a PERSON of a patient it hears of, so one of the two comes
+# first: on `409` the PERSON that declares the pseudonym is the patient's.
+hp_patient_person() {
+  local name="$1" body="$2" pseudonym="$3" holder
+  h_party "$name" person "$body" && return 0
+  [[ "$H_CODE" = 409 ]] || return 1
+  holder="$(hdc exec -T ferroehr-postgres psql -qtAX -U "${PG_INIT_USER:-ferroehr}" -d "${PG_INIT_DB:-ferroehr}" \
+    -c "SELECT holder_id FROM party.binding_record_subject
+      WHERE namespace = '$HP_CLINICAL' AND subject_id = '$pseudonym'" 2>/dev/null </dev/null)"
+  hv_set "$name" "$holder"
+  [[ -n "$holder" ]]
+}
+
 # The PIX merge and the steward revert, on the pixm stack hospital_pixm set
 # up: Lisa under Cardiology's care, her duplicate record with an EHR of its
 # own, merged into hers and split again.
@@ -310,23 +345,27 @@ hp_feed_log() {
 # ACCESS_POLICY holds every write to its rules.
 hospital_pix_patients() {
   local fed mrn pseudonym
+  # Before the first patient: each message of the feed writes a record subject.
+  H_CLIENT_ISSUER=http://localhost:8180/quickstart h_client pix ferropix "$(hv hospital)" "$(j_capability "$(j_operation write_care_relationship)")" \
+    || h_fail_call "FerroPIX's feed client, which writes record subjects"
   for mrn in lisa-0001 lisa-0002; do
     fed="$(pix_feed "$mrn")"
     [[ "$fed" = 200 || "$fed" = 201 ]] || probe_fail "200 or 201 for the ITI-104 feed of $mrn" "$fed"
   done
   pseudonym="$(hp_pseudonym lisa-0001)"
-  h_party person_lisa person "$(j_patient "Lisa Bos" lisa-0001 "$pseudonym")" \
+  hp_patient_person person_lisa "$(j_patient "Lisa Bos" lisa-0001 "$pseudonym")" "$pseudonym" \
     || h_fail_call "Lisa's patient PERSON"
   hp_ehr lisa "$pseudonym" || h_fail_call "Lisa's EHR"
   # With its end, as j_care_of requires of a relationship no relationship_validity entry covers (#6073).
   h_care care_lisa_cardiology 1 admin "$(j_care_of "$(hv person_lisa)" GROUP "$(hv cardiology)" \
     "$(j_dates "$(h_day -5)" "$(h_day 30)")")" || h_fail_call "Lisa's admission to Cardiology"
   pseudonym="$(hp_pseudonym lisa-0002)"
-  h_party person_lisa_dup person "$(j_patient "L. Bos" lisa-0002 "$pseudonym")" \
+  hp_patient_person person_lisa_dup "$(j_patient "L. Bos" lisa-0002 "$pseudonym")" "$pseudonym" \
     || h_fail_call "the duplicate record's patient PERSON"
   hp_ehr lisa_dup "$pseudonym" || h_fail_call "the duplicate record's EHR"
   h_commit c_lisa_dup 2 p:anna "$(hv ehr_lisa_dup)" "$H_T_VITALS" \
     || h_fail_call "vital signs in the duplicate record"
+  hp_whose_patients
 }
 
 # A steward merges the duplicate record into Lisa in FerroPIX.
@@ -409,6 +448,102 @@ hp_feed_whole() {
   assert_eq "whole again" "$standing" "the feed is whole again on instance $n"
 }
 
+# Feeds `value` of the domain `system` to FerroPIX as `client`: one patient's name and birth
+# date, the register's number `register`, and the hospital's number `mrn` when a laboratory
+# states one. Two records join in FerroPIX by the register's number, the name and the date.
+hp_feed_numbered() {
+  local client="$1" system="$2" value="$3" register="$4" given="$5" mrn="${6:-}" code
+  code="$(curl -s -o /dev/null -w '%{http_code}' -X PUT -H 'Host: localhost:8090' \
+    -H "Authorization: Bearer $(hp_token "$client" system/Patient.cud)" \
+    -H 'Content-Type: application/fhir+json' "$HP_PIX/fhir/Patient?identifier=$system%7C$value" \
+    --data-binary "$(jq -nc --arg s "$system" --arg v "$value" --arg r "$HP_REGISTER" --arg n "$register" \
+      --arg h "$HP_SOURCE" --arg m "$mrn" --arg g "$given" \
+      '{resourceType:"Patient",identifier:([{system:$s,value:$v},{system:$r,value:$n}]
+          + if $m == "" then [] else [{system:$h,value:$m}] end),
+        name:[{family:"Mulder",given:($g | split(" "))}],birthDate:"1961-03-14"}')")"
+  [[ "$code" = 200 || "$code" = 201 ]] || probe_fail "200 or 201 for the feed of $value" "$code"
+}
+
+# Two patients of one name and birth date, nora-0001 and nora-0002, each with a PERSON, an EHR
+# and an admission, and the laboratory's record of the second one filed under the number of the
+# first: one person, with a result of each patient in the EHR of nora-0001. Written before the
+# controller's ACCESS_POLICY.
+hp_whose_patients() {
+  local n pseudonym
+  # A PERSON with a number of the laboratory and one with a number of the register tell
+  # FerroEHR the type to write a linked one of that domain with.
+  hp_feed_numbered "$HP_LAB_CLIENT" "$HP_LAB" lab-type R-type-1 Ida
+  h_party person_labtype person "$(HP_SOURCE="$HP_LAB" j_patient "Ida Mulder" lab-type \
+    "$(HP_SOURCE="$HP_LAB" hp_pseudonym lab-type)")" || h_fail_call "the PERSON of lab-type"
+  hp_feed_numbered quickstart-source "$HP_SOURCE" type-0002 R-type-2 Jet
+  h_party person_regtype person "$(HP_SOURCE="$HP_REGISTER" j_patient "Jet Mulder" R-type-2 \
+    "$(hp_pseudonym type-0002)")" || h_fail_call "the PERSON of R-type-2"
+
+  for n in 1 2; do hp_feed_numbered quickstart-source "$HP_SOURCE" "nora-000$n" "R-nora-$n" Nora; done
+  hp_feed_numbered "$HP_LAB_CLIENT" "$HP_LAB" lab-nora R-nora-1 Nora nora-0001
+  for n in 1 2; do
+    pseudonym="$(hp_pseudonym "nora-000$n")"
+    hv_set "pseudonym_nora$n" "$pseudonym"
+    hp_patient_person "person_nora$n" "$(j_patient "Nora Mulder" "nora-000$n" "$pseudonym")" "$pseudonym" \
+      || h_fail_call "the PERSON of nora-000$n"
+    h_care "care_nora$n" 1 admin "$(j_care_of "$(hv "person_nora$n")" GROUP "$(hv cardiology)" \
+      "$(j_dates "$(h_day -5)" "$(h_day 30)")")" || h_fail_call "the admission of nora-000$n"
+    hp_ehr "nora$n" "$pseudonym" || h_fail_call "the EHR of nora-000$n"
+  done
+  h_commit c_nora 1 p:anna "$(hv ehr_nora1)" "$H_T_VITALS" || h_fail_call "a result of nora-0001"
+  h_commit c_nora_lab 2 p:anna "$(hv ehr_nora1)" "$H_T_VITALS" \
+    || h_fail_call "the laboratory's result, filed at nora-0001"
+}
+
+# Reads the EHR `ehr` through both instances until each answers `expected`, at most a minute
+# each: `<status> <0 or 1>`, the second whether the answer says that the record is in doubt.
+hp_record_until() {
+  local ehr="$1" expected="$2" what="$3" n tries seen
+  for n in 1 2; do
+    for (( tries = 0; tries < 30; tries++ )); do
+      h_call "$n" p:anna GET "/ehr/$ehr/ehr_status" "" TREAT
+      seen="$H_CODE $(grep -ciE '^ferroehr-notices:.*record-in-doubt=' <<<"$H_HEADERS" || true)"
+      [[ "$seen" = "$expected" ]] && break
+      sleep 2
+    done
+    assert_eq "$expected" "$seen" "$what (instance $n)"
+  done
+}
+
+# The laboratory corrects the number of its record, so the pseudonym can be of either patient,
+# and a steward answers that it is the second one's.
+hp_whose() {
+  local n first second question pseudonym
+  # Another given name has FerroPIX announce each identity once its PERSON is there.
+  for n in 1 2; do hp_feed_numbered quickstart-source "$HP_SOURCE" "nora-000$n" "R-nora-$n" "Nora Alida"; done
+  first="$(hp_person nora-0001)"
+  second="$(hp_person nora-0002)"
+  [[ -n "$first" && -n "$second" && "$first" != "$second" ]] || probe_fail "two patients" "$first $second"
+  assert_eq "$first" "$(HP_SOURCE="$HP_LAB" hp_person lab-nora)" "the laboratory's record is at nora-0001"
+  hp_record_until "$(hv ehr_nora1)" "200 0" "nothing is in doubt before the correction"
+
+  hp_feed_numbered "$HP_LAB_CLIENT" "$HP_LAB" lab-nora R-nora-2 Nora nora-0002
+  assert_eq "$second" "$(HP_SOURCE="$HP_LAB" hp_person lab-nora)" "the correction moves the record to nora-0002"
+  hp_steward GET /operator/pseudonyms/questions
+  question="$(jq -r --arg p "$first" 'first(.rows[]? | select(.first.person == $p) | .id) // empty' <<<"$PIX_BODY")"
+  [[ -n "$question" ]] || probe_fail "a question about the pseudonym of nora-0001" "$PIX_CODE ${PIX_BODY:0:300}"
+  hp_record_until "$(hv ehr_nora1)" "200 1" "the record stays open, and says that it is in doubt"
+
+  hp_steward POST "/operator/pseudonyms/questions/$question/answer" \
+    "$(jq -nc --arg w "$second" '{whose:$w,reason:"asked both patients"}')"
+  [[ "$PIX_CODE" = 200 || "$PIX_CODE" = 201 ]] || probe_fail "the steward's answer" "$PIX_CODE ${PIX_BODY:0:300}"
+  hp_record_until "$(hv ehr_nora1)" "200 0" "after the answer nothing is in doubt"
+  pseudonym="$(hp_pseudonym nora-0001)"
+  [[ -n "$pseudonym" && "$pseudonym" != "$(hv pseudonym_nora1)" ]] \
+    || probe_fail "another pseudonym for nora-0001" "${pseudonym:-none}"
+  for n in 1 2; do
+    hp_other_ehrs "$n" "$(hv ehr_nora2)" "$(hv ehr_nora1)" "nora-0002 has the record on instance $n"
+    hp_read_until "$n" p:anna "$(hv ehr_nora1)" c_nora_lab 200 "with the laboratory's result on instance $n"
+    h_call "$n" p:anna GET "/ehr?subject_id=$pseudonym&subject_namespace=$(jq -rn --arg c "$HP_CLINICAL" '$c|@uri')" "" TREAT
+    assert_eq "404" "$H_CODE" "no record opens at nora-0001 on instance $n"
+  done
+}
+
 hospital_pix_merge() {
   probe "P-HOSP-PIX-SETUP" "$PROBE_WORKING" "server" "#5693" \
     "Lisa and her duplicate record, fed to FerroPIX, each with its PERSON and EHR"
@@ -420,8 +555,6 @@ hospital_pix_merge() {
     fed="$(hp_feed "$mrn" Bos Lisa)"
     [[ "$fed" = 200 || "$fed" = 201 ]] || probe_fail "200 or 201 for the corrected feed of $mrn" "$fed"
   done
-  H_CLIENT_ISSUER=http://localhost:8180/quickstart h_client pix ferropix "$(hv hospital)" "$(j_capability "$(j_operation write_care_relationship)")" \
-    || h_fail_call "FerroPIX's feed client, which writes record subjects"
   hv_set pix_lisa "$(hp_person lisa-0001)"
   hv_set pix_lisa_dup "$(hp_person lisa-0002)"
   [[ -n "$(hv pix_lisa)" && -n "$(hv pix_lisa_dup)" ]] || probe_fail "both FerroPIX persons" "missing"
@@ -460,6 +593,11 @@ hospital_pix_merge() {
   probe "P-HOSP-PIX-UNDONE" "$PROBE_WORKING" "server" "#8332" \
     "what was written while the two were merged is named, and an administrator moves it into the other record"
   hp_undone_merge
+  probe_done
+
+  probe "P-HOSP-PIX-WHOSE" "$PROBE_WORKING" "server" "#8840" \
+    "a record in question between two patients stays open with a notice, and follows the steward's answer"
+  hp_whose
   probe_done
 
   probe "P-HOSP-PIX-STOPPED" "$PROBE_WORKING" "server" "#8342" \
