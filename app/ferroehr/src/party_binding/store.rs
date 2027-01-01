@@ -475,7 +475,7 @@ pub async fn refill_grants(
     crate::party_binding::fence::everyone(&mut *tx).await?;
     let changed = lost::changed(tx, mapping).await?;
     grants::caller::closed::mark(tx, changed).await?;
-    grants::store::clear(tx).await?;
+    grants::refill::clear(tx).await?;
     for kind in grants::store::HOLDERS {
         let mut after = None;
         loop {
@@ -484,14 +484,14 @@ pub async fn refill_grants(
                 break;
             };
             after = Some(last.vo_id);
-            grants::store::fill(tx, kind, page.iter().map(Head::grant_head)).await?;
+            grants::refill::fill(tx, kind, page.iter().map(Head::grant_head)).await?;
         }
     }
     if grants::caller::closed::settle(tx, changed).await? {
         crate::service::demographic::identity_feed::standing::read_again(tx).await?;
     }
     lost::record(tx, mapping).await?;
-    grants::store::refilled(tx).await
+    grants::refill::refilled(tx).await
 }
 
 /// Which rows [`write_persons`] writes.
