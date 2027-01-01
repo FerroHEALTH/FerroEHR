@@ -179,10 +179,10 @@ async fn a_document_that_moved_on_after_the_backup_goes_to_whose_it_is() {
         of_each(&plan),
         BTreeMap::from([
             (a.ehr.0, Standing::Done),
-            (became, Standing::Done),
+            (last.ehr.0, Standing::Done),
             (first.0, Standing::AlreadyDone),
         ]),
-        "the EHR, the mark, and where the document was first, whose line says where it went"
+        "the EHR, the one with the mark, and where the document was first"
     );
     assert_eq!(stands_in(&copy, middle).await, None, "the EHR is erased");
     let now = stands_in(&copy, became).await;
@@ -339,8 +339,11 @@ async fn a_document_whose_record_the_backup_lacks_is_held_and_named() {
     svc.admin_ehr_delete(a.ehr).await.expect("erased");
     store.copy().await.expect("copied");
     assert_eq!(store.still_held().await.expect("counted"), 0, "it is gone");
-    let newest = crate::journal_replay::newest(&place, "clinical");
+    let lines = journal(&place, "clinical").read(1).expect("it reads");
+    let mut acts = lines.iter().filter_map(|line| line.sealed.as_ref());
+    let newest = acts.rfind(|act| act.object == a.ehr.0);
     let went: Vec<Uuid> = newest
+        .expect("its line")
         .state
         .moved_on()
         .iter()

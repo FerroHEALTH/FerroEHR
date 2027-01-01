@@ -73,7 +73,11 @@ impl Answered {
             applied(&svc).await;
         }
         let first = own_record(&svc, &two.of_first).await;
-        assert_eq!(told(&svc, two.ehr).await, !answered);
+        assert_eq!(
+            told(&svc, two.ehr).await,
+            !answered,
+            "until the index has answered"
+        );
         if journal {
             journalled(&db, &place, "clinical").await;
         }
@@ -133,8 +137,9 @@ fn alone(db: &testkit::TestDb, copy: &testkit::TestDb) -> FerroEhrService {
 /// The records a moved document stands in again, with those documents, as the operator sees
 /// them.
 async fn listed(svc: &FerroEhrService) -> Vec<(EhrId, Vec<Uuid>)> {
-    let list = svc.pmir_refused().await.expect("the list");
-    list.records_in_doubt
+    let shown = svc.pmir_refused().await.expect("the list");
+    shown
+        .records_in_doubt
         .into_iter()
         .filter(|record| record.to_do == ToDo::StandsAgain)
         .map(|record| {
@@ -486,7 +491,7 @@ async fn an_upgraded_backup_with_moves_leaves_the_act_by_hand_and_loses_nothing(
     );
 }
 
-/// The first replay puts a restriction in force, so a line written on the restored store is
+/// The first replay puts an objection in force, so a line written on the restored store is
 /// the newest of the record when the same backup is restored again.
 #[tokio::test]
 async fn the_same_backup_restored_again_is_told_again() {
@@ -495,15 +500,12 @@ async fn the_same_backup_restored_again_is_told_again() {
     drop(kept);
     let (second, lost) = one.backup().await;
     one.moves(&lost).await;
-    lost.restrict_processing(one.ehr, None, "gdpr-18-1-c", None)
+    lost.set_research_objection(one.ehr, true, None)
         .await
-        .expect("restricted after the backup");
+        .expect("the patient objects after the backup");
     let (_svc, plan) = one.replayed(&first).await;
     assert_eq!(back(&plan), [(Standing::Done, vec![one.theirs])]);
-    assert!(
-        !accessed(&first, &one).await.restrictions.is_empty(),
-        "the act is done"
-    );
+    assert!(accessed(&first, &one).await.objects, "the act is done");
 
     let (svc, plan) = one.replayed_on(&second).await;
     assert_eq!(back(&plan), [(Standing::Done, vec![one.theirs])]);
@@ -543,8 +545,8 @@ async fn what_was_said_stands_when_an_owed_act_is_replayed_again() {
 
 /// The records in doubt as the operator is shown them.
 async fn list_of(svc: &FerroEhrService) -> serde_json::Value {
-    let list = svc.pmir_refused().await.expect("the list");
-    serde_json::to_value(list.records_in_doubt).expect("it serializes")
+    let shown = svc.pmir_refused().await.expect("the list");
+    serde_json::to_value(shown.records_in_doubt).expect("it serializes")
 }
 
 #[tokio::test]
@@ -574,9 +576,9 @@ async fn the_operator_sees_where_the_document_had_gone() {
         went_to: one.first,
         became,
     });
-    let list = svc.pmir_refused().await.expect("the list");
-    let [record] = list.records_in_doubt.as_slice() else {
-        panic!("one record: {list:?}")
+    let shown = svc.pmir_refused().await.expect("the list");
+    let [record] = shown.records_in_doubt.as_slice() else {
+        panic!("one record: {shown:?}")
     };
     assert_eq!(
         record.documents,
@@ -608,8 +610,8 @@ async fn the_erasure_of_the_other_patient_takes_where_it_had_gone_along() {
     assert_eq!(accessed(&copy, &one).await.moved, [nameless]);
     svc.settle_records_in_doubt().await.expect("settled");
     assert!(told(&svc, one.ehr).await, "the document still waits");
-    let list = svc.pmir_refused().await.expect("the list");
-    let went: Vec<_> = list
+    let shown = svc.pmir_refused().await.expect("the list");
+    let went: Vec<_> = shown
         .records_in_doubt
         .iter()
         .flat_map(|record| &record.documents)
@@ -652,9 +654,9 @@ async fn a_record_with_an_open_question_is_listed_once() {
     let (copy, lost) = one.backup().await;
     one.moves(&lost).await;
     let (svc, _) = one.replayed(&copy).await;
-    let list = svc.pmir_refused().await.expect("the list");
-    let [record] = list.records_in_doubt.as_slice() else {
-        panic!("one record: {list:?}")
+    let shown = svc.pmir_refused().await.expect("the list");
+    let [record] = shown.records_in_doubt.as_slice() else {
+        panic!("one record: {shown:?}")
     };
     assert_eq!((record.ehr_id, record.to_do), (one.ehr, ToDo::Open));
     let documents: Vec<Uuid> = record.documents.iter().map(|one| one.object_id).collect();
@@ -691,7 +693,7 @@ async fn a_document_moved_twice_is_told_where_the_backup_has_it() {
     let svc = crate::pmir_refusals::consumer(&db, true).await;
     begun(&pool_of(&db, "clinical"), &place, "clinical").await;
     let moving = Moving::undone(&svc).await;
-    let last = known(&svc, "C", "NAT-C").await;
+    let third = known(&svc, "C", "NAT-C").await;
     journalled(&db, &place, "clinical").await;
     drop(svc);
     let before = db.backup().await.expect("a backup");
@@ -702,7 +704,7 @@ async fn a_document_moved_twice_is_told_where_the_backup_has_it() {
     let between = db.backup().await.expect("a backup");
     let lost = crate::pmir_refusals::consumer(&db, false).await;
     let [second, first] = [moving.both[0].ehr, moving.both[1].ehr];
-    let [middle, _] = moved_on(&db, &lost, second, last.ehr).await;
+    let [middle, _] = moved_on(&db, &lost, second, third.ehr).await;
     journalled(&db, &place, "clinical").await;
 
     for (copy, record, document) in [
@@ -715,14 +717,14 @@ async fn a_document_moved_twice_is_told_where_the_backup_has_it() {
         assert_eq!(back(&plan), [(Standing::Done, vec![document])]);
         assert!(told(&svc, record).await);
         assert_eq!(listed(&svc).await, [(record, vec![document])]);
-        let list = svc.pmir_refused().await.expect("the list");
-        let went: Vec<Option<EhrId>> = list
+        let shown = svc.pmir_refused().await.expect("the list");
+        let went: Vec<Option<EhrId>> = shown
             .records_in_doubt
             .iter()
             .flat_map(|record| &record.documents)
             .map(|document| document.went.as_ref().map(|went| went.went_to))
             .collect();
-        assert_eq!(went, [Some(last.ehr)], "where it is at the end");
+        assert_eq!(went, [Some(third.ehr)], "where it is at the end");
     }
 }
 

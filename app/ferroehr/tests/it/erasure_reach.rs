@@ -160,8 +160,8 @@ const OF_THE_EHR: &[&str] = &[
      SELECT gen_random_uuid(), ehr_id, vo_id, 'leave', 'it stands right', 'a person', now() \
      FROM clinical.vo_head WHERE ehr_id = $1",
     "INSERT INTO clinical.moved_document_back \
-         (vo_id, ehr_id, dismissed_at, said_by, reason, operator) \
-     SELECT vo_id, ehr_id, now(), 'a person', 'it belongs there', 'an operator' \
+         (vo_id, ehr_id, act, dismissed_at, said_by, reason, operator) \
+     SELECT vo_id, ehr_id, gen_random_uuid(), now(), 'a person', 'it belongs there', 'an operator' \
      FROM clinical.vo_head WHERE ehr_id = $1",
     "INSERT INTO clinical.access_settings (ehr_id, vo_id, sys_version, held_closed, default_access) \
      SELECT ehr_id, vo_id, 1, true, 'restricted' \
