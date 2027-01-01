@@ -84,6 +84,28 @@ impl FerroEhrService {
             .ok_or_else(none)
     }
 
+    /// The question about the record `ehr_id`, or one without a patient for a record a moved
+    /// document stands in again after a restore, as where a way back was lost (#8908).
+    ///
+    /// # Errors
+    /// As [`Self::question_about`], when neither is so.
+    pub(super) async fn question_or_document_back(
+        &self,
+        ehr_id: EhrId,
+    ) -> Result<Row, ServiceError> {
+        let none = match self.question_about(ehr_id).await {
+            Err(none @ ServiceError::NotFound { .. }) => none,
+            asked => return asked,
+        };
+        if self.came_back_into(ehr_id).await?.is_empty() {
+            return Err(none);
+        }
+        match ehr_repo::ehr_subject_columns(&self.pool, ehr_id).await? {
+            Some((Some(value), Some(namespace))) => Ok(Row::unasked(ehr_id, (namespace, value))),
+            _ => Err(none),
+        }
+    }
+
     /// The question about the record `ehr_id` with its documents `objects`, each with every
     /// version, or with `None` the first of them all, as many as a person is shown.
     ///
@@ -94,7 +116,7 @@ impl FerroEhrService {
         ehr_id: EhrId,
         objects: Option<&BTreeSet<Uuid>>,
     ) -> Result<Asked, ServiceError> {
-        let question = self.question_about(ehr_id).await?;
+        let question = self.question_or_document_back(ehr_id).await?;
         let move_to = self.own_records(&question.patients, ehr_id).await?;
         let now = jiff::Timestamp::now();
         let span = (
@@ -117,7 +139,9 @@ impl FerroEhrService {
         }
         let records = BTreeMap::from([(ehr_id, Side::Merged)]);
         let mut found = documents(versions, &records)?;
-        self.bar_what_stays(&mut found, move_to.is_empty());
+        // Of a record no question is about, nobody knows here which patients it can be of.
+        let nowhere = move_to.is_empty() && !question.patients.is_empty();
+        self.bar_what_stays(&mut found, nowhere);
         moving([ehr_id, ehr_id], self.bar_another_release(&mut found)).await?;
         let mut left = left_behind(&self.pool, ehr_id).await?;
         let documents = found.into_iter().map(|document| {
@@ -200,6 +224,7 @@ impl DoubtfulDocument {
             not_movable: document.not_movable,
             versions: document.versions,
             decided: document.decided,
+            back_since: None,
         }
     }
 }

@@ -716,6 +716,7 @@ person. The `pmir_records_in_doubt` gauge counts it, with the label
 | `nobody-can-tell` | nobody can tell whose it is: [move its documents](#documents-of-another-patient) |
 | `answer-not-applied` | the index has said whose it is, and the message is not applied: retry the refused message, or have the index send that patient again. After an `answer` given here there is no message to retry: FerroEHR reads that patient back from the Registry, and asks again until the Registry answers |
 | `still-to-erase` | the record is of a patient who was erased meanwhile: erase it (`DELETE /admin/ehr/{ehr_id}`) |
+| `stands-again` | a document that was moved out of it is back with a restore, by its id in `documents`: [decide on each](#a-document-that-stands-again-after-a-restore) |
 
 #### Until the answer
 
@@ -797,6 +798,17 @@ operator carries it out and names them:
 first, and says `"truncated": true` when there are more. A document it does not list is moved
 by the `uid` that `--document` prints all the same, and `empty` counts every document of the
 record.
+
+##### A document that stands again after a restore
+
+A backup of the clinical store from before a move has the document where it was. The replay of the
+journal of withdrawals names it, and the record is in doubt until you decide on each document in
+`documents`. The record stays with its patient meanwhile and takes new documents.
+
+- It is the other patient's: move it again with `"decision": "move"`, or write it into their
+  record and delete it here.
+- It belongs here: `{"decision": "dismiss", "objects": […], "decided_by": …, "reason": …}`. The
+  record keeps who said so and why, among its `decisions`.
 
 Under `decisions` it prints each decision on the record, the newest first: what was decided,
 by whom (`decided_by`), why, which operator carried it out and when. A later decision takes

@@ -132,11 +132,13 @@ pub async fn with_a_document_before(
     Ok(rows.into_iter().collect())
 }
 
-/// Makes the rows those of `doubts`.
+/// Makes the rows those of `doubts`, and one for each record a moved document stands in again
+/// after a restore (`moved_back`, #8908), which stays with its patient. Returns how many of
+/// the latter there are.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
-pub async fn replace(tx: &mut PgConnection, doubts: &BTreeSet<Doubt>) -> Result<(), StorageError> {
+pub async fn replace(tx: &mut PgConnection, doubts: &BTreeSet<Doubt>) -> Result<i64, StorageError> {
     let questions: Vec<Uuid> = doubts.iter().map(|one| one.question).collect();
     let namespaces: Vec<&str> = doubts.iter().map(|one| one.namespace.as_str()).collect();
     let values: Vec<&str> = doubts.iter().map(|one| one.value.as_str()).collect();
@@ -145,25 +147,34 @@ pub async fn replace(tx: &mut PgConnection, doubts: &BTreeSet<Doubt>) -> Result<
         .iter()
         .map(|one| jiff_sqlx::Timestamp::from(one.since))
         .collect();
-    sqlx::query(
-        "WITH wanted AS (SELECT * FROM unnest($1::uuid[], $2::text[], $3::text[], $4::text[], \
-                $5::timestamptz[]) AS w (question, namespace, value, standing, since)), \
+    Ok(sqlx::query_scalar(
+        "WITH back AS MATERIALIZED (SELECT e.id, e.subject_namespace, lower(e.subject_id) AS value, \
+                min(b.since) AS since \
+             FROM moved_document_back b \
+             JOIN vo_head h ON h.vo_id = b.vo_id AND h.ehr_id = b.ehr_id \
+                  AND h.lifecycle_state <> '523' \
+             JOIN ehr e ON e.id = b.ehr_id \
+            WHERE b.dismissed_at IS NULL AND e.subject_id IS NOT NULL \
+              AND e.subject_namespace IS NOT NULL GROUP BY e.id), \
+           wanted AS (SELECT * FROM unnest($1::uuid[], $2::text[], $3::text[], $4::text[], \
+                $5::timestamptz[]) AS w (question, namespace, value, standing, since) \
+             UNION ALL SELECT id, subject_namespace, value, 'kept', since FROM back), \
            gone AS (DELETE FROM record_doubt d WHERE NOT EXISTS (SELECT FROM wanted w \
-                WHERE w.question = d.question AND w.namespace = d.namespace AND w.value = d.value)) \
-         INSERT INTO record_doubt AS d (question, namespace, value, standing, since) \
+                WHERE w.question = d.question AND w.namespace = d.namespace AND w.value = d.value)), \
+           written AS (INSERT INTO record_doubt AS d (question, namespace, value, standing, since) \
          SELECT question, namespace, value, standing, since FROM wanted \
          ON CONFLICT (question, namespace, value) DO UPDATE \
            SET standing = EXCLUDED.standing, since = EXCLUDED.since, told_at = now() \
-           WHERE (d.standing, d.since) IS DISTINCT FROM (EXCLUDED.standing, EXCLUDED.since)",
+           WHERE (d.standing, d.since) IS DISTINCT FROM (EXCLUDED.standing, EXCLUDED.since)) \
+         SELECT count(*) FROM back",
     )
     .bind(questions)
     .bind(namespaces)
     .bind(values)
     .bind(standings)
     .bind(since)
-    .execute(&mut *tx)
-    .await?;
-    Ok(())
+    .fetch_one(&mut *tx)
+    .await?)
 }
 
 /// Since when a record of the patient `(namespace, value)` names is in doubt; `None`

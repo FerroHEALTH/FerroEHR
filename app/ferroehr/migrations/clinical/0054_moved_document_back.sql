@@ -1,0 +1,69 @@
+-- SPDX-FileCopyrightText: Cadasto B.V.
+-- SPDX-License-Identifier: BUSL-1.1
+
+-- clinical: a document that was moved out of a record and that a restore of this store alone
+-- brought back into it (#8908). The journal of withdrawals names each document that left a
+-- record, and a replay notes here which of them stand there again.
+--
+-- No openEHR spec governs a move or a restore: our own design.
+--
+-- Runs with search_path = clinical, ext, public.
+
+CREATE TABLE moved_document_back (
+    vo_id        uuid NOT NULL,
+    ehr_id       uuid NOT NULL,
+    since        timestamptz NOT NULL DEFAULT now(),
+    dismissed_at timestamptz,
+    said_by      text,
+    reason       text,
+    operator     text,
+    CONSTRAINT pk_moved_document_back PRIMARY KEY (vo_id),
+    CONSTRAINT ck_moved_document_back_dismissed CHECK (
+        num_nonnulls(dismissed_at, said_by, reason, operator) IN (0, 4))
+);
+CREATE INDEX ix_moved_document_back_ehr ON moved_document_back (ehr_id);
+COMMENT ON TABLE moved_document_back IS 'The documents that were moved out of a record and stand in it again after a restore, until each is moved again or deleted, or a person says that it belongs there. Our own design (#8908).';
+
+DO $do$
+BEGIN
+    IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'ferroehr_clinical') THEN
+        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE moved_document_back TO ferroehr_clinical;
+    ELSE
+        RAISE NOTICE 'skipping the grants of the documents that came back (roles absent: see the role block NOTICE of ext)';
+    END IF;
+END $do$;
+
+-- The line of a record names what moved out of it. A way back changes the line of the record
+-- the document first left too. Who decides on a document again ends what was noted of it.
+CREATE FUNCTION document_moved() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path = clinical, pg_catalog
+    AS $$
+BEGIN
+    DELETE FROM moved_document_back b WHERE b.vo_id = NEW.vo_id;
+    IF NEW.decision <> 'move' OR NEW.to_ehr_id = NEW.ehr_id THEN
+        RETURN NULL;
+    END IF;
+    INSERT INTO withdrawal_note (object_id)
+    SELECT r.ehr_id FROM withdrawal_head h
+     CROSS JOIN LATERAL (SELECT NEW.ehr_id UNION
+           SELECT u.ehr_id FROM undone_merge_decision u
+            WHERE u.ehr_id = NEW.to_ehr_id AND u.decision = 'move') r (ehr_id)
+     WHERE h.kept AND NOT h.refusing;
+    IF NOT FOUND AND (SELECT h.kept FROM withdrawal_head h) THEN
+        RAISE EXCEPTION 'the journal of withdrawals cannot be written, so nothing was changed'
+            USING ERRCODE = 'FE361';
+    END IF;
+    RETURN NULL;
+END;
+$$;
+REVOKE ALL ON FUNCTION document_moved() FROM PUBLIC;
+COMMENT ON FUNCTION document_moved() IS 'Notes in withdrawal_note the EHR a document is moved out of, and the one it comes back to; refuses the move while the journal cannot be written. Our own design (#8908).';
+CREATE TRIGGER document_moved AFTER INSERT OR UPDATE OF moved_to ON undone_merge_decision
+    FOR EACH ROW EXECUTE FUNCTION document_moved();
+
+-- Every record a document was moved out of before this: no line names the document yet.
+INSERT INTO withdrawal_note (object_id)
+SELECT DISTINCT u.ehr_id FROM undone_merge_decision u JOIN ehr e ON e.id = u.ehr_id
+ WHERE u.decision = 'move' AND u.moved_to IS NOT NULL
+   AND (SELECT h.kept FROM withdrawal_head h);

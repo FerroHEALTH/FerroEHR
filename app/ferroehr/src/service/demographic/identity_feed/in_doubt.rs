@@ -15,6 +15,7 @@
 
 pub(super) mod answer;
 mod asked;
+mod back;
 pub mod decision;
 pub mod sorting;
 mod waits;
@@ -51,6 +52,9 @@ pub enum ToDo {
     AnswerNotApplied,
     /// It is of a patient who was erased while nobody knew that.
     StillToErase,
+    /// A document that was moved out of it stands in it again after a restore: somebody moves
+    /// it again, deletes it or says that it belongs there.
+    StandsAgain,
 }
 
 /// A record whose pseudonym was taken from a patient and that waits for a person.
@@ -69,6 +73,9 @@ pub struct RecordInDoubt {
     /// Whether the record stays open for its patient while another one it can be of has a
     /// restriction in force.
     pub other_patient_restricted: bool,
+    /// The documents of it that were moved out and stand in it again after a restore.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub documents: Vec<Uuid>,
 }
 
 /// The key of the advisory lock one look holds over all replicas.
@@ -104,6 +111,23 @@ struct Row {
 }
 
 impl Row {
+    /// Of the record `ehr_id` under `subject`, which no question is about.
+    fn unasked(ehr_id: EhrId, (namespace, value): SubjectRef) -> Self {
+        Self {
+            id: ehr_id.0,
+            namespace,
+            value,
+            state: "emptied".to_owned(),
+            patients: Vec::new(),
+            since: jiff::Timestamp::UNIX_EPOCH.into(),
+            stated: false,
+            persons: Vec::new(),
+            known: None,
+            erased: false,
+            emptied_at: None,
+        }
+    }
+
     fn subject(&self) -> SubjectRef {
         (self.namespace.clone(), self.value.clone())
     }
@@ -257,10 +281,10 @@ impl FerroEhrService {
         }
         doubts.extend(self.doubts_of_numbers().await?);
         doubts.extend(self.doubts_of_waiting().await?);
-        {
+        let back = {
             let mut conn = acquire(&self.pool).await?;
-            record_doubt::replace(&mut conn, &doubts).await?;
-        }
+            record_doubt::replace(&mut conn, &doubts).await?
+        };
         self.follow_restrictions().await?;
         if !forgotten.is_empty() {
             let mut conn = acquire(&self.demographic_pool).await?;
@@ -285,10 +309,17 @@ impl FerroEhrService {
                 .filter(|row| row.to_do().is_some() && held.contains(&row.subject()))
                 .filter(|row| row.is_among(&beside) == restricted)
                 .count();
+            let back = if restricted {
+                0
+            } else {
+                u64::try_from(back).unwrap_or(0)
+            };
             crate::telemetry::metrics::metrics()
                 .pmir_records_in_doubt
                 .record(
-                    u64::try_from(waiting).unwrap_or(u64::MAX),
+                    u64::try_from(waiting)
+                        .unwrap_or(u64::MAX)
+                        .saturating_add(back),
                     &[KeyValue::new(OTHER_PATIENT_RESTRICTED, restricted)],
                 );
         }
@@ -384,6 +415,7 @@ impl FerroEhrService {
             let mut conn = acquire(&self.pool).await?;
             record_doubt::beside_a_restriction(&mut conn).await?
         };
+        let back = self.records_with_a_document_back().await?;
         Ok(rows
             .into_iter()
             .zip(asked)
@@ -395,8 +427,10 @@ impl FerroEhrService {
                     since: row.since.to_jiff(),
                     patients: row.patients,
                     stated: row.stated,
+                    documents: Vec::new(),
                 })
             })
+            .chain(back)
             .collect())
     }
 }

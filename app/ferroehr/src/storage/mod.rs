@@ -343,6 +343,7 @@ pub mod instance_repo;
 pub mod integrity;
 pub mod left_behind;
 pub mod marks;
+pub mod moved_back;
 pub mod moved_documents;
 pub mod node_repo;
 pub mod node_write;

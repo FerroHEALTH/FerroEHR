@@ -84,6 +84,7 @@ macro_rules! delete_ehrs {
               l AS (DELETE FROM version_without_template l USING vo_head h, e \
                  WHERE h.ehr_id = e.id AND l.vo_id = h.vo_id), \
               w AS (DELETE FROM event_outbox_withheld w USING e WHERE w.ehr_id = e.id), \
+              b AS (DELETE FROM moved_document_back b USING e WHERE b.ehr_id = e.id), \
               i AS MATERIALIZED (SELECT i.merge_id, i.vo_id, i.ehr_id FROM moved_into($1) i), \
               m AS MATERIALIZED (SELECT m.merge_id, m.vo_id, m.to_ehr_id, m.moved_to \
                  FROM moved_through($1) m WHERE NOT EXISTS (SELECT 1 FROM i \

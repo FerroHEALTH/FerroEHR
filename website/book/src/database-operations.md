@@ -1013,6 +1013,7 @@ force, and the answer says so.
 - an objection to research, and also the end of an objection;
 - every change of the access settings of an EHR, such as an opt-out, and also one that takes an
   opt-out back;
+- a move of a document out of an EHR, and also its way back;
 - every change of an `EHR_STATUS` to `is_queryable`, `is_modifiable` or the subject, and also one
   that corrects a wrong subject;
 - every new version of the access policy and of a policy register, and also a stricter one.
@@ -1420,3 +1421,19 @@ gives a database with identities and no clinical record, which is what a rehears
 of the identity domain's recovery looks like. The server will not serve from it:
 `ferroehr db verify` refuses it for the domains that are missing, which is the
 correct answer for a rehearsal target.
+
+#### The clinical store from a backup, beside the party store that went on
+
+A document that was [moved out of a record](installation/config-integrations.md#documents-of-another-patient)
+after the backup stands in that record again, and the copy in the other patient's record is gone.
+
+- **With a [journal of withdrawals](#with-a-journal-of-withdrawals)** the replay finds it. The act
+  of that EHR in the plan has it in `documents_back`. Once the plan is applied, and before a server
+  takes the store, the record is in doubt: whoever opens it is told, and `ferroehr pmir list` has it
+  with `"to_do": "stands-again"`. The replay moves nothing. See
+  [what to do about each](installation/config-integrations.md#a-document-that-stands-again-after-a-restore).
+- **Without a journal nothing notices it** in a record the patient index has answered. Only a record
+  that somebody said to be empty is in doubt again. Check by hand, before a server takes the store:
+  every move since the backup is in the audit repository as an act `admin_record_in_doubt_sort` with
+  the EHR as its object, or `admin_undone_merge_decide` for a merge that was undone. Print each of those
+  records with `ferroehr pmir record-in-doubt EHR_ID --operator NAME`, and move the documents again.

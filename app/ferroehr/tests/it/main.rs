@@ -261,6 +261,7 @@ mod pmir_holders;
 mod pmir_late;
 mod pmir_left_out;
 mod pmir_merged;
+mod pmir_moved_back;
 mod pmir_no_holder;
 mod pmir_one_number;
 mod pmir_operator;

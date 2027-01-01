@@ -100,12 +100,12 @@ impl State {
     }
 }
 
-/// A document that a move after an undone merge took out of an EHR that was erased later:
-/// it is another person's, and a backup from before the move has it in the erased one.
+/// A document that a move took out of an EHR: it is another person's, and a backup from
+/// before the move has it in the first one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, sqlx::FromRow)]
 #[serde(deny_unknown_fields)]
 pub struct MovedOn {
-    /// The document in the erased EHR.
+    /// The document in the EHR it left.
     pub document: Uuid,
     /// The EHR it is in since.
     pub to: Uuid,
@@ -166,6 +166,10 @@ pub struct EhrAccess {
     pub subject: Option<String>,
     /// The canonical text of `EHR_ACCESS.settings`; `None` for none.
     pub settings: Option<String>,
+    /// The documents that were moved out of it and are in another EHR now (#8908). A line of
+    /// v6.0.0-rc22 or earlier has none, which says nothing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub moved: Vec<MovedOn>,
 }
 
 /// One request to restrict processing.
