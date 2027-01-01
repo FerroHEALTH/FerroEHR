@@ -209,7 +209,7 @@ impl FerroEhrService {
                 .await
                 .map_err(ServiceError::from)?;
             let mut tx = conn.begin().await?;
-            if self.make_up(&mut tx, registry, patient).await? == Some(true) {
+            if self.make_up(&mut tx, registry, patient).await?.answered() == Some(true) {
                 self.commit_act_recorded(tx, Vec::new()).await?;
             }
         }

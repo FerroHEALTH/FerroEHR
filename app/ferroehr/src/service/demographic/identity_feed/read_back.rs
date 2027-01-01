@@ -93,6 +93,32 @@ enum Stated {
     Unanswered,
 }
 
+/// What reading one patient back once more came to ([`FerroEhrService::make_up`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum MadeUp {
+    /// The store holds what the Registry states.
+    Agrees,
+    /// What differs is stored as a message to apply.
+    Stored,
+    /// An operator has the same message before them already.
+    Refused,
+    /// The Registry states nothing of the patient, or of one they lead to.
+    Unanswered,
+    /// A message about one of the patients concerned was received since the read began.
+    Overtaken,
+}
+
+impl MadeUp {
+    /// Whether the Registry answered; `None` when the answer may be the older state.
+    pub(super) const fn answered(self) -> Option<bool> {
+        match self {
+            Self::Agrees | Self::Stored | Self::Refused => Some(true),
+            Self::Unanswered => Some(false),
+            Self::Overtaken => None,
+        }
+    }
+}
+
 impl FerroEhrService {
     /// Reads the next tied patient back from the Registry of `registry`.
     ///
@@ -150,7 +176,7 @@ impl FerroEhrService {
             Stated::Same => true,
             Stated::Unanswered => false,
             Stated::LeavesOut(_) | Stated::Differs(_) => {
-                match self.make_up(&mut tx, registry, &patient).await? {
+                match self.make_up(&mut tx, registry, &patient).await?.answered() {
                     Some(answered) => answered,
                     // NOTE: our own design, a message about the patient came in meanwhile, so the state
                     // read may be the older one: the step is dropped and the patient is read again.
@@ -175,15 +201,13 @@ impl FerroEhrService {
         Ok(ReadBack::Read)
     }
 
-    /// Reads `patient` once more and stores what still differs as a message;
-    /// whether the Registry answered, or `None` when a message about one of the
-    /// patients concerned was received since the read began.
+    /// Reads `patient` once more and stores what still differs as a message.
     pub(super) async fn make_up(
         &self,
         tx: &mut PgConnection,
         registry: &Subscription,
         patient: &str,
-    ) -> Result<Option<bool>, ReadBackError> {
+    ) -> Result<MadeUp, ReadBackError> {
         // NOTE: PostgreSQL 19, Explicit Locking: a lock acquired after a savepoint is released when
         // the savepoint is rolled back, so no receipt waits while the Registry is asked.
         let mut held = tx.begin().await?;
@@ -196,8 +220,8 @@ impl FerroEhrService {
             .await?;
         held.rollback().await?;
         let (events, differs) = match self.stated(&mut *tx, registry, patient).await? {
-            Stated::Same => return Ok(Some(true)),
-            Stated::Unanswered => return Ok(Some(false)),
+            Stated::Same => return Ok(MadeUp::Agrees),
+            Stated::Unanswered => return Ok(MadeUp::Unanswered),
             Stated::LeavesOut(own) => (vec![*own], false),
             Stated::Differs(events) => (events, true),
         };
@@ -214,26 +238,29 @@ impl FerroEhrService {
         .fetch_one(&mut *tx)
         .await?;
         if overtaken {
-            return Ok(None);
+            return Ok(MadeUp::Overtaken);
         }
-        if differs {
-            self.store_read(tx, registry, &events).await?;
-        } else {
+        if !differs {
             left_out::put_in_question(tx, &events).await?;
+            return Ok(MadeUp::Agrees);
         }
-        Ok(Some(true))
+        Ok(if self.store_read(tx, registry, &events).await? {
+            MadeUp::Stored
+        } else {
+            MadeUp::Refused
+        })
     }
 
     /// Stores `events` as a message found by reading back, unless an operator
-    /// has the same one before them already and can retry it.
+    /// has the same one before them already and can retry it; whether it did.
     pub(super) async fn store_read(
         &self,
         tx: &mut PgConnection,
         registry: &Subscription,
         events: &[FeedEvent],
-    ) -> Result<(), ReadBackError> {
+    ) -> Result<bool, ReadBackError> {
         if waits(tx, events).await? {
-            return Ok(());
+            return Ok(false);
         }
         let message_id = format!("read-back-{}", Uuid::now_v7());
         Self::store_message(
@@ -248,7 +275,7 @@ impl FerroEhrService {
             changes = events.len(),
             "a tied patient differs from the Patient Identity Registry: the change is worked in"
         );
-        Ok(())
+        Ok(true)
     }
 
     /// Ends the reading back: the feed is whole again, and one message names the

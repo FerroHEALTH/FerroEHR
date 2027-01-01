@@ -19,7 +19,7 @@ use serde::Serialize;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::read_back::ReadBackError;
+use super::read_back::{MadeUp, ReadBackError};
 use super::subscribe::Subscription;
 use super::{FeedEvent, Identifier};
 use crate::db::acquire::acquire;
@@ -40,6 +40,78 @@ macro_rules! kept {
          WHERE b.issuer = c.issuer AND b.value = c.value AND b.lifecycle_state IN ('532', '553') \
            AND (i.pix_id IS NULL OR (i.merged_into IS NULL AND i.pix_id <> c.pix_id)))"
     };
+}
+
+/// The claims `c` of a patient with a `PERSON` whose number nobody else with one has.
+macro_rules! left_alone {
+    () => {
+        concat!(
+            // NOTE: our own design (#8857), a patient without a PERSON has no record a number could
+            // open, so they keep it from nobody; their row stays for the notice on the other's.
+            "FROM pmir_number_claim c \
+               JOIN pmir_identity p ON p.pix_id = c.pix_id AND p.person_id IS NOT NULL \
+              WHERE NOT EXISTS (SELECT FROM pmir_number_claim o \
+                     JOIN pmir_identity q ON q.pix_id = o.pix_id AND q.person_id IS NOT NULL \
+                    WHERE o.issuer = c.issuer AND o.value = c.value AND o.pix_id <> c.pix_id) \
+                AND NOT ",
+            kept!()
+        )
+    };
+}
+
+/// How many patients in a row the Registry may leave without an answer before a look ends:
+/// it is down then, and not only silent about one of them.
+const IN_A_ROW: usize = 3;
+
+/// Why a patient does not have a number nobody else has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Held {
+    /// The Registry did not answer.
+    RegistrySilent,
+    /// It stated nothing of the patient, or of one they lead to.
+    PatientUnknown,
+    /// What it stated was refused here and waits for an operator.
+    ReadBackRefused,
+}
+
+impl Held {
+    /// The code the store and the list hold.
+    const fn code(self) -> &'static str {
+        match self {
+            Self::RegistrySilent => "registry-silent",
+            Self::PatientUnknown => "patient-unknown",
+            Self::ReadBackRefused => "read-back-refused",
+        }
+    }
+}
+
+/// A claim the Registry was asked about, as the party store holds it.
+#[derive(sqlx::FromRow)]
+struct WaitsAlone {
+    issuer: String,
+    pix_id: String,
+    since: jiff_sqlx::Timestamp,
+    asked: i32,
+    ask_at: jiff_sqlx::Timestamp,
+    reason: String,
+}
+
+/// A patient who waits for a number nobody else has any more, as an operator reads it: never
+/// the number itself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct NumberToGive {
+    /// The domain of the number.
+    pub domain: String,
+    /// The Registry's `Patient.id` of the patient.
+    pub patient: String,
+    /// Since when they wait for it.
+    pub since: jiff::Timestamp,
+    /// How often the Registry was asked without settling it.
+    pub asked: i32,
+    /// When it is asked again at the earliest.
+    pub asked_again_at: jiff::Timestamp,
+    /// Why they still wait: `registry-silent`, `patient-unknown` or `read-back-refused`.
+    pub reason: String,
 }
 
 /// A number of more than one patient, as an operator reads it: whose it is, and never the
@@ -252,56 +324,139 @@ pub(super) async fn without_claimed(
     Ok(stated)
 }
 
+/// Has the Registry asked about the numbers `patient` waits for after a minute, each time
+/// after twice as long up to an hour, and notes why they wait.
+async fn later(tx: &mut PgConnection, patient: &str, held: Held) -> Result<(), StorageError> {
+    sqlx::query(
+        "UPDATE pmir_number_claim SET reason = $2, asked = asked + 1, \
+                ask_at = now() + least(interval '1 hour', \
+                                       interval '1 minute' * power(2, least(asked, 6))) \
+          WHERE pix_id = $1 AND ask_at <= now()",
+    )
+    .bind(patient)
+    .bind(held.code())
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
+}
+
 impl FerroEhrService {
-    /// Reads back from `registry` each patient who is left alone with a number, so what it
-    /// states of them gives it to them; how many it asked about.
+    /// Reads back from `registry` each patient who is left alone with a number and is due,
+    /// so what it states of them gives it to them; how many it asked about. One it does not
+    /// settle is asked about again later, and the others meanwhile.
     ///
     /// # Errors
-    /// A [`ReadBackError`] when the Registry or the store does not answer; the next look
-    /// asks again.
+    /// A [`ReadBackError`] when the store does not answer, or the Registry for none of
+    /// three patients in a row; the next look goes on with the others.
     pub async fn pmir_give_numbers(&self, registry: &Subscription) -> Result<usize, ReadBackError> {
         let left: Vec<String> = {
             let mut conn = acquire(&self.demographic_pool)
                 .await
                 .map_err(ServiceError::from)?;
-            // NOTE: our own design (#8857), a patient without a PERSON has no record a number could
-            // open, so they keep it from nobody; their row stays for the notice on the other's.
             sqlx::query_scalar(concat!(
-                "SELECT DISTINCT c.pix_id FROM pmir_number_claim c \
-                   JOIN pmir_identity p ON p.pix_id = c.pix_id AND p.person_id IS NOT NULL \
-                  WHERE NOT EXISTS (SELECT FROM pmir_number_claim o \
-                         JOIN pmir_identity q ON q.pix_id = o.pix_id AND q.person_id IS NOT NULL \
-                        WHERE o.issuer = c.issuer AND o.value = c.value AND o.pix_id <> c.pix_id) \
-                    AND NOT EXISTS (SELECT FROM pmir_message m WHERE m.state = 'received' \
-                        AND m.identities && ARRAY[c.pix_id]) AND NOT ",
-                kept!(),
-                " ORDER BY c.pix_id"
+                "SELECT c.pix_id ",
+                left_alone!(),
+                " AND c.ask_at <= now() AND NOT EXISTS (SELECT FROM pmir_message m \
+                      WHERE m.state = 'received' AND m.identities && ARRAY[c.pix_id]) \
+                  GROUP BY c.pix_id ORDER BY min(c.ask_at), c.pix_id"
             ))
             .fetch_all(&mut *conn)
             .await?
         };
+        let mut silent = 0;
         for patient in &left {
-            let mut conn = self
-                .recorded_conn(&self.demographic_pool)
-                .await
-                .map_err(ServiceError::from)?;
-            let mut tx = conn.begin().await?;
-            if self.make_up(&mut tx, registry, patient).await? != Some(true) {
-                continue;
+            match self.give_number(registry, patient).await {
+                Ok(()) => silent = 0,
+                Err(ReadBackError::Registry(error)) => {
+                    self.ask_later(patient, Held::RegistrySilent).await?;
+                    silent += 1;
+                    if silent == IN_A_ROW {
+                        return Err(error.into());
+                    }
+                    tracing::warn!(
+                        error = %crate::error::ErrorChain::new(&error),
+                        "the Registry did not answer for a patient left alone with a number; the \
+                         others are asked about, and this one later"
+                    );
+                }
+                Err(error) => return Err(error),
             }
-            // NOTE: our own design (#8857), nothing to work in: the Registry states it for them no more.
-            sqlx::query(concat!(
-                "DELETE FROM pmir_number_claim c WHERE c.pix_id = $1 \
-                   AND NOT EXISTS (SELECT FROM pmir_message m WHERE m.state = 'received' \
-                        AND m.identities && ARRAY[c.pix_id]) AND NOT ",
-                kept!()
-            ))
-            .bind(patient)
-            .execute(&mut *tx)
-            .await?;
-            self.commit_act_recorded(tx, Vec::new()).await?;
         }
         Ok(left.len())
+    }
+
+    /// Reads `patient` back from `registry` and ends their claim when it states the number
+    /// for them no more.
+    async fn give_number(
+        &self,
+        registry: &Subscription,
+        patient: &str,
+    ) -> Result<(), ReadBackError> {
+        let mut conn = self
+            .recorded_conn(&self.demographic_pool)
+            .await
+            .map_err(ServiceError::from)?;
+        let mut tx = conn.begin().await?;
+        match self.make_up(&mut tx, registry, patient).await? {
+            MadeUp::Agrees => {
+                // NOTE: our own design (#8857), nothing to work in: the Registry states it for them no more.
+                sqlx::query(concat!(
+                    "DELETE FROM pmir_number_claim c WHERE c.pix_id = $1 \
+                       AND NOT EXISTS (SELECT FROM pmir_message m WHERE m.state = 'received' \
+                            AND m.identities && ARRAY[c.pix_id]) AND NOT ",
+                    kept!()
+                ))
+                .bind(patient)
+                .execute(&mut *tx)
+                .await?;
+            }
+            MadeUp::Stored => {}
+            MadeUp::Refused => later(&mut tx, patient, Held::ReadBackRefused).await?,
+            MadeUp::Unanswered => later(&mut tx, patient, Held::PatientUnknown).await?,
+            MadeUp::Overtaken => return Ok(()),
+        }
+        self.commit_act_recorded(tx, Vec::new()).await?;
+        Ok(())
+    }
+
+    /// Has the Registry asked about `patient` later, in a transaction of its own.
+    async fn ask_later(&self, patient: &str, held: Held) -> Result<(), ReadBackError> {
+        let mut conn = self
+            .recorded_conn(&self.demographic_pool)
+            .await
+            .map_err(ServiceError::from)?;
+        let mut tx = conn.begin().await?;
+        later(&mut tx, patient, held).await?;
+        self.commit_act_recorded(tx, Vec::new()).await?;
+        Ok(())
+    }
+
+    /// The patients left alone with a number the Registry was asked about without settling
+    /// it, the longest waiting first.
+    ///
+    /// # Errors
+    /// [`ServiceError`] when the store does not answer.
+    pub(super) async fn numbers_to_give(&self) -> Result<Vec<NumberToGive>, ServiceError> {
+        let mut conn = acquire(&self.demographic_pool).await?;
+        let rows: Vec<WaitsAlone> = sqlx::query_as(concat!(
+            "SELECT c.issuer, c.pix_id, c.since, c.asked, c.ask_at, c.reason ",
+            left_alone!(),
+            " AND c.reason IS NOT NULL ORDER BY c.since, c.id"
+        ))
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(StorageError::from)?;
+        Ok(rows
+            .into_iter()
+            .map(|row| NumberToGive {
+                domain: row.issuer,
+                patient: row.pix_id,
+                since: row.since.to_jiff(),
+                asked: row.asked,
+                asked_again_at: row.ask_at.to_jiff(),
+                reason: row.reason,
+            })
+            .collect())
     }
 
     /// The numbers of more than one patient, as the party store holds them.
