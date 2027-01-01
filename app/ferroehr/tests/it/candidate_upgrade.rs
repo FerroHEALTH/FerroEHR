@@ -21,7 +21,6 @@ const RC16: i64 = 23;
 const ADDED_SINCE: &[&[&str]] = &[
     &[
         "DROP FUNCTION clinical.document_moved() CASCADE",
-        "DROP FUNCTION clinical.document_back_deleted() CASCADE",
         "DROP TABLE clinical.moved_document_back",
     ],
     &[

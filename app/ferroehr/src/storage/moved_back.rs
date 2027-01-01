@@ -185,3 +185,20 @@ pub async fn dismiss(
     .fetch_all(tx)
     .await?)
 }
+
+/// Ends the doubt about the record `ehr_id` once no document that came back waits in it.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn settled(conn: &mut PgConnection, ehr_id: EhrId) -> Result<(), StorageError> {
+    sqlx::query(
+        "DELETE FROM record_doubt d WHERE d.question = $1 AND NOT EXISTS ( \
+           SELECT FROM moved_document_back b \
+             JOIN vo_head h ON h.vo_id = b.vo_id AND h.ehr_id = b.ehr_id \
+            WHERE b.ehr_id = $1 AND b.dismissed_at IS NULL AND h.lifecycle_state <> '523')",
+    )
+    .bind(ehr_id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}

@@ -110,6 +110,20 @@ impl FerroEhrService {
         Ok(moved_back::of_record(&mut conn, ehr_id).await?)
     }
 
+    /// Ends the doubt about the record `ehr_id` with the deletion of the last document that came
+    /// back into it, so nobody who opens it is told any more.
+    ///
+    /// The deletion is committed, so a failure is logged, and the next look ends the doubt.
+    pub(in crate::service) async fn deleted_in_doubt(&self, ehr_id: EhrId) {
+        let ended = async {
+            let mut conn = acquire(&self.pool).await?;
+            moved_back::settled(&mut conn, ehr_id).await
+        };
+        if let Err(error) = ended.await {
+            tracing::warn!(%error, "a record stays in doubt until the next look");
+        }
+    }
+
     /// Keeps that each of `objects`, documents that were moved out of the record `ehr_id` and
     /// stand in it again, belongs there. The doubt about the record ends with the last one.
     ///

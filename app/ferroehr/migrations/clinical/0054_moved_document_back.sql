@@ -75,28 +75,6 @@ COMMENT ON FUNCTION document_moved() IS 'Notes in withdrawal_note the EHR a docu
 CREATE TRIGGER document_moved AFTER INSERT OR UPDATE OF moved_to ON undone_merge_decision
     FOR EACH ROW EXECUTE FUNCTION document_moved();
 
--- Whoever deletes the document has settled it, so nobody who opens the record is told any more.
-CREATE FUNCTION document_back_deleted() RETURNS trigger
-    LANGUAGE plpgsql
-    SET search_path = clinical, pg_catalog
-    AS $$
-BEGIN
-    IF EXISTS (SELECT FROM moved_document_back b WHERE b.vo_id = NEW.vo_id) THEN
-        DELETE FROM record_doubt d WHERE d.question = NEW.ehr_id AND NOT EXISTS (
-            SELECT FROM moved_document_back b
-              JOIN vo_head h ON h.vo_id = b.vo_id AND h.ehr_id = b.ehr_id
-             WHERE b.ehr_id = NEW.ehr_id AND b.dismissed_at IS NULL
-               AND h.lifecycle_state <> '523');
-    END IF;
-    RETURN NULL;
-END;
-$$;
-REVOKE ALL ON FUNCTION document_back_deleted() FROM PUBLIC;
-COMMENT ON FUNCTION document_back_deleted() IS 'Ends the doubt about a record with the deletion of the last document that stood in it again. Our own design (#8908).';
-CREATE TRIGGER document_back_deleted AFTER UPDATE OF lifecycle_state ON vo_head
-    FOR EACH ROW WHEN (NEW.lifecycle_state = '523' AND OLD.lifecycle_state <> '523')
-    EXECUTE FUNCTION document_back_deleted();
-
 -- Every record a document was moved out of before this: no line names the document yet.
 INSERT INTO withdrawal_note (object_id)
 SELECT DISTINCT u.ehr_id FROM undone_merge_decision u JOIN ehr e ON e.id = u.ehr_id

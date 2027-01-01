@@ -14,11 +14,14 @@ use ferroehr::service::admin::recovery::journal::JournalPlan;
 use ferroehr::service::demographic::identity_feed::in_doubt::decision::Decision;
 use ferroehr::service::demographic::identity_feed::in_doubt::sorting::SortedRecord;
 use ferroehr::service::demographic::identity_feed::in_doubt::{DocumentBack, ToDo, Went};
+use ferroehr::service::ehr::scope::Unscoped;
 use ferroehr::service::ehr_index::provider::EhrIndexProvider;
 use ferroehr::versioning::committer::with_committer;
 use ferroehr::withdrawals::access::{EhrAccess, MovedOut, State};
+use serde_json::json;
 use uuid::Uuid;
 
+use crate::fixtures::{commit_audit, lifecycle};
 use crate::journal_replay::{begun, opened, replayed};
 use crate::pmir_doubt::{ASKED, Two};
 use crate::pmir_doubt_back::{copy_in, takes_back};
@@ -412,7 +415,6 @@ async fn a_document_of_an_undone_merge_waits_for_its_decision_again() {
 async fn of_the_candidate(db: &testkit::TestDb) {
     for statement in [
         "DROP FUNCTION clinical.document_moved() CASCADE",
-        "DROP FUNCTION clinical.document_back_deleted() CASCADE",
         "DROP TABLE clinical.moved_document_back",
         "DELETE FROM clinical._sqlx_migrations WHERE version = 54",
     ] {
@@ -644,6 +646,26 @@ async fn a_deletion_ends_the_notice_at_once() {
     let (_copy, svc) = one.restored().await;
     let version = crate::pmir_doubt_sorted::latest(&svc, one.ehr, one.theirs).await;
     crate::pmir_undone::delete(&svc, one.ehr, &version, "of another patient").await;
+    assert!(!told(&svc, one.ehr).await, "before the next look");
+}
+
+/// A CONTRIBUTION deletes the document: the notice ends with it as well.
+#[tokio::test]
+async fn a_deletion_in_a_contribution_ends_the_notice_at_once() {
+    let mut one = Answered::new(true).await;
+    let (_copy, svc) = one.restored().await;
+    let version = crate::pmir_doubt_sorted::latest(&svc, one.ehr, one.theirs).await;
+    let deleted = json!({
+        "versions": [{
+            "preceding_version_uid": { "value": version },
+            "lifecycle_state": lifecycle("523"),
+            "commit_audit": commit_audit("523", "deleted", "author"),
+        }],
+        "audit": commit_audit("523", "deleted", "author")
+    });
+    svc.ehr_contribution_commit(one.ehr, deleted, false, &Unscoped)
+        .await
+        .expect("the CONTRIBUTION commits");
     assert!(!told(&svc, one.ehr).await, "before the next look");
 }
 

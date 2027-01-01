@@ -179,6 +179,11 @@ pub(crate) async fn commit_version_set(
 
     outcome.uncovering = uncovering;
     outcome.in_doubt_since = in_doubt_since;
+    if let Some(ehr_id) = ehr_id.filter(|_| in_doubt_since.is_some())
+        && outcome.versions.iter().any(|c| c.content_digest.is_none())
+    {
+        cx.deleted_in_doubt(ehr_id).await;
+    }
 
     // Meter the COMPOSITION versions this CONTRIBUTION landed, after the commit
     // (a rolled-back contribution counts nothing).
