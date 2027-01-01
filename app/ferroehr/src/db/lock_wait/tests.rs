@@ -12,9 +12,8 @@ use tokio::task::LocalSet;
 
 use super::*;
 use crate::db::domain::Domain;
-use crate::db::{
-    CLINICAL_MIGRATOR, EXT_MIGRATOR, PREPARATION_LOCK, domain_migrator, run_migrations,
-};
+use crate::db::preparation_turn::PREPARATION_LOCK;
+use crate::db::{CLINICAL_MIGRATOR, EXT_MIGRATOR, domain_migrator, run_migrations};
 
 /// A store that lacks `clinical/0032`, which adds a column to `clinical.ehr`.
 async fn behind() -> (testkit::TestDb, PgPool) {

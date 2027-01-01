@@ -12,6 +12,7 @@ use sea_query_sqlx::SqlxValues;
 use super::search_page::{self, CarriedRead, Numbers, build, carried_of, criterion_kind};
 use super::{AuditCriterion, AuditPage, AuditSearchFilter, AuditStore, TrailReader};
 use crate::db::acquire::acquire;
+use crate::db::unkept;
 use crate::system_log::AuditError;
 use crate::system_log::search::TokenMatch;
 
@@ -45,19 +46,24 @@ impl AuditStore {
         // plan once per connection (plan_cache_mode auto); any other text goes unnamed.
         let shaped = search_page::shaped(filter);
         let total = if filter.total {
-            let total: i64 =
-                sqlx::query_scalar_with(sqlx::AssertSqlSafe(template.sql(0)), count_values)
-                    .persistent(shaped)
+            let sql = sqlx::AssertSqlSafe(template.sql(0));
+            let total: i64 = if shaped {
+                sqlx::query_scalar_with(sql, count_values)
                     .fetch_one(&mut *conn)
-                    .await?;
+                    .await?
+            } else {
+                unkept::scalar(&mut conn, sql, count_values).await?
+            };
             Some(total)
         } else {
             None
         };
-        let mut rows = sqlx::query_with(sqlx::AssertSqlSafe(template.sql(1)), values)
-            .persistent(shaped)
-            .fetch_all(&mut *conn)
-            .await?;
+        let sql = sqlx::AssertSqlSafe(template.sql(1));
+        let mut rows = if shaped {
+            sqlx::query_with(sql, values).fetch_all(&mut *conn).await?
+        } else {
+            unkept::rows(&mut conn, sql, values).await?
+        };
         drop(conn);
         // NOTE: our own design (#5774), the page renders with no connection kept.
         crate::db::acquire::release_held();

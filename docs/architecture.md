@@ -1294,8 +1294,9 @@ which is what makes an optional stage safe to disable:
    old settings, with no added statement. Every channel of one database is
    held on one `LISTEN` connection apart from the pools
    (`policy_register::listen::Listeners`, #5845; `[database] listen_url`,
-   `[database.<domain>] listen_url`), named `ferroehr policy listener`, so
-   the request pools may run through a transaction-mode pooler; the
+   `[database.<domain>] listen_url`), named `ferroehr policy listener`. Every
+   connection keeps its session settings, which the start checks
+   (`db::session_kept`), so a pooler between runs in session mode; the
    connections an instance opens, its pools and those sessions, stay inside
    `[database] connection_budget` (`db::pool`). Each instance writes its signing
    key fingerprint and configuration digest into `clinical.instance`
@@ -2544,7 +2545,7 @@ twice the clinical statement timeout, and answers `503` otherwise (a
 longer transaction, an administrative load among them, makes the change
 answer `503`, never a success it could still overtake) (`FerroEhrService::answer_fences`).
 An AQL statement opens with a fixed comment (`aql::exec::READ_MARK`) and runs
-alone on its own connection outside any transaction, writing nothing, so the
+alone on its own connection, writing nothing, so the
 wait passes over a session running one with no transaction id; before it did,
 a party write took as long as the slowest query in flight (#7643). A write
 outside a request (a refill, the lease's key space tending, the PMIR applier, the contact erasure

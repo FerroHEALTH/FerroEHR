@@ -77,10 +77,9 @@ pub(crate) async fn connect(
 /// Warns when the connections this instance may open to one `PostgreSQL`
 /// exceed what that server admits to a role without superuser rights, read
 /// through each pool (`max_connections` less `superuser_reserved_connections`
-/// and `reserved_connections`). A warning, never a refusal: behind a
-/// transaction-mode pooler the pools count against the pooler, and the limit
-/// read through it is the server's. No openEHR spec governs this: our own
-/// design (#5845).
+/// and `reserved_connections`). A warning, never a refusal: the pools open as
+/// far as the load asks, and other clients of the server come and go. No
+/// openEHR spec governs this: our own design (#5845).
 async fn warn_over_server_slots(database: &db::DbConfig, pools: &DomainPools) {
     match db::pool::server_slots(database, pools).await {
         Ok(over) => {

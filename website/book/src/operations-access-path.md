@@ -261,10 +261,11 @@ recording while you investigate.
      listener could not connect`, with the channel name.
   2. Check that the instance reaches the PostgreSQL primary. A hot standby
      accepts no `LISTEN`.
-  3. Check for a pooler in transaction mode between the instance and the
-     database. It drops the `LISTEN`; the listeners need a direct or
-     session-mode connection
-     ([Running several instances](installation/several-instances.md)).
+  3. Check for a pooler in transaction or statement mode between the instance
+     and the database, `listen_url` included. Every connection of FerroEHR, the
+     listeners' too, needs a direct or session-mode connection
+     ([What a connection pooler must
+     keep](installation/several-instances.md#what-a-connection-pooler-must-keep)).
   4. Check `pg_stat_activity` for sessions ended by an operator or by
      `idle_session_timeout`; `policy_listener_losses_total` counts each loss.
   5. When the listener is back, `policy_listener_up` reads `1` and the

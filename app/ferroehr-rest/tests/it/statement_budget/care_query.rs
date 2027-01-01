@@ -33,6 +33,11 @@ const CENSUS: usize = 30;
 /// The measured queries at each census.
 const REQUESTS: i64 = 5;
 
+/// The queries sent before the measured ones.
+// NOTE: our own design (#5783), a text is kept from its third request on (`aql::sql::shape`) and
+// runs in a transaction before, so both counts are of a kept one.
+const SIGHTINGS: i64 = 2;
+
 /// Counts the statements sent inside a [`super::REQUEST_SPAN`] span and
 /// outside a connection's session setup, each by its text, which holds a
 /// parameter in the place of every value, and the rows they returned or changed.
@@ -165,10 +170,10 @@ async fn proven(world: &World) {
 }
 
 /// Dr Jansen's query of every `PARTY_RELATIONSHIP`, declaring treatment:
-/// the statements and the rows of [`REQUESTS`] of them, after one more
-/// sent outside the count. The changes the writes before it announced have
-/// reached the server's copies when that one is sent, so what they made stale
-/// is read again there and in no counted request, and that one moves the copy of the
+/// the statements and the rows of [`REQUESTS`] of them, after [`SIGHTINGS`]
+/// sent outside the count. The changes the writes before them announced have
+/// reached the server's copies when the first is sent, so what they made stale
+/// is read again there and in no counted request, and it moves the copy of the
 /// bindings to a snapshot that proves it (#8676).
 async fn measured(world: &World, barrier: &Listened, sent: &Sent) -> Counts {
     let body = json!({ "q": "SELECT r/uid/value FROM PARTY_RELATIONSHIP r" }).to_string();
@@ -195,7 +200,9 @@ async fn measured(world: &World, barrier: &Listened, sent: &Sent) -> Counts {
     };
     super::settled(&world.pool, barrier, &world.svc).await;
     proven(world).await;
-    query(false).await;
+    for _ in 0..SIGHTINGS {
+        query(false).await;
+    }
     let before = sent.now();
     for _ in 0..REQUESTS {
         query(true).await;
