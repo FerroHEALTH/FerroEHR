@@ -603,10 +603,11 @@ async fn who_a_justification_admits_is_told_that_the_record_is_in_doubt() {
         }
         let (status, notices, body) = asked(route, None).await;
         assert_eq!(notices, None, "no justification at {route}: {body}");
-        // A query leaves out what its caller may not read; opening the record is refused.
+        // A query leaves out what its caller may not read, and a look-up by subject names the
+        // EHR to anybody but a confined caller (#6106); opening the record is refused.
         assert_eq!(
             status == StatusCode::OK,
-            route.starts_with("/query"),
+            route.starts_with("/query") || *route == lookup,
             "no justification at {route}: {status} {body}"
         );
     }
