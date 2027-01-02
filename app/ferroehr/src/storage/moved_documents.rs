@@ -32,11 +32,20 @@ pub struct Moved {
 }
 
 /// The columns of a [`Moved`], off an `ehr` `e` and the `vo_head` `h` of the document.
-/// One that has a deleted version was deleted by its move.
+/// A deletion is its move's only when it is later than every version the document was moved
+/// from: one that was deleted and brought back before its move still stands.
 macro_rules! moved {
     () => {
         "e.id AS ehr_id, h.vo_id, h.lifecycle_state <> '523' AND NOT EXISTS ( \
-           SELECT 1 FROM version d WHERE d.vo_id = h.vo_id AND d.lifecycle_state = '523') \
+           SELECT 1 FROM version d WHERE d.tier = h.tier AND d.vo_id = h.vo_id \
+              AND d.lifecycle_state = '523' AND d.sys_version > ( \
+                  SELECT max(m.sys_version) FROM undone_merge_decision u JOIN version m \
+                      ON m.tier = h.tier AND m.vo_id = h.vo_id \
+                     AND m.vo_id::text || '::' || m.creating_system_id || '::' \
+                         || m.trunk_version::text || CASE WHEN m.branch_number = 0 THEN '' \
+                            ELSE '.' || m.branch_number::text || '.' || m.branch_version::text \
+                            END = u.moved_from \
+                   WHERE u.ehr_id = h.ehr_id AND u.vo_id = h.vo_id AND u.decision = 'move')) \
            AS stands, COALESCE(h.restricted_at, e.restricted_at) IS NOT NULL AS restricted, \
          e.is_modifiable"
     };

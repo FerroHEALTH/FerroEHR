@@ -397,7 +397,7 @@ async fn a_replay_without_a_journal_erases_a_restricted_ehr() {
 
 /// The tombstones of `document` in the change feed, which name no EHR: one with an `ehr_id`
 /// says that the whole EHR is gone.
-async fn told_of(db: &testkit::TestDb, document: Uuid) -> Vec<Value> {
+pub(crate) async fn told_of(db: &testkit::TestDb, document: Uuid) -> Vec<Value> {
     sqlx::query_scalar(
         "SELECT envelope FROM clinical.event_outbox \
           WHERE envelope ->> 'event' = 'erase' AND envelope ->> 'vo_id' = $1",

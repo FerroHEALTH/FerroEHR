@@ -17,10 +17,13 @@ use uuid::Uuid;
 
 use crate::erasure_of_an_archive::{ARCHIVE, archive_of_others, buffers_of};
 use crate::fixtures::{commit_audit, composition, lifecycle};
+use crate::journal_replay::begun;
 use crate::pmir_no_holder::announced;
 use crate::pmir_refusals::consumer;
-use crate::pmir_undone::{merge, relocate, review, undo};
+use crate::pmir_undone::{delete, merge, relocate, review, revise, undo};
+use crate::restored_erasures::{Moving, journalled, left, pool_of, restored, told_of};
 use crate::stated_commit_texts::in_schema;
+use crate::withdrawals::Place;
 
 /// A relative of the erased person, whom one sender stated.
 const RELATIVE: &str = "Mother Of The Other";
@@ -352,4 +355,94 @@ async fn an_erasure_reads_no_archive_of_others() {
         read * 4 < pages,
         "{read} buffers read of an archive of {pages} pages"
     );
+}
+
+/// The uid of the newest version of `document`.
+async fn newest(db: &testkit::TestDb, document: Uuid) -> String {
+    sqlx::query_scalar(
+        "SELECT vo_id::text || '::' || creating_system_id || '::' || trunk_version::text \
+           FROM clinical.version WHERE vo_id = $1 ORDER BY sys_version DESC LIMIT 1",
+    )
+    .bind(document)
+    .fetch_one(&db.pool())
+    .await
+    .expect("its newest version")
+}
+
+/// Brings the deleted `document` of `ehr` back (RM common master06 §Version Lifecycle, the
+/// `revert` edge).
+async fn brought_back(db: &testkit::TestDb, svc: &FerroEhrService, ehr: EhrId, document: Uuid) {
+    let restoring = json!({
+        "audit": commit_audit("251", "modification", ENGINE),
+        "versions": [{
+            "commit_audit": commit_audit("816", "restoration", ENGINE),
+            "lifecycle_state": lifecycle("532"),
+            "preceding_version_uid": { "value": newest(db, document).await },
+            "data": composition("Brought Back")
+        }]
+    });
+    Box::pin(svc.create_ehr_contribution(ehr, restoring))
+        .await
+        .expect("it is brought back");
+}
+
+/// A document that was deleted and brought back before its move, which stopped after the
+/// copy, stands until the erasure. So a version written after the stop goes too, and the
+/// change feed is told.
+#[tokio::test]
+async fn a_move_that_stopped_of_a_document_brought_back_before_it_leaves_nothing() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db, true).await;
+    let moving = Moving::undone(&svc).await;
+    let ([a, b], moved) = (&moving.both, moving.document);
+    delete(&svc, b.ehr, &newest(&db, moved).await, "By mistake").await;
+    brought_back(&db, &svc, b.ehr, moved).await;
+    moving.stops(&db, &svc).await;
+    revise(&svc, b.ehr, &newest(&db, moved).await).await;
+    svc.admin_ehr_delete(a.ehr).await.expect("erased");
+
+    assert_eq!(left(&db, &[moved]).await, (0, 0));
+    assert_eq!(told_of(&db, moved).await.len(), 1, "the feed is told");
+}
+
+/// A document that is brought back after its move ended is of the record it stands in, so an
+/// erasure of the other one leaves that version, and the change feed hears of none.
+#[tokio::test]
+async fn a_document_brought_back_after_its_move_stays() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db, true).await;
+    let moving = Moving::undone(&svc).await;
+    let ([a, b], moved) = (&moving.both, moving.document);
+    moving.ends(&svc).await;
+    brought_back(&db, &svc, b.ehr, moved).await;
+    svc.admin_ehr_delete(a.ehr).await.expect("erased");
+
+    let (content, stands) = left(&db, &[moved]).await;
+    assert!(content > 0 && stands == 1, "{content} rows, {stands}");
+    assert!(told_of(&db, moved).await.is_empty());
+}
+
+/// The backup is from before the move, with a deletion that was taken back in it: the replay
+/// empties the document and tells the change feed.
+#[tokio::test]
+async fn a_replay_tells_of_a_document_that_was_brought_back_before_the_backup() {
+    let mut db = testkit::db().await.expect("testkit database");
+    let place = Place::new();
+    let svc = consumer(&db, true).await;
+    begun(&pool_of(&db, "clinical"), &place, "clinical").await;
+    let moving = Moving::undone(&svc).await;
+    let ([a, b], moved) = (&moving.both, moving.document);
+    delete(&svc, b.ehr, &newest(&db, moved).await, "By mistake").await;
+    brought_back(&db, &svc, b.ehr, moved).await;
+    journalled(&db, &place, "clinical").await;
+    drop(svc);
+    let copy = db.backup().await.expect("a backup");
+    let svc = consumer(&db, false).await;
+    moving.ends(&svc).await;
+    svc.admin_ehr_delete(a.ehr).await.expect("erased");
+    journalled(&db, &place, "clinical").await;
+
+    restored(&copy, &place, "clinical").await;
+    assert_eq!(left(&copy, &[moved]).await, (0, 0));
+    assert_eq!(told_of(&copy, moved).await.len(), 1, "the feed is told");
 }
