@@ -69,9 +69,12 @@ async fn a_subject_lookup_is_withheld_when_its_record_is_rejected() {
     let closed = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&db.pool()))
         .with_audit(sender);
 
-    let refused = closed
-        .ehr_read_for_subject(&Uuid::now_v7().to_string(), "urn:example:pseudonym")
-        .await;
+    let refused = crate::fixtures::read_by_subject(
+        &closed,
+        &Uuid::now_v7().to_string(),
+        "urn:example:pseudonym",
+    )
+    .await;
     let error = refused.expect_err("a miss is still a lookup, and its record was rejected");
     assert!(matches!(&error, ServiceError::Unrecorded(_)), "{error}");
 }
