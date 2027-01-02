@@ -1111,15 +1111,14 @@ async fn ehr_get_by_subject_finds_the_ehr() {
         .expect("ehr")
         .to_string();
 
-    let found = svc
-        .ehr_read_for_subject("patient-123", "patients")
+    let found = crate::fixtures::read_by_subject(&svc, "patient-123", "patients")
         .await
         .map(|r| openehr_its::json::to_canonical_value(&r.body))
         .expect("get by subject");
     assert_eq!(found["ehr_id"]["value"], ehr_id);
 
     assert!(
-        svc.ehr_read_for_subject("nobody", "patients")
+        crate::fixtures::read_by_subject(&svc, "nobody", "patients")
             .await
             .map(|r| openehr_its::json::to_canonical_value(&r.body))
             .is_err()
@@ -2747,14 +2746,12 @@ async fn subject_identity_is_matched_exactly_and_never_case_folded() {
     // Each spelling resolves to its OWN EHR on the read side — the lookup key
     // is the same exact-match key the uniqueness check uses, so a subject can
     // never be served another subject's record.
-    let by_lower = svc
-        .ehr_read_for_subject("case-subject-a", "patients")
+    let by_lower = crate::fixtures::read_by_subject(&svc, "case-subject-a", "patients")
         .await
         .map(|r| openehr_its::json::to_canonical_value(&r.body))
         .expect("lookup by the exact lower-case subject");
     assert_eq!(by_lower["ehr_id"]["value"], lower.to_string());
-    let by_upper = svc
-        .ehr_read_for_subject("Case-Subject-A", "patients")
+    let by_upper = crate::fixtures::read_by_subject(&svc, "Case-Subject-A", "patients")
         .await
         .map(|r| openehr_its::json::to_canonical_value(&r.body))
         .expect("lookup by the exact case-variant subject");

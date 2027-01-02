@@ -50,7 +50,7 @@ async fn get(app: &Router, user: &str, uri: &str) -> (StatusCode, HeaderMap, Str
 }
 
 /// The `Link`s of `headers`.
-fn links(headers: &HeaderMap) -> Vec<&str> {
+pub(crate) fn links(headers: &HeaderMap) -> Vec<&str> {
     headers
         .get_all(header::LINK)
         .iter()
@@ -60,7 +60,7 @@ fn links(headers: &HeaderMap) -> Vec<&str> {
 
 /// Commits a `PERSON` that declares each of `pseudonyms`, as the server itself: a
 /// caller needs the `write_care_relationship` grant for a record subject.
-async fn person(svc: &FerroEhrService, pseudonyms: &[&str]) {
+pub(crate) async fn person(svc: &FerroEhrService, pseudonyms: &[&str]) {
     let subjects: Vec<Value> = pseudonyms
         .iter()
         .map(|pseudonym| {
@@ -83,7 +83,7 @@ async fn person(svc: &FerroEhrService, pseudonyms: &[&str]) {
 }
 
 /// An EHR whose subject is `pseudonym`; its id.
-async fn ehr(app: &Router, pseudonym: &str) -> String {
+pub(crate) async fn ehr(app: &Router, pseudonym: &str) -> String {
     let (status, body) = send(
         app,
         "POST",

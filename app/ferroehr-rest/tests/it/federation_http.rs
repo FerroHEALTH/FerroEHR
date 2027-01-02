@@ -455,23 +455,38 @@ async fn a_consent_conditioned_read_without_a_decision_reference_is_recorded() {
 async fn a_consent_conditioned_read_without_a_decision_reference_is_refused_with_its_code() {
     let conditioned = agreement(Accessor::Person).text("consent", "local");
     let (db, svc, app) = serve(vec![conditioned]).await;
-    let target = ehr(&svc).await.to_string();
-    let (status, body) = common::send_body(
-        &app,
-        common::req("GET", format!("{BASE}/ehr/{target}"))
-            .auth(&professional(Some(&target), &json!({})))
-            .accept("application/json")
-            .prefer_representation()
-            .build(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
-    let problem: Value = serde_json::from_str(&body).expect("a problem body");
-    assert_eq!(
-        problem["refusal"],
-        json!("refused-consent-reference-missing"),
-        "{body}"
-    );
+    let subject = serde_json::from_str(&common::subject_status("remote-patient"))
+        .ok()
+        .and_then(|status| openehr_its::json::from_canonical_value(&status).ok())
+        .expect("an EHR_STATUS");
+    let (target, _) = Box::pin(svc.create_ehr_meta(WriteRequest::new(Some(subject))))
+        .await
+        .expect("an EHR");
+    let target = target.to_string();
+    for route in [
+        format!("{BASE}/ehr/{target}"),
+        format!(
+            "{BASE}/ehr?subject_id=remote-patient&subject_namespace={}",
+            common::TEST_SUBJECTS
+        ),
+    ] {
+        let (status, body) = common::send_body(
+            &app,
+            common::req("GET", route.clone())
+                .auth(&professional(Some(&target), &json!({})))
+                .accept("application/json")
+                .prefer_representation()
+                .build(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{route}: {body}");
+        let problem: Value = serde_json::from_str(&body).expect("a problem body");
+        assert_eq!(
+            problem["refusal"],
+            json!("refused-consent-reference-missing"),
+            "{route}: {body}"
+        );
+    }
     let refused = crate::access_log_http::entries(&db.pool(), 1, |stored| {
         stored.result.as_deref() == Some("refused")
     })
