@@ -95,8 +95,6 @@ pub async fn left_behind(
 pub struct StaysBehind {
     /// Whether a restriction in force names the document itself.
     pub restricted: bool,
-    /// Whether a professional holds it back from the patient (EHDS Art. 3(3)).
-    pub held_back: bool,
     /// How many attestations its latest version has, as [`LeftBehind`] counts them.
     pub attestations: i64,
 }
@@ -124,9 +122,6 @@ pub async fn stays_behind(
     Ok(sqlx::query_as(
         "SELECT EXISTS (SELECT FROM restriction r WHERE r.ehr_id = $1 AND r.vo_id = h.vo_id \
                           AND r.lifted_at IS NULL) AS restricted, \
-                EXISTS (SELECT FROM access_delay d WHERE d.ehr_id = $1 AND d.vo_id = h.vo_id \
-                          AND d.basis = 'professional' AND d.released_at IS NULL \
-                          AND d.withheld_until > now()) AS held_back, \
                 (SELECT count(*) FROM vo_attestation t \
                   WHERE t.vo_id = h.vo_id AND t.sys_version = h.head_sys_version) \
                   + (a.attestation IS NOT NULL)::int AS attestations \

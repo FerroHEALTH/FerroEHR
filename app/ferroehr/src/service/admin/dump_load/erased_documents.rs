@@ -18,7 +18,7 @@ use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::storage::erasure;
-use crate::storage::moved_documents::{Moved, document_emptied, empty_document};
+use crate::storage::moved_documents::{Moved, Stands, document_emptied, empty_document};
 use crate::system_log::event::{AuditEvent, EventActionCode};
 
 /// The documents of a record whose content was erased here, with when.
@@ -74,7 +74,7 @@ impl FerroEhrService {
                 ehr_id,
                 vo_id: *document,
                 // Every version the archive has of it goes.
-                stands: true,
+                stands: Stands::Whole,
                 restricted: false,
                 is_modifiable: true,
             };

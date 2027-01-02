@@ -20,8 +20,8 @@ use ferroehr::versioning::committer::with_committer;
 use sqlx::Connection as _;
 use uuid::Uuid;
 
-use crate::pmir_doubt_beside::waiting;
-use crate::pmir_doubt_marked::{MARKS, delays, sets};
+use crate::pmir_doubt_beside::{RESTRICTS, beside, waiting};
+use crate::pmir_doubt_marked::{MARKS, UNTIL, delays, sets};
 use crate::pmir_no_holder::{Known, announced};
 use crate::pmir_operator::operator;
 use crate::pmir_refusals::consumer;
@@ -166,27 +166,36 @@ async fn a_retention_hold_of_before_goes_along() {
 }
 
 #[tokio::test]
-async fn a_document_a_professional_holds_back_is_not_moved() {
+async fn a_document_a_professional_holds_back_goes_along_with_the_hold() {
     let db = testkit::db().await.expect("testkit database");
     let svc = consumer(&db, true).await;
     delays(&svc).await;
     let ([a, b], object, open) = misplaced(&svc).await;
     sets(&svc, "access-delay", (b.ehr, object)).await;
 
-    let refused = relocate(&svc, &open, &[object], false).await;
+    let until: jiff::Timestamp = UNTIL.parse().expect("an instant");
+    let listed = serde_json::to_value(review(&svc).await).expect("the review as JSON");
+    let end = listed["documents"][0]["held_from_patient_until"].as_str();
+    assert_eq!(end.and_then(|end| end.parse().ok()), Some(until));
 
-    assert!(
-        matches!(refused, Err(ServiceError::Conflict(_))),
-        "{refused:?}"
-    );
-    assert_eq!(documents_in(&db, a.ehr).await, 0, "no copy is made");
-    svc.release_person_access(b.ehr, VoId(object))
+    let done = relocate(&svc, &open, &[object], false)
         .await
-        .expect("it is explained");
-    relocate(&svc, &review(&svc).await, &[object], false)
-        .await
-        .expect("it goes once it is released");
+        .expect("it goes with its hold");
+
     assert_eq!(documents_in(&db, a.ehr).await, 1, "one copy");
+    let copy = VoId(copied(&done));
+    let withheld = svc.is_object_withheld(copy).await;
+    assert!(withheld.expect("the mark reads"), "held from its patient");
+    let held = svc
+        .access_delay_register(a.ehr)
+        .await
+        .expect("the register");
+    let ends: Vec<_> = held
+        .iter()
+        .map(|one| (one.vo_id, one.withheld_until))
+        .collect();
+    assert_eq!(ends, [(copy, until)]);
+    assert_eq!(marked(&done).copy_held_until, Some(until));
 }
 
 #[tokio::test]
@@ -195,9 +204,16 @@ async fn a_document_corrected_since_its_move_was_refused_can_be_left() {
     let svc = consumer(&db, true).await;
     delays(&svc).await;
     let ([a, b], object, open) = misplaced(&svc).await;
-    sets(&svc, "access-delay", (b.ehr, object)).await;
-    let refused = relocate(&svc, &open, &[object], false).await;
-    assert!(refused.is_err(), "a professional holds it back");
+    let objects = [object];
+    let moving = relocate(&svc, &open, &objects, false);
+    let refused = beside(&db.pool(), (&RESTRICTS, object), 1, moving).await;
+    assert!(
+        matches!(refused, Err(ServiceError::Conflict(_))),
+        "restricted once its move had begun: {refused:?}"
+    );
+    svc.lift_restriction(b.ehr, Some(VoId(object)))
+        .await
+        .expect("lifted");
     let listed = review(&svc).await;
     let undecided = listed.documents[0].decided.as_ref();
     assert!(undecided.is_none(), "nothing was moved: {undecided:?}");

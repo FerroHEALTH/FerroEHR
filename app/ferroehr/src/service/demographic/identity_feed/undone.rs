@@ -264,6 +264,9 @@ pub struct Document {
     /// half way, in words.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub what_to_do: Option<&'static str>,
+    /// Until when it is held from the patient's own access; absent when it is not.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub held_from_patient_until: Option<jiff::Timestamp>,
     /// What was decided; absent until somebody does.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub decided: Option<Decided>,
@@ -565,6 +568,7 @@ impl FerroEhrService {
         versions.truncate(most);
         let mut documents = documents(versions, &records)?;
         self.note_moves(&records, &mut documents).await?;
+        self.note_holds(&mut documents).await?;
         self.bar(&row.survivor_pix, &row.merged_pix, &records, &mut documents)
             .await?;
         let not_on_copy = self.not_on_copies(row.id).await?;
@@ -779,6 +783,7 @@ pub(in crate::service::demographic::identity_feed) fn documents(
             versions: vec![written],
             not_movable: None,
             what_to_do: None,
+            held_from_patient_until: None,
             decided: version.decided.map(Decided::from),
         });
     }

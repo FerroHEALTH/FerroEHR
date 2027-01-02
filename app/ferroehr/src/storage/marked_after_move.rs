@@ -4,7 +4,7 @@
 //! The marks somebody sets on a document after it was moved to another record (#8907).
 //!
 //! A mark stays on the document it names, whose earlier versions it covers, and the copy
-//! does not get it, but for a hold on the patient's own access. The row of the move (`undone_merge_decision`) has what is still to do on
+//! does not get it, but for a hold on the patient's own access, set before the move or after. The row of the move (`undone_merge_decision`) has what is still to do on
 //! the copy, until somebody sets it there or dismisses it. No openEHR spec governs it: our
 //! own design.
 
@@ -137,17 +137,11 @@ pub async fn marked(
         return Ok(None);
     };
     if let DocumentMark::AccessDelay(hours) = mark {
-        let until = hold_alike(&mut *tx, vo_id, (copied.ehr_id, copied.vo_id), hours).await?;
-        if until.is_some() {
-            sqlx::query(
-                "UPDATE undone_merge_decision SET copy_held_until = $2 \
-                  WHERE vo_id = $1 AND decision = 'move' AND moved_to IS NOT NULL",
-            )
-            .bind(vo_id)
-            .bind(until)
-            .execute(tx)
-            .await?;
-            copied.held = true;
+        let copy = (copied.ehr_id, copied.vo_id);
+        let until = hold_alike(&mut *tx, (vo_id, None), copy, hours).await?;
+        copied.held = until.is_some();
+        if copied.held {
+            note_held_copy(tx, (vo_id, None), copy.1).await?;
         }
         return Ok(Some(copied));
     }
@@ -169,6 +163,49 @@ pub async fn marked(
     .execute(tx)
     .await?;
     Ok(Some(copied))
+}
+
+/// Holds `copy` from its patient as [`hold_alike`] says; whether a hold was placed here.
+///
+/// The moves of `from` and `original` note until when the copy is held, by its category too.
+///
+/// `hours` is how long the register lets one last; `None` where it is off. The moves are kept
+/// already on `tx`, which holds the locks of a move.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn hold_goes_along(
+    tx: &mut PgConnection,
+    (from, original): (VoId, Option<VoId>),
+    copy: (EhrId, VoId),
+    hours: Option<i32>,
+) -> Result<bool, StorageError> {
+    let placed = hold_alike(&mut *tx, (from, original), copy, hours).await?;
+    note_held_copy(tx, (from, original), copy.1).await?;
+    Ok(placed.is_some())
+}
+
+/// Notes on the moves of `from` and `original` until when their `copy` is held from its patient,
+/// when it is.
+async fn note_held_copy(
+    tx: &mut PgConnection,
+    (from, original): (VoId, Option<VoId>),
+    copy: VoId,
+) -> Result<(), StorageError> {
+    sqlx::query(
+        "UPDATE undone_merge_decision u SET copy_held_until = held.until \
+           FROM (SELECT max(d.withheld_until) AS until FROM access_delay d \
+                  WHERE d.vo_id = $3 AND d.released_at IS NULL \
+                    AND d.withheld_until > now()) AS held \
+          WHERE u.vo_id IN ($1, $2) AND u.decision = 'move' AND u.moved_to IS NOT NULL \
+            AND held.until IS NOT NULL",
+    )
+    .bind(from)
+    .bind(original)
+    .bind(copy)
+    .execute(tx)
+    .await?;
+    Ok(())
 }
 
 /// The marks of the move `u` of the document `h` that are still to set on its copy: a mark
@@ -211,7 +248,7 @@ pub struct Uncovered {
     pub ehr_id: EhrId,
     /// The marks still to set on the copy, by their words.
     pub marks: Vec<String>,
-    /// Until when the copy is held from the patient because the document is.
+    /// Until when the copy is held from the patient.
     pub copy_held_until: Option<jiff_sqlx::Timestamp>,
     /// The record the copy is in.
     pub copy_ehr_id: EhrId,
@@ -247,7 +284,7 @@ pub async fn uncovered(pool: &PgPool, merge: Uuid) -> Result<Vec<Uncovered>, Sto
                 (SELECT max(d.withheld_until) FROM access_delay d \
                   WHERE u.copy_held_until > now() AND d.ehr_id = c.to_ehr_id \
                     AND d.vo_id::text = split_part(c.moved_to, '::', 1) \
-                    AND d.basis = 'professional' AND d.released_at IS NULL \
+                    AND d.released_at IS NULL \
                     AND d.withheld_until > now()) AS copy_held_until, ",
         still_to_set!(),
         " AS marks \
