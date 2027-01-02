@@ -102,10 +102,10 @@ pub(super) fn held_by_a_restriction(held: &Moved) -> ServiceError {
          {} too, {}, and its processing is restricted there. {LIFT}",
         held.vo_id,
         held.ehr_id,
-        if held.stands != Stands::Ended {
-            "where it still stands because its move into this EHR stopped half way"
-        } else {
+        if held.stands == Stands::Ended {
             "from which it was moved into this one"
+        } else {
+            "where it still stands because its move into this EHR stopped half way"
         }
     ))
 }
