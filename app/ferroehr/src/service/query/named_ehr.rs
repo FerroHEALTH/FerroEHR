@@ -87,7 +87,6 @@ impl FerroEhrService {
             return Ok(None);
         };
         if let Some(access) = current() {
-            self.ehr_verdict(&access, ehr_id).await?;
             // NOTE: our own design (#5589), this also names the subject of that row to the access
             // record, which an answer with no row would take from an earlier one.
             self.ehr_verdict_at(&access, ehr_id, &read.access_revision)
