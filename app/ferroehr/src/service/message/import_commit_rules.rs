@@ -23,10 +23,13 @@ use serde_json::Value;
 use sqlx::PgConnection;
 
 use crate::access_eval::scope::{Item, Object};
+use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
 use crate::ids::{EhrId, VoId};
+use crate::service::FerroEhrService;
 use crate::service::ehr::scope::ScopeJudge;
+use crate::service::message::import_erased::Brought;
 use crate::storage::ehr_repo::{ehr_is_modifiable_locked, restriction_and_revision};
 use crate::storage::marks::restricted_among;
 use crate::storage::version_repo::gate::Closed;
@@ -42,17 +45,17 @@ use crate::versioning::stated::named_by;
 
 /// Judges an import of `containers` into the EHR `ehr_id` on `tx`, which holds the
 /// EHR row lock from here on: the EHR exists, `scope` covers what the import does
-/// to it, a commit of the same would land, no erased EHR had its id before, and no
+/// to it, a commit of the same would land, nothing of it was erased here, and no
 /// second singleton arrives.
 ///
 /// # Errors
 /// `404` for no such EHR, and the refusals of `import_scope::check_containers`,
-/// `check_writes`, `import_erased::not_erased_before` and
+/// `check_writes`, `Brought::nothing_erased` and
 /// `import_singletons::reject_second_singleton`.
 pub(super) async fn judge_into(
     tx: &mut PgConnection,
     ehr_id: EhrId,
-    containers: &[ImportContainer],
+    (containers, brought): (&[ImportContainer], &mut Brought),
     scope: &dyn ScopeJudge,
 ) -> Result<(), ServiceError> {
     // Exclusive, because the import re-derives the promoted `ehr` columns
@@ -66,10 +69,33 @@ pub(super) async fn judge_into(
             format!("EHR {ehr_id}"),
         ));
     };
-    super::import_scope::check_containers(tx, ehr_id, containers, scope).await?;
+    // Before the scope, which judges an erased object as one another EHR holds.
+    brought.looked_up(tx, ehr_id, false).await?;
+    super::import_scope::check_containers(tx, ehr_id, (containers, &*brought), scope).await?;
     check_writes(tx, ehr_id, modifiable, containers).await?;
-    super::import_erased::not_erased_before(tx, ehr_id).await?;
+    brought.nothing_erased(ehr_id)?;
     super::import_singletons::reject_second_singleton(tx, ehr_id, containers).await
+}
+
+impl FerroEhrService {
+    /// Judges an import as [`judge_into`] does, and holds nothing afterwards.
+    ///
+    /// # Errors
+    /// As [`judge_into`], and a failure of the store.
+    pub(super) async fn judged_first(
+        &self,
+        ehr_id: EhrId,
+        brought: (&[ImportContainer], &mut Brought),
+        scope: &dyn ScopeJudge,
+    ) -> Result<(), ServiceError> {
+        // NOTE: our own design (#5879), the parties commit on their own, so the import is
+        // judged once before them and gives its connection back, and again as it lands.
+        let mut conn = acquire(&self.pool).await?;
+        let mut tx = sqlx::Connection::begin(&mut *conn).await?;
+        judge_into(&mut tx, ehr_id, brought, scope).await?;
+        tx.rollback().await?;
+        Ok(())
+    }
 }
 
 /// Refuses an import of `containers` into the EHR `ehr_id` that a commit of one

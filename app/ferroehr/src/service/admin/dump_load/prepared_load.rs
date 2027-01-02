@@ -15,6 +15,7 @@ use super::{
     marks, one_at_a_time, unknown_format, unread_entry,
 };
 use crate::error::ServiceError;
+use crate::ids::VoId;
 use crate::service::FerroEhrService;
 use crate::service::admin::types::{DumpLoadFailReport, ExportFormat};
 
@@ -64,7 +65,8 @@ pub struct Loaded {
     pub progress: ArchiveProgress,
     /// One report for each entity that did not load.
     pub reports: Vec<DumpLoadFailReport>,
-    /// One report for each entity left out because it was erased here (GDPR Art. 17).
+    /// One report for each entity left out because it was erased here (GDPR Art. 17), and for
+    /// each document of a stored EHR whose content was.
     pub erased: Vec<DumpLoadFailReport>,
     /// The erased records the operator named and the archive held.
     pub brought_back: BTreeSet<Uuid>,
@@ -106,6 +108,24 @@ pub(super) fn left_out(kind: &str, id: Uuid, at: jiff::Timestamp) -> DumpLoadFai
         dump_status: false,
         error: Some(format!(
             "erased from this repository at {at} and left out; --bring-back {id} loads it"
+        )),
+    }
+}
+
+/// The register name the access record of a load that left the content of an erased
+/// document out carries.
+pub(super) const DOCUMENT_LEFT_OUT: &str = "erased-document-left-out";
+
+/// The report of the document `id` of a record that was loaded without its content, which
+/// was erased here at `at`. No option loads it: the person it was about had it erased.
+pub(super) fn document_left_out(id: VoId, at: jiff::Timestamp) -> DumpLoadFailReport {
+    DumpLoadFailReport {
+        entity_type: "document".to_owned(),
+        entity_id: id.to_string(),
+        dump_status: false,
+        error: Some(format!(
+            "its content was erased from this repository by {at} and is left out; its EHR is \
+             loaded without it"
         )),
     }
 }

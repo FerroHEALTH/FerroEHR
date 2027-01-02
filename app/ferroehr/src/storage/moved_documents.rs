@@ -134,8 +134,8 @@ pub async fn lock_document(
     .await?)
 }
 
-/// Whether the content of the document `vo_id` was erased with the EHR it was moved to;
-/// `None` when no EHR holds the document.
+/// Whether the content of the document `vo_id` was erased with the EHR it was moved to, and
+/// no version up to the one that was moved has any; `None` when no EHR holds the document.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -144,8 +144,16 @@ pub async fn document_emptied(
     vo_id: VoId,
 ) -> Result<Option<bool>, StorageError> {
     Ok(sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM undone_merge_decision u WHERE u.ehr_id = h.ehr_id \
-            AND u.vo_id = h.vo_id AND u.decision = 'leave' AND u.moved_from IS NOT NULL) \
+        "SELECT EXISTS (SELECT 1 FROM undone_merge_decision u JOIN version m \
+                ON m.tier = h.tier AND m.vo_id = h.vo_id \
+               AND m.vo_id::text || '::' || m.creating_system_id || '::' || m.trunk_version::text \
+                   || CASE WHEN m.branch_number = 0 THEN '' \
+                      ELSE '.' || m.branch_number::text || '.' || m.branch_version::text END \
+                   = u.moved_from \
+             WHERE u.ehr_id = h.ehr_id AND u.vo_id = h.vo_id AND u.decision = 'leave' \
+               AND NOT EXISTS (SELECT 1 FROM version v WHERE v.tier = h.tier \
+                    AND v.vo_id = h.vo_id AND v.sys_version <= m.sys_version \
+                    AND v.lifecycle_state <> '523')) \
            FROM vo_head h WHERE h.vo_id = $1",
     )
     .bind(vo_id)
@@ -263,8 +271,9 @@ pub async fn whole_documents(tx: &mut PgConnection, standing: &[VoId]) -> Result
 /// Erases the content of the document `moved` in the record it was moved from, as the
 /// erasure of the EHR it went to does (`moved_document_erased`).
 ///
-/// A backup from before the move knows of none, so the row that says so is written first,
-/// under the nil id: no merge of the party domain has it.
+/// A backup or an archive from before the move knows of none, and the row of an erasure
+/// before has nothing to settle any more. So a row that says so is written first, under the
+/// nil id: no merge of the party domain has it.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -279,8 +288,11 @@ pub async fn empty_document(tx: &mut PgConnection, moved: &Moved) -> Result<(), 
                    ELSE '.' || v.branch_number::text || '.' || v.branch_version::text END \
            FROM version v WHERE v.vo_id = $2 \
             AND NOT EXISTS (SELECT 1 FROM undone_merge_decision u \
-                             WHERE u.ehr_id = $1 AND u.vo_id = $2 AND u.moved_from IS NOT NULL) \
-          ORDER BY v.lifecycle_state = '523', v.sys_version DESC LIMIT 1",
+                             WHERE u.ehr_id = $1 AND u.vo_id = $2 AND u.decision = 'move') \
+          ORDER BY v.lifecycle_state = '523', v.sys_version DESC LIMIT 1 \
+         ON CONFLICT (merge_id, vo_id) DO UPDATE SET decision = 'move', done_at = NULL, \
+                ehr_id = EXCLUDED.ehr_id, to_ehr_id = EXCLUDED.to_ehr_id, \
+                moved_from = EXCLUDED.moved_from",
     )
     .bind(moved.ehr_id)
     .bind(moved.vo_id)

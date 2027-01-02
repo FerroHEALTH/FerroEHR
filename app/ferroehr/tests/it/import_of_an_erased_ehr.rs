@@ -68,7 +68,7 @@ async fn is_held(svc: &FerroEhrService, ehr: EhrId) -> bool {
 
 /// RM common master06 §Copying, Case 1 re-uses the source id, which is the id of the
 /// erased EHR: the import is refused, whether the extract or the caller names it.
-/// Under another id the extract is another EHR.
+/// Under another id it brings the same content, so that is refused too (#8829).
 #[tokio::test]
 async fn an_extract_brings_no_erased_ehr_back() {
     let (_db, _pool, svc) = repository().await;
@@ -80,10 +80,17 @@ async fn an_extract_brings_no_erased_ehr_back() {
         assert_eq!(refusal(&refused), taken(ehr), "for {named:?}");
     }
     let other = EhrId(Uuid::now_v7());
-    svc.import_ehr(Some(other), received(&extract), &Unscoped)
-        .await
-        .expect("another id is free");
-    assert!(is_held(&svc, other).await);
+    let imported = svc
+        .import_ehr(Some(other), received(&extract), &Unscoped)
+        .await;
+    assert!(!is_held(&svc, other).await, "its content under another id");
+    let refused = imported.expect_err("the import is refused");
+    let (kind, message) = refusal(&refused);
+    assert_eq!(kind, Clash::State);
+    assert!(
+        message.ends_with("already exists in another EHR"),
+        "{message}"
+    );
     assert!(!is_held(&svc, ehr).await);
 }
 

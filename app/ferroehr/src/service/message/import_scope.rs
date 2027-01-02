@@ -18,6 +18,7 @@ use sqlx::PgConnection;
 use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
 use crate::service::ehr::scope::{Doing, ScopeJudge, refused, refused_parties};
+use crate::service::message::import_erased::Brought;
 use crate::storage::version_repo::meta::{Which, object_owners, template_id_of};
 use crate::versioning::Kind;
 use crate::versioning::import::{ImportContainer, ImportVersion};
@@ -46,7 +47,8 @@ pub(super) fn check_parties(
 /// `tx` holds the EHR row lock every import takes, so no other import lands one
 /// of the objects between this read and the write; a commit gives a new object an
 /// id of its own. An object another EHR holds is judged as one whose template
-/// nobody knows. The `EHR_STATUS` and the `EHR_ACCESS` are always changed: an EHR
+/// nobody knows, and so is one that was erased here, so that a refusal does not tell
+/// the two apart. The `EHR_STATUS` and the `EHR_ACCESS` are always changed: an EHR
 /// has them from its creation on (RM ehr master04 §EHR Creation).
 ///
 /// # Errors
@@ -55,7 +57,7 @@ pub(super) fn check_parties(
 pub(super) async fn check_containers(
     tx: &mut PgConnection,
     ehr_id: EhrId,
-    containers: &[ImportContainer],
+    (containers, brought): (&[ImportContainer], &Brought),
     scope: &dyn ScopeJudge,
 ) -> Result<(), ServiceError> {
     if scope.covers(Doing::Updating, None) && scope.covers(Doing::Deleting, None) {
@@ -66,7 +68,7 @@ pub(super) async fn check_containers(
     for container in containers {
         let owner = held.get(&container.vo_id);
         let singleton = container.kind.mandatory_attribute().is_some();
-        if owner.is_none() && !singleton {
+        if owner.is_none() && !singleton && !brought.is_elsewhere(container.vo_id) {
             continue;
         }
         let known = container.kind == Kind::Composition && owner == Some(&Some(ehr_id));
