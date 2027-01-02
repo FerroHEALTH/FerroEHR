@@ -1,18 +1,21 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The container of an object and an EHR Extract speak of the versions their
+//! The container of an object, the EHR and an EHR Extract speak of the versions their
 //! reader may read: `time_created` is the commit time of the first of them and
 //! `total_version_count` their number, as the revision history lists them.
+//! The directory dates the EHR from the first of them.
 //! Regulation (EU) 2025/327 Art. 8 goes before RM common `versioned_object.adoc`
 //! and the RM EHR Extract `x_versioned_object.adoc`, which speak of every version.
 //! That order is our own design.
 
 use axum::Router;
-use http::StatusCode;
+use axum::body::Body;
+use http::{Request, StatusCode, header};
 use serde_json::{Value, json};
 
-use crate::access_evaluator_http::{app, ehr_with_composition, naming, send};
+use crate::access_directory_http::folder;
+use crate::access_evaluator_http::{app, credential, ehr_with_composition, naming, send};
 use crate::common::{self, BASE, EXT};
 use crate::controller_rules_http::IPS;
 use crate::import_rules_http::{import, new_object};
@@ -221,4 +224,108 @@ async fn an_object_is_as_old_as_its_first_version_for_who_may_read_it() {
         let given = by_specification(&app, (&ehr, &object), user, true).await;
         assert_eq!(created(&given), committed(1), "the extract, {user}");
     }
+}
+
+/// The `Last-Modified` of the answer to `user`'s read of `uri`.
+async fn last_modified(app: &Router, uri: &str, user: &str) -> String {
+    let request = Request::get(uri)
+        .header(header::AUTHORIZATION, credential(user))
+        .header(header::ACCEPT, "application/json")
+        .body(Body::empty())
+        .expect("a request");
+    let (status, headers, body) = common::send(app, request).await;
+    assert_eq!(status, StatusCode::OK, "{user}: {body}");
+    headers[header::LAST_MODIFIED]
+        .to_str()
+        .expect("a date")
+        .to_owned()
+}
+
+/// `instant` as a `Last-Modified` names it (RFC 9110 §5.6.7).
+fn http_date(instant: jiff::Timestamp) -> String {
+    instant.strftime("%a, %d %b %Y %H:%M:%S GMT").to_string()
+}
+
+/// The `Last-Modified` of a container is the commit time of its newest version.
+#[tokio::test]
+async fn a_container_is_dated_by_its_newest_version() {
+    let (_db, pool, svc, app) = Box::pin(app()).await;
+    let (ehr, object) = ehr_of((&pool, &*svc, &app), &[KEPT, IPS, IPS]).await;
+    let uri = format!("{BASE}/ehr/{ehr}/versioned_composition/{object}");
+    for user in ["psychiatrist", "nurse"] {
+        let dated = last_modified(&app, &uri, user).await;
+        assert_eq!(dated, http_date(committed(3)), "{user}");
+    }
+}
+
+/// An EHR older than its directory of two versions, each of the commit time
+/// [`committed`] gives it, whose settings keep the folders recorded before the
+/// second from the nurse.
+async fn ehr_with_directory(
+    (pool, svc, app): (&sqlx::PgPool, &ferroehr::service::FerroEhrService, &Router),
+) -> String {
+    let (ehr, _) = ehr_with_composition(app).await;
+    let nurse = common::basic_person(pool, "nurse").await;
+    let uri = format!("{BASE}/ehr/{ehr}/directory");
+    let mut preceding = None;
+    for (method, name) in [("POST", "first"), ("PUT", "second")] {
+        let mut request = Request::builder()
+            .method(method)
+            .uri(&uri)
+            .header(header::AUTHORIZATION, credential("root"))
+            .header(header::CONTENT_TYPE, "application/json");
+        if let Some(uid) = &preceding {
+            request = request.header(header::IF_MATCH, format!("\"{uid}\""));
+        }
+        let request = request
+            .body(Body::from(folder(name, &[], &[]).to_string()))
+            .expect("a request");
+        let (status, headers, body) = common::send(app, request).await;
+        assert!(status.is_success(), "{name}: {status} {body}");
+        preceding = Some(common::etag_uid(&headers));
+    }
+    for statement in [
+        "UPDATE clinical.ehr SET time_created = '2026-01-01T10:00:00Z' WHERE id = $1::uuid",
+        "UPDATE clinical.version SET committed_at = \
+             '2026-01-31T10:00:00Z'::timestamptz + make_interval(days => sys_version) \
+         WHERE ehr_id = $1::uuid AND kind = 'FOLDER'",
+        "UPDATE clinical.vo_head SET committed_at = '2026-02-02T10:00:00Z' \
+         WHERE ehr_id = $1::uuid AND kind = 'FOLDER'",
+    ] {
+        sqlx::query(statement)
+            .bind(&ehr)
+            .execute(pool)
+            .await
+            .expect("the record is dated");
+    }
+    let mut directive = common::access_directive("restriction", &[]);
+    directive["applies_to"] = naming(nurse);
+    directive["data"] = json!([{ "_type": "ACCESS_DATA_SCOPE",
+        "archetypes": [{ "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-FOLDER.generic.v1" }],
+        "recorded": { "_type": "DV_INTERVAL",
+            "upper": { "_type": "DV_DATE_TIME", "value": "2026-02-01T12:00:00Z" },
+            "lower_unbounded": true, "upper_unbounded": false,
+            "lower_included": false, "upper_included": true } }]);
+    let settings = common::directive_settings(&[directive]);
+    common::commit_access_settings(svc, ehr.parse().expect("an EHR id"), settings).await;
+    ehr
+}
+
+/// The directory of an EHR dates it from the first version the reader may read.
+#[tokio::test]
+async fn an_ehr_is_dated_by_the_first_version_of_its_directory_it_may_give() {
+    let (_db, pool, svc, app) = Box::pin(app()).await;
+    let ehr = ehr_with_directory((&pool, &*svc, &app)).await;
+    let dated = last_modified(&app, &format!("{BASE}/ehr/{ehr}"), "nurse").await;
+    assert_eq!(dated, http_date(committed(2)));
+}
+
+/// For a reader who may read every version, the first version of the directory
+/// dates the EHR.
+#[tokio::test]
+async fn an_ehr_is_dated_by_the_first_version_of_its_directory_for_who_may_read_it() {
+    let (_db, pool, svc, app) = Box::pin(app()).await;
+    let ehr = ehr_with_directory((&pool, &*svc, &app)).await;
+    let dated = last_modified(&app, &format!("{BASE}/ehr/{ehr}"), "psychiatrist").await;
+    assert_eq!(dated, http_date(committed(1)));
 }

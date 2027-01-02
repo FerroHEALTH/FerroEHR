@@ -61,7 +61,8 @@ routes of a versioned object give the same `time_created`. The Reference Model s
 every version of the object (RM common, `VERSIONED_OBJECT`, and RM EHR Extract,
 `X_VERSIONED_OBJECT`); Regulation (EU) 2025/327 Art. 8, under which a person restricts
 access to their data, goes before it. A caller who may read every version gets the values
-of the Reference Model.
+of the Reference Model. The `Last-Modified` of `GET {base}/ehr/{ehr_id}` takes the
+creation of a directory from the first version the caller may read.
 
 ## Importing and cloning across systems
 

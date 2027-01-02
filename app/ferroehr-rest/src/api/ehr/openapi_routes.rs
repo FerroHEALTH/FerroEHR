@@ -1950,8 +1950,8 @@ guarded_handler! {
                                           (canonical JSON/XML per `Accept`): the \
                                           versioned-object identity, its `owner_id` \
                                           (the owning EHR) and `time_created` — the \
-                                          commit time of the object's FIRST version \
-                                          (RM common master06 §\"Versioned \
+                                          commit time of the first version the caller \
+                                          may read (RM common master06 §\"Versioned \
                                           Objects\") — not the version content. No \
                                           `Location`: `Requests_and_responses.md` \
                                           §Location forbids it on a `GET`.",

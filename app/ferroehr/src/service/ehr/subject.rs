@@ -96,7 +96,7 @@ impl FerroEhrService {
         if read.status_restricted() {
             return Ok(false);
         }
-        match read.served(ehr_id) {
+        match read.served(self, ehr_id).await {
             Ok(_) => Ok(true),
             Err(ServiceError::Restricted(_) | ServiceError::NotFound(_)) => Ok(false),
             Err(error) => Err(error),
