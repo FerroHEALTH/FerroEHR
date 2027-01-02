@@ -1,1 +1,0 @@
-- **An EHR Extract counts the versions its caller may read.** `total_version_count` of each object and the revision history in the extract name the same versions, in an export by specification and of a whole EHR. A caller who may read every version gets the count the Reference Model defines.

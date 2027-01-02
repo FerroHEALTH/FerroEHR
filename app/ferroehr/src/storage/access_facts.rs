@@ -516,6 +516,15 @@ impl RefusedVersions {
         self.ordinals.contains(&(vo_id, ordinal))
     }
 
+    /// The ordinals of those of `vo_id`, in their order.
+    #[must_use]
+    pub fn ordinals_of(&self, vo_id: VoId) -> Vec<i32> {
+        self.ordinals
+            .range((vo_id, i32::MIN)..=(vo_id, i32::MAX))
+            .map(|(_, ordinal)| *ordinal)
+            .collect()
+    }
+
     /// Whether the version of `vo_id` whose id ends with `tail`, its
     /// `{creating_system_id}::{version_tree_id}`, is among them.
     #[must_use]
@@ -568,7 +577,8 @@ pub async fn refused_versions(
 }
 
 /// The versions of `vo_id`, an object of `ehr_id` with `stored` versions, the running
-/// request may not read: what its revision history and an extract of it leave out.
+/// request may not read: what its container, its revision history and an extract of it
+/// leave out.
 ///
 /// It asks the store nothing for an object of one version, which is judged before its
 /// versions are read, nor where no rule reads the object.

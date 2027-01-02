@@ -192,6 +192,19 @@ pub async fn newest_commit_before(
     Ok(newest.map(jiff_sqlx::Timestamp::to_jiff))
 }
 
+/// What [`commit_bounds`] reads of a versioned object.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CommitBounds {
+    /// The commit instant of the earliest version.
+    pub created: jiff::Timestamp,
+    /// The commit instant of the newest version.
+    pub modified: jiff::Timestamp,
+    /// How many versions lie between them, both included.
+    pub versions: usize,
+    /// Whether the object is under a restriction of processing.
+    pub restricted: bool,
+}
+
 /// The commit instants bounding the held versions of the object `vo_id`, of
 /// `kind`, owned by `ehr_id`, in ONE read.
 ///
@@ -201,9 +214,9 @@ pub async fn newest_commit_before(
 /// last-modified instant (ITS-REST overview `Requests_and_responses.md`
 /// §"`ETag` and Last-Modified" derives `Last-Modified` from
 /// `VERSION.commit_audit.time_committed.value`, and for a `VERSIONED_OBJECT`
-/// response the newest held version carries that instant). The last value is
-/// whether the object is under a restriction of processing; the whole result
-/// is `None` when the EHR holds no such object of that kind.
+/// response the newest held version carries that instant). The versions whose
+/// ordinals `left_out` names bound nothing. The result is `None` when the EHR
+/// holds no such object of that kind, or no version but those.
 ///
 /// # Errors
 /// Returns [`StorageError::Database`] on a driver failure.
@@ -212,27 +225,35 @@ pub async fn commit_bounds(
     vo_id: VoId,
     ehr_id: EhrId,
     kind: &str,
-) -> Result<Option<(jiff::Timestamp, jiff::Timestamp, bool)>, StorageError> {
+    left_out: &[i32],
+) -> Result<Option<CommitBounds>, StorageError> {
     // The owner and the kind are filters of the one statement (constant across
     // an object's versions), so a container read never pays a separate probe.
     const SQL: &str = "SELECT min(a.time_committed) AS created, \
                        max(a.time_committed) AS modified, \
+                       count(*) AS versions, \
                        EXISTS (SELECT 1 FROM vo_head h WHERE h.vo_id = $1 \
                                AND h.restricted_at IS NOT NULL) AS restricted \
                        FROM version v JOIN commit_audit_facts a ON a.id = v.commit_audit_id \
-                       WHERE v.vo_id = $1 AND v.ehr_id = $2 AND v.kind = $3";
+                       WHERE v.vo_id = $1 AND v.ehr_id = $2 AND v.kind = $3 \
+                       AND v.sys_version <> ALL($4)";
     let row = sqlx::query(SQL)
         .bind(vo_id)
         .bind(ehr_id)
         .bind(kind)
+        .bind(left_out)
         .fetch_one(&mut *acquire(pool).await?)
         .await?;
     let created: Option<jiff_sqlx::Timestamp> = row.try_get("created")?;
     let modified: Option<jiff_sqlx::Timestamp> = row.try_get("modified")?;
     let restricted: bool = row.try_get("restricted")?;
-    Ok(created
-        .zip(modified)
-        .map(|(c, m)| (c.to_jiff(), m.to_jiff(), restricted)))
+    let versions: i64 = row.try_get("versions")?;
+    Ok(created.zip(modified).map(|(c, m)| CommitBounds {
+        created: c.to_jiff(),
+        modified: m.to_jiff(),
+        versions: usize::try_from(versions).unwrap_or(usize::MAX),
+        restricted,
+    }))
 }
 
 /// Which version of an object [`template_id_of`] reads.

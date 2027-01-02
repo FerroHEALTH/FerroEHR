@@ -1,24 +1,35 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! An EHR Extract counts the versions its requestor may read: Regulation (EU)
-//! 2025/327 Art. 8 goes before the RM EHR Extract `x_versioned_object.adoc`, which
-//! counts those of the original object. The count, the versions and the revision
-//! history beside them agree. That order is our own design.
+//! The container of an object and an EHR Extract speak of the versions their
+//! reader may read: `time_created` is the commit time of the first of them and
+//! `total_version_count` their number, as the revision history lists them.
+//! Regulation (EU) 2025/327 Art. 8 goes before RM common `versioned_object.adoc`
+//! and the RM EHR Extract `x_versioned_object.adoc`, which speak of every version.
+//! That order is our own design.
 
 use axum::Router;
 use http::StatusCode;
 use serde_json::{Value, json};
 
 use crate::access_evaluator_http::{app, ehr_with_composition, naming, send};
-use crate::common::{self, EXT};
+use crate::common::{self, BASE, EXT};
 use crate::controller_rules_http::IPS;
 use crate::import_rules_http::{import, new_object};
+use crate::smart_extract_http::item;
 
 /// The template the settings of the EHR keep from the nurse.
 const KEPT: &str = "Another.v1";
 
-/// An EHR with one COMPOSITION in the versions `templates`, whose settings keep
+/// The commit time of the version `number` of the object in [`ehr_of`].
+fn committed(number: i32) -> jiff::Timestamp {
+    format!("2026-02-0{number}T10:00:00Z")
+        .parse()
+        .expect("an instant")
+}
+
+/// An EHR with one COMPOSITION in the versions `templates`, each of the commit
+/// time [`committed`] gives it, whose settings keep
 /// the template [`KEPT`] from the nurse; the EHR and the object.
 async fn ehr_of(
     (pool, svc, app): (&sqlx::PgPool, &ferroehr::service::FerroEhrService, &Router),
@@ -31,8 +42,28 @@ async fn ehr_of(
         .as_str()
         .expect("the object's uid")
         .to_owned();
-    let (status, body) = import(app, &format!("/{ehr}"), "psychiatrist", &[object]).await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let versions = object["item"]["versions"].as_array().expect("versions");
+    for (number, version) in (1_i32..).zip(versions) {
+        let one = item("X_VERSIONED_COMPOSITION", std::slice::from_ref(version));
+        let (status, body) = import(app, &format!("/{ehr}"), "psychiatrist", &[one]).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "version {number}: {body}");
+        let dated = sqlx::query(
+            "UPDATE clinical.commit_audit_facts SET time_committed = $1::text::timestamptz \
+             WHERE id = (SELECT commit_audit_id FROM clinical.version \
+                         WHERE vo_id = $2::text::uuid AND sys_version = $3)",
+        )
+        .bind(committed(number).to_string())
+        .bind(&id)
+        .bind(number)
+        .execute(pool)
+        .await
+        .expect("the version is dated");
+        assert_eq!(
+            dated.rows_affected(),
+            1,
+            "version {number} has its own audit"
+        );
+    }
     let mut directive = common::access_directive("restriction", &[]);
     directive["applies_to"] = naming(nurse);
     directive["data"] = json!([{ "_type": "ACCESS_DATA_SCOPE", "templates": [KEPT] }]);
@@ -141,4 +172,53 @@ async fn an_extract_counts_every_version_for_who_may_read_them_all() {
     assert_counts(&every, 3, 3);
     let latest = by_specification(&app, (&ehr, &object), "psychiatrist", false).await;
     assert_counts(&latest, 3, 1);
+}
+
+/// The instant `time_created` of `container` names.
+fn created(container: &Value) -> jiff::Timestamp {
+    container["time_created"]["value"]
+        .as_str()
+        .expect("a time_created")
+        .parse()
+        .expect("an instant")
+}
+
+/// The `VERSIONED_COMPOSITION` of `object` as its own route gives it to `user`.
+async fn container(app: &Router, (ehr, object): (&str, &str), user: &str) -> Value {
+    let uri = format!("{BASE}/ehr/{ehr}/versioned_composition/{object}");
+    let (status, body) = send(app, "GET", &uri, user, None, None).await;
+    assert_eq!(status, StatusCode::OK, "{user}: {body}");
+    serde_json::from_str(&body).expect("a VERSIONED_COMPOSITION")
+}
+
+/// The container is as old as the first version its reader may read.
+#[tokio::test]
+async fn a_container_is_as_old_as_the_first_version_it_may_give() {
+    let (_db, pool, svc, app) = Box::pin(app()).await;
+    let (ehr, object) = ehr_of((&pool, &*svc, &app), &[KEPT, IPS, IPS]).await;
+    let given = container(&app, (&ehr, &object), "nurse").await;
+    assert_eq!(created(&given), committed(2));
+}
+
+/// The object in an extract is as old as the first version its requestor may read.
+#[tokio::test]
+async fn an_object_in_an_extract_is_as_old_as_the_first_version_it_may_give() {
+    let (_db, pool, svc, app) = Box::pin(app()).await;
+    let (ehr, object) = ehr_of((&pool, &*svc, &app), &[KEPT, IPS, IPS]).await;
+    let given = by_specification(&app, (&ehr, &object), "nurse", true).await;
+    assert_eq!(created(&given), committed(2));
+}
+
+/// For a reader who may read every version, and for one whose first version is
+/// among those they may read, the object is as old as its first version.
+#[tokio::test]
+async fn an_object_is_as_old_as_its_first_version_for_who_may_read_it() {
+    let (_db, pool, svc, app) = Box::pin(app()).await;
+    let (ehr, object) = ehr_of((&pool, &*svc, &app), &[IPS, KEPT, IPS]).await;
+    for user in ["psychiatrist", "nurse"] {
+        let given = container(&app, (&ehr, &object), user).await;
+        assert_eq!(created(&given), committed(1), "the route, {user}");
+        let given = by_specification(&app, (&ehr, &object), user, true).await;
+        assert_eq!(created(&given), committed(1), "the extract, {user}");
+    }
 }
