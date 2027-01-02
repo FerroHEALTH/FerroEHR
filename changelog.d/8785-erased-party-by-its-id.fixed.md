@@ -1,0 +1,1 @@
+- The erasure of a party deletes every `PARTY_RELATIONSHIP` whose `source` or `target` names it in any version, whether its `HIER_OBJECT_ID` is the party's id alone or the id with an extension (`root::extension`), in lower or upper case.

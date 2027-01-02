@@ -171,6 +171,7 @@ mod episode_placement;
 mod erased_documents;
 mod erasure_beside_commit;
 mod erasure_of_an_archive;
+mod erasure_of_relationships;
 mod erasure_reach;
 mod ext_functions;
 mod external_callers;
