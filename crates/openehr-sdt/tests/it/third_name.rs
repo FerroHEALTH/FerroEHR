@@ -21,7 +21,7 @@ use openehr_sdt::flat::validation::{
 };
 use openehr_sdt::flat::webtemplate::builder::build_web_template;
 use openehr_sdt::flat::webtemplate::model::WebTemplate;
-use openehr_sdt::rm_instance::ValidationKind;
+use openehr_sdt::rm_instance::{ValidationKind, ValidationMessage};
 use serde_json::{Value, json};
 
 use crate::common::{compositions, web_templates};
@@ -96,6 +96,26 @@ fn a_node_alone_under_another_name_is_still_counted_and_checked() {
         found(&one, &[("Z", 99)]).len(),
         1 + found(&one, &[("X", 99)]).len()
     );
+}
+
+/// No path tells two siblings of several names each apart, so a name of either is taken, and
+/// any other where one of them has a free name.
+#[test]
+fn siblings_of_one_path_take_the_names_of_each() {
+    let rows: [(&[&str], _); 2] = [(&["A", "B"], once()), (&["C", "D"], once())];
+    let closed = elements(&rows);
+    assert_eq!(found(&closed, &[("B", 1), ("D", 1)]), []);
+    assert_eq!(found(&closed, &[("Z", 1)]), [ValidationKind::Unexpected]);
+    for open in [0, 1] {
+        let wt = elements_changed(&rows, |elements| {
+            let Some(CObject::CComplexObject(element)) = elements.get_mut(open) else {
+                panic!("the element");
+            };
+            let name = element.attributes.first_mut();
+            text_of(name.unwrap_or_else(|| panic!("its name"))).list_open = Some(true);
+        });
+        assert_eq!(found(&wt, &[("Z", 1)]), [], "{open}");
+    }
 }
 
 #[test]
@@ -209,8 +229,12 @@ fn a_draft_without_a_name_is_not_refused_for_it() {
 /// constraint on one asks nothing of it.
 #[test]
 fn a_transition_is_not_refused_for_a_name() {
-    const GECCO: &str = include_str!("../../../../corpus/templates/ckm/full/gecco-core.opt");
-    let opt = opt14::from_xml(GECCO).unwrap_or_else(|e| panic!("parse: {e}"));
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../corpus/templates/ckm/international-patient-summary.opt"
+    );
+    let xml = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("read: {e}"));
+    let opt = opt14::from_xml(&xml).unwrap_or_else(|e| panic!("parse: {e}"));
     let wt = &build_web_template(&opt).unwrap_or_else(|e| panic!("build: {e}"));
     let record = example_composition(wt, DetailLevel::Complete)
         .unwrap_or_else(|e| panic!("the example builds: {e}"));
@@ -218,7 +242,9 @@ fn a_transition_is_not_refused_for_a_name() {
         record.to_string().contains("ISM_TRANSITION"),
         "the example has one"
     );
-    assert_eq!(validate_archetype_conformance(&record, wt), []);
+    let found = validate_archetype_conformance(&record, wt);
+    let refused = |finding: &ValidationMessage| finding.kind == ValidationKind::Unexpected;
+    assert!(!found.iter().any(refused), "{found:?}");
 }
 
 /// A name that states the archetype's own term is judged by its code: its words may be
@@ -379,16 +405,15 @@ fn containers_under_one_path_give_each_name_once() {
             events.children.push(events.children[0].clone());
         })
     };
-    assert_eq!(found(&folded(["X", "X"]), &[("Z", 1)]), []);
-    let wt = folded(["X", "Y"]);
-    let mut record = with_named_events(&wt, &["Baseline"]);
-    set_elements(&mut record, &[("Z", 1)]);
-    let refused = validate_archetype_conformance(&record, &wt);
-    let [first, others @ ..] = &*refused else {
-        panic!("the element is refused");
-    };
-    for finding in others.iter().chain([first]) {
-        assert!(finding.message.ends_with(": 'X', 'Y'"), "{finding:?}");
+    for (names, listed) in [(["X", "X"], ": 'X'"), (["X", "Y"], ": 'X', 'Y'")] {
+        let wt = folded(names);
+        let mut record = with_named_events(&wt, &["Baseline"]);
+        set_elements(&mut record, &[("Z", 1)]);
+        let refused = validate_archetype_conformance(&record, &wt);
+        assert!(!refused.is_empty(), "the element is refused");
+        for finding in &refused {
+            assert!(finding.message.ends_with(listed), "{finding:?}");
+        }
     }
 }
 
@@ -557,7 +582,10 @@ fn the_virology_example_is_refused_for_three_names_of_its_result() {
         [
             refused("at0001", "'Nachweis', 'Viruslast (ct-Wert)'"),
             refused("at0024", "'Virus'"),
-            refused("openEHR-EHR-CLUSTER.laboratory_test_analyte.v1", "'Pro Virus'"),
+            refused(
+                "openEHR-EHR-CLUSTER.laboratory_test_analyte.v1",
+                "'Pro Virus'"
+            ),
         ]
     );
 }

@@ -428,7 +428,7 @@ fn neurologist_both_sensorum_siblings_validate_clean() {
                 sensorum(
                     "Нервно-психический статус",
                     &[
-                        coded_element("at0013", "Уровень сознания", "at0014"),
+                        coded_element("at0013", "Сознание", "at0014"),
                         coded_element("at0041", "Нервно-психический статус", "at0042"),
                     ],
                 ),

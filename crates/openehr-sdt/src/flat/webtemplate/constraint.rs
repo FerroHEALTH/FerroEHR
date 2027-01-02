@@ -236,6 +236,12 @@ pub(super) fn shared_ids(
             };
             held.occurrences = (least(own.0, other.0), most);
             held.several = place == Place::Container;
+            // No path tells them apart, so a name of either is taken, and any where one is free.
+            if names.is_empty() {
+                held.names.clear();
+            } else if !held.names.is_empty() {
+                held.names.extend(names);
+            }
         } else {
             let beside = times.get(&id).is_some_and(|times| *times > 1);
             let shared = WebTemplateSharedId {

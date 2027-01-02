@@ -212,6 +212,7 @@ async fn a_name_outside_a_closed_list_is_refused_for_a_node_alone_and_the_root()
         ("Other", "First", Some("'Report', 'Letter'")),
     ] {
         let commit = common::req("POST", format!("{BASE}/ehr/{ehr}/composition"))
+            .header("prefer", "return=representation")
             .json(record(root, element))
             .build();
         let (status, h, body) = send(&app, commit).await;

@@ -319,7 +319,11 @@ fn a_renamed_element_is_found_at_each_of_two_places() {
     // Each of the two containers holds what is set, so each name is refused twice.
     for names in [["N", "N"], ["N", "M"]] {
         let mandatory = two_places(names, bounds(1, Some(1)));
-        assert_eq!(holding(&mandatory, &[("Z", 1)]), beside(&[], 2), "{names:?}");
+        assert_eq!(
+            holding(&mandatory, &[("Z", 1)]),
+            beside(&[], 2),
+            "{names:?}"
+        );
         assert_eq!(
             holding(&mandatory, &[]),
             [ValidationKind::Required; 2],
