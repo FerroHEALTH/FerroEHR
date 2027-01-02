@@ -36,22 +36,22 @@ impl List<'_> {
 }
 
 /// Gives each node of `composition` whose name is outside its closed list a name of the list,
-/// and the root of the template `root` too. What is copied is taken from `room`.
+/// and the root of the template `top` too. What is copied is taken from `room`.
 ///
 /// # Errors
 /// [`FlatError::TooLarge`] when `room` has no place for it.
 pub(super) fn keep_to_lists(
     composition: &mut dyn RmObject,
-    root: &WebTemplateNode,
+    top: &WebTemplateNode,
     room: &Room,
 ) -> Result<(), FlatError> {
-    if let Some(first) = root.root_names.first()
-        && !is_named(&root.root_names, typed::view(&*composition))
+    if let Some(first) = top.root_names.first()
+        && !is_named(&top.root_names, typed::view(&*composition))
     {
         rename(composition, first, room)?;
     }
     let mut lists = Vec::new();
-    collect(root, &mut lists);
+    collect(top, &mut lists);
     // The path of a parent without a name leads to its named siblings too. So a node that one
     // list takes is left alone, and the path with the most names goes first.
     lists.sort_by_key(|list| {
@@ -114,13 +114,13 @@ fn keep_to_list(
         }
         Ok(())
     })?;
-    let names = &list.of.names;
-    let mut left = names.iter().filter(|name| !held.contains(&name.text));
+    let allowed = &list.of.names;
+    let mut left = allowed.iter().filter(|name| !held.contains(&name.text));
     each(holder, &list.attribute, &mut |node| {
         if !list.is_of(&*node) || !named.insert(place(&*node)) {
             return Ok(());
         }
-        match left.next().or(names.first()) {
+        match left.next().or(allowed.first()) {
             Some(name) => rename(node, name, room),
             None => Ok(()),
         }
