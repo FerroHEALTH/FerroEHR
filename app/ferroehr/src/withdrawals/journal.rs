@@ -578,6 +578,7 @@ mod tests {
                     is_modifiable: true,
                     subject: None,
                     settings: Some(r#"{"default_access":"restricted"}"#.to_owned()),
+                    moved: Vec::new(),
                 }),
             },
             replaces,

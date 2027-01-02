@@ -12,11 +12,12 @@
 
 use serde_json::Value;
 use sqlx::postgres::PgRow;
+use sqlx::types::Json;
 use sqlx::{PgConnection, Row as _};
 use uuid::Uuid;
 
 use super::access::{
-    EMPTY, EhrAccess, Hold, POLICY, PartyAccess, PartyContent, Restriction, State,
+    EMPTY, EhrAccess, Hold, MovedOut, POLICY, PartyAccess, PartyContent, Restriction, State,
 };
 use crate::party_binding::BindingMapping;
 use crate::storage::error::StorageError;
@@ -40,7 +41,27 @@ pub(super) async fn ehr(
     }
     let row = sqlx::query(
         "SELECT time_created, research_objected_at IS NOT NULL AS objects, \
-                research_objection_ground, is_queryable, is_modifiable FROM ehr WHERE id = $1",
+                research_objection_ground, is_queryable, is_modifiable, ( \
+           WITH RECURSIVE n AS ( \
+             SELECT u.vo_id, u.to_ehr_id, u.moved_to FROM undone_merge_decision u \
+              WHERE u.ehr_id = ehr.id AND u.decision = 'move' AND u.moved_to IS NOT NULL \
+             UNION \
+             SELECT n.vo_id, u.to_ehr_id, u.moved_to FROM n \
+               JOIN undone_merge_decision u ON u.ehr_id = n.to_ehr_id \
+                AND u.vo_id::text = split_part(n.moved_to, '::', 1) \
+                AND u.decision = 'move' AND u.moved_to IS NOT NULL) \
+           SELECT COALESCE(jsonb_agg(jsonb_build_object('document', m.vo_id, \
+                    'to', m.to_ehr_id, 'became', m.moved_to) ORDER BY m.vo_id), '[]') FROM ( \
+           SELECT n.vo_id, n.to_ehr_id, n.moved_to FROM n \
+            WHERE n.to_ehr_id <> ehr.id AND NOT EXISTS ( \
+                  SELECT 1 FROM undone_merge_decision u WHERE u.ehr_id = n.to_ehr_id \
+                     AND u.vo_id::text = split_part(n.moved_to, '::', 1) \
+                     AND u.decision = 'move' AND u.moved_to IS NOT NULL) \
+           UNION ALL \
+           SELECT b.vo_id, b.to_ehr_id, b.became FROM moved_document_back b \
+            WHERE b.ehr_id = ehr.id AND b.dismissed_at IS NULL \
+              AND NOT EXISTS (SELECT 1 FROM n WHERE n.vo_id = b.vo_id)) m) AS moved \
+           FROM ehr WHERE id = $1",
     )
     .bind(object)
     .fetch_optional(&mut *tx)
@@ -77,6 +98,8 @@ pub(super) async fn ehr(
         .any(|two| matches!(two, [one, next] if one != next));
     let subject = subjects.into_iter().next_back().flatten();
     let settings = attribute(tx, object, ("EHR_ACCESS", false), "settings").await?;
+    // Where the last copy of each is: one that came back is not among them.
+    let Json(moved) = row.try_get::<Json<Vec<MovedOut>>, _>("moved")?;
     Ok(State::Ehr(EhrAccess {
         created: instant(&row, "time_created")?,
         restrictions,
@@ -87,6 +110,7 @@ pub(super) async fn ehr(
         is_modifiable: row.try_get("is_modifiable")?,
         subject: subject.filter(|_| named || changed),
         settings: settings.into_iter().next_back().flatten(),
+        moved,
     }))
 }
 

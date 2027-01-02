@@ -134,6 +134,7 @@ async fn migrations_apply_cleanly_and_idempotently() {
             "event_outbox_withheld",
             "instance",
             "item_tag",
+            "moved_document_back",
             "node",
             "policy_register",
             "policy_revision",

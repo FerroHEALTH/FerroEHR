@@ -109,6 +109,15 @@ const ACTS: &[(&str, &str, &str, bool)] = &[
          VALUES (900, $1, 'test.system', gen_random_uuid(), '{}', now(), '532', '{}')",
         true,
     ),
+    (
+        "document_moved",
+        "a move of a document out of an EHR",
+        "INSERT INTO clinical.undone_merge_decision (merge_id, ehr_id, vo_id, decision, reason, \
+            decided_by, to_ehr_id, moved_from) \
+         VALUES (gen_random_uuid(), $1, gen_random_uuid(), 'move', 'a reason', 'an operator', \
+            gen_random_uuid(), 'a version')",
+        true,
+    ),
 ];
 
 /// The page's two lists, on one line each: what is refused, and what is done.

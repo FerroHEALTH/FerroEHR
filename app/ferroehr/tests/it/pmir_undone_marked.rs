@@ -6,6 +6,9 @@
 //! what the copy does not have. No openEHR spec governs it: our own design.
 
 use std::cell::Cell;
+use std::future::poll_fn;
+use std::pin::pin;
+use std::task::Poll;
 
 use ferroehr::db::acquire::acquire;
 use ferroehr::error::ServiceError;
@@ -91,7 +94,7 @@ async fn a_mark_set_between_the_copy_and_the_move_is_not_lost() {
             .execute(&mut *before)
             .await
             .expect("the lock is taken");
-        let set = Cell::new(false);
+        let (set, goes_on) = (Cell::new(false), Cell::new(false));
         let marking = async {
             while waiting(&pool).await < 1 {
                 tokio::task::yield_now().await;
@@ -104,12 +107,26 @@ async fn a_mark_set_between_the_copy_and_the_move_is_not_lost() {
             while !set.get() && waiting(&pool).await < 2 {
                 tokio::task::yield_now().await;
             }
+            goes_on.set(true);
             before.rollback().await.expect("the move goes on");
         };
         let objects = [object];
+        // The mark waits until the copy is committed. From then on the move stands still, one
+        // exchange with the store further at most, until the mark is set: the deletion is later.
+        let moving = async {
+            let mut moving = pin!(relocate(&svc, &open, &objects, false));
+            loop {
+                if !goes_on.get() || set.get() || waiting(&pool).await > 0 {
+                    let polled = poll_fn(|cx| Poll::Ready(moving.as_mut().poll(cx))).await;
+                    if let Poll::Ready(done) = polled {
+                        break done;
+                    }
+                }
+                tokio::task::yield_now().await;
+            }
+        };
 
-        let (done, told, ()) =
-            tokio::join!(relocate(&svc, &open, &objects, false), marking, ending);
+        let (done, told, ()) = tokio::join!(moving, marking, ending);
 
         let told = told.unwrap_or_else(|| panic!("{mark}: told of the move"));
         let listed = review(&svc).await;
@@ -226,7 +243,8 @@ async fn the_list_names_a_closed_merge_until_its_marks_are_dismissed() {
     assert_eq!(counted().await, 0);
 
     for mark in ["restriction", "retention-hold"] {
-        sets(&svc, mark, (b.ehr, object)).await;
+        let told = sets(&svc, mark, (b.ehr, object)).await;
+        assert!(told.is_some(), "{mark}: told of the move");
     }
     assert_eq!(counted().await, 1, "one document");
     let id = open.merge.id;
