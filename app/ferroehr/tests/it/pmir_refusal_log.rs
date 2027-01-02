@@ -16,7 +16,7 @@ use crate::privacy_leak::CapturedTraces;
 use ferroehr::service::demographic::identity_feed::Refusal;
 
 /// The log lines of `act` at the default level, with what it answers.
-async fn logged<T>(act: impl Future<Output = T>) -> (T, String) {
+pub(crate) async fn logged<T>(act: impl Future<Output = T>) -> (T, String) {
     let captured = CapturedTraces::default();
     let subscriber = tracing_subscriber::registry()
         .with(tracing_subscriber::filter::LevelFilter::INFO)
@@ -40,7 +40,7 @@ fn line<'a>(log: &'a str, what: &str) -> &'a str {
 }
 
 /// Holds that `log` has none of `values`, in any case.
-fn assert_names_none(log: &str, values: &[&str]) {
+pub(crate) fn assert_names_none(log: &str, values: &[&str]) {
     let log = log.to_lowercase();
     for value in values {
         assert!(!log.contains(&value.to_lowercase()), "{value} in {log}");

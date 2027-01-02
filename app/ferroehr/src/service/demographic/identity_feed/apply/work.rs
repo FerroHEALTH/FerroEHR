@@ -15,6 +15,7 @@
 mod apart;
 mod number;
 mod pseudonym;
+mod waits;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -466,19 +467,30 @@ impl Work<'_> {
     }
 
     /// Records the merge of the first of `pair` into the second, each with their `PERSON`: the
-    /// record subjects it moved, and those the survivor declared of its own.
+    /// record subjects it moved, and those the survivor declared of its own. Only the very merge
+    /// an administrator approved is confirmed by it, whatever else the message works in.
     async fn keep_made(
         &self,
         tx: &mut PgConnection,
         [(merged_pix, merged), (survivor_pix, survivor)]: [(&str, Option<Uuid>); 2],
         (moved, own): (&[SubjectRef], Option<Vec<SubjectRef>>),
     ) -> Result<(), ApplyError> {
+        let pair = merged.zip(survivor);
+        let confirmed = self
+            .approved
+            .as_ref()
+            .zip(pair)
+            .is_some_and(|(wait, pair)| {
+                wait.is_merge((merged_pix, pair.0), (survivor_pix, pair.1))
+            });
         sqlx::query(
             "INSERT INTO pmir_merge (id, message_id, merged_pix, survivor_pix, merged_person, \
-             survivor_person, subjects, survivor_subjects, stood_from) \
+             survivor_person, subjects, survivor_subjects, stood_from, confirmed_by, \
+             confirmed_at) \
              SELECT $1, $2, $3, $4, $5, $6, $7, $8, \
                CASE WHEN g.origin = $9 THEN COALESCE((SELECT f.behind_from FROM pmir_feed f), \
-                                                     g.received_at) ELSE g.received_at END \
+                                                     g.received_at) ELSE g.received_at END, \
+               CASE WHEN $10 THEN g.decided_by END, CASE WHEN $10 THEN g.received_at END \
              FROM pmir_message g WHERE g.message_id = $2",
         )
         .bind(Uuid::now_v7())
@@ -492,6 +504,7 @@ impl Work<'_> {
         // NOTE: our own design (#8332), a merge read back stood since some moment after the last
         // check that found the feed whole; the Registry does not say when.
         .bind(Origin::ReadBack.code())
+        .bind(confirmed)
         .execute(&mut *tx)
         .await?;
         Ok(())
@@ -524,43 +537,6 @@ impl Work<'_> {
             }
         }
         Ok(false)
-    }
-
-    /// Whether the merge of the first of `pair` into the second, each with their `PERSON`,
-    /// waits for an administrator: one of the two has a sign-in or a representation, and
-    /// nobody approved it. Both are bound to their own `PERSON` then, and nothing moves.
-    ///
-    /// # Errors
-    /// [`Refusal::ApprovalOutdated`] when it was approved as it no longer is.
-    async fn merge_waits(
-        &mut self,
-        tx: &mut PgConnection,
-        pair: [(&str, Uuid); 2],
-    ) -> Result<bool, ApplyError> {
-        let [merged, survivor] = pair;
-        let persons = [merged.1, survivor.1];
-        if self
-            .approved
-            .as_ref()
-            .is_some_and(|wait| wait.is_merge(merged, survivor))
-            || !waiting::is_protected(tx, &persons).await?
-            || self.is_policy_party(tx, merged.1).await?
-            || self.is_policy_party(tx, survivor.1).await?
-        {
-            return Ok(false);
-        }
-        if self.outdated {
-            return Err(ApplyError::Refused(Refusal::ApprovalOutdated));
-        }
-        for (pix, person) in pair {
-            Self::bind(tx, pix, Some(person), None).await?;
-        }
-        waiting::keep_merge(tx, &self.message.message_id, merged, survivor).await?;
-        tracing::warn!(
-            "a merge of the patient identity feed waits for an administrator, since a PERSON of it \
-             has a sign-in or a representation: see `ferroehr pmir list`"
-        );
-        Ok(true)
     }
 
     /// Moves the record subjects the `PERSON` `from` of a merged patient declares onto `to`,

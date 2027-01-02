@@ -276,16 +276,20 @@ impl FerroEhrService {
         Ok(waiting)
     }
 
-    /// The number of merges and pseudonyms that wait for an administrator.
+    /// The number of merges and pseudonyms that wait for an administrator, a merge nobody
+    /// confirmed among them once a sign-in or a representative was refused for it.
     ///
     /// # Errors
     /// [`ServiceError`] when the store does not answer.
     pub async fn pmir_waiting_count(&self) -> Result<u64, ServiceError> {
         let mut conn = acquire(&self.demographic_pool).await?;
-        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM pmir_waiting")
-            .fetch_one(&mut *conn)
-            .await
-            .map_err(StorageError::from)?;
+        let count: i64 = sqlx::query_scalar(
+            "SELECT (SELECT count(*) FROM pmir_waiting) + (SELECT count(*) FROM pmir_merge \
+               WHERE refused_at IS NOT NULL AND confirmed_by IS NULL AND reverted_by IS NULL)",
+        )
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(StorageError::from)?;
         let count = u64::try_from(count)
             .map_err(|error| ServiceError::internal("counting what waits", error))?;
         crate::telemetry::metrics::metrics()

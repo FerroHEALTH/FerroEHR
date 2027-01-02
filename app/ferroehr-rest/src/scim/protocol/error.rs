@@ -109,6 +109,17 @@ impl ScimError {
         }
     }
 
+    /// Creates a `409 Conflict` without a `scimType`, for a state no value in use explains
+    /// (RFC 7644 §3.12).
+    #[must_use]
+    pub fn conflict(detail: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::CONFLICT,
+            scim_type: None,
+            detail: detail.into(),
+        }
+    }
+
     /// Returns the HTTP status.
     #[must_use]
     pub const fn status(&self) -> StatusCode {

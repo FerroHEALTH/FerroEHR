@@ -88,6 +88,7 @@ pub mod undone;
 pub(crate) mod body;
 mod claim_ended;
 mod confirm;
+pub mod confirmed;
 pub(in crate::service) mod demographics;
 mod holders;
 mod leaving;
