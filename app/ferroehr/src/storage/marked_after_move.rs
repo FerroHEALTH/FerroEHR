@@ -138,7 +138,11 @@ pub async fn marked(
     };
     if let DocumentMark::AccessDelay(hours) = mark {
         let copy = (copied.ehr_id, copied.vo_id);
-        copied.held = hold_goes_along(tx, (vo_id, None), copy, hours).await?;
+        let until = hold_alike(&mut *tx, (vo_id, None), copy, hours).await?;
+        copied.held = until.is_some();
+        if copied.held {
+            note_held_copy(tx, (vo_id, None), copy.1).await?;
+        }
         return Ok(Some(copied));
     }
     sqlx::query(
@@ -161,9 +165,9 @@ pub async fn marked(
     Ok(Some(copied))
 }
 
-/// Holds `copy` from its patient as [`hold_alike`] says for the document it was moved `from`
-/// and its `original`, and notes on their moves until when it is held, by its category too.
-/// It answers whether a hold was placed here.
+/// Holds `copy` from its patient as [`hold_alike`] says; whether a hold was placed here.
+///
+/// The moves of `from` and `original` note until when the copy is held, by its category too.
 ///
 /// `hours` is how long the register lets one last; `None` where it is off. The moves are kept
 /// already on `tx`, which holds the locks of a move.
@@ -177,6 +181,17 @@ pub async fn hold_goes_along(
     hours: Option<i32>,
 ) -> Result<bool, StorageError> {
     let placed = hold_alike(&mut *tx, (from, original), copy, hours).await?;
+    note_held_copy(tx, (from, original), copy.1).await?;
+    Ok(placed.is_some())
+}
+
+/// Notes on the moves of `from` and `original` until when their `copy` is held from its patient,
+/// when it is.
+async fn note_held_copy(
+    tx: &mut PgConnection,
+    (from, original): (VoId, Option<VoId>),
+    copy: VoId,
+) -> Result<(), StorageError> {
     sqlx::query(
         "UPDATE undone_merge_decision u SET copy_held_until = held.until \
            FROM (SELECT max(d.withheld_until) AS until FROM access_delay d \
@@ -187,10 +202,10 @@ pub async fn hold_goes_along(
     )
     .bind(from)
     .bind(original)
-    .bind(copy.1)
+    .bind(copy)
     .execute(tx)
     .await?;
-    Ok(placed.is_some())
+    Ok(())
 }
 
 /// The marks of the move `u` of the document `h` that are still to set on its copy: a mark
