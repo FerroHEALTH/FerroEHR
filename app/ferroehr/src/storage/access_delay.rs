@@ -14,6 +14,8 @@
 //! mark and the reads agree on one `now()`. No openEHR spec governs a delay of
 //! the person's access: our own design/extension.
 
+use std::collections::BTreeMap;
+
 use sqlx::{PgConnection, PgPool, Row as _};
 use uuid::Uuid;
 
@@ -154,32 +156,47 @@ pub async fn hold(
     Ok(id)
 }
 
+/// What the register says of a hold that came with a move.
+macro_rules! came_along {
+    () => {
+        "'placed with the hold on the document this one was moved from'"
+    };
+}
+
 /// Holds the copy from its patient for as long as a professional holds `from` back.
+///
+/// For a document that comes back, `original` is what it was in this record before, and decides:
+/// its hold, of whatever basis, goes on until the same end. Of `from` a hold counts then only
+/// when a professional placed it there, not when it had come along. The later end applies.
 ///
 /// The hold ends no later than the copy's own limit, `hours` after the first hold of its latest
 /// version; `None` where the register is off and states no limit. It answers until when, and
-/// `None` when nothing is placed: `from` is not held, the copy is held that long already, its
+/// `None` when nothing is placed: neither is held, the copy is held that long already, its
 /// limit has passed, or a professional has released its latest version since.
 ///
-/// The register says why, and nothing of what was said about `from`: that record is another
-/// patient's. No openEHR spec governs it: our own design (#8907).
+/// The register says why, and nothing of what was said about `from`: that is about another
+/// patient. No openEHR spec governs it: our own design (#8907).
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn hold_alike(
     tx: &mut PgConnection,
-    from: VoId,
+    (from, original): (VoId, Option<VoId>),
     (ehr_id, copy): (EhrId, VoId),
     hours: Option<i32>,
 ) -> Result<Option<jiff_sqlx::Timestamp>, StorageError> {
     let until = sqlx::query_scalar(concat!(
         "INSERT INTO access_delay (ehr_id, vo_id, basis, withheld_until, note) \
-         SELECT $1, $2, 'professional', least(d.withheld_until, own.ends), \
-                'placed with the hold on the document this one was moved from' \
-           FROM access_delay d CROSS JOIN ",
+         SELECT $1, $2, d.basis, least(d.withheld_until, own.ends), ",
+        came_along!(),
+        " FROM access_delay d CROSS JOIN ",
         own_limit!(),
         " own \
-          WHERE d.vo_id = $3 AND d.basis = 'professional' AND d.released_at IS NULL \
+          WHERE (d.vo_id = $5 OR (d.vo_id = $3 AND d.basis = 'professional' \
+                AND ($5::uuid IS NULL OR d.note IS DISTINCT FROM ",
+        came_along!(),
+        "))) \
+            AND d.released_at IS NULL \
             AND least(d.withheld_until, own.ends) > now() \
             AND own.explained IS NOT TRUE \
             AND NOT EXISTS (SELECT FROM access_delay o \
@@ -192,6 +209,7 @@ pub async fn hold_alike(
     .bind(copy)
     .bind(from)
     .bind(hours)
+    .bind(original)
     .fetch_optional(&mut *tx)
     .await?;
     if until.is_some() {
@@ -279,26 +297,27 @@ pub async fn is_withheld(conn: &mut PgConnection, vo_id: VoId) -> Result<bool, S
     Ok(withheld.unwrap_or(false))
 }
 
-/// The first of `objects` of `ehr_id` that a hold of a professional withholds from the person
-/// now; a hold of a category is placed on a copy as on any new document.
+/// Until when each of `objects` is held from the person; one that is not held now is not
+/// among them.
 ///
 /// # Errors
-/// [`StorageError::Database`] on a driver failure.
-pub async fn held_by_a_professional(
+/// [`StorageError`] when no connection is free or the read fails.
+pub async fn held_until(
     pool: &PgPool,
-    ehr_id: EhrId,
     objects: &[Uuid],
-) -> Result<Option<VoId>, StorageError> {
-    Ok(sqlx::query_scalar(
-        "SELECT vo_id FROM access_delay \
-          WHERE ehr_id = $1 AND vo_id = ANY ($2) AND basis = 'professional' \
-            AND released_at IS NULL AND withheld_until > now() \
-          ORDER BY vo_id LIMIT 1",
+) -> Result<BTreeMap<Uuid, jiff::Timestamp>, StorageError> {
+    let holds: Vec<(Uuid, jiff_sqlx::Timestamp)> = sqlx::query_as(
+        "SELECT vo_id, max(withheld_until) FROM access_delay \
+          WHERE vo_id = ANY ($1) AND released_at IS NULL AND withheld_until > now() \
+          GROUP BY vo_id",
     )
-    .bind(ehr_id)
     .bind(objects)
-    .fetch_optional(&mut *acquire(pool).await?)
-    .await?)
+    .fetch_all(&mut *acquire(pool).await?)
+    .await?;
+    Ok(holds
+        .into_iter()
+        .map(|(vo_id, until)| (vo_id, until.to_jiff()))
+        .collect())
 }
 
 /// The register rows of one EHR, newest hold first.

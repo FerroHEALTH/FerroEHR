@@ -33,7 +33,7 @@ pub(crate) const MARKS: [&str; 3] = ["access-delay", "restriction", "retention-h
 const BY_HAND: [&str; 2] = ["restriction", "retention-hold"];
 
 /// Until when a professional holds a document back in these cases.
-static UNTIL: LazyLock<String> = LazyLock::new(|| {
+pub(crate) static UNTIL: LazyLock<String> = LazyLock::new(|| {
     let day = jiff::SignedDuration::from_hours(24);
     let until = (jiff::Timestamp::now() + day).round(jiff::Unit::Microsecond);
     until.expect("the precision of the store").to_string()
