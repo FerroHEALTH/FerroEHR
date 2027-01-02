@@ -36,7 +36,7 @@ use crate::party_binding::protect::unreadable_among;
 use crate::service::FerroEhrService;
 use crate::service::ehr::scope::ScopeJudge;
 use crate::service::message::export_parties::{collect_party_ids, masked};
-use crate::service::message::export_versions::latest_with_its_line;
+use crate::service::message::export_versions::{latest_with_its_line, readable_versions};
 use crate::storage::ehr_repo;
 use crate::storage::extract_repo;
 use crate::storage::version_repo::read::VersionAt;
@@ -475,8 +475,8 @@ impl FerroEhrService {
     /// Build one `OPENEHR_CONTENT_ITEM` wrapping the `X_VERSIONED_<kind>` for a
     /// version container (`master05-openehr_extract_package.adoc`). `versions`
     /// are the exact `ORIGINAL_VERSION`s the read path serves;
-    /// `total_version_count` counts all stored versions, `extract_version_count`
-    /// the included ones.
+    /// `total_version_count` counts the stored versions the requestor may read,
+    /// `extract_version_count` the included ones.
     async fn build_openehr_content_item(
         &self,
         ehr_id: EhrId,
@@ -486,7 +486,7 @@ impl FerroEhrService {
         is_primary: bool,
         served: &mut Vec<ContentIds>,
     ) -> Result<Value, ServiceError> {
-        let all = extract_repo::version_places(&self.pool, vo_id).await?;
+        let all = readable_versions(&self.pool, ehr_id, vo_id).await?;
         let total = i32::try_from(all.len()).unwrap_or(i32::MAX);
 
         // Which versions to serialise: none if data is excluded, else all or the
@@ -502,7 +502,7 @@ impl FerroEhrService {
         let mut versions = Vec::with_capacity(selected.len());
         for sv in &selected {
             // NOTE: our own design, a version whose own content the caller may not read is
-            // left out, which the two version counts tell.
+            // left out.
             let Some(read) = crate::versioning::read::read(
                 &self.pool,
                 self.spec_profile,

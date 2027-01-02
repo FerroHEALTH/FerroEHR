@@ -25,17 +25,18 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::apply::APPLY_LOCK;
-use super::apply::parts::overtaking;
+use super::apply::stopped::LIMIT;
 use super::approval::Waiting;
 use super::closed::Closed;
 use super::end_claims::NamedClaim;
 use super::in_doubt::RecordInDoubt;
 use super::merged;
 use super::number::{NumberOfTwo, NumberToGive};
+use super::overtaken;
 use super::receive::CHANNEL;
 use super::standing::Standing;
 use super::undone::reasoned;
-use super::{ChangeKind, FeedEvent};
+use super::{ChangeKind, FeedEvent, Refusal};
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
@@ -63,6 +64,11 @@ pub struct RefusedMessage {
     pub refused_at: Option<jiff::Timestamp>,
     /// The apply attempts that ended.
     pub attempts: i32,
+    /// How many commits of it the database refused since it was received or retried.
+    pub stopped: i32,
+    /// The SQLSTATE of the last one, when the message is refused because the database
+    /// refused it each time; `None` when the commit checks or the feed refused it.
+    pub sqlstate: Option<String>,
     /// The Registry's `Patient.id`s it names.
     pub identities: Vec<String>,
     /// The `PERSON`s whose identifiers or record subjects it keeps split.
@@ -177,6 +183,8 @@ type RefusedRow = (
     jiff_sqlx::Timestamp,
     Option<jiff_sqlx::Timestamp>,
     i32,
+    i32,
+    Option<String>,
     Vec<String>,
 );
 
@@ -199,9 +207,12 @@ impl FerroEhrService {
     pub async fn pmir_refused(&self) -> Result<RefusedList, ServiceError> {
         let mut conn = acquire(&self.demographic_pool).await?;
         let rows: Vec<RefusedRow> = sqlx::query_as(
-            "SELECT message_id, reason, left_out, received_at, refused_at, attempts, identities \
+            "SELECT message_id, reason, left_out, received_at, refused_at, attempts, stopped, \
+               CASE WHEN reason = $1 AND stopped >= $2 THEN sqlstate END, identities \
              FROM pmir_message WHERE state = 'refused' ORDER BY sequence, part",
         )
+        .bind(Refusal::Commit.code())
+        .bind(LIMIT)
         .fetch_all(&mut *conn)
         .await
         .map_err(StorageError::from)?;
@@ -217,7 +228,18 @@ impl FerroEhrService {
         .await
         .map_err(StorageError::from)?;
         let mut listed = Vec::with_capacity(rows.len());
-        for (message_id, reason, left_out, received_at, refused_at, attempts, identities) in rows {
+        for row in rows {
+            let (
+                message_id,
+                reason,
+                left_out,
+                received_at,
+                refused_at,
+                attempts,
+                stopped,
+                sqlstate,
+                identities,
+            ) = row;
             let splits = held
                 .iter()
                 .filter(|(id, ..)| *id == message_id)
@@ -240,6 +262,8 @@ impl FerroEhrService {
                 received_at: received_at.to_jiff(),
                 refused_at: refused_at.map(jiff_sqlx::Timestamp::to_jiff),
                 attempts,
+                stopped,
+                sqlstate,
                 identities,
                 splits,
             });
@@ -319,10 +343,8 @@ impl FerroEhrService {
             let mut events = events.0.iter();
             events.any(|event| event.kind == ChangeKind::Unanswered)
         });
-        if !reads_back
-            && let Some((later, state)) = overtaking(&mut tx, sequence, &identities).await?
-        {
-            return Err(overtaken(message_id, &later, &state));
+        if !reads_back && let Some(later) = overtaken::of(&mut tx, sequence, &identities).await? {
+            return Err(later.refuses(message_id));
         }
         // NOTE: our own design (#8840), an answer v6.0.0-rc21 refused is held from here on, so its
         // restriction is in force before it opens a record (GDPR Art. 18).
@@ -529,28 +551,6 @@ fn missing(message_id: &str) -> ServiceError {
         Missing::VersionedObject,
         format!("no ITI-93 message {message_id} is stored"),
     )
-}
-
-/// The conflict of a retry of `message_id`, which the message `later` in `state` overtook,
-/// with what works its patients in all the same.
-fn overtaken(message_id: &str, later: &str, state: &str) -> ServiceError {
-    let again = "`ferroehr pmir read-back` reads every patient tied here, and the Registry has \
-                 to announce anybody else again";
-    let next = match state {
-        "refused" => format!(
-            "retry {later} first; when it is refused again, {again}: settle {message_id} only \
-             after that"
-        ),
-        "settled" => format!("{again}: settle {message_id} only after that"),
-        _ => format!(
-            "when {message_id} names somebody else too, have the Registry announce them again; \
-             then settle {message_id}"
-        ),
-    };
-    ServiceError::conflict(format!(
-        "the ITI-93 message {later}, received after {message_id}, names one of its patients and \
-         is {state}: applying {message_id} now could put back what changed since. To go on: {next}"
-    ))
 }
 
 #[cfg(test)]

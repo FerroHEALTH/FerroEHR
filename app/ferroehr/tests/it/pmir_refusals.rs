@@ -360,6 +360,16 @@ async fn a_merge_the_client_may_not_write_is_refused_by_the_commit_checks() {
         apply(&svc).await,
         Some(refused("ungranted", Refusal::Commit))
     );
+    let listed = crate::pmir_operator::list(&svc).await;
+    let shown: Vec<_> = listed
+        .iter()
+        .map(|one| (one.stopped, one.sqlstate.as_deref()))
+        .collect();
+    assert_eq!(
+        shown,
+        [(0, None)],
+        "the checks refused it, not the database"
+    );
     assert_eq!(
         trc(&svc, NATIONAL, "NAT-B").await,
         vec![b],

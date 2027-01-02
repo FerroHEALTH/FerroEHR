@@ -594,7 +594,8 @@ async fn a_number_of_two_messages_nobody_can_retry_is_read_back() {
         was_refused(&fed.db, id, "commit").await;
     }
     fed.discard("later").await;
-    assert_conflict(retry(&fed.svc, "old").await, "settled");
+    let next = format!("`ferroehr pmir read-back` reads {}", fed.a.pix);
+    assert_conflict(retry(&fed.svc, "old").await, "settled", &next);
     assert_eq!(trc(&fed.svc, NATIONAL, "NAT-NEW").await, []);
 
     shows(&fed.registry, &fed.a.pix, &["NAT-A", "NAT-NEW"], None).await;
@@ -603,6 +604,59 @@ async fn a_number_of_two_messages_nobody_can_retry_is_read_back() {
     fed.discard("old").await;
 
     assert_eq!(trc(&fed.svc, NATIONAL, "NAT-NEW").await, [fed.a.ehr]);
+}
+
+/// What only the older message says of a patient is worked in by the steps the conflict names
+/// for each: the reading back for one tied here, a new announcement for anybody else (#8872).
+#[tokio::test]
+async fn the_others_of_an_overtaken_message_are_worked_in_as_the_conflict_says() {
+    let fed = fed().await;
+    let stranger = known(&fed.svc, "C", "NAT-C").await.pix;
+    let new = Notice::Updated(Box::new(national(&stranger, &["NAT-C"])));
+    let old = [
+        Notice::Updated(Box::new(national(&fed.a.pix, &["NAT-A", "NAT-A2"]))),
+        Notice::Updated(Box::new(national(&fed.b.pix, &["NAT-B", "NAT-B2"]))),
+        new.clone(),
+    ];
+    receive(&fed.svc, "old", &old).await;
+    was_refused(&fed.db, "old", "commit").await;
+    let later = national(&fed.a.pix, &["NAT-A", "NAT-A3"]);
+    receive(&fed.svc, "later", &[Notice::Updated(Box::new(later))]).await;
+    applied(&fed.svc).await;
+
+    let next = format!(
+        "`ferroehr pmir read-back` reads {}, and have the Registry announce {stranger} again",
+        fed.b.pix
+    );
+    let over = format!("{} in later, applied", fed.a.pix);
+    let answer = retry(&fed.svc, "old").await;
+    let told = answer.as_ref().expect_err("overtaken").to_string();
+    assert!(told.contains(&over), "{told}");
+    assert_conflict(answer, "applied", &next);
+
+    shows(&fed.registry, &fed.a.pix, &["NAT-A", "NAT-A3"], None).await;
+    shows(&fed.registry, &fed.b.pix, &["NAT-B", "NAT-B2"], None).await;
+    fed.read_back_and_applied().await;
+    receive(&fed.svc, "again", &[new]).await;
+    applied(&fed.svc).await;
+    fed.discard("old").await;
+
+    for (number, records) in [
+        ("NAT-A2", vec![]),
+        ("NAT-A3", vec![fed.a.ehr]),
+        ("NAT-B2", vec![fed.b.ehr]),
+    ] {
+        assert_eq!(trc(&fed.svc, NATIONAL, number).await, records, "{number}");
+    }
+    let tied: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM party.pmir_identity \
+         WHERE pix_id = $1 AND person_id IS NOT NULL)",
+    )
+    .bind(&stranger)
+    .fetch_one(&fed.db.pool())
+    .await
+    .expect("the identity reads");
+    assert!(tied, "the announced patient has a PERSON");
 }
 
 /// A merge is read back when the later message about the survivor waits for that merge and
@@ -615,7 +669,8 @@ async fn a_merge_whose_later_message_is_refused_again_is_read_back() {
     let survivor = national(&fed.b.pix, &["NAT-B"]);
     receive(&fed.svc, "later", &[Notice::Updated(Box::new(survivor))]).await;
     was_refused(&fed.db, "later", "pseudonym-held").await;
-    assert_conflict(retry(&fed.svc, "merge").await, "refused");
+    let next = "retry later first";
+    assert_conflict(retry(&fed.svc, "merge").await, "refused", next);
     retry(&fed.svc, "later")
         .await
         .expect("the newest one is retried");

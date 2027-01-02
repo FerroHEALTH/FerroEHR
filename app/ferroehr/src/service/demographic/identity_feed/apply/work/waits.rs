@@ -32,8 +32,8 @@ impl Work<'_> {
         let [merged, survivor] = pair;
         let persons = [merged.1, survivor.1];
         // NOTE: our own design (#8970), a policy party in the way decides no merge.
-        let in_the_way = self.is_policy_party(tx, merged.1).await?
-            || self.is_policy_party(tx, survivor.1).await?;
+        let in_the_way = self.is_policy_party(tx, merged.1, merged.0).await?
+            || self.is_policy_party(tx, survivor.1, merged.0).await?;
         if in_the_way {
             if waiting::survivor_of(tx, merged.0).await?.is_none() {
                 return Ok(false);

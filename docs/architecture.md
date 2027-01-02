@@ -2702,7 +2702,18 @@ a row of its own at the same `sequence`, applied or refused by itself, and the
 first keeps the `MessageHeader.id`. The one message that names the patients
 without an answer stays whole. A commit the database refuses for a value
 (classes 22 and 23) or for a concurrent one (`40001`, `40P01`) is tried again,
-five times at most, and the row keeps the SQLSTATE (#8866). An operator then acts on it (#5725,
+five times at most, and the row keeps the SQLSTATE (#8866), which `pmir list` shows. A
+server refuses, parts or gives up a message only while the lease is its own, and renews
+it while it asks the Registry (#8872). Of a message applied but for what the feed may
+not write, a part is marked applied only when nothing of any of its patients was left out,
+which is noted with the `Patient.id` of the statement where it is left out, and when each
+patient and `PERSON` so noted is of some part. Otherwise, and whenever the Registry stated
+the message otherwise than it was told, every part is worked in again. For a part, and for a
+message an operator retries, the Registry is asked about each patient, also one it moves
+nothing of: an earlier apply may have written what was told and left out what the Registry
+stated beside it. The apply that leaves something out writes the refusal's code in the same
+transaction, so after a stop before the parting or the refusal the Registry is asked about
+each patient too. An operator then acts on it (#5725,
 `identity_feed::operator`, `ferroehr pmir`): a retry puts it back to `received`
 at its own `sequence`, so it applies next, under the
 transaction-level advisory lock every apply holds, and is refused when a

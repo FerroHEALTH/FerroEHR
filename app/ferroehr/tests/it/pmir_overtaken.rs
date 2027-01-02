@@ -117,20 +117,20 @@ async fn a_retry_leaves_what_a_later_message_stated() {
     turns(&svc).await;
 
     moved.assert_stands(&svc, &db).await;
-    assert_conflict(answer, "applied");
+    let next = format!(
+        "old names somebody else too, whose news is not applied: have the Registry announce {} \
+         again",
+        moved.other
+    );
+    assert_conflict(answer, "applied", &next);
 }
 
 /// Asserts that a retry was refused for the message `later`, which is `state`, and says
-/// how to go on.
-pub(crate) fn assert_conflict(answer: Result<(), ServiceError>, state: &str) {
+/// `next`.
+pub(crate) fn assert_conflict(answer: Result<(), ServiceError>, state: &str, next: &str) {
     let refusal = answer.expect_err("an overtaken retry");
     assert!(matches!(refusal, ServiceError::Conflict(_)), "{refusal:?}");
     let told = refusal.to_string();
-    let next = match state {
-        "refused" => "retry later first",
-        "settled" => "pmir read-back",
-        _ => "names somebody else too",
-    };
     for word in ["later", state, next] {
         assert!(told.contains(word), "{told}");
     }
@@ -205,6 +205,10 @@ async fn a_retry_puts_nothing_back_after_a_refused_or_a_settled_message() {
 
         assert_eq!(trc(&svc, NATIONAL, "NAT-OLD").await, [], "{state}");
         moved.assert_not_back(&db).await;
-        assert_conflict(answer, state);
+        let next = match state {
+            "refused" => "retry later first".to_owned(),
+            _ => format!("have the Registry announce {} again", moved.pix),
+        };
+        assert_conflict(answer, state, &next);
     }
 }
