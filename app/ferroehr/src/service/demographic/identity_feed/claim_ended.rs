@@ -11,7 +11,7 @@
 //! a patient the Registry does not have ends it too. No specification governs it: our own
 //! design (PMIR 1.6.0 §2:3.93.4.1.3).
 
-use sqlx::{Connection as _, PgConnection};
+use sqlx::PgConnection;
 
 use super::apply::APPLY_LOCK;
 use super::number::{self, Held, IN_A_ROW};
@@ -140,6 +140,17 @@ impl FerroEhrService {
                 }))
             }
             read => read,
+        }
+    }
+
+    /// The applier's look at who still waits: a store that does not answer is logged, and the
+    /// next look asks again.
+    pub(super) async fn look_into_open_claims(&self, registry: &Subscription) {
+        if let Err(error) = self.pmir_ask_open_claims(registry).await {
+            tracing::warn!(
+                error = %crate::error::ErrorChain::new(&error),
+                "who waits for another patient's number could not be looked into; it is tried again"
+            );
         }
     }
 

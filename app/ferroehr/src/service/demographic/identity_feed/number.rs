@@ -614,6 +614,7 @@ impl FerroEhrService {
         Ok(rows
             .into_iter()
             .map(|row| {
+                let not_settled = not_settled(&row);
                 let opened = row.person.and_then(|person| records.get(&person));
                 let ehrs: BTreeSet<EhrId> =
                     opened.into_iter().flatten().map(|(_, ehr)| *ehr).collect();
@@ -622,7 +623,7 @@ impl FerroEhrService {
                     since: row.since.to_jiff(),
                     opens_for: row.holder,
                     ehr_ids: ehrs.into_iter().collect(),
-                    not_settled: not_settled(&row),
+                    not_settled,
                     also_stated_for: row.claimants,
                     by_number_alone: "refused",
                 }

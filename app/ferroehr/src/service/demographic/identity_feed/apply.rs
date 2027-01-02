@@ -767,12 +767,7 @@ async fn applier(service: Arc<FerroEhrService>, replica: Uuid, registry: Subscri
                 "a patient left alone with a number could not be read back; it is tried again"
             );
         }
-        if let Err(error) = Box::pin(service.pmir_ask_open_claims(&registry)).await {
-            tracing::warn!(
-                error = %crate::error::ErrorChain::new(&error),
-                "who waits for another patient's number could not be looked into; it is tried again"
-            );
-        }
+        Box::pin(service.look_into_open_claims(&registry)).await;
         if let Err(error) = service.pmir_standing().await {
             tracing::warn!(
                 error = %crate::error::ErrorChain::new(&error),

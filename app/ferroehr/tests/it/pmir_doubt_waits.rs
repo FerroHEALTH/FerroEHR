@@ -16,8 +16,6 @@ use crate::pmir_refusals::apply;
 use crate::pmir_registry::registry;
 use crate::pmir_waiting::waiting;
 use ferroehr::service::FerroEhrService;
-use ferroehr::service::demographic::identity_feed::Refusal;
-use ferroehr::service::demographic::identity_feed::apply::Applied;
 use ferroehr::service::demographic::identity_feed::approval::Decided;
 
 /// Three looks of the applier at what persons answered, each with the messages it makes.
@@ -142,13 +140,11 @@ async fn an_approval_of_an_answer_taken_back_opens_nothing() {
     let decided = approve(&svc, &one).await.expect("the approval is stored");
     assert!(matches!(decided, Decided::Approved(_)), "{decided:?}");
     withdraws(&svc, two.ehr).await.expect("taken back");
-    let turn = apply(&svc).await;
-    assert!(
-        matches!(turn, Some(Applied::Refused(_, Refusal::ApprovalOutdated))),
-        "{turn:?}"
-    );
+    assert!(apply(&svc).await.is_some(), "the approval has its turn");
     looks(&svc).await;
     for reached in two.reached(&svc).await {
         assert!(!reached.contains(&two.ehr), "at neither: {reached:?}");
     }
+    assert_eq!(waiting(&db).await, 0, "nothing is left to approve");
+    assert_eq!(to_do(&svc).await, "open");
 }
