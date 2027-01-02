@@ -114,9 +114,7 @@ fn without(before: &[Stored], gone: VoId) -> Vec<Stored> {
         .iter()
         .cloned()
         .map(|(ordinal, mut body, row)| {
-            if let Some(held) = body
-                .get_mut("relationships")
-                .and_then(Value::as_array_mut) {
+            if let Some(held) = body.get_mut("relationships").and_then(Value::as_array_mut) {
                 held.retain(|relationship| !names(relationship));
                 if held.is_empty() {
                     body.as_object_mut()
