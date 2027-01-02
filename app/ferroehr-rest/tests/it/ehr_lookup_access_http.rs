@@ -39,8 +39,8 @@ impl Answer {
     /// The problem, without the `instance` that names the request.
     fn problem(&self) -> Value {
         let mut problem: Value = serde_json::from_str(&self.body).expect("a problem body");
-        let problem_members = problem.as_object_mut().expect("a problem");
-        problem_members.remove("instance");
+        let members = problem.as_object_mut().expect("a problem");
+        members.remove("instance");
         problem
     }
 
@@ -362,10 +362,10 @@ async fn a_restriction_or_a_marking_does_not_show_in_a_look_up() {
     settle(&svc, &id, restricted).await;
     let closed = named.refused(&app, "nurse", NOTHING, code).await;
     assert_eq!(closed.problem(), open.problem());
-    let names = |answer: &Answer| -> Vec<String> {
+    let sent = |answer: &Answer| -> Vec<String> {
         answer.headers.keys().map(ToString::to_string).collect()
     };
-    assert_eq!(names(&closed), names(&open), "the same headers");
+    assert_eq!(sent(&closed), sent(&open), "the same headers");
 }
 
 /// A whole EHR under a restriction of processing is told to who may read the record, and a
@@ -484,9 +484,10 @@ async fn a_refused_look_up_names_the_other_record_the_caller_may_open() {
 async fn a_token_of_a_narrow_scope_is_refused_the_look_up_as_a_read() {
     let (_db, _pool, _svc, app) = Box::pin(app()).await;
     let id = ehr(&app, "lookup-scope").await;
+    let exp = jiff::Timestamp::now().as_second() + 3600;
     let token = |scope: &str| {
         common::bearer(&json!({
-            "sub": "drb", "iss": "https://medics.example", "aud": "ferroehr",
+            "sub": "drb", "iss": "https://medics.example", "aud": "ferroehr", "exp": exp,
             "roles": ["USER"], "scope": scope,
         }))
     };
