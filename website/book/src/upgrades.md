@@ -834,6 +834,13 @@ How to move a running deployment to a new release, and how long a release is sup
   and logs how many versions it filled. A start that stops part way is gone on with
   by the next one. In a rolling upgrade, an old replica's import is listed too:
   restart one replica once the last old one has stopped, and it is filled.
+- **A look-up by subject is judged like a read of the record.** `GET /ehr?subject_id=`
+  answers `403` with a `refusal` code to a caller who is refused that record by its
+  `ehr_id`. An application that looks a patient up in an emergency, or on another justified
+  ground, sends the purpose of use (`x-purpose-of-use`) and the reason (`x-access-reason`)
+  with the look-up itself. On `refused-reason-missing`, `refused-purpose-missing` or
+  `refused-no-care-relationship` it asks for them and looks up again. A `403` says that there
+  is a record, so create none.
 - **An export by subject finds what a look-up by subject finds.** `POST /message/export`
   with a `subject_id` answers `404` to a caller who may not find that EHR with
   `GET /ehr?subject_id=`. An application that exported by subject what its user may

@@ -173,7 +173,7 @@ impl Deployment {
     /// Commits the controller's policy: a care relationship required of
     /// every professional, a justification of `TREAT` for a consultation or
     /// a second opinion, and an emergency justification of `ETREAT`.
-    async fn justified(self) -> Self {
+    pub(crate) async fn justified(self) -> Self {
         common::commit_justified_policy(
             &self.svc,
             &[
@@ -535,7 +535,8 @@ async fn who_a_justification_admits_is_told_that_the_record_is_in_doubt() {
             assert_eq!(status, StatusCode::OK, "{stated} at {route}: {body}");
             assert_eq!(notices, told, "{stated} at {route}");
         }
-        let (_, notices, body) = asked(route, None).await;
+        let (status, notices, body) = asked(route, None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{route}: {body}");
         assert_eq!(notices, None, "no justification at {route}: {body}");
     }
 

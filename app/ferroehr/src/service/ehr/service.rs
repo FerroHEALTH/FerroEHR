@@ -165,26 +165,30 @@ impl FerroEhrService {
         )
     }
 
-    /// [`Self::ehr_read`] for the EHR located by subject.
+    /// [`Self::ehr_read`] for the EHR `found` by a subject of `namespace`
+    /// ([`Self::ehr_id_for_subject`]), which the caller judges first.
     ///
     /// # Errors
-    /// [`ServiceError`] when no EHR names the subject (404-equivalent) or a read
-    /// fails.
+    /// [`ServiceError`] when no EHR was found (404-equivalent) or a read fails.
     pub async fn ehr_read_for_subject(
         &self,
-        subject_id: &str,
+        found: Option<EhrId>,
         namespace: &str,
     ) -> Result<ServiceResponse<Ehr>, ServiceError> {
-        let found = self.ehr_id_for_subject(subject_id, namespace).await?;
         // NOTE: no openEHR spec governs this message, our own design: the subject
         // id is an external patient identifier, so the refusal names only its namespace.
-        let ehr_id = found.ok_or_else(|| {
+        let unknown = || {
             ServiceError::not_found(
                 Missing::Ehr,
                 format!("no EHR names the requested subject in namespace {namespace}"),
             )
-        })?;
-        self.ehr_read(ehr_id).await
+        };
+        match self.ehr_read(found.ok_or_else(unknown)?).await {
+            // NOTE: our own design (#6106), an EHR that is gone since the look-up found it
+            // answers as one that was never there, and its id is not told.
+            Err(ServiceError::NotFound(_)) => Err(unknown()),
+            read => read,
+        }
     }
 
     /// The id of the EHR whose `EHR_STATUS.subject.external_ref` names
@@ -192,8 +196,7 @@ impl FerroEhrService {
     /// on the access log.
     ///
     /// An EHR under a whole-EHR access restriction is not found while the
-    /// request enforces it, exactly as [`Self::ehr_read_for_subject`] describes,
-    /// and neither is one whose `EHR_STATUS`, which holds the subject, the
+    /// request enforces it, and neither is one whose `EHR_STATUS`, which holds the subject, the
     /// request may not read (draft access control decision procedure, Refusals).
     ///
     /// # Errors

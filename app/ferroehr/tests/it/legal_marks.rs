@@ -859,7 +859,8 @@ async fn a_lookup_by_subject_finds_no_ehr_whose_status_alone_is_restricted() {
         "0190b3a2-5a3e-7c1d-9e2f-000000000001",
         "0190b3a2-5a3e-7c1d-9e2f-000000000002",
     );
-    let lookup = async |subject: &str| svc.ehr_read_for_subject(subject, "patients").await;
+    let lookup =
+        async |subject: &str| crate::fixtures::read_by_subject(&svc, subject, "patients").await;
     let unknown = lookup(other).await.expect_err("no EHR names it");
     lookup(named).await.expect("before the mark");
     svc.restrict_processing(ehr_id, Some(status), "gdpr-18-1-a", None)

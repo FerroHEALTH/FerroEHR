@@ -70,7 +70,10 @@ curl -u ferroehr:ferroehr \
 
 `GET /ehr/{ehr_id}` returns **200** with the `EHR`, or **404** if unknown. You
 can also look one up by subject: `GET /ehr?subject_id=…&subject_namespace=…`
-(both parameters required).
+(both parameters required). A look-up by subject is judged like a read of the
+record: a caller the record is refused gets **403** with the `refusal` code, and
+no id of the record ([What a refused caller
+sees](../access-control.md)).
 
 The `EHR` root object is not itself versioned, so its reads carry a weak `ETag`
 built from `EHR.ehr_id.value` but no `Last-Modified`.
@@ -212,8 +215,8 @@ the reference, and names each other one the caller may read in a header:
 Link: </ferroehr/rest/openehr/v1/ehr/2f0a9f0e-6f0b-4b43-8a55-3c6b1c0f7d11>; rel="related"
 ```
 
-A `404` carries the header too, when the person has an EHR under another
-reference. FerroEHR knows that two EHRs are of one person by the `PERSON` that
+A `403` and a `404` carry the header too, when the person has another EHR that the caller
+may read. FerroEHR knows that two EHRs are of one person by the `PERSON` that
 declares both references as its `record_subject`s, so a store without that
 `PERSON` names none. ITS-REST has no text on this: it is our own design.
 
