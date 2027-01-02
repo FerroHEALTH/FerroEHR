@@ -767,7 +767,8 @@ operator carries it out and names them:
 1. `ferroehr pmir list --operator NAME` names the record (`ehr_id`). After the answer it is
    not in the list any more; take the `ehr_id` from the record itself.
 2. `ferroehr pmir record-in-doubt EHR_ID --operator NAME` prints its documents, the name
-   and the template of each version, who wrote each, what a move leaves behind (`left_behind`), and under `move_to` the other records of
+   and the template of each version, who wrote each, what a move leaves behind (`left_behind`), until when one is held
+   from the patient's own access (`held_from_patient_until`), and under `move_to` the other records of
    the patients it can be of. A patient without one gets their EHR first, under the
    pseudonym the index gives them. `patients` and `move_to` name each patient by the index's
    `Patient.id` alone: **look that id up at the index and compare who it is with what the
@@ -789,15 +790,15 @@ operator carries it out and names them:
    ```
 
    `versions` holds the `version_uid` of each document as you read it. One that was changed
-   since is refused: read it again. So is one that was restricted, attested or held back from
-   the patient meanwhile. Each document is moved by itself, so the error says how many were moved
+   since is refused: read it again. So is one that was restricted or attested
+   meanwhile. Each document is moved by itself, so the error says how many were moved
    before the one that is refused. Those stay moved: print the record again and name the rest in a
    new decision. `back` does the same.
    Always name `to`: there is no default that could be the wrong patient.
 5. Went one to the wrong patient? `{"decision": "back", "objects": […], "decided_by": …,
    "reason": …}` on the same record takes it back, with the object id it had here. Only a
-   document this command moved comes back, and only while nobody has changed, attested,
-   restricted or held it back there.
+   document this command moved comes back, and only while nobody has changed, attested
+   or restricted it there.
 6. For a record nobody can place, once it holds no document: `{"decision": "empty",
    "decided_by": …, "reason": …}`. That ends the notice, the `409` and the restriction it
    follows. The same word of the index later opens nothing again; another word does, and so
@@ -846,9 +847,19 @@ for as long as theirs is, in every record it passed. The same holds when the pat
 the restriction after the move. Lift nothing for it. A restriction on the document alone
 does stop it: lift that one first, and set it again on the copy.
 
-**A hold of a professional on the patient's own access stops the move, and the way back** (EHDS
-Art. 3(3)): the patient could read the copy before anybody explained it. Move the document once the
-hold has ended or is released. A hold by category is no obstacle, since the copy gets its own.
+**A hold of a professional on the patient's own access goes along with the move, and with the way
+back** (EHDS Art. 3(3)): the copy is held from its patient from its first moment, until the same
+time and never past the copy's own limit, the `max_delay` of the register. `held_from_patient_until`
+says before the move when the hold ends, and not why it was placed. A hold that has ended or is
+released by the time of the move is not placed on the copy. A hold by category is placed on the copy anew, as on any
+new document, since nobody explained it to this patient yet. The register and the access log of the
+record the document goes to name the hold that came along, and nothing of the other patient.
+
+**On the way back the document as it stood here decides.** While it is held here, what comes back
+is held until the same end, also when it was explained to the other patient. Once that hold has ended
+or is released, its patient reads what comes back, with no new hold by category. Only a hold that a
+professional placed themself on the copy at the other patient counts as well, and the later end
+applies.
 
 **A restriction or a retention hold set after the move does not reach the copy.** It stays on
 the document here, for its earlier versions. A hold on the patient's own access is placed on the
@@ -886,9 +897,8 @@ It is refused when somebody has set another mark since. What was dismissed stays
 who decided it, when and why.
 
 `undone-merges` and `undone-merge` say the same of the documents moved there, and the decision
-`dismiss` takes `objects`, `marks` and `reason`. Such a move takes a retention hold along and
-refuses a document that a professional holds back; that document stays undecided, so it can be
-left, or moved once the hold has ended or is released.
+`dismiss` takes `objects`, `marks` and `reason`. Such a move takes a retention hold and a
+professional's hold on the patient's own access along, as above.
 
 Tell the restricted patient which document was moved and that their restriction stands
 (GDPR Art. 18(2)), and tell whoever had received the document from the wrong record

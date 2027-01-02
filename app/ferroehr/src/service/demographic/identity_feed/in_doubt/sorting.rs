@@ -23,7 +23,7 @@ use serde::Serialize;
 use sqlx::{Connection as _, PgConnection};
 use uuid::Uuid;
 
-use super::super::leaving::{gone, held_back, restricted_itself};
+use super::super::leaving::{gone, restricted_itself};
 use super::super::not_on_copy::NotOnCopy;
 use super::super::undone::moving::Barrier;
 use super::super::undone::{Decided, Written};
@@ -36,8 +36,9 @@ use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::storage::error::StorageError;
 use crate::storage::left_behind::{LeftBehind, left_behind, stays_behind};
+use crate::storage::marked_after_move::hold_goes_along;
 use crate::storage::undone_merge::{begin_move, keep_move};
-use crate::storage::{access_delay, marks, record_doubt};
+use crate::storage::{marks, record_doubt};
 use crate::system_log::event::EventActionCode;
 use crate::versioning::Kind;
 use crate::versioning::audit::change_type;
@@ -99,6 +100,9 @@ pub struct DoubtfulDocument {
     /// What a person can do about one that is not moved from here, in words.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub what_to_do: Option<&'static str>,
+    /// Until when it is held from the patient's own access; absent when it is not.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub held_from_patient_until: Option<jiff::Timestamp>,
     /// The move of it; absent until somebody moves it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub decided: Option<Decided>,
@@ -212,7 +216,7 @@ impl FerroEhrService {
     /// reason, a record of neither patient or outside a request naming its operator,
     /// [`ServiceError::NotFound`] for no such record or document, and
     /// [`ServiceError::Conflict`] for a document that is moved or deleted already, was
-    /// changed since the version named, is restricted or held back itself, is attested or
+    /// changed since the version named, is restricted itself, is attested or
     /// signed, or has a [`Barrier`]. Those before one that is refused stay moved, and the
     /// error says how many.
     pub async fn sort_record_in_doubt(
@@ -223,6 +227,8 @@ impl FerroEhrService {
         let said = Said::by((sorted.decided_by, sorted.reason))?;
         let versions = named(sorted.versions)?;
         let objects: BTreeSet<Uuid> = versions.keys().copied().collect();
+        // The command of an operator holds no register yet, and the delay of a copy is in one.
+        self.confirm_policy(true, false).await?;
         let asked = self.asked_about(ehr_id, Some(&objects)).await?;
         let to = destination(&asked.move_to, sorted.to)?;
         self.has_no_restriction_of_its_own(ehr_id, &objects).await?;
@@ -272,6 +278,7 @@ impl FerroEhrService {
             ));
         }
         let objects: BTreeSet<Uuid> = objects.iter().copied().collect();
+        self.confirm_policy(true, false).await?;
         let question = self.question_about(ehr_id).await?.id;
         // Held until the last document is back, so nobody ends the doubt beside it.
         let mut conn = acquire(&self.demographic_pool).await?;
@@ -360,8 +367,7 @@ impl FerroEhrService {
         self.settle_records_in_doubt().await
     }
 
-    /// Refuses the move of one of `objects` of `ehr_id` that is restricted itself, or that a
-    /// professional holds back from the patient.
+    /// Refuses the move of one of `objects` of `ehr_id` that is restricted itself.
     async fn has_no_restriction_of_its_own(
         &self,
         ehr_id: EhrId,
@@ -372,12 +378,7 @@ impl FerroEhrService {
             .iter()
             .filter(|one| one.lifted_at.is_none())
             .find_map(|one| one.vo_id.filter(|vo_id| objects.contains(&vo_id.0)));
-        if let Some(object) = own {
-            return Err(restricted_itself(object.0));
-        }
-        let objects: Vec<Uuid> = objects.iter().copied().collect();
-        let held = access_delay::held_by_a_professional(&self.pool, ehr_id, &objects).await?;
-        held.map_or(Ok(()), |object| Err(held_back(object.0)))
+        own.map_or(Ok(()), |object| Err(restricted_itself(object.0)))
     }
 
     /// Ends the doubt about the record `ehr_id`, of which nobody can tell whose it is, once
@@ -473,7 +474,11 @@ impl FerroEhrService {
         let copying =
             self.moving_audit(change_type::CREATION, &format!("{FROM}{version}. {reason}"));
         let copying = self.commit_audit(Some(&copying), change_type::CREATION, "a move")?;
-        let signing = leaving.signing;
+        let mut signing = leaving.signing;
+        if one.was.is_some() {
+            // What comes back is no new document to its patient: the original decides below.
+            signing.access_delay = None;
+        }
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await.map_err(StorageError::from)?;
         for ehr_id in BTreeSet::from([from, to]) {
@@ -517,10 +522,14 @@ impl FerroEhrService {
         }
         marks::refresh_restriction_marks(&mut tx, to).await?;
         marks::refresh_restriction_marks(&mut tx, from).await?;
-        let records = vec![
+        let mut records = vec![
             self.mark_record(EventActionCode::Create, to, Some(copied.vo_id), REGISTER),
             self.mark_record(EventActionCode::Delete, from, Some(object), REGISTER),
         ];
+        let copy = (to, copied.vo_id);
+        if hold_goes_along(&mut tx, (object, one.was), copy, self.access_delay_hours()).await? {
+            records.push(self.hold_record(EventActionCode::Create, copy));
+        }
         self.commit_act_recorded(tx, records).await?;
         drop(conn);
         self.counted(Some(to), copied).await?;
@@ -616,8 +625,8 @@ fn cut_short(error: ServiceError, before: usize, all: usize) -> ServiceError {
     }
 }
 
-/// Refuses `one` on `tx`, which holds the locks of the move, when a restriction, a hold of a
-/// professional or an attestation would stay with the document that the order does not know of.
+/// Refuses `one` on `tx`, which holds the locks of the move, when a restriction or an
+/// attestation would stay with the document that the order does not know of.
 ///
 /// # Errors
 /// [`ServiceError::Conflict`] for each, and for a document that is gone.
@@ -630,9 +639,6 @@ async fn keeps_nothing_back(tx: &mut PgConnection, one: &Moving<'_>) -> Result<(
         .ok_or_else(|| gone(document))?;
     if stays.restricted {
         return Err(restricted_itself(document));
-    }
-    if stays.held_back {
-        return Err(held_back(document));
     }
     if stays.attestations != one.attestations {
         return Err(ServiceError::conflict(format!(
