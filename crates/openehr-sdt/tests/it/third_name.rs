@@ -209,8 +209,9 @@ fn a_draft_without_a_name_is_not_refused_for_it() {
 /// constraint on one asks nothing of it.
 #[test]
 fn a_transition_is_not_refused_for_a_name() {
-    let templates = web_templates();
-    let wt = &templates["GECCO core"];
+    const GECCO: &str = include_str!("../../../../corpus/templates/ckm/full/gecco-core.opt");
+    let opt = opt14::from_xml(GECCO).unwrap_or_else(|e| panic!("parse: {e}"));
+    let wt = &build_web_template(&opt).unwrap_or_else(|e| panic!("build: {e}"));
     let record = example_composition(wt, DetailLevel::Complete)
         .unwrap_or_else(|e| panic!("the example builds: {e}"));
     assert!(
@@ -527,10 +528,10 @@ fn a_container_sent_raw_is_held_to_the_names() {
     }
 }
 
-/// The virology example of the openEHR SDK beside its template names a result "Wert"; the
-/// template has "Nachweis", a text, and "Viruslast (ct-Wert)", a quantity.
+/// The virology example of the openEHR SDK names its analyte "Probe", the virus "Blut" and the
+/// result "Wert"; its template closes each of the three lists on other names.
 #[test]
-fn the_virology_example_is_refused_for_the_name_of_its_result() {
+fn the_virology_example_is_refused_for_three_names_of_its_result() {
     const EXAMPLE: &str = "virology_finding_with_specimen.json";
     let templates = web_templates();
     let examples = compositions();
@@ -539,12 +540,24 @@ fn the_virology_example_is_refused_for_the_name_of_its_result() {
     let wt = templates
         .get(id)
         .unwrap_or_else(|| panic!("no template {id}"));
-    let named: Vec<String> = validate_archetype_conformance(record, wt)
+    let mut named: Vec<String> = validate_archetype_conformance(record, wt)
         .into_iter()
         .map(|finding| finding.message)
         .filter(|message| message.contains("has a name the template gives none"))
         .collect();
-    assert_eq!(named.len(), 1, "{named:?}");
-    assert!(named[0].contains("'Nachweis'"), "{named:?}");
-    assert!(named[0].contains("'Viruslast (ct-Wert)'"), "{named:?}");
+    named.sort();
+    let refused = |node: &str, names: &str| {
+        format!(
+            "node '{node}' under 'items' has a name the template gives none of the nodes \
+             of that id: {names}"
+        )
+    };
+    assert_eq!(
+        named,
+        [
+            refused("at0001", "'Nachweis', 'Viruslast (ct-Wert)'"),
+            refused("at0024", "'Virus'"),
+            refused("openEHR-EHR-CLUSTER.laboratory_test_analyte.v1", "'Pro Virus'"),
+        ]
+    );
 }

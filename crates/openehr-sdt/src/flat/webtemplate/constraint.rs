@@ -298,13 +298,15 @@ pub(super) fn closed_names(
 ) -> Vec<ClosedNames> {
     let mut of_an_id: IndexMap<(&str, &str), Vec<&WebTemplateSharedId>> = IndexMap::new();
     for object in objects {
+        // The path of an attribute further up is followed by a step too, so the longest is its own.
         let attribute = closed
             .iter()
             .map(|closed| closed.path.as_str())
-            .find(|path| {
+            .filter(|path| {
                 let below = object.path.strip_prefix(path);
                 below.is_some_and(|step| step.starts_with('['))
-            });
+            })
+            .max_by_key(|path| path.len());
         if let Some(attribute) = attribute {
             let key = (attribute, object.id.as_str());
             of_an_id.entry(key).or_default().push(object);

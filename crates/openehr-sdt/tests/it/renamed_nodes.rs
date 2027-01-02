@@ -217,28 +217,67 @@ pub(super) fn kinds(record: &Value, wt: &WebTemplate) -> Vec<ValidationKind> {
 }
 
 // ── a renamed node no sibling shares its id with ────────────────────────────
+//
+// The fixture closes the name on a list, which "constrains the runtime value" (ADL 1.4
+// `master05-cadl.adoc` §List of Strings), so each other name is a finding of its own.
+
+/// [`found`] with the refused names last.
+fn sorted(wt: &WebTemplate, held: &[(&str, i64)]) -> Vec<ValidationKind> {
+    in_order(found(wt, held))
+}
+
+fn in_order(mut kinds: Vec<ValidationKind>) -> Vec<ValidationKind> {
+    kinds.sort_by_key(|kind| *kind == ValidationKind::Unexpected);
+    kinds
+}
+
+/// `others` and then `names` refused names.
+fn beside(others: &[ValidationKind], names: usize) -> Vec<ValidationKind> {
+    [others, &vec![ValidationKind::Unexpected; names]].concat()
+}
+
+/// [`elements`] of one row whose list of names is left open (AOM 1.4 `c_string.adoc`,
+/// `list_open`).
+fn open_element(text: &str, occurrences: Intervalofinteger) -> WebTemplate {
+    elements_changed(&[(&[text], occurrences)], |elements| {
+        let Some(CObject::CComplexObject(element)) = elements.first_mut() else {
+            panic!("the element");
+        };
+        let name = element.attributes.first_mut();
+        text_of(name.unwrap_or_else(|| panic!("its name"))).list_open = Some(true);
+    })
+}
 
 #[test]
 fn a_renamed_second_element_is_counted() {
-    let wt = elements(&[(&["X"], bounds(0, Some(1)))]);
-    assert_eq!(found(&wt, &[("X", 1)]), []);
-    assert_eq!(found(&wt, &[("Y", 1)]), []);
-    for held in [
-        [("X", 1), ("X", 2)],
-        [("X", 1), ("Y", 2)],
-        [("Y", 1), ("Z", 2)],
+    let once = || bounds(0, Some(1));
+    let closed = elements(&[(&["X"], once())]);
+    let open = open_element("X", once());
+    assert_eq!(found(&closed, &[("X", 1)]), []);
+    assert_eq!(found(&closed, &[("Y", 1)]), [ValidationKind::Unexpected]);
+    assert_eq!(found(&open, &[("Y", 1)]), []);
+    for (held, names) in [
+        ([("X", 1), ("X", 2)], 0),
+        ([("X", 1), ("Y", 2)], 1),
+        ([("Y", 1), ("Z", 2)], 2),
     ] {
-        assert_eq!(found(&wt, &held), [ValidationKind::Occurrences], "{held:?}");
+        let counted = [ValidationKind::Occurrences];
+        assert_eq!(sorted(&closed, &held), beside(&counted, names), "{held:?}");
+        assert_eq!(found(&open, &held), counted, "{held:?}");
     }
 }
 
 #[test]
 fn the_content_of_a_renamed_second_element_is_checked() {
-    let wt = elements(&[(&["X"], bounds(0, None))]);
-    let out_of_range = found(&wt, &[("X", 99)]);
+    let closed = elements(&[(&["X"], bounds(0, None))]);
+    let open = open_element("X", bounds(0, None));
+    let out_of_range = found(&closed, &[("X", 99)]);
     assert_eq!(out_of_range.len(), 1, "{out_of_range:?}");
-    assert_eq!(found(&wt, &[("X", 1), ("Y", 2)]), []);
-    assert_eq!(found(&wt, &[("X", 1), ("Y", 99)]), out_of_range);
+    assert_eq!(found(&closed, &[("X", 1), ("Y", 2)]), beside(&[], 1));
+    assert_eq!(found(&open, &[("X", 1), ("Y", 2)]), []);
+    let renamed = [("X", 1), ("Y", 99)];
+    assert_eq!(sorted(&closed, &renamed), beside(&out_of_range, 1));
+    assert_eq!(found(&open, &renamed), out_of_range);
 }
 
 #[test]
@@ -275,11 +314,12 @@ fn a_renamed_element_is_found_at_each_of_two_places() {
         let mut record = with_named_events(wt, &["Baseline", "Baseline"]);
         record["content"][0]["data"]["events"][1]["archetype_node_id"] = json!("at0005");
         set_elements(&mut record, held);
-        kinds(&record, wt)
+        in_order(kinds(&record, wt))
     };
+    // Each of the two containers holds what is set, so each name is refused twice.
     for names in [["N", "N"], ["N", "M"]] {
         let mandatory = two_places(names, bounds(1, Some(1)));
-        assert_eq!(holding(&mandatory, &[("Z", 1)]), [], "{names:?}");
+        assert_eq!(holding(&mandatory, &[("Z", 1)]), beside(&[], 2), "{names:?}");
         assert_eq!(
             holding(&mandatory, &[]),
             [ValidationKind::Required; 2],
@@ -287,11 +327,11 @@ fn a_renamed_element_is_found_at_each_of_two_places() {
         );
         let optional = two_places(names, bounds(0, Some(1)));
         assert_eq!(holding(&optional, &[]), [], "{names:?}");
-        assert_eq!(holding(&optional, &[("Z", 1)]), [], "{names:?}");
-        assert_eq!(holding(&optional, &[("Z", 99)]).len(), 2, "{names:?}");
+        assert_eq!(holding(&optional, &[("Z", 1)]), beside(&[], 2), "{names:?}");
+        assert_eq!(holding(&optional, &[("Z", 99)]).len(), 4, "{names:?}");
         assert_eq!(
             holding(&optional, &[("Y", 1), ("Z", 2)]),
-            [ValidationKind::Occurrences; 2],
+            beside(&[ValidationKind::Occurrences; 2], 4),
             "{names:?}"
         );
     }

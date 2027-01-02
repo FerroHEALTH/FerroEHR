@@ -418,7 +418,7 @@ fn neurologist_both_sensorum_siblings_validate_clean() {
     let comp = serde_json::json!({
         "_type": "COMPOSITION",
         "archetype_node_id": "openEHR-EHR-COMPOSITION.t_neurologist_examination.v1",
-        "name": {"_type": "DV_TEXT", "value": "Neurologist"},
+        "name": {"_type": "DV_TEXT", "value": "Осмотр невролога (1-17 лет)"},
         "content": [{
             "_type": "SECTION",
             "archetype_node_id": "openEHR-EHR-SECTION.adhoc.v1",
