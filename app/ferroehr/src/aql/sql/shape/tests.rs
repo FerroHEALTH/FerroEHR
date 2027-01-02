@@ -16,7 +16,6 @@ use crate::access_eval::care_tie::{CareNeed, Tie};
 use crate::access_eval::class::Keepers;
 use crate::access_eval::condition::care::{Care, CaredEhr, CaredSubject, ProjectedCare};
 use crate::access_eval::condition::pinned::PinnedEhr;
-use crate::access_eval::condition::query::OptOuts;
 use crate::access_eval::condition::{AccessCondition, CallerKeys, ConditionGroups, VerdictPair};
 use crate::access_eval::procedure::{Outcome, Rule, Verdict};
 use crate::access_eval::scope::{DataMatch, EhrFact, Polarity, Pred};
@@ -143,7 +142,6 @@ fn classes(
         confined: confined.map(Into::into),
         conflicts: Arc::from([]),
         episodic: false,
-        opt_outs: OptOuts::Lifted,
     })
 }
 
@@ -406,7 +404,6 @@ fn needing(cared: Care) -> AccessCondition {
         confined: None,
         conflicts: Arc::from([]),
         episodic: false,
-        opt_outs: OptOuts::Lifted,
     })
 }
 

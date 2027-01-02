@@ -30,7 +30,6 @@ impl RequestAccess {
             &Cared::No,
             &records::Held::default(),
             &scopes,
-            super::query::OptOuts::Lifted,
         );
         let rules = rules_of(self.policy.as_deref());
         let standing = |at: &usize| rules.get(*at).is_some_and(|rule| !rule.emergency_override);

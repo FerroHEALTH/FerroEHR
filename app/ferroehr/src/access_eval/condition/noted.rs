@@ -6,6 +6,7 @@
 
 use std::sync::PoisonError;
 
+use openehr_rm::draft::access_control::access_control::access_justification::AccessJustification;
 use openehr_rm::draft::access_control::terminology::Refusal;
 
 use crate::access_eval::care_tie::Cared;
@@ -38,6 +39,25 @@ impl RequestAccess {
         self.opt_out_override
     }
 
+    /// Whether the request states an emergency of the controller's policy with
+    /// a reason, by a caller who may override an opt-out in one (EHDS Art.
+    /// 10(2)); a verdict of any other request lifts none.
+    ///
+    /// It reads the request and the policy alone, so it is the same whatever
+    /// any person opted out of.
+    pub(crate) fn states_an_emergency_over_opt_outs(&self) -> bool {
+        let stated = |justification: &AccessJustification| {
+            let mut codes = justification.purposes.iter();
+            justification.emergency
+                && codes.any(|coded| {
+                    Some(coded.defining_code.code_string.as_str()) == self.purpose.as_deref()
+                })
+        };
+        self.opt_out_override
+            && self.reason.is_some()
+            && self.policy().justifications.iter().any(stated)
+    }
+
     /// Those of `ehr_ids` this request reached by lifting the opt-out of
     /// their person, each given once in a request, in the order given.
     ///
@@ -47,12 +67,11 @@ impl RequestAccess {
         if !self.opt_out_override {
             return Vec::new();
         }
-        let reached = |ehr_id: &EhrId| {
-            self.verdict(*ehr_id).is_some_and(|verdict| {
-                verdict.lifted.contains(&Lifted::OptOut) && verdict.admits_any()
-            })
-        };
-        let lifted: Vec<EhrId> = ehr_ids.iter().copied().filter(reached).collect();
+        let lifted: Vec<EhrId> = ehr_ids
+            .iter()
+            .copied()
+            .filter(|ehr_id| self.reached_over_an_opt_out(*ehr_id))
+            .collect();
         let mut recorded = self
             .recorded
             .overridden
@@ -62,6 +81,13 @@ impl RequestAccess {
             .into_iter()
             .filter(|ehr_id| recorded.insert(*ehr_id))
             .collect()
+    }
+
+    /// Whether the verdict the request holds of `ehr_id` lifted the opt-out of
+    /// its person and admits some of its data.
+    pub(crate) fn reached_over_an_opt_out(&self, ehr_id: EhrId) -> bool {
+        self.verdict(ehr_id)
+            .is_some_and(|verdict| verdict.lifted.contains(&Lifted::OptOut) && verdict.admits_any())
     }
 
     /// What the caller is told of `item` under `verdict`, the verdict of

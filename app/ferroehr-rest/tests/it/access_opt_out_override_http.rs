@@ -9,6 +9,8 @@
 //! (`docs/law/eu/ehds/text.html`). The store holds the record before the answer leaves, so each
 //! case reads it at once. No openEHR spec governs the record: our own design/extension.
 
+use std::time::{Duration, Instant};
+
 use axum::Router;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::ehr_index::provider::EhrIndexProvider;
@@ -19,9 +21,7 @@ use sqlx::PgPool;
 use tracing::Instrument as _;
 use tracing_subscriber::layer::SubscriberExt as _;
 
-use crate::access_opt_out_http::{
-    PURPOSE, REASON, app, app_with, basic, ehr_with_composition, opt_out, send,
-};
+use crate::access_opt_out_http::{app, app_with, ehr_with_composition, opt_out, send};
 use crate::common::{self, BASE, EXT};
 use crate::statement_budget::{REQUEST_SPAN, RoundTrips};
 
@@ -137,44 +137,108 @@ async fn a_count_over_several_ehrs_records_the_override_of_each_opted_out_one() 
     assert_eq!(overrides(&pool).await, of_each(&[&ehr]));
 }
 
-/// The answer of the access service's emergency query `aql`, its headers by name and its body,
-/// without the moment it was made. That moment is written with as many digits as it needs, so
-/// the length of the body goes with it.
-async fn told(app: &Router, aql: &str) -> (Vec<(String, String)>, Value) {
-    let request = common::req("POST", format!("{BASE}/query/aql"))
-        .auth(basic("service"))
-        .accept("application/json")
-        .header(PURPOSE, "ETREAT")
-        .header(REASON.0, REASON.1)
-        .json(json!({ "q": aql }).to_string());
-    let (status, headers, body) = common::send(app, request.build()).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let mut body: Value = serde_json::from_str(&body).expect("a RESULT_SET");
-    if let Some(meta) = body["meta"].as_object_mut() {
-        meta.remove("_created");
+/// The access service's queries of this EHR in the access log, the override records aside, once
+/// one has landed.
+async fn queries_of(pool: &PgPool, ehr: &str) -> i64 {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let found: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM audit.access_trail WHERE ehr_id::text = $1 \
+             AND principal = 'service' AND resource_id IS DISTINCT FROM \
+             'access-opt-out-override:ehr-wide'",
+        )
+        .bind(ehr)
+        .fetch_one(pool)
+        .await
+        .expect("read the trail");
+        if found > 0 {
+            return found;
+        }
+        assert!(Instant::now() < deadline, "no access entry of {ehr} landed");
+        tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    let mut named: Vec<(String, String)> = headers
-        .iter()
-        .map(|(name, value)| (name.to_string(), format!("{value:?}")))
-        .filter(|(name, _)| {
-            !["content-length", "date", "x-request-id", "traceparent"].contains(&name.as_str())
-        })
-        .collect();
-    named.sort();
-    (named, body)
 }
 
-/// A result that cannot say whom it served lifts no opt-out: the answer is the one the query
-/// had before the opted-out EHR was there, and nothing in it tells of that EHR.
+/// The query of `select` over the documents of an archetype nobody uses, in the EHR `ehr` its
+/// text names.
+fn finds_nothing(select: &str, ehr: &str) -> String {
+    format!(
+        "SELECT {select} FROM EHR e CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.none.v1] \
+         WHERE e/ehr_id/value = '{ehr}'"
+    )
+}
+
 #[tokio::test]
-async fn a_distinct_over_several_ehrs_that_names_none_leaves_the_opted_out_one_out() {
+async fn a_query_that_names_its_ehr_in_its_text_and_finds_nothing_records_the_override() {
+    let (_db, pool, app) = Box::pin(app(true)).await;
+    let (ehr, _) = opted_out(&app).await;
+    let (status, body) = query(&app, &finds_nothing("c/uid/value", &ehr), "ETREAT").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let answer: Value = serde_json::from_str(&body).expect("a RESULT_SET");
+    assert_eq!(answer["rows"], json!([]), "{body}");
+    assert_eq!(overrides(&pool).await, of_each(&[&ehr]));
+    assert_eq!(queries_of(&pool, &ehr).await, 1);
+}
+
+#[tokio::test]
+async fn a_count_of_nothing_in_the_ehr_its_text_names_records_the_override() {
+    let (_db, pool, app) = Box::pin(app(true)).await;
+    let (ehr, _) = opted_out(&app).await;
+    let aql = finds_nothing("COUNT(c/uid/value) AS n", &ehr);
+    let (status, body) = query(&app, &aql, "ETREAT").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let answer: Value = serde_json::from_str(&body).expect("a RESULT_SET");
+    assert_eq!(answer["rows"], json!([[0]]), "{body}");
+    assert_eq!(overrides(&pool).await, of_each(&[&ehr]));
+    assert_eq!(queries_of(&pool, &ehr).await, 1);
+}
+
+/// An id that names no EHR has no opt-out to lift, so its query is answered with no row and
+/// leaves no override record.
+#[tokio::test]
+async fn a_query_whose_text_names_no_ehr_of_the_store_records_no_override() {
+    let (_db, pool, app) = Box::pin(app(true)).await;
+    let absent = "9d2f3c1e-7a54-4b0e-8f11-2c6d5e4a3b21";
+    let (status, body) = query(&app, &finds_nothing("c/uid/value", absent), "ETREAT").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let answer: Value = serde_json::from_str(&body).expect("a RESULT_SET");
+    assert_eq!(answer["rows"], json!([]), "{body}");
+    assert_eq!(overrides(&pool).await, Vec::new());
+}
+
+/// A query whose result cannot say whom it served is refused in an emergency that may lift an
+/// opt-out, the same whether or not anybody opted out, and answered without the emergency.
+#[tokio::test]
+async fn an_emergency_query_that_cannot_say_whom_it_served_is_refused_by_its_shape() {
     let (_db, pool, app) = Box::pin(app(true)).await;
     let (_, open) = ehr_with_composition(&app).await;
-    let aql = "SELECT DISTINCT c/uid/value FROM EHR e CONTAINS COMPOSITION c";
-    let before = told(&app, aql).await;
-    assert!(before.1.to_string().contains(&open), "{before:?}");
-    opted_out(&app).await;
-    assert_eq!(told(&app, aql).await, before);
+    let shapes = [
+        "SELECT DISTINCT c/uid/value FROM EHR e CONTAINS COMPOSITION c",
+        "SELECT DISTINCT c/uid/value FROM COMPOSITION c",
+        "SELECT DISTINCT c/uid/value FROM EHR e CONTAINS COMPOSITION c \
+         WHERE e/ehr_status/subject/external_ref/id/value = 'nobody'",
+        "SELECT DISTINCT e/ehr_id/value FROM EHR e CONTAINS (COMPOSITION c OR COMPOSITION d)",
+    ];
+    let mut before = Vec::new();
+    for aql in shapes {
+        let (status, body) = query(&app, aql, "ETREAT").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{aql}: {body}");
+        let told = [
+            "`ehr_id`",
+            "`openehr-ehr-id`",
+            "`e/ehr_id/value` without DISTINCT",
+        ];
+        assert!(told.iter().all(|part| body.contains(part)), "{aql}: {body}");
+        before.push(body);
+    }
+    let (_, vo) = opted_out(&app).await;
+    for (aql, before) in shapes.into_iter().zip(before) {
+        let (status, body) = query(&app, aql, "ETREAT").await;
+        assert_eq!((status, body), (StatusCode::BAD_REQUEST, before), "{aql}");
+    }
+    let (status, body) = query(&app, shapes[0], "TREAT").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains(&open) && !body.contains(&vo), "{body}");
     assert_eq!(overrides(&pool).await, Vec::new());
 }
 

@@ -42,17 +42,17 @@ use crate::common::BASE;
 use crate::common::EXT;
 
 /// The header the default configuration reads the declared purpose from.
-pub(crate) const PURPOSE: &str = "x-purpose-of-use";
+const PURPOSE: &str = "x-purpose-of-use";
 /// The header the default configuration reads the reason for a justified
 /// access from, and the reason every emergency of these tests states.
-pub(crate) const REASON: (&str, &str) = ("x-access-reason", "Unconscious%20at%20the%20border");
+const REASON: (&str, &str) = ("x-access-reason", "Unconscious%20at%20the%20border");
 /// An EHR id no EHR holds.
 const UNKNOWN_EHR: &str = "66666666-7777-4888-9999-000000000000";
 /// A role an access service's own credential may name, which grants nothing:
 /// an access service is an `access_service` grant in the CDR (#5521).
 const ACCESS_SERVICE: &str = "EHDS-ACCESS-SERVICE";
 
-pub(crate) fn basic(name: &str) -> String {
+fn basic(name: &str) -> String {
     use base64::Engine;
     format!(
         "Basic {}",

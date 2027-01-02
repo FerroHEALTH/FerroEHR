@@ -24,7 +24,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
-use crate::access_eval::condition::query::OptOuts;
 use crate::access_eval::condition::{ConditionGroups, current};
 use crate::access_eval::scope::Pred;
 use crate::access_log::member::PartyClass;
@@ -130,7 +129,7 @@ impl FerroEhrService {
         };
         let gate = match current() {
             Some(access) if !crate::party_binding::protect::administrator(&self.binding) => {
-                let condition = Box::pin(self.request_access_condition(OptOuts::Lifted)).await?;
+                let condition = Box::pin(self.request_access_condition()).await?;
                 match condition.groups() {
                     Some(groups) => match self.bounded_candidates(groups, &access).await? {
                         Some(candidates) => self.bounded(&candidates).await?,

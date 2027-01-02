@@ -15,7 +15,6 @@ use serde_json::{Value, json};
 
 use crate::access_eval_examples::policy;
 use crate::fixtures::{composition, create_ehr, uv};
-use ferroehr::access_eval::condition::query::OptOuts;
 use ferroehr::access_eval::condition::{Asking, InForce, RequestAccess, with_request_access};
 use ferroehr::access_eval::procedure::Caller;
 use ferroehr::access_eval::scope::CategoryIndex;
@@ -115,7 +114,7 @@ async fn rows(
 ) -> Result<usize, ServiceError> {
     let run = async {
         let request = AqlQueryRequest {
-            ehr_access: QueryAccess::Given(svc.request_access_condition(OptOuts::Lifted).await?),
+            ehr_access: QueryAccess::Given(svc.request_access_condition().await?),
             ..AqlQueryRequest::default()
         };
         let read = Box::pin(svc.execute_aql(aql, None, &request)).await?;

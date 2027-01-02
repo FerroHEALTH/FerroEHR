@@ -26,7 +26,6 @@ use crate::policy_fixtures::{
     CARE_PROVIDER, care_provider, care_writer, create, granted, granting, provider_team,
 };
 use ferroehr::access_eval::alongside;
-use ferroehr::access_eval::condition::query::OptOuts;
 use ferroehr::access_eval::condition::{RequestAccess, current, with_request_access};
 use ferroehr::access_eval::procedure::Outcome;
 use ferroehr::access_eval::scope::Item;
@@ -241,7 +240,7 @@ fn pinned_to(ehr_id: EhrId) -> String {
 async fn query(svc: &FerroEhrService, aql: &str) -> Result<usize, ServiceError> {
     let request = AqlQueryRequest {
         ehr_access: ferroehr::service::query::request::QueryAccess::Given(
-            svc.request_access_condition(OptOuts::Lifted).await?,
+            svc.request_access_condition().await?,
         ),
         ..AqlQueryRequest::default()
     };

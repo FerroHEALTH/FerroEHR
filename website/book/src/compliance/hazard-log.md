@@ -464,7 +464,9 @@ emergency as any access, and an access-service caller that reads an EHR
 whose person opted out of the access services (EHDS Art. 10) under the
 Art. 10(2) override is recorded the same way, with an
 `access-opt-out-override` record against the EHR, whether the request named
-it in its path or a query served it.
+it in its path or a query served it. A query stated as such an emergency
+whose result could not say which EHRs it served is refused with `400`,
+so the override it makes is never left unrecorded.
 
 **Shown by:** `app/ferroehr-rest/tests/it/access_justified_http.rs`:
 `an_emergency_lifts_an_overridable_restriction_and_is_marked`,
@@ -477,7 +479,8 @@ it in its path or a query served it.
 `app/ferroehr-rest/tests/it/access_opt_out_http.rs`:
 `the_vital_interest_override_reads_the_ehr_and_is_recorded`;
 `app/ferroehr-rest/tests/it/access_opt_out_override_http.rs`:
-`a_query_over_several_ehrs_records_the_override_of_each_opted_out_one`;
+`a_query_over_several_ehrs_records_the_override_of_each_opted_out_one`,
+`an_emergency_query_that_cannot_say_whom_it_served_is_refused_by_its_shape`;
 `app/ferroehr/tests/it/access_eval_steps/steps_justification.rs`:
 `an_emergency_needs_a_reason_and_lifts_an_overridable_restriction`.
 

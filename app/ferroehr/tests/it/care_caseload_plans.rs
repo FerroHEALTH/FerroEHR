@@ -29,7 +29,6 @@ use sqlx::{Executor as _, PgPool};
 
 use ferroehr::access_eval::care_tie::{Cared, Tie};
 use ferroehr::access_eval::condition::care::{Care, CaredEhr, ProjectedCare};
-use ferroehr::access_eval::condition::query::OptOuts;
 use ferroehr::access_eval::condition::{Asking, InForce, RequestAccess, with_request_access};
 use ferroehr::access_eval::procedure::Caller;
 use ferroehr::access_eval::scope::CategoryIndex;
@@ -385,12 +384,7 @@ async fn query_under(
     let run = async {
         let classes = svc.ehr_access_classes().await.expect("the classes read");
         let request = AqlQueryRequest {
-            ehr_access: QueryAccess::Given(access.condition_as(
-                &classes,
-                care,
-                left,
-                OptOuts::Lifted,
-            )),
+            ehr_access: QueryAccess::Given(access.condition_as(&classes, care, left)),
             fetch,
             ..AqlQueryRequest::default()
         };
@@ -767,7 +761,7 @@ async fn a_bounded_query_still_fails_on_a_class_its_condition_does_not_know() {
     let access = access(team, &requiring_care());
     let classes = svc.ehr_access_classes().await.expect("the classes read");
     let condition = Box::pin(with_request_access(Arc::clone(&access), async {
-        access.condition(&classes, projected(team), OptOuts::Lifted)
+        access.condition(&classes, projected(team))
     }))
     .await;
     new_class_on(&pool, ehr).await;

@@ -18,7 +18,6 @@ use crate::fixtures::{composition, create_ehr_for_party, uv};
 use crate::policy_fixtures::{
     CARE_PROVIDER, care_provider, care_writer, create, granted, granting, provider_team,
 };
-use ferroehr::access_eval::condition::query::OptOuts;
 use ferroehr::access_eval::condition::{
     Asking, InForce, RecordFacts, RequestAccess, current, with_request_access,
 };
@@ -245,9 +244,7 @@ impl Ward {
             let query = |aql: &'static str| async move {
                 let request = AqlQueryRequest {
                     ehr_access: ferroehr::service::query::request::QueryAccess::Given(
-                        svc.request_access_condition(OptOuts::Lifted)
-                            .await
-                            .expect("the condition"),
+                        svc.request_access_condition().await.expect("the condition"),
                     ),
                     ..AqlQueryRequest::default()
                 };
