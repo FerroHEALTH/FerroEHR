@@ -4,7 +4,7 @@
 //! The marks somebody sets on a document after it was moved to another record (#8907).
 //!
 //! A mark stays on the document it names, whose earlier versions it covers, and the copy
-//! does not get it, but for a hold on the patient's own access. The row of the move (`undone_merge_decision`) has what is still to do on
+//! does not get it, but for a hold on the patient's own access, set before the move or after. The row of the move (`undone_merge_decision`) has what is still to do on
 //! the copy, until somebody sets it there or dismisses it. No openEHR spec governs it: our
 //! own design.
 
@@ -137,18 +137,8 @@ pub async fn marked(
         return Ok(None);
     };
     if let DocumentMark::AccessDelay(hours) = mark {
-        let until = hold_alike(&mut *tx, vo_id, (copied.ehr_id, copied.vo_id), hours).await?;
-        if until.is_some() {
-            sqlx::query(
-                "UPDATE undone_merge_decision SET copy_held_until = $2 \
-                  WHERE vo_id = $1 AND decision = 'move' AND moved_to IS NOT NULL",
-            )
-            .bind(vo_id)
-            .bind(until)
-            .execute(tx)
-            .await?;
-            copied.held = true;
-        }
+        let copy = (copied.ehr_id, copied.vo_id);
+        copied.held = hold_goes_along(tx, &[vo_id], copy, hours).await?;
         return Ok(Some(copied));
     }
     sqlx::query(
@@ -169,6 +159,34 @@ pub async fn marked(
     .execute(tx)
     .await?;
     Ok(Some(copied))
+}
+
+/// Holds `copy` from its patient when a professional holds back one of the documents `before`
+/// it, and notes on their moves until when. It answers whether the hold was placed.
+///
+/// `hours` is how long the register lets one last; `None` where it is off. The moves are kept
+/// already on `tx`, which holds the locks of a move.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn hold_goes_along(
+    tx: &mut PgConnection,
+    before: &[VoId],
+    copy: (EhrId, VoId),
+    hours: Option<i32>,
+) -> Result<bool, StorageError> {
+    let until = hold_alike(&mut *tx, before, copy, hours).await?;
+    if until.is_some() {
+        sqlx::query(
+            "UPDATE undone_merge_decision SET copy_held_until = $2 \
+              WHERE vo_id = ANY ($1) AND decision = 'move' AND moved_to IS NOT NULL",
+        )
+        .bind(before)
+        .bind(until)
+        .execute(tx)
+        .await?;
+    }
+    Ok(until.is_some())
 }
 
 /// The marks of the move `u` of the document `h` that are still to set on its copy: a mark

@@ -62,6 +62,11 @@ impl FerroEhrService {
         self.registers.access_delay().policy.clone()
     }
 
+    /// How many hours the register lets a hold last; `None` while the delay is off.
+    pub(in crate::service) fn access_delay_hours(&self) -> Option<i32> {
+        self.access_delay_policy().map(|policy| policy.hours())
+    }
+
     /// Hold one composition from the person's own access until `until`, or for
     /// the configured limit, on a health professional's act, whose reason is
     /// `note`.
@@ -184,7 +189,7 @@ impl FerroEhrService {
             .map_err(ServiceError::Storage)?;
         let copied = match row.released_at {
             None => {
-                let hours = self.access_delay_policy().map(|policy| policy.hours());
+                let hours = self.access_delay_hours();
                 marked(&mut tx, row.vo_id, DocumentMark::AccessDelay(hours)).await?
             }
             Some(_) => None,
@@ -210,12 +215,19 @@ impl FerroEhrService {
         let copy = copied.filter(|copied| copied.held);
         std::iter::once(held)
             .chain(copy.map(|copied| (copied.ehr_id, copied.vo_id)))
-            .map(|(ehr_id, vo_id)| {
-                let mut record = self.mark_record(action, ehr_id, Some(vo_id), REGISTER);
-                crate::system_log::stamp_origin(&mut record);
-                record
-            })
+            .map(|held| self.hold_record(action, held))
             .collect()
+    }
+
+    /// The access record of an act on the hold of one document.
+    pub(in crate::service) fn hold_record(
+        &self,
+        action: EventActionCode,
+        (ehr_id, vo_id): (EhrId, VoId),
+    ) -> AuditEvent {
+        let mut record = self.mark_record(action, ehr_id, Some(vo_id), REGISTER);
+        crate::system_log::stamp_origin(&mut record);
+        record
     }
 
     /// The access-delay register of one EHR, newest hold first.

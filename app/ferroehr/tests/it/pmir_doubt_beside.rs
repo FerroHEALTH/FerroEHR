@@ -42,7 +42,7 @@ pub(crate) async fn waiting(pool: &sqlx::PgPool) -> i64 {
 
 /// Does `work` while another transaction that ran `statements`, each by the id `$1` of
 /// `document`, is open, which commits once `sessions` wait for a lock or the work is over.
-async fn beside<T>(
+pub(crate) async fn beside<T>(
     pool: &sqlx::PgPool,
     (statements, document): (&[&'static str], Uuid),
     sessions: i64,
@@ -87,7 +87,7 @@ async fn moved_beside(
 }
 
 /// A restriction of the document `$1`, as somebody sets one.
-const RESTRICTS: [&str; 2] = [
+pub(crate) const RESTRICTS: [&str; 2] = [
     "INSERT INTO clinical.restriction (ehr_id, vo_id, ground) \
      SELECT ehr_id, vo_id, 'gdpr-18-1-a' FROM clinical.vo_head WHERE vo_id = $1",
     "UPDATE clinical.ehr SET restricted_at = restricted_at \
@@ -141,23 +141,22 @@ async fn a_restriction_that_commits_beside_a_move_refuses_it() {
 }
 
 #[tokio::test]
-async fn a_hold_that_commits_beside_a_move_refuses_it() {
+async fn a_hold_that_commits_beside_a_move_goes_along() {
     let db = testkit::db().await.expect("testkit database");
     let svc = consumer(&db).await;
     let pool = db.pool();
 
-    let (refused, document) = moved_beside(&svc, &pool, &HOLDS_BACK).await;
+    let (moved, document) = moved_beside(&svc, &pool, &HOLDS_BACK).await;
 
-    assert!(
-        matches!(refused, Err(ServiceError::Conflict(_))),
-        "{refused:?}"
-    );
-    assert!(stands(&pool, document).await, "it stays with it");
+    let copy = copy_in(&moved.expect("it goes"));
+    assert!(!stands(&pool, document).await, "it is moved");
+    let withheld = svc.is_object_withheld(VoId(copy)).await;
+    assert!(withheld.expect("the mark reads"), "the copy is held");
 }
 
 /// The patient could read the copy before a professional explained it (EHDS Art. 3(3)).
 #[tokio::test]
-async fn a_document_a_professional_holds_back_moves_once_it_is_released() {
+async fn a_document_a_professional_holds_back_goes_and_comes_back_with_the_hold() {
     let db = testkit::db().await.expect("testkit database");
     let svc = consumer(&db).await;
     let pool = db.pool();
@@ -171,28 +170,32 @@ async fn a_document_a_professional_holds_back_moves_once_it_is_released() {
                 .expect("held back");
         }
     };
+    let held = async || -> bool {
+        sqlx::query_scalar(
+            "SELECT bool_and(coalesce(person_withheld_until > now(), false)) \
+               FROM clinical.vo_head WHERE kind = 'COMPOSITION' AND lifecycle_state <> '523'",
+        )
+        .fetch_one(&pool)
+        .await
+        .expect("what stands reads")
+    };
     holds(document).await;
-    let refused = moves(&svc, two.ehr, &[document], Some(own)).await;
-    assert!(
-        matches!(refused, Err(ServiceError::Conflict(_))),
-        "{refused:?}"
-    );
+    let record = moves(&svc, two.ehr, &[document], Some(own))
+        .await
+        .expect("it goes");
+    let copy = copy_in(&record);
+    assert!(held().await, "the copy is held");
+
     sqlx::query("UPDATE clinical.access_delay SET released_at = now()")
         .execute(&pool)
         .await
         .expect("released");
-    let record = moves(&svc, two.ehr, &[document], Some(own))
-        .await
-        .expect("it goes");
-
-    let copy = copy_in(&record);
     holds(copy).await;
-    let refused = takes_back(&svc, two.ehr, &[document]).await;
-    assert!(
-        matches!(refused, Err(ServiceError::Conflict(_))),
-        "{refused:?}"
-    );
-    assert!(stands(&pool, copy).await, "it stays there");
+    takes_back(&svc, two.ehr, &[document])
+        .await
+        .expect("it comes back");
+    assert!(!stands(&pool, copy).await, "it is gone there");
+    assert!(held().await, "what came back is held");
 }
 
 /// Two administrators move a document each out of the same record into the same one.

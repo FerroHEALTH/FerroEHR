@@ -22,7 +22,7 @@ use openehr_its::rest::generated::common::{UpdateAudit, UpdateAuditData};
 use serde::Serialize;
 use uuid::Uuid;
 
-use super::super::leaving::{gone, held_back, restricted_itself};
+use super::super::leaving::{gone, restricted_itself};
 use super::super::operator::operator;
 use super::super::plan;
 use super::elsewhere::MOVED_TO;
@@ -34,8 +34,10 @@ use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::service::ehr::scope::Unscoped;
 use crate::service::version_update::{WriteRequest, change_type_coded, plain_text};
+use crate::storage::access_delay::professional_holds;
 use crate::storage::error::StorageError;
 use crate::storage::left_behind::stays_behind;
+use crate::storage::marked_after_move::hold_goes_along;
 use crate::storage::record_doubt::carry_retention_hold;
 use crate::storage::undone_merge::{
     Move, begin_move, described_version, keep_move, release_move, take_back_move,
@@ -206,6 +208,8 @@ impl FerroEhrService {
                 "name the documents to move in `objects`".to_owned(),
             ));
         }
+        // The command of an operator holds no register yet, and the delay of a copy is in one.
+        self.confirm_policy(true, false).await?;
         let review = self.review_of(id).await?;
         let checked = order
             .objects
@@ -224,6 +228,24 @@ impl FerroEhrService {
         let review = self.review_of(id).await?;
         self.keep_review(&review).await?;
         self.undone_merge(id).await
+    }
+
+    /// Notes on each of `documents` that stands until when a professional holds it back from the
+    /// patient: the end alone, never what was said.
+    pub(in crate::service::demographic::identity_feed) async fn note_holds(
+        &self,
+        documents: &mut [Document],
+    ) -> Result<(), ServiceError> {
+        let standing = documents.iter().filter(|document| !document.deleted);
+        let objects: Vec<Uuid> = standing.map(|document| document.object_id).collect();
+        if objects.is_empty() {
+            return Ok(());
+        }
+        let holds = professional_holds(&self.pool, &objects).await?;
+        for document in documents {
+            document.held_from_patient_until = holds.get(&document.object_id).copied();
+        }
+        Ok(())
     }
 
     /// Notes on each of `documents` what stands in the way of its move, of a merge
@@ -401,9 +423,6 @@ impl FerroEhrService {
         if stays.restricted {
             return Err(restricted_itself(object.0));
         }
-        if stays.held_back {
-            return Err(held_back(object.0));
-        }
         let (copy, became, copied) = match (made, leaving) {
             (Some((vo_id, (trunk, number, version), system)), _) => {
                 let tree = TreeId::from_columns(trunk, number, version);
@@ -420,8 +439,12 @@ impl FerroEhrService {
         if !keep_move(&mut tx, (merge, object), &became, false).await? {
             return Err(erased_meanwhile(object));
         }
-        let record = self.mark_record(EventActionCode::Create, to, Some(copy), REGISTER);
-        self.commit_act_recorded(tx, vec![record]).await?;
+        let mut records = vec![self.mark_record(EventActionCode::Create, to, Some(copy), REGISTER)];
+        let hours = self.access_delay_hours();
+        if hold_goes_along(&mut tx, &[object], (to, copy), hours).await? {
+            records.push(self.hold_record(EventActionCode::Create, (to, copy)));
+        }
+        self.commit_act_recorded(tx, records).await?;
         drop(conn);
         if let Some(copied) = copied {
             self.counted(Some(to), copied).await?;

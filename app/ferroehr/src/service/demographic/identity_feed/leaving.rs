@@ -88,12 +88,3 @@ pub(super) fn restricted_itself(document: Uuid) -> ServiceError {
          and set it again where the document goes"
     ))
 }
-
-/// The refusal of a move of `document`, which a professional holds back from the patient.
-pub(super) fn held_back(document: Uuid) -> ServiceError {
-    ServiceError::conflict(format!(
-        "a professional holds {document} back from the patient's own access until it is \
-         explained, and the copy would be open to the patient: move it once the hold has ended \
-         or is released"
-    ))
-}
