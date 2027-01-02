@@ -227,6 +227,19 @@ async fn an_episode_relationship_covers_its_episode_on_every_read_with_no_window
         StatusCode::OK,
         None,
     );
+    for route in [
+        format!("{BASE}/ehr/{}", world.ehr),
+        format!(
+            "{BASE}/ehr?subject_id={}&subject_namespace=demographic",
+            world.eva
+        ),
+    ] {
+        answered(
+            &call(&other, "jansen", "GET", &route, Some("TREAT"), None).await,
+            StatusCode::OK,
+            None,
+        );
+    }
     assert_eq!(
         queried(&world, &other, "jansen", false).await,
         expected,

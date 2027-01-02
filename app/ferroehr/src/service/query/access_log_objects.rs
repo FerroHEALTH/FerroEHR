@@ -30,7 +30,7 @@ use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::service::admin::{access_repair, marks};
-use crate::service::ehr::access_judge;
+use crate::service::ehr::opt_out_override::OPT_OUT_OVERRIDE;
 use crate::storage::access_facts::{
     HeadFacts, RefusedVersions, judges_each_version, of_contributions, of_objects, refused_versions,
 };
@@ -40,7 +40,7 @@ use crate::storage::version_repo::ehr_access::settings_objects;
 const SETTINGS: [&str; 3] = [
     access_repair::ACT,
     access_repair::SETTINGS,
-    access_judge::OPT_OUT_OVERRIDE,
+    OPT_OUT_OVERRIDE,
 ];
 
 /// What one item of an entry names.

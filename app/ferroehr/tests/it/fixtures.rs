@@ -473,6 +473,19 @@ pub(crate) async fn create_ehr_for_party(
     .await
 }
 
+/// The EHR a look-up of the subject `id` in `namespace` finds, read as `GET /ehr` reads it.
+pub(crate) async fn read_by_subject(
+    svc: &ferroehr::service::FerroEhrService,
+    id: &str,
+    namespace: &str,
+) -> Result<
+    ferroehr::service::response::ServiceResponse<openehr_rm::prelude::Ehr>,
+    ferroehr::error::ServiceError,
+> {
+    let found = svc.ehr_id_for_subject(id, namespace).await?;
+    svc.ehr_read_for_subject(found, namespace).await
+}
+
 /// The ids of the EHRs whose `EHR_STATUS.subject` names `id` in `namespace`,
 /// read through the `GET /ehr?subject_id=…&subject_namespace=…` service call:
 /// empty when the read answers `ehr_id_does_not_exist`, one id otherwise.
@@ -481,7 +494,7 @@ pub(crate) async fn subject_ehr_ids(
     id: &str,
     namespace: &str,
 ) -> Vec<String> {
-    match svc.ehr_read_for_subject(id, namespace).await {
+    match read_by_subject(svc, id, namespace).await {
         Ok(read) => vec![read.body.ehr_id.value().to_owned()],
         Err(e) => {
             assert!(

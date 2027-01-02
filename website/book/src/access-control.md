@@ -359,9 +359,16 @@ confidentiality of a datum is the highest of the three.
   refused-confidentiality`, which names neither the level nor the reason, so
   `R` and `V` answer alike. A level listed in the access policy's
   `concealed_confidentialities` answers `404`, as an unknown record. A
-  query, an export and `GET /ehr?subject_id=` always leave a refused record
-  out, inside the query's one SQL statement, so `COUNT`, `LIMIT` and paging
-  agree.
+  query, an export and `GET /ehr?subject_id=` always leave a record refused
+  for its confidentiality out, a query inside its one SQL statement, so `COUNT`,
+  `LIMIT` and paging agree.
+- **A look-up by subject is judged like a read of the record.** `GET
+  /ehr?subject_id=` answers a professional or a system what `GET /ehr/{ehr_id}`
+  answers them for that EHR: the EHR, or `403` with the same `refusal` code. The `403`
+  carries no id, date or notice of the record. A record that its marking, a restriction or
+  an opt-out hides answers `404`, as a subject that no EHR names. An emergency
+  look-up sends its purpose of use and its reason with the look-up itself. The refusal is in
+  the access log of the record.
 - **Who reads the marking.** The subject and the controller read the
   `EHR_ACCESS` settings whole. A representative, and any other gate-keeper
   who is not the subject, reads them without `marking`, since the marking
@@ -612,10 +619,26 @@ opt-out in its own services, leave the mark unused.
   person (a SMART `patient/` grant or the patient claim), because Art. 10(2)
   names a healthcare provider or health professional. Its access record
   names the emergency with the reason
-  ([Audit](ehds-logging.md#justified-and-emergency-access)), and a
-  route that names the opted-out EHR, in its path or in a `POST
-  /message/export` manifest, adds an access record
-  `access-opt-out-override:ehr-wide` against it.
+  ([Audit](ehds-logging.md#justified-and-emergency-access)), and every
+  answer that reaches the opted-out EHR adds one access record
+  `access-opt-out-override:ehr-wide` against it: a route that names the EHR,
+  a `POST /message/export` manifest, a read of a party that shows a care
+  relationship of its person, and a query, which adds one for each opted-out
+  EHR it serves. A query that names one EHR, with the `ehr_id` of the request
+  or with `e/ehr_id/value =` in its `WHERE`, adds it with no row and with a
+  count of 0 too. The record is stored before the answer leaves.
+- **A query that cannot say whom it served.** In such an emergency a `SELECT
+  DISTINCT` that names no EHR this way is refused with `400` when it does not
+  select `e/ehr_id/value`, or when its `FROM` has an `OR` or no `EHR` at its
+  root. That holds for a query by subject and over a list of EHRs. The
+  refusal depends on the query and the stated emergency alone, whether or not
+  anybody opted out. Name the EHR, or select `e/ehr_id/value` without
+  `DISTINCT`. Without the emergency the query is answered as any other.
+- **What the log says of an override.** With auditing off an emergency lifts
+  the opt-out and leaves no record. A cohort that is withheld because it is
+  small leaves the override record, for its data was read, and no entry of a
+  read. A representative of the person sees the read with the emergency and
+  its reason, and not the override record.
 - **The record.** Each commit and each read through the controller's route
   is an access record on the EHR (`ehr-access:ehr-wide`) naming the
   administrator.
