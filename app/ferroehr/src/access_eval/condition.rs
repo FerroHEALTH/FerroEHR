@@ -142,6 +142,8 @@ struct Recorded {
     facts: RecordFacts,
     refusals: Mutex<BTreeMap<Option<EhrId>, Noted>>,
     lifted: LiftedCovers,
+    /// The EHRs whose opt-out override this request recorded.
+    overridden: Mutex<BTreeSet<EhrId>>,
 }
 
 /// The facts of a request the access record names that the decision does

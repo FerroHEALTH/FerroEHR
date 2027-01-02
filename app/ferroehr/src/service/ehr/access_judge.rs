@@ -19,7 +19,7 @@ use openehr_rm::draft::access_control::terminology::{AccessDefault, Refusal};
 use crate::access_eval::caseload::{Ask, Caseload, Reach};
 use crate::access_eval::condition::care::{Care, CareUnsettled};
 use crate::access_eval::condition::{AccessCondition, EhrEntry, InForce, RequestAccess, current};
-use crate::access_eval::procedure::{Lifted, Outcome, Verdict};
+use crate::access_eval::procedure::{Outcome, Verdict};
 use crate::access_eval::scope::{CategoryIndex, Item, Pred};
 use crate::error::ServiceError;
 use crate::ids::EhrId;
@@ -645,46 +645,6 @@ impl FerroEhrService {
                 }
             }
             served.push((id, 0));
-        }
-        Ok(())
-    }
-}
-
-/// The name the access record gives an override of the opt-out.
-pub(in crate::service) const OPT_OUT_OVERRIDE: &str = "access-opt-out-override";
-
-impl FerroEhrService {
-    /// Record that the running request reached each EHR among `ehr_ids` under
-    /// the EHDS Art. 10(2) override of its opt-out, once per EHR; an EHR whose
-    /// verdict lifted no opt-out records nothing.
-    ///
-    /// Each record carries the declared purpose and the emergency
-    /// justification with its reason, beside the access record of the
-    /// request itself.
-    ///
-    /// # Errors
-    /// As [`Self::ehr_verdict`]; `service_overloaded` when an access record
-    /// could not be written.
-    pub async fn record_access_opt_out_overrides(
-        &self,
-        ehr_ids: &[EhrId],
-    ) -> Result<(), ServiceError> {
-        let Some(access) = current() else {
-            return Ok(());
-        };
-        let named: std::collections::BTreeSet<EhrId> = ehr_ids.iter().copied().collect();
-        for ehr_id in named {
-            let verdict = self.ehr_verdict(&access, ehr_id).await?;
-            if verdict.lifted.contains(&Lifted::OptOut) && self.audit_enabled() {
-                let mut event = self.mark_record(
-                    crate::system_log::event::EventActionCode::Execute,
-                    ehr_id,
-                    None,
-                    OPT_OUT_OVERRIDE,
-                );
-                event.justification = access.decision(Some(ehr_id)).justification;
-                self.record_access(event).await?;
-            }
         }
         Ok(())
     }
