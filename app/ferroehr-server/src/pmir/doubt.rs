@@ -46,15 +46,16 @@ pub enum DoubtCmd {
     /// about the record. See with `record-in-doubt` first what a move leaves
     /// behind. For an index that asked nothing and never answers, `answer` says
     /// whose the record is and `nobody` that nobody can tell; `withdraw` takes
-    /// such an answer back.
+    /// such an answer back. `keep` says that a document which was moved out and
+    /// stands here again after a restore belongs here.
     SortRecord {
         /// The record.
         ehr_id: Uuid,
         /// The file with the decision, a JSON object of `decision` (`move`,
-        /// `back`, `dismiss`, `empty`, `answer`, `nobody` or `withdraw`), `decided_by` (the name and role of who said whose
+        /// `back`, `keep`, `dismiss`, `empty`, `answer`, `nobody` or `withdraw`), `decided_by` (the name and role of who said whose
         /// the documents are) and `reason`; for a move `versions`, the
         /// `version_uid` of each document as it was read, and `to` (the EHR of the
-        /// patient they are about); for a way back and for `dismiss` `objects`, each `object_id`
+        /// patient they are about); for a way back, `keep` and `dismiss` `objects`, each `object_id`
         /// as `record-in-doubt` lists it, and for `dismiss` the `marks` of each as listed; for a move also `even_if_from_a_system` and
         /// `even_if_signed`; and for an answer `patient`, one of `patients`. `-`
         /// reads standard input. The reason names no identifier.
@@ -83,6 +84,12 @@ enum Sorting {
     },
     /// Moved documents come back.
     Back {
+        objects: Vec<Uuid>,
+        decided_by: String,
+        reason: String,
+    },
+    /// Documents that came back with a restore belong there.
+    Keep {
         objects: Vec<Uuid>,
         decided_by: String,
         reason: String,
@@ -141,6 +148,14 @@ impl Sorting {
             } => {
                 let why = (decided_by.as_str(), reason.as_str());
                 Box::pin(service.take_back_into_record_in_doubt(ehr_id, objects, why)).await
+            }
+            Self::Keep {
+                objects,
+                decided_by,
+                reason,
+            } => {
+                let why = (decided_by.as_str(), reason.as_str());
+                Box::pin(service.keep_documents_back(ehr_id, objects, why)).await
             }
             Self::Dismiss {
                 objects,
@@ -227,8 +242,8 @@ pub(super) async fn run(
 }
 
 /// What a decision is, for a refusal of one that does not read.
-const DECISION: &str = "a decision: a JSON object of decision (move, back, dismiss, empty, \
-                        answer, nobody or withdraw), decided_by and reason, for a way back and \
+const DECISION: &str = "a decision: a JSON object of decision (move, back, keep, dismiss, empty, \
+                        answer, nobody or withdraw), decided_by and reason, for a way back, keep and \
                         dismiss objects, for dismiss also marks, for a move versions (the version_uid of each document as it was read), to, \
                         even_if_from_a_system and even_if_signed, and for an answer patient";
 
@@ -263,6 +278,7 @@ mod tests {
             r#"{"decision":"answer","patient":"p","decided_by":"a clinician","reason":"theirs"}"#,
             r#"{"decision":"nobody","decided_by":"a clinician","reason":"of both"}"#,
             r#"{"decision":"withdraw","decided_by":"a clinician","reason":"a mix-up"}"#,
+            r#"{"decision":"keep","objects":["OBJECT"],"decided_by":"a clinician","reason":"of this patient"}"#,
         ] {
             assert!(read(taken).is_ok(), "{taken}");
         }
@@ -277,6 +293,8 @@ mod tests {
             r#"{"decision":"withdraw","reason":"nobody named"}"#,
             r#"{"decision":"empty","objects":["OBJECT"],"decided_by":"a clinician","reason":"why"}"#,
             r#"{"decision":"leave","objects":["OBJECT"],"decided_by":"a clinician","reason":"why"}"#,
+            r#"{"decision":"keep","decided_by":"a clinician","reason":"no document"}"#,
+            r#"{"decision":"keep","objects":["OBJECT"],"reason":"nobody named"}"#,
         ] {
             assert!(read(refused).is_err(), "{refused}");
         }

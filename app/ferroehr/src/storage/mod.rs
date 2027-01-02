@@ -344,6 +344,7 @@ pub mod integrity;
 pub mod left_behind;
 pub mod marked_after_move;
 pub mod marks;
+pub mod moved_back;
 pub mod moved_documents;
 pub mod node_repo;
 pub mod node_write;
