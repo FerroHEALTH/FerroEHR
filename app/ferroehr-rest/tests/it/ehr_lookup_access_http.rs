@@ -13,6 +13,7 @@
 use axum::Router;
 use axum::body::Body;
 use ferroehr::ids::EhrId;
+use ferroehr::party_binding::grants::operation::Operation;
 use ferroehr::service::FerroEhrService;
 use http::{HeaderMap, Request, StatusCode, header};
 use serde_json::{Value, json};
@@ -516,4 +517,121 @@ async fn a_token_of_a_narrow_scope_is_refused_the_look_up_as_a_read() {
         let answer = get(&app, &whole, route, NOTHING).await;
         assert_eq!(answer.status, StatusCode::OK, "{route}: {}", answer.body);
     }
+}
+
+/// A read refused for a restriction of processing is in the access log against the record,
+/// whether the record was named by its id or by its subject (EHDS Annex II 3.2).
+#[tokio::test]
+async fn a_look_up_of_a_record_under_a_restriction_of_processing_is_logged_against_it() {
+    let (_db, pool, svc, app) = Box::pin(app()).await;
+    let id = ehr(&app, "lookup-processing-log").await;
+    let whole: EhrId = id.parse().expect("an EHR id");
+    svc.restrict_processing(whole, None, "gdpr-18-1-a", None)
+        .await
+        .expect("restrict the EHR");
+    let named = Named::new(&id, "lookup-processing-log");
+    let (by_id, found) = named.asked(&app, "nurse", NOTHING).await;
+    assert_eq!(by_id.status, StatusCode::FORBIDDEN, "{}", by_id.body);
+    assert_eq!(found.status, StatusCode::FORBIDDEN, "{}", found.body);
+    let logged = crate::access_log_http::entries(&pool, 2, |stored| {
+        stored.result.as_deref() == Some("refused") && stored.ehr_id.as_deref() == Some(id.as_str())
+    })
+    .await;
+    assert_eq!(
+        logged.len(),
+        2,
+        "the read by id and the look-up: {logged:?}"
+    );
+}
+
+/// The purpose of use and the reason of an emergency.
+const IN_AN_EMERGENCY: (Option<&str>, Option<&str>) = (Some(EMERGENCY), Some(EMERGENCY_REASON));
+
+/// The EHR of each record of an opt-out that an emergency lifted, in order.
+async fn overridden(pool: &PgPool) -> Vec<String> {
+    let mut ehrs: Vec<String> = sqlx::query_scalar(
+        "SELECT ehr_id::text FROM audit.access_trail \
+         WHERE resource_id = 'access-opt-out-override:ehr-wide'",
+    )
+    .fetch_all(pool)
+    .await
+    .expect("read the trail");
+    ehrs.sort();
+    ehrs
+}
+
+/// Settings under which the person opted out of access by an access service.
+fn opted_out() -> Value {
+    common::directive_settings(&[common::access_directive("opt_out", &[])])
+}
+
+/// An access service finds no record of a person who opted out. In an emergency it is served
+/// the record, and each answer has one record of the override (EHDS Art. 10(2)).
+#[tokio::test]
+async fn an_opt_out_hides_the_record_from_a_look_up_outside_an_emergency() {
+    let (_db, pool, svc, app) = Box::pin(app()).await;
+    let id = ehr(&app, "lookup-opt-out").await;
+    let named = Named::new(&id, "lookup-opt-out");
+    common::grant_to(&svc, &pool, "nurse", Operation::AccessService).await;
+    put_emergency_policy(&app, &json!({})).await;
+    settle(&svc, &id, opted_out()).await;
+    named.unknown(&app, "nurse", "opted out").await;
+    assert_eq!(overridden(&pool).await, Vec::<String>::new());
+    let uri = lookup(named.subject, named.namespace);
+    let found = get(&app, &credential("nurse"), &uri, IN_AN_EMERGENCY).await;
+    assert_eq!(found.status, StatusCode::OK, "{}", found.body);
+    assert_eq!(overridden(&pool).await, [id.as_str()]);
+    named.served(&app, "nurse", IN_AN_EMERGENCY).await;
+    assert_eq!(overridden(&pool).await, [id.as_str(); 3]);
+}
+
+/// An emergency that lifts the opt-out and no rule of the controller reaches no record: the
+/// look-up is refused as the read by id, and no override is recorded.
+#[tokio::test]
+async fn a_look_up_a_rule_refuses_in_an_emergency_records_no_override() {
+    let (_db, pool, svc, app) = Box::pin(app()).await;
+    let id = ehr(&app, "lookup-opt-out-rule").await;
+    let named = Named::new(&id, "lookup-opt-out-rule");
+    common::grant_to(&svc, &pool, "nurse", Operation::AccessService).await;
+    let services = json!({ "_type": "ACCESS_ACTOR_SCOPE", "caller_kind": term("access_service") });
+    let denied = json!({ "applies_to": [services], "operations": [term("read")] });
+    put_emergency_policy(&app, &json!({ "rules": [rule("deny", &denied)] })).await;
+    settle(&svc, &id, opted_out()).await;
+    named
+        .refused(&app, "nurse", IN_AN_EMERGENCY, "refused-policy-denied")
+        .await;
+    assert_eq!(overridden(&pool).await, Vec::<String>::new());
+}
+
+/// Another record of the person that a look-up names in an emergency was reached over its
+/// opt-out too, and has its own record of the override.
+#[tokio::test]
+async fn a_look_up_records_the_override_of_the_other_record_it_names() {
+    let (_db, pool, svc, app) = Box::pin(app()).await;
+    let (a, b) = (
+        uuid::Uuid::now_v7().to_string(),
+        uuid::Uuid::now_v7().to_string(),
+    );
+    person(&svc, &[&a, &b]).await;
+    let other = ehr(&app, &b).await;
+    let asked = ehr(&app, &a).await;
+    common::grant_to(&svc, &pool, "nurse", Operation::AccessService).await;
+    put_emergency_policy(&app, &json!({})).await;
+    for id in [&asked, &other] {
+        settle(&svc, id, opted_out()).await;
+    }
+    let (who, uri) = (credential("nurse"), lookup(&a, TEST_SUBJECTS));
+    let hidden = get(&app, &who, &uri, NOTHING).await;
+    assert_eq!(hidden.status, StatusCode::NOT_FOUND, "{}", hidden.body);
+    assert_eq!(links(&hidden.headers), Vec::<&str>::new());
+    assert_eq!(overridden(&pool).await, Vec::<String>::new());
+    let found = get(&app, &who, &uri, IN_AN_EMERGENCY).await;
+    assert_eq!(found.status, StatusCode::OK, "{}", found.body);
+    assert_eq!(
+        links(&found.headers),
+        [format!("<{BASE}/ehr/{other}>; rel=\"related\"")]
+    );
+    let mut both = [asked, other];
+    both.sort();
+    assert_eq!(overridden(&pool).await, both);
 }
