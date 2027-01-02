@@ -473,6 +473,35 @@ async fn land_first_receipt(
     Ok(())
 }
 
+/// Derives from the landed versions of `container` what the store keeps beside them:
+/// its head row, the person's hold of a composition that is `new` here, and the index
+/// of a party.
+///
+/// # Errors
+/// Storage errors from the derived rows.
+async fn settle_container(
+    tx: &mut PgConnection,
+    act: &ImportAct<'_>,
+    container: &ImportContainer,
+    new: bool,
+) -> Result<(), ServiceError> {
+    // The head row is a pure function of the version rows, so a whole
+    // container recomputes it once at the end rather than per version.
+    crate::storage::version_repo::import::sync_heads(tx, &[container.vo_id]).await?;
+    if new {
+        hold_on_first_receipt(tx, act.ctx, act.ehr_id, container).await?;
+    }
+    crate::party_binding::store::reindex_imported(
+        tx,
+        act.ctx.binding,
+        &act.ctx.access_policy,
+        container.kind,
+        container.vo_id,
+    )
+    .await?;
+    Ok(())
+}
+
 /// Replays one received original as an `IMPORTED_VERSION` row (plus its nodes
 /// and attestations), returning the PHI-free outbox entry announcing it.
 ///
@@ -741,20 +770,7 @@ pub(super) async fn commit_import_scoped(
             ordinal += 1;
             outbox_versions.push(import_one_version(tx, &act, &cursor, index, ordinal).await?);
         }
-        // The head row is a pure function of the version rows, so a whole
-        // container recomputes it once at the end rather than per version.
-        crate::storage::version_repo::import::sync_heads(tx, &[container.vo_id]).await?;
-        if state.kind.is_none() {
-            hold_on_first_receipt(tx, ctx, ehr_id, &container).await?;
-        }
-        crate::party_binding::store::reindex_imported(
-            tx,
-            ctx.binding,
-            &ctx.access_policy,
-            container.kind,
-            container.vo_id,
-        )
-        .await?;
+        settle_container(tx, &act, &container, state.kind.is_none()).await?;
     }
     if ctx.outbox_enabled && !outbox_versions.is_empty() {
         crate::storage::version_repo::commit::write_outbox(

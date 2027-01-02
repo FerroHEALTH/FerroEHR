@@ -20,7 +20,7 @@ use crate::access_delay_http::{
     read, send,
 };
 use crate::common;
-use crate::common::{BASE, EXT};
+use crate::common::EXT;
 
 /// The extract of the whole record `ehr`, as the professional exports it.
 async fn exported(app: &Router, ehr: &str) -> Value {
