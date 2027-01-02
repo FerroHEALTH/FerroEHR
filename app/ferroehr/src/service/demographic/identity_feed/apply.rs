@@ -158,6 +158,8 @@ pub(super) struct Claimed {
     attempts: i32,
     /// Why an earlier release refused it, when the upgrade put it back.
     before: Option<String>,
+    /// Whether it is a part of a message that was taken apart.
+    is_part: bool,
     /// Whether it was found by reading back.
     read_back: bool,
     /// The [`super::waiting::Wait`] an administrator approved with it, and the digest of
@@ -202,6 +204,13 @@ impl Claimed {
     /// Whether it was refused before and applies what it said then, once more.
     fn is_retried(&self) -> bool {
         self.attempts > 0 && !self.names_unanswered()
+    }
+
+    /// Whether the Registry is asked about each of its patients, also one it moves nothing of:
+    /// an apply before may have written what it told of them and left out what the Registry
+    /// stated beside that.
+    fn asks_of_each(&self) -> bool {
+        self.is_part || self.is_retried()
     }
 
     /// Whether an operator retries the patients the Registry had no answer for.
@@ -455,7 +464,10 @@ impl FerroEhrService {
         let asking = async {
             match message.approves {
                 Some(_) => self.pmir_approval_states(registry, &message.events).await,
-                None => self.pmir_confirmed(registry, &message.events).await,
+                None => {
+                    self.pmir_confirmed(registry, &message.events, message.asks_of_each())
+                        .await
+                }
             }
         };
         let confirmed = self.leased(message, asking).await?;

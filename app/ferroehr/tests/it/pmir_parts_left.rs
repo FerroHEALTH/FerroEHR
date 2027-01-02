@@ -14,10 +14,12 @@ use crate::pmir_apart::{merges, unknown};
 use crate::pmir_left_out::Waits;
 use crate::pmir_no_holder::applied;
 use crate::pmir_operator::{list, retry};
-use crate::pmir_parts::{assert_refused, turns};
+use crate::pmir_parts::{
+    alone, assert_refused, assert_worked_in, holder, refused_pair, told, turns,
+};
 use crate::pmir_person::{consumer, states};
 use crate::pmir_refusals::{patient_with_ehr, receive};
-use crate::pmir_registry::decided;
+use crate::pmir_registry::{answers_for, decided, reads_of, silent_about};
 use crate::pmir_signed_in::carries;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::identity_feed::Refusal;
@@ -122,11 +124,82 @@ async fn a_number_that_went_to_another_patient_since_is_listed_for_them() {
     assert_eq!(listed.reason, Refusal::Contested.code());
 }
 
-/// Ben's number came off his `PERSON` while his merge into Eva waits, and that `PERSON` is a
-/// policy party since. The load states the number for Eva again, which is left out, and another
-/// number of his for a third patient: both stay listed.
+/// One patient, told with a new number and by now stated with one on a `PERSON` nobody
+/// announced too. The first apply writes the new number, so what was told moves nothing any
+/// more: a retry asks the Registry all the same, and leaves the other number out again.
 #[tokio::test]
-async fn a_number_kept_for_a_policy_party_is_listed_for_who_is_stated_with_it() {
+async fn a_retry_asks_the_registry_though_what_was_told_moves_nothing() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    patient_with_ehr(&svc, "N", &["NAT-NOBODYS"]).await;
+    let [one, _] = two(&svc).await;
+    receive(&svc, "one", &[one.states(&["NAT-NEW"])]).await;
+    decided(&[one.states(&["NAT-NEW", "NAT-NOBODYS"])]);
+    turns(&svc).await;
+    assert_refused(&svc, &[&[&one.pix]]).await;
+    let person = person_of(&db, &one.pix).await;
+    assert_eq!(carries(&db, person).await, ["NI NAT-NEW", "NI NAT-ONE"]);
+
+    retry(&svc, "one").await.expect("the retry is taken");
+    turns(&svc).await;
+
+    assert_refused(&svc, &[&[&one.pix]]).await;
+    assert_eq!(list(&svc).await.remove(0).reason, Refusal::Contested.code());
+}
+
+/// The Registry fails on one patient of a load that is taken apart, whose news moves nothing
+/// here: that part waits for an operator, and the others are applied.
+#[tokio::test]
+async fn a_part_the_registry_fails_on_stays_open_and_stops_no_other() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let of = holder(&svc).await;
+    let others = alone(3);
+    let ([a, b], pair) = refused_pair(&of);
+    let mut load = pair.to_vec();
+    load.extend(told(&others));
+    receive(&svc, "load", &load).await;
+    silent_about(&others[0][0]);
+
+    turns(&svc).await;
+
+    assert_refused(&svc, &[&[&a, &b], &[&others[0][0]]]).await;
+    assert_worked_in(&db, &others[1..]).await;
+    let silent = list(&svc).await.remove(1);
+    assert_eq!(silent.reason, Refusal::Unanswered.code());
+    answers_for(&others[0][0]);
+    retry(&svc, &silent.message_id)
+        .await
+        .expect("the retry is taken");
+    turns(&svc).await;
+    assert_refused(&svc, &[&[&a, &b]]).await;
+    assert_worked_in(&db, &others).await;
+}
+
+/// A message nobody refused asks the Registry about the patient it moves something of, once,
+/// and not about the one it moves nothing of.
+#[tokio::test]
+async fn an_ordinary_message_asks_about_what_it_moves_alone() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let [moved, still] = two(&svc).await;
+    reads_of(&moved.pix);
+    reads_of(&still.pix);
+    let load = [moved.states(&["NAT-NEW"]), still.states(&[])];
+    receive(&svc, "load", &load).await;
+
+    turns(&svc).await;
+
+    assert_eq!((reads_of(&moved.pix), reads_of(&still.pix)), (1, 0));
+}
+
+/// Ben's number came off his `PERSON` while his merge into Eva waits, and that `PERSON` is a
+/// policy party since, which no merge of the feed takes along. The load states the number for
+/// Eva again and another number of his for a third patient. The first apply leaves both out and
+/// ends the merge that waited, so Eva is worked in again and has the number, and the third
+/// patient stays listed.
+#[tokio::test]
+async fn a_number_kept_for_a_policy_party_is_worked_in_for_who_is_stated_with_it() {
     let held = Waits::withdrawn().await;
     let (db, svc, pair) = (&held.db, &held.svc, &held.pair);
     let [third, _] = two(svc).await;
@@ -148,7 +221,11 @@ async fn a_number_kept_for_a_policy_party_is_listed_for_who_is_stated_with_it() 
 
     turns(svc).await;
 
-    assert_refused(svc, &[&[&pair.eva.pix], &[&third.pix]]).await;
+    assert_refused(svc, &[&[&third.pix]]).await;
+    assert_eq!(
+        carries(db, pair.eva_person).await,
+        ["NI NAT-BEN", "NI NAT-EVA"]
+    );
 }
 
 /// The load states two numbers of a `PERSON` nobody announced, each for a patient of its own.

@@ -2706,7 +2706,10 @@ it while it asks the Registry (#8872). Of a message applied but for what the fee
 not write, a part is marked applied only when nothing of any of its patients was left out,
 which is noted with the `Patient.id` of the statement where it is left out, and when each
 patient and `PERSON` so noted is of some part. Otherwise, and whenever the Registry stated
-the message otherwise than it was told, every part is worked in again. An operator then acts on it (#5725,
+the message otherwise than it was told, every part is worked in again. For a part, and for a
+message an operator retries, the Registry is asked about each patient, also one it moves
+nothing of: an earlier apply may have written what was told and left out what the Registry
+stated beside it. An operator then acts on it (#5725,
 `identity_feed::operator`, `ferroehr pmir`): a retry puts it back to `received`
 at its own `sequence`, so it applies next, under the
 transaction-level advisory lock every apply holds, and is refused when a

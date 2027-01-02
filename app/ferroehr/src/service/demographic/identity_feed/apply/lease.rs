@@ -43,6 +43,7 @@ type ClaimRow = (
     Option<String>,
     Option<Uuid>,
     Option<String>,
+    bool,
 );
 
 /// Runs `work` to its end, and `again` over and over beside it until then.
@@ -117,7 +118,9 @@ impl FerroEhrService {
                    AND m.state = 'received' \
                    AND (m.leased_until IS NULL OR m.leased_until < now() OR m.leased_by = $1) \
                  RETURNING m.message_id, m.sequence, m.attempts, m.origin, m.issuer, m.client_id, m.events, \
-                   now(), m.reason, m.approves, m.approved_digest",
+                   now(), m.reason, m.approves, m.approved_digest, \
+                   EXISTS (SELECT 1 FROM pmir_message p \
+                     WHERE p.sequence = m.sequence AND p.part <> m.part)",
         )
         .bind(replica)
         .bind(LEASE_SECONDS)
@@ -137,9 +140,11 @@ impl FerroEhrService {
                 before,
                 approves,
                 digest,
+                is_part,
             )| {
                 Claimed {
                     approves: approves.zip(digest),
+                    is_part,
                     message_id,
                     replica,
                     sequence,

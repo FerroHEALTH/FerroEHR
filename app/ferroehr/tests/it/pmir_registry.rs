@@ -37,6 +37,9 @@ static INSTEAD: Mutex<Option<ResponseTemplate>> = Mutex::new(None);
 /// How many searches it was asked.
 static SEARCHES: AtomicUsize = AtomicUsize::new(0);
 
+/// How many times each patient was read, by the `Patient.id`.
+static READS: Mutex<BTreeMap<String, usize>> = Mutex::new(BTreeMap::new());
+
 fn patients() -> MutexGuard<'static, BTreeMap<String, Patient>> {
     PATIENTS.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -98,6 +101,12 @@ pub(crate) fn searches() -> usize {
     SEARCHES.swap(0, Ordering::SeqCst)
 }
 
+/// How many times the Registry was asked for the patient `id` since the last call.
+pub(crate) fn reads_of(id: &str) -> usize {
+    let mut reads = READS.lock().unwrap_or_else(PoisonError::into_inner);
+    reads.remove(id).unwrap_or_default()
+}
+
 /// The answer to a search by the `identifier` the form `body` names.
 pub(crate) fn found(body: &[u8]) -> ResponseTemplate {
     let token = form_urlencoded::parse(body)
@@ -139,6 +148,11 @@ pub(crate) fn found(body: &[u8]) -> ResponseTemplate {
 /// The answer to the read of the patient the path of `request` names.
 pub(crate) fn read(request: &Request) -> ResponseTemplate {
     let id = request.url.path().rsplit('/').next().unwrap_or_default();
+    *READS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .entry(id.to_owned())
+        .or_default() += 1;
     let silent = SILENT.lock().unwrap_or_else(PoisonError::into_inner);
     if silent.contains(id) {
         return ResponseTemplate::new(503);
