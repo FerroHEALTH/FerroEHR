@@ -11,9 +11,7 @@
 use sea_query::{Expr, Query, SelectStatement};
 
 use crate::access_log::member::PartyClass;
-use crate::aql::ir::{
-    EhrField, PathTarget, QueryDomain, QueryIr, SelectValue, Source, VersionField,
-};
+use crate::aql::ir::{PathTarget, QueryDomain, QueryIr, SelectValue, Source, VersionField};
 use crate::db::iden::{Ehr, Node, VersionRow};
 
 use super::Builder;
@@ -185,12 +183,8 @@ impl Builder<'_> {
                 self.ehr_alias
                     .keys()
                     .map(|sid| {
-                        let column = column(&|target| {
-                            matches!(target, PathTarget::Ehr { source, field: EhrField::EhrId }
-                                if source.0 == *sid)
-                        })?;
                         Some(super::SelectedId {
-                            column,
+                            column: super::one_ehr::ehr_id_column(ir, *sid)?,
                             class: None,
                         })
                     })
