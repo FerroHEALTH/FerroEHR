@@ -1,0 +1,2 @@
+- The erasure of a party deletes every `PARTY_RELATIONSHIP` whose `source` or `target` names it in any version, whether its `HIER_OBJECT_ID` is the party's id alone or the id with an extension (`root::extension`), in lower or upper case.
+- `ferroehr party delete` takes the id of a party that was deleted here before: it deletes the relationships that still name it and says how many. [Physical deletion](https://ferroehr.eu/docs/latest/operations-admin-apis.html#physical-deletion) has a statement that lists them.

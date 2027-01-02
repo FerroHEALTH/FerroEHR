@@ -34,6 +34,7 @@ use crate::error::refusal::Missing;
 use crate::extensions::multimedia::sweep;
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
+use crate::service::admin::types::PartyErased;
 use crate::service::demographic::identity_feed::apply::APPLY_LOCK;
 #[cfg(feature = "multimedia")]
 use crate::storage::blob_ref;
@@ -528,12 +529,15 @@ impl FerroEhrService {
     /// contributions and audit rows they orphan; a row shared with a survivor
     /// is kept.
     ///
+    /// A party that was erased here before is taken too: what still names it goes the same
+    /// way, and the register of deletions keeps the first time.
+    ///
     /// # Errors
     /// - `versioned_object_does_not_exist` (`404`) — the id names no
     ///   demographic PARTY root (`party_id_does_not_exist`; a
     ///   `PARTY_RELATIONSHIP` or unknown id is also this failure).
     /// - `exception` — a database fault mid-transaction (rolled back).
-    pub async fn physical_party_delete(&self, party_id: VoId) -> Result<bool, ServiceError> {
+    pub async fn physical_party_delete(&self, party_id: VoId) -> Result<PartyErased, ServiceError> {
         let mut conn = self.recorded_conn(&self.demographic_pool).await?;
         let mut tx = conn.begin().await?;
 
@@ -548,7 +552,13 @@ impl FerroEhrService {
         // The target must be a demographic PARTY (ehr-less; any version exists),
         // in either storage tier — an archived party is still deletable.
         let kind = version_repo::tier::demographic_kind(&mut tx, party_id).await?;
-        if !kind.as_deref().is_some_and(super::is_party_kind) {
+        let held = kind.as_deref().is_some_and(super::is_party_kind);
+        let erased_before = kind.is_none()
+            && erasure::party_existence(&mut tx, party_id)
+                .await?
+                .1
+                .is_some();
+        if !held && !erased_before {
             // `party_id_does_not_exist` → NotFound (→ 404). Rolls back cleanly.
             return Err(ServiceError::not_found(
                 Missing::Party,
@@ -564,6 +574,7 @@ impl FerroEhrService {
             advisory_lock(&mut tx, *relationship).await?;
         }
         erasure::lock_objects(&mut tx, &vo_ids).await?;
+        let relationships = vo_ids.len();
         vo_ids.push(party_id);
 
         // Capture the CONTRIBUTION + audit ids these VOs reference before the
@@ -617,8 +628,16 @@ impl FerroEhrService {
         .await?;
         crate::party_binding::store::erase(&mut tx, &vo_ids).await?;
 
-        self.write_party_erase_tombstone(&mut tx, party_id, kind.as_deref(), &vo_ids)
-            .await?;
+        // The erasure of a party that was gone already was announced then.
+        let announced = if held {
+            vo_ids.as_slice()
+        } else {
+            vo_ids.get(..relationships).unwrap_or_default()
+        };
+        if !announced.is_empty() {
+            self.write_party_erase_tombstone(&mut tx, party_id, kind.as_deref(), announced)
+                .await?;
+        }
 
         self.commit_act_recorded(tx, Vec::new()).await?;
         drop(conn);
@@ -641,7 +660,11 @@ impl FerroEhrService {
         // party shared with a clinical record survives.
         self.gc_unreferenced_blobs(candidate_blobs).await;
         self.settle_doubt_after().await;
-        Ok(in_doubt)
+        Ok(PartyErased {
+            held,
+            relationships,
+            in_doubt,
+        })
     }
 
     /// Appends one erasure tombstone per erased EHR, inside the transaction that
