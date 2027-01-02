@@ -364,7 +364,10 @@ async fn a_named_record_without_a_row_records_the_override_the_store_states() {
     let on = Box::pin(deployment(false)).await;
     let (status, body) = opt_out(&on.first, &on.ehr, false).await;
     assert_eq!(status, StatusCode::OK, "the opt-out: {body}");
-    assert_eq!(recorded_of_two_named(&on).await, [on.ehr.clone()]);
+    assert_eq!(
+        recorded_of_two_named(&on).await,
+        std::slice::from_ref(&on.ehr)
+    );
 }
 
 #[tokio::test]

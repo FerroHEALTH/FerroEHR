@@ -114,7 +114,7 @@ async fn written_since(db: &testkit::TestDb) -> (Uuid, FerroEhrService) {
 #[tokio::test]
 async fn a_new_version_of_a_person_between_two_looks_opens_nothing() {
     let db = testkit::db().await.expect("testkit database");
-    let (merge, new) = written_since(&db).await;
+    let (merge, new) = Box::pin(written_since(&db)).await;
 
     let second = lease(&new).await;
     let refused = second.tend().await;
@@ -129,7 +129,7 @@ async fn a_new_version_of_a_person_between_two_looks_opens_nothing() {
 #[tokio::test]
 async fn a_new_version_of_a_person_before_a_refill_opens_nothing() {
     let db = testkit::db().await.expect("testkit database");
-    let (merge, new) = written_since(&db).await;
+    let (merge, new) = Box::pin(written_since(&db)).await;
     let party = ferroehr::db::domain_pool_from(&db.pool(), ferroehr::db::domain::Domain::Party);
     let both = mapping(&[FIRST, LOGIN]);
 
