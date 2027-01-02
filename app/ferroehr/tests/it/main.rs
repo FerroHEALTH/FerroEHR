@@ -278,6 +278,7 @@ mod pmir_parts;
 mod pmir_parts_beside;
 mod pmir_parts_left;
 mod pmir_person;
+mod pmir_policy_wait;
 mod pmir_read_back;
 mod pmir_refusal_log;
 mod pmir_refusals;
