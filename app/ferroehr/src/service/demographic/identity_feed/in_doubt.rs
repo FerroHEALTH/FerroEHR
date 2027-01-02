@@ -15,6 +15,7 @@
 
 pub(super) mod answer;
 mod asked;
+mod back;
 pub mod decision;
 pub mod sorting;
 mod waits;
@@ -52,9 +53,31 @@ pub enum ToDo {
     AnswerNotApplied,
     /// It is of a patient who was erased while nobody knew that.
     StillToErase,
+    /// A document that was moved out of it stands in it again after a restore: somebody moves
+    /// it again, deletes it or says that it belongs there.
+    StandsAgain,
     /// Its doubt is over, and a document that left it, or came back, has a mark that is still to
     /// set on its copy: `record-in-doubt` names it.
     MarksNotOnCopies,
+}
+
+/// A document that was moved out of a record and stands in it again after a restore.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DocumentBack {
+    /// The document.
+    pub object_id: Uuid,
+    /// Where it had gone before the restore; absent once that record is erased.
+    #[serde(flatten)]
+    pub went: Option<Went>,
+}
+
+/// Where a document had gone before a restore brought it back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Went {
+    /// The record.
+    pub went_to: EhrId,
+    /// The version it was there, which a restore of that record lost with it.
+    pub became: String,
 }
 
 /// A record whose pseudonym was taken from a patient and that waits for a person.
@@ -75,6 +98,10 @@ pub struct RecordInDoubt {
     /// Whether the record stays open for its patient while another one it can be of has a
     /// restriction in force.
     pub other_patient_restricted: bool,
+    /// The documents of it that were moved out and stand in it again after a restore, also of a
+    /// record that waits for something else first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub documents: Vec<DocumentBack>,
 }
 
 /// The key of the advisory lock one look holds over all replicas.
@@ -110,6 +137,23 @@ struct Row {
 }
 
 impl Row {
+    /// Of the record `ehr_id` under `subject`, which no question is about.
+    fn unasked(ehr_id: EhrId, (namespace, value): SubjectRef) -> Self {
+        Self {
+            id: ehr_id.0,
+            namespace,
+            value,
+            state: "emptied".to_owned(),
+            patients: Vec::new(),
+            since: jiff::Timestamp::UNIX_EPOCH.into(),
+            stated: false,
+            persons: Vec::new(),
+            known: None,
+            erased: false,
+            emptied_at: None,
+        }
+    }
+
     fn subject(&self) -> SubjectRef {
         (self.namespace.clone(), self.value.clone())
     }
@@ -263,10 +307,10 @@ impl FerroEhrService {
         }
         doubts.extend(self.doubts_of_numbers().await?);
         doubts.extend(self.doubts_of_waiting().await?);
-        {
+        let back = {
             let mut conn = acquire(&self.pool).await?;
-            record_doubt::replace(&mut conn, &doubts).await?;
-        }
+            record_doubt::replace(&mut conn, &doubts).await?
+        };
         self.follow_restrictions().await?;
         if !forgotten.is_empty() {
             let mut conn = acquire(&self.demographic_pool).await?;
@@ -281,20 +325,38 @@ impl FerroEhrService {
             .await
             .map_err(StorageError::from)?;
         }
+        self.count_what_waits(&rows, &held, back).await
+    }
+
+    /// Sets the gauge of the records a person has to do something about: those of `rows` that
+    /// are among `held`, and those of `back`, which a moved document stands in again. One that
+    /// waits for both counts once.
+    async fn count_what_waits(
+        &self,
+        rows: &[Row],
+        held: &BTreeSet<SubjectRef>,
+        back: BTreeSet<SubjectRef>,
+    ) -> Result<(), ServiceError> {
         let beside = {
             let mut conn = acquire(&self.pool).await?;
             record_doubt::beside_a_restriction(&mut conn).await?
         };
+        let waits = |row: &&Row| row.to_do().is_some() && held.contains(&row.subject());
+        let mut alone = back;
+        for row in rows.iter().filter(waits) {
+            alone.remove(&(row.namespace.clone(), row.value.to_lowercase()));
+        }
         for restricted in [false, true] {
             let waiting = rows
                 .iter()
-                .filter(|row| row.to_do().is_some() && held.contains(&row.subject()))
+                .filter(waits)
                 .filter(|row| row.is_among(&beside) == restricted)
                 .count();
+            let alone = if restricted { 0 } else { alone.len() };
             crate::telemetry::metrics::metrics()
                 .pmir_records_in_doubt
                 .record(
-                    u64::try_from(waiting).unwrap_or(u64::MAX),
+                    u64::try_from(waiting.saturating_add(alone)).unwrap_or(u64::MAX),
                     &[KeyValue::new(OTHER_PATIENT_RESTRICTED, restricted)],
                 );
         }
@@ -391,7 +453,8 @@ impl FerroEhrService {
             record_doubt::beside_a_restriction(&mut conn).await?
         };
         let open = open_on_copies(&self.pool).await?;
-        Ok(rows
+        let mut back = self.records_with_a_document_back().await?;
+        let mut records: Vec<RecordInDoubt> = rows
             .into_iter()
             .zip(asked)
             .filter_map(|(row, subject)| {
@@ -405,8 +468,19 @@ impl FerroEhrService {
                     since: row.since.to_jiff(),
                     patients: row.patients,
                     stated: row.stated,
+                    documents: Vec::new(),
                 })
             })
-            .collect())
+            .collect();
+        for record in &mut records {
+            if let Some(both) = back.remove(&record.ehr_id) {
+                record.documents = both.documents;
+                if record.to_do == ToDo::MarksNotOnCopies {
+                    record.to_do = both.to_do;
+                }
+            }
+        }
+        records.extend(back.into_values());
+        Ok(records)
     }
 }

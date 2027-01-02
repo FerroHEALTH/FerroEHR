@@ -953,7 +953,10 @@ has one under a digest of the Registry's id, which is not the id itself. Of the 
 
 - **an EHR:** its restrictions with their grounds, the holds on a result that have not run out,
   the objection to research, the two flags of
-  the `EHR_STATUS`, the access settings, and the subject only once somebody changed it;
+  the `EHR_STATUS`, the access settings, and the subject only once somebody changed it,
+  and each document that was moved out of it, with the EHR it went to and the version it is there,
+  until that EHR is erased. A new line removes the sealed content of the one it replaces, so after
+  that only copies of the journal directory hold both: keep none longer than `keep_days`;
 - **a person:** the lifecycle state, the template, the identifiers that bind a login, a client,
   a patient or a record, the ids of their roles, and the relationships that carry an access.
   No name, no birth date, no address and no other number;
@@ -1013,6 +1016,7 @@ force, and the answer says so.
 - an objection to research, and also the end of an objection;
 - every change of the access settings of an EHR, such as an opt-out, and also one that takes an
   opt-out back;
+- a move of a document out of an EHR, and also its way back;
 - every change of an `EHR_STATUS` to `is_queryable`, `is_modifiable` or the subject, and also one
   that corrects a wrong subject;
 - every new version of the access policy and of a policy register, and also a stricter one.
@@ -1179,7 +1183,7 @@ restores a backup for these, which follow from reading the code. Do this for eac
 - **A replay that was stopped between two of its steps.** Print the plan and apply it again until the
   command exits with 0.
 
-**Three things no journal line says.** Look at them before you let people in:
+**Four things no journal line says.** Look at them before you let people in:
 
 - **A merge of two patients that was undone after the backup.** The restore puts it back, and
   what is written about one is shown for the other. With `[pix]` the replay asks for every
@@ -1187,6 +1191,10 @@ restores a backup for these, which follow from reading the code. Do this for eac
   a merge again after it started: wait until the health indicator of the feed is up. A decision
   somebody took on a document of an undone merge is lost, and is asked for again. Without
   `[pix]`, undo the merge by hand.
+- **A document that was moved out of a record under v6.0.0-rc23 or earlier.** The lines of those
+  releases name no move, so a store lost under one of them has the document back and nobody is
+  told. [Check by hand](#a-moved-document-that-a-restore-brings-back). The first start of this
+  release writes a line for each record with a move, and from then on the replay finds them.
 - **An entry that was erased from the access log.** The restore brings it back. Ask the
   [audit repository](#without-a-journal-from-the-audit-repository) for these.
 - **A moved document whose record was erased under v6.0.0-rc21 or earlier,** when its move had
@@ -1197,7 +1205,8 @@ restores a backup for these, which follow from reading the code. Do this for eac
 
 | What the server or the command says | What you do |
 |---|---|
-| The journal ends before the line this database names, or a line is damaged | Put the newest whole copy of the directory it names back. Without one, move that directory away, keep it, and run `ferroehr recovery accept-gap --apply --operator NAME`. The new journal begins with what the database still names. When the database was restored as well, nothing holds what was withdrawn since the backup: ask the audit repository, as below |
+| The journal ends before the line this database names, or a line is damaged | After you went back to an older release, see the next row first. Put the newest whole copy of the directory it names back. Without one, move that directory away, keep it, and run `ferroehr recovery accept-gap --apply --operator NAME`. The new journal begins with what the database still names. When the database was restored as well, nothing holds what was withdrawn since the backup: ask the audit repository, as below |
+| An older release says that a line is damaged, after a newer one wrote to the journal | The line is whole: an older release cannot read the lines of a newer one. Never run `recovery accept-gap` for this, which gives up a good journal. Start the newer release again, or go back with the backup and the copy of the journal from before the upgrade, [both together](upgrades.md) |
 | The plan has `silent_until`, and `--apply` asks for `--accept-gap` | The backup is older than the journal. Look in the audit repository for what was withdrawn between `silent_from` and `silent_until`, as below, and add `--accept-gap` to the command with `--apply` |
 | No journal is kept for this database, which holds records | After a restore, ask the audit repository first. Then run `ferroehr recovery accept-gap --apply --operator NAME`, in an empty directory |
 | This database keeps a journal and there is no `[recovery]` table | Put the table back, with the journal and the key it had. After a restore on a new machine this is the first thing to look for |
@@ -1345,7 +1354,9 @@ record it was moved from when the backup is from before that move; what was made
 backup is in no register, so an extract or an older dump brings it back; and the identity feed makes
 the person of an erased patient again. Look at your own list of erasures for these.
 
-**What the plan cannot show:** a record the repository never took (look at
+**What the plan cannot show:** a document that was moved to another
+record (the query above does not ask for `admin_record_in_doubt_sort` and `admin_undone_merge_decide`:
+see [what to do about each](#a-moved-document-that-a-restore-brings-back)), a record the repository never took (look at
 `ferroehr audit-delivery list` on the running server from time to time: a refused
 record stands there), a change of the access settings by an imported EHR Extract, a
 change of them inside a CONTRIBUTION on a release before 6.0.0-rc20, and a change of the
@@ -1420,3 +1431,30 @@ gives a database with identities and no clinical record, which is what a rehears
 of the identity domain's recovery looks like. The server will not serve from it:
 `ferroehr db verify` refuses it for the domains that are missing, which is the
 correct answer for a rehearsal target.
+
+#### A moved document that a restore brings back
+
+A document that was [moved out of a record](installation/config-integrations.md#documents-of-another-patient)
+after the backup stands in that record again, and the copy in the other patient's record is gone.
+That is so when every store is restored, and when the clinical store alone is, beside the party store
+that went on.
+
+- **With a [journal of withdrawals](#with-a-journal-of-withdrawals)** the replay finds it. The act
+  of that EHR in the plan has it in `documents_back`. Once the plan is applied, and before a server
+  takes the store, the record is in doubt: whoever opens it is told, and `ferroehr pmir list` has it
+  with `"to_do": "stands-again"`. The replay moves nothing. See
+  [what to do about each](installation/config-integrations.md#a-document-that-stands-again-after-a-restore).
+- **Without a journal nothing notices it** in a record the patient index has answered. Only a record
+  that somebody said to be empty is in doubt again. Check by hand, before a server takes the store.
+  Every move since the backup is in the audit repository, and what you do depends on the act:
+  - `admin_undone_merge_decide` is of a merge that was undone. Find the merge with
+    `ferroehr pmir undone-merges` and decide on its documents again with
+    `ferroehr pmir decide MERGE_ID`.
+  - `admin_record_in_doubt_sort` has the EHR as its object. Print the record with
+    `ferroehr pmir record-in-doubt EHR_ID --operator NAME` and move the documents again with
+    `sort-record`. Where it answers that no pseudonym was in question, write the document into the
+    other patient's record, read it back, and delete it here.
+
+**Decide on these before you erase a patient.** The erasure of the patient a document had gone to
+takes what says so out of the store and out of the line of the other record. The document still
+stands there and still waits, and nothing says whose it was.

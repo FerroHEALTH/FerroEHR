@@ -102,6 +102,13 @@ pub struct DoubtfulDocument {
     /// The move of it; absent until somebody moves it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub decided: Option<Decided>,
+    /// Since when it is known that it stands here again after a restore, while that waits for
+    /// a person; absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub back_since: Option<jiff::Timestamp>,
+    /// Where it had gone before that restore.
+    #[serde(flatten)]
+    pub went: Option<super::Went>,
 }
 
 /// A record two patients can be of, with its documents.
@@ -153,14 +160,17 @@ impl FerroEhrService {
     /// [`ServiceError::NotFound`] for a record no pseudonym was in question for, and
     /// [`ServiceError`] when a store does not answer.
     pub async fn record_in_doubt(&self, ehr_id: EhrId) -> Result<SortedRecord, ServiceError> {
-        let asked = self.asked_about(ehr_id, None).await?;
-        let (decisions, more) = self.decisions_on(asked.question.id, ehr_id).await?;
+        let mut asked = self.asked_about(ehr_id, None).await?;
+        let (mut decisions, more) = self.decisions_on(asked.question.id, ehr_id).await?;
+        let waits = self
+            .tell_of_documents_back(ehr_id, &mut asked.documents, &mut decisions)
+            .await?;
         let not_on_copy = self.not_on_copies(asked.question.id).await?;
         self.emit_mark_access(EventActionCode::Read, ehr_id, None, REGISTER)
             .await?;
         Ok(SortedRecord {
             ehr_id,
-            to_do: asked.question.to_do(),
+            to_do: asked.question.to_do().or(waits),
             patients: asked.question.patients,
             move_to: asked.move_to,
             documents: asked.documents,
@@ -182,7 +192,7 @@ impl FerroEhrService {
         ehr_id: EhrId,
         object: Uuid,
     ) -> Result<serde_json::Value, ServiceError> {
-        self.question_about(ehr_id).await?;
+        self.question_or_document_back(ehr_id).await?;
         let read = self.read_composition_raw(ehr_id, VoId(object), None);
         let body = moving([ehr_id, ehr_id], read)
             .await?

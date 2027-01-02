@@ -6,10 +6,13 @@
 //! that cannot be, or no line says it, the erased record is held under a restriction and a
 //! person is told. No openEHR spec governs a restore or a move: our own design.
 
+use std::collections::BTreeMap;
+
 use ferroehr::error::ServiceError;
 use ferroehr::extensions::outbox::{After, OutboxDomain};
 use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
+use ferroehr::service::admin::recovery::journal::JournalPlan;
 use ferroehr::service::admin::recovery::{Reason, Standing};
 use ferroehr::service::ehr::object::EhrObject;
 use ferroehr::service::ehr::scope::Unscoped;
@@ -17,7 +20,7 @@ use ferroehr::service::query::request::AqlQueryRequest;
 use ferroehr::withdrawals::store;
 use uuid::Uuid;
 
-use crate::journal_replay::{begun, gone, journal, lost, standings};
+use crate::journal_replay::{begun, gone, journal, lost};
 use crate::pmir_no_holder::known;
 use crate::pmir_refusals::consumer;
 use crate::pmir_undone::{document, merge, undo, write};
@@ -135,6 +138,13 @@ async fn told(svc: &FerroEhrService, ehr: EhrId) -> usize {
         .count()
 }
 
+/// How each act of the plan stands, by its object.
+fn of_each(plan: &JournalPlan) -> BTreeMap<Uuid, Standing> {
+    let acts = plan.stores.iter().flat_map(|store| &store.acts);
+    acts.filter_map(|line| Some((line.object_id?, line.standing)))
+        .collect()
+}
+
 /// The document of `b` went to `a`, which is restricted in the backup, before it and on to a
 /// third person after it, who had it restricted; then `a` is erased.
 #[tokio::test]
@@ -162,8 +172,18 @@ async fn a_document_that_moved_on_after_the_backup_goes_to_whose_it_is() {
 
     let in_backup = stands_in(&copy, middle).await;
     assert_eq!(in_backup, Some((a.ehr.0, true)), "the backup has it there");
-    let done = restored(&copy, &place, "clinical").await;
-    assert_eq!(done, [Standing::Done, Standing::Done], "the EHR, the mark");
+    let (plan, stands) = replayed_on(&copy, &place, "clinical").await;
+    assert_eq!(stands, store::Standing::Even, "the server starts");
+    let first = moving.both[1].ehr;
+    assert_eq!(
+        of_each(&plan),
+        BTreeMap::from([
+            (a.ehr.0, Standing::Done),
+            (last.ehr.0, Standing::Done),
+            (first.0, Standing::AlreadyDone),
+        ]),
+        "the EHR, the one with the mark, and where the document was first"
+    );
     assert_eq!(stands_in(&copy, middle).await, None, "the EHR is erased");
     let now = stands_in(&copy, became).await;
     assert_eq!(now, Some((last.ehr.0, true)), "it is where it went");
@@ -267,8 +287,17 @@ async fn a_document_whose_record_the_backup_lacks_is_held_and_named() {
     journalled(&db, &place, "clinical").await;
 
     let (plan, stands) = replayed_on(&copy, &place, "clinical").await;
-    assert_eq!(standings(&plan), [Standing::ByHand]);
-    let line = &plan.stores[0].acts[0];
+    let first = moving.both[1].ehr;
+    assert_eq!(
+        of_each(&plan),
+        BTreeMap::from([
+            (a.ehr.0, Standing::ByHand),
+            (first.0, Standing::AlreadyDone)
+        ])
+    );
+    let mut acts = plan.stores[0].acts.iter();
+    let line = acts.find(|line| line.object_id == Some(a.ehr.0));
+    let line = line.expect("the line of the erased record");
     assert_eq!(line.documents_of_others, Some(vec![middle]), "it is named");
     assert!(line.to_do.is_some(), "a person is told what to do");
     assert_eq!(
@@ -310,8 +339,11 @@ async fn a_document_whose_record_the_backup_lacks_is_held_and_named() {
     svc.admin_ehr_delete(a.ehr).await.expect("erased");
     store.copy().await.expect("copied");
     assert_eq!(store.still_held().await.expect("counted"), 0, "it is gone");
-    let newest = crate::journal_replay::newest(&place, "clinical");
+    let lines = journal(&place, "clinical").read(1).expect("it reads");
+    let mut acts = lines.iter().filter_map(|line| line.sealed.as_ref());
+    let newest = acts.rfind(|act| act.object == a.ehr.0);
     let went: Vec<Uuid> = newest
+        .expect("its line")
         .state
         .moved_on()
         .iter()

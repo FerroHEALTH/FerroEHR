@@ -738,7 +738,7 @@ async fn a_moved_document_has_one_line_of_its_own() {
     svc.admin_ehr_delete(moving.both[0].ehr)
         .await
         .expect("erased");
-    assert_eq!(store.copy().await.expect("copied"), 2, "the EHR and it");
+    assert_eq!(store.copy().await.expect("copied"), 3, "both EHRs and it");
     let lines = journal(&place, "clinical").read(1).expect("it reads");
     let named = lines.iter().filter_map(|line| line.sealed.as_ref());
     let named: Vec<&str> = named
