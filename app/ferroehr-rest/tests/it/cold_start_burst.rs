@@ -381,3 +381,40 @@ async fn a_read_names_the_subject_in_the_store_after_it_moves() {
         "each read names the subject its read found (the second answered {stale})"
     );
 }
+
+/// A query with no row names the subject in the store too: it tells what holds of the whole
+/// record of the EHR its request names (#8896).
+#[tokio::test]
+async fn a_query_without_a_row_names_the_subject_in_the_store_after_it_moves() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let app = replica(&db, 4).await;
+    let (status, body) =
+        common::send_body(&app, request("POST", &format!("{BASE}/ehr"), "root", None)).await;
+    assert_eq!(status, StatusCode::CREATED, "EHR create: {body}");
+    let ehr = serde_json::from_str::<Value>(&body).expect("EHR json")["ehr_id"]["value"]
+        .as_str()
+        .expect("ehr_id")
+        .to_owned();
+    let subjects = [uuid::Uuid::now_v7(), uuid::Uuid::now_v7()].map(|id| id.to_string());
+    let query = format!(
+        "{BASE}/query/aql?ehr_id={ehr}\
+         &q=SELECT%20c/uid/value%20FROM%20EHR%20e%20CONTAINS%20COMPOSITION%20c"
+    );
+    // The first query after a move finds this replica's copy behind the store, the second does not.
+    let twice = subjects.iter().flat_map(|subject| [subject, subject]);
+    for (subject, recorded) in twice.zip(2..) {
+        subject_moves(&pool, &ehr, subject).await;
+        let (status, body) = common::send_body(&app, request("GET", &query, "nurse", None)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let answer: Value = serde_json::from_str(&body).expect("a RESULT_SET");
+        assert_eq!(answer["rows"], serde_json::json!([]), "no row: {body}");
+        // The create's record lands first, so each query's is awaited before the next one.
+        let named = patients(&pool, &ehr, recorded).await;
+        assert_eq!(
+            named.last().and_then(Option::as_deref),
+            Some(subject.as_str()),
+            "the query names the subject of the row it read: {named:?}"
+        );
+    }
+}
