@@ -17,11 +17,11 @@ use openehr_its::opt14::types::{
 use openehr_sdt::flat::convert::{composition_from_flat, composition_to_flat};
 use openehr_sdt::flat::example::{DetailLevel, example_composition};
 use openehr_sdt::flat::validation::{
-    validate_archetype_conformance, validate_archetype_conformance_incomplete, validate_composition,
+    validate_archetype_conformance, validate_archetype_conformance_incomplete,
 };
 use openehr_sdt::flat::webtemplate::builder::build_web_template;
 use openehr_sdt::flat::webtemplate::model::WebTemplate;
-use openehr_sdt::rm_instance::{ValidationKind, ValidationMessage};
+use openehr_sdt::rm_instance::{ValidationKind, ValidationMessage, validate_composition};
 use serde_json::{Value, json};
 
 use crate::common::{compositions, opt_files, web_templates};
