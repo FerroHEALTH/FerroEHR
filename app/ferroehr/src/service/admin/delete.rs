@@ -38,7 +38,7 @@ use crate::service::admin::types::PartyErased;
 use crate::service::demographic::identity_feed::apply::APPLY_LOCK;
 #[cfg(feature = "multimedia")]
 use crate::storage::blob_ref;
-use crate::storage::moved_documents::{self, Moved};
+use crate::storage::moved_documents::{self, Moved, Stands};
 use crate::storage::version_repo::commit::advisory_lock;
 use crate::storage::{erasure, template_repo, version_repo};
 use crate::system_log::event::{AuditEvent, EventActionCode};
@@ -236,7 +236,8 @@ impl FerroEhrService {
         erased: &[Moved],
     ) -> Result<Vec<AuditEvent>, ServiceError> {
         if self.outbox_written() {
-            for document in erased.iter().filter(|document| document.stands) {
+            let told = erased.iter().filter(|one| one.stands != Stands::Ended);
+            for document in told {
                 let envelope = serde_json::json!({
                     "event": "erase",
                     "ehr_id": serde_json::Value::Null,
@@ -357,7 +358,9 @@ impl FerroEhrService {
         {
             return Err(held_by_a_restriction(held));
         }
-        let standing = moved.iter().filter(|document| document.stands);
+        let standing = moved
+            .iter()
+            .filter(|document| document.stands == Stands::Whole);
         let standing: Vec<VoId> = standing.map(|document| document.vo_id).collect();
         moved_documents::whole_documents(&mut *tx, &standing).await?;
         #[cfg(feature = "multimedia")]
