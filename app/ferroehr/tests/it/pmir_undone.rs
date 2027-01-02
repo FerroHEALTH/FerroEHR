@@ -33,7 +33,7 @@ pub(crate) async fn write(svc: &FerroEhrService, ehr: EhrId, name: &str) -> Stri
 }
 
 /// Commits the next version of the document of `preceding` in `ehr`.
-async fn revise(svc: &FerroEhrService, ehr: EhrId, preceding: &str) {
+pub(crate) async fn revise(svc: &FerroEhrService, ehr: EhrId, preceding: &str) {
     svc.update_composition(
         ehr,
         object(preceding),
@@ -70,7 +70,7 @@ pub(crate) async fn review(svc: &FerroEhrService) -> Review {
 }
 
 /// Leaves `objects` where they stand, as the operator.
-async fn leave(
+pub(crate) async fn leave(
     svc: &FerroEhrService,
     review: &Review,
     objects: &[Uuid],

@@ -53,6 +53,11 @@ const archived: Omit<Apart, 'subject'> = {
     person: { identities: [['Legal name', ['Quinn Archive']]], born: '1949-05-17', sex: 'Female' },
 };
 
+/** Invented records by what they hold of allergies: statements alone, statements beside allergies, and nothing. */
+export const STATED_EHR = '5a0c7d1e-3b42-4f6a-9d85-1c2e3f4a5b01';
+export const BESIDE_EHR = '5a0c7d1e-3b42-4f6a-9d85-1c2e3f4a5b02';
+export const SILENT_EHR = '5a0c7d1e-3b42-4f6a-9d85-1c2e3f4a5b03';
+
 /** The records, by EHR id. */
 export const APART: Record<string, Apart> = {
     [ARCHIVED_EHR]: { subject: 'SYN-000-7711', ...archived },
@@ -97,6 +102,9 @@ export const APART: Record<string, Apart> = {
         related: ARCHIVED_UNLISTED_EHR,
         person: { identities: [['Legal name', ['Alex Pseudonym']]], born: '1990-06-05', sex: 'Male' },
     },
+    [STATED_EHR]: { subject: 'SYN-000-5b01', namespace: 'example.mrn', queryable: true },
+    [BESIDE_EHR]: { subject: 'SYN-000-5b02', namespace: 'example.mrn', queryable: true },
+    [SILENT_EHR]: { subject: 'SYN-000-5b03', namespace: 'example.mrn', queryable: true },
     // A record that is not queryable.
     'f61a7d09-8e2b-4a3c-9d4f-1b6c0e8a5520': {
         subject: 'SYN-000-6630',

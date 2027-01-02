@@ -55,7 +55,10 @@ async fn a_merge_nobody_was_asked_about_is_listed_until_it_is_undone() {
         (one.message_id.as_str(), &one.approved_by),
         ("merge", &None)
     );
-    assert_eq!(one.patient.person, pair.ben_person);
+    assert_eq!(
+        one.patient.as_ref().map(|patient| patient.person),
+        Some(pair.ben_person)
+    );
     assert_eq!(one.survivor.person, pair.eva_person);
     assert_eq!(one.ehr_ids, [pair.ben.ehr], "the record it moved");
     let representative = one.survivor.represented_by[0].to_string();

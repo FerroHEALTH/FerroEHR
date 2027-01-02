@@ -226,7 +226,7 @@ async fn declarer(
 
 /// The sign-ins, the numbers and the live representations of `persons` as they are written, sorted: what the
 /// digest holds beyond what is printed.
-async fn written(
+pub(super) async fn written(
     conn: &mut PgConnection,
     persons: &[Uuid],
 ) -> Result<Vec<Vec<String>>, StorageError> {
@@ -260,7 +260,7 @@ fn digest(wait: &Wait, content: &impl Serialize) -> Result<String, ServiceError>
 }
 
 /// The length of a digest, in hexadecimal digits.
-const DIGEST: usize = 16;
+pub(super) const DIGEST: usize = 16;
 
 impl FerroEhrService {
     /// What `conn` sees of `wait` by now.

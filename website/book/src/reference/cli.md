@@ -1535,15 +1535,15 @@ Usage: ferroehr pmir [OPTIONS] <COMMAND>
 Commands:
   list             Print the refused messages still to retry or settle, oldest first, as JSON: each with its refusal code, receipt and refusal time, attempts, the Registry's identities it names and the `PERSON`s it keeps split, as counts, and what of it was left out. `waiting` lists the merges and pseudonyms that wait for `approve`, and `standing_merges` those that stand where a `PERSON` has a sign-in or a representation, with who approved each. `several_pseudonyms` lists every such `PERSON` that declares more than one pseudonym. `closed_numbers` counts the patients no number finds until the Registry was asked, and lists those that stay so. `numbers_to_give` lists who waits for a number nobody else has any more, and why. No identifier value is printed
   retry            Put a refused message back at its arrival position once its cause is fixed, such as a `[[pix.identifier_domain]]` entry or a grant added; a running replica applies it next. Refused when a message received after it that names one of its identities has applied
-  approve          Approve a merge or a pseudonym that waits because a `PERSON` of it has a sign-in or a representation. Without `--yes` it prints both `PERSON`s, the records concerned, whom the approval opens them for and closes them to, what holds until then and a `digest` of it all, and approves nothing. With `--yes` and that digest a running replica asks the Registry once more and works it in. When a record, a number or somebody who reaches the records came or went since, nothing is approved and the new state is printed
+  approve          Approve a merge or a pseudonym that waits because a `PERSON` of it has a sign-in or a representation, or confirm merges that stand although nobody was asked. Without `--yes` it prints both `PERSON`s, the records concerned, whom the approval opens them for and closes them to, what holds until then and a `digest` of it all, and approves nothing. With `--yes` and that digest a running replica asks the Registry once more and works it in. When a record, a number or somebody who reaches the records came or went since, nothing is approved and the new state is printed
   read-back        Read every patient the feed tied to a `PERSON` back from the Registry, for changes the feed cannot tell of: a message passed over at the Registry, or a subscription switched off and on again within a minute. A running replica begins within a minute; `list` says how far it is
   open-numbers     Open the closed numbers of a `PERSON`, each look-up by which finds the record again. The Registry is asked at once. They open when it gives them to this patient, or on your reason when no answer comes, and `to_check` says what you have to check then. A number of somebody else is told first: run it again once you checked it
   settle           Close a refused message without applying it: `discard` keeps its splits, `lift-splits` removes them so its identifiers and record subjects resolve as before the message. A discarded message may still have its splits lifted
   undone-merges    Print the undone merges as JSON, those with something to decide first
   undone-merge     Print as JSON what was written to the records of the two patients while one merge stood: each document with who wrote it, through which system, and why it cannot be moved. The access log names each record as read
-  decide           Decide on documents written while a merge stood, and print the review as it stands then. `leave` keeps each where it is, and with no `objects` closes a review that has none left to decide on. `move` writes each into the other patient's record and then deletes it here
+  decide           Decide on documents written while a merge stood, and print the review as it stands then. `leave` keeps each where it is, and with no `objects` closes a review that has none left to decide on. `move` writes each into the other patient's record and then deletes it here. `dismiss` says that the copies of moved documents under `not_on_copy` need no restriction or hold that was set after the move
   record-in-doubt  Print as JSON the documents of a record two patients can be of: who wrote each, through which system, what a move leaves with the deleted one, why it cannot be moved from here, and the patients' own records it can go to. With `--document` print that document, also while a restriction of processing keeps it from everybody else. The access log names the record as read
-  sort-record      Move documents of a record two patients can be of, or say that a record nobody can place holds none any more, and print the record as it stands then. `move` writes each document into the record `to` and deletes it here, both or neither. `back` undoes such a move. `empty` ends the doubt about the record. See with `record-in-doubt` first what a move leaves behind. For an index that asked nothing and never answers, `answer` says whose the record is and `nobody` that nobody can tell; `withdraw` takes such an answer back
+  sort-record      Move documents of a record two patients can be of, or say that a record nobody can place holds none any more, and print the record as it stands then. `move` writes each document into the record `to` and deletes it here, both or neither. `back` undoes such a move. `dismiss` says that the copies of moved documents under `not_on_copy` need no restriction or hold that was set after the move. `empty` ends the doubt about the record. See with `record-in-doubt` first what a move leaves behind. For an index that asked nothing and never answers, `answer` says whose the record is and `nobody` that nobody can tell; `withdraw` takes such an answer back
   help             Print this message or the help of the given subcommand(s)
 
 Options:
@@ -1606,17 +1606,28 @@ Options:
 ## `ferroehr pmir approve`
 
 ```text
-Approve a merge or a pseudonym that waits because a `PERSON` of it has a sign-in or a representation. Without `--yes` it prints both `PERSON`s, the records concerned, whom the approval opens them for and closes them to, what holds until then and a `digest` of it all, and approves nothing. With `--yes` and that digest a running replica asks the Registry once more and works it in. When a record, a number or somebody who reaches the records came or went since, nothing is approved and the new state is printed
+Approve a merge or a pseudonym that waits because a `PERSON` of it has a sign-in or a representation, or confirm merges that stand although nobody was asked. Without `--yes` it prints both `PERSON`s, the records concerned, whom the approval opens them for and closes them to, what holds until then and a `digest` of it all, and approves nothing. With `--yes` and that digest a running replica asks the Registry once more and works it in. When a record, a number or somebody who reaches the records came or went since, nothing is approved and the new state is printed.
 
-Usage: ferroehr pmir approve [OPTIONS] --operator <NAME> <ID>
+A merge that stands moves nothing when it is confirmed: its `PERSON` can be given a sign-in or a representative again. `--applied-until` confirms every one applied until then, for a hospital that checked its merges in its own index; it prints how many.
+
+Usage: ferroehr pmir approve [OPTIONS] --operator <NAME> [ID]
 
 Arguments:
-  <ID>
-          The `id` under `waiting` in `list`
+  [ID]
+          The `id` under `waiting` or `standing_merges` in `list`
 
 Options:
+      --applied-until <TIMESTAMP>
+          Confirm every merge nobody confirmed that was applied until this moment (RFC 3339)
+
       --config <PATH>
           The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --reason <TEXT>
+          Why a merge that stands is right, 1 to 1000 characters naming no identifier
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
 
       --yes <DIGEST>
           Approve what was printed with this `digest`
@@ -1624,11 +1635,8 @@ Options:
       --operator <NAME>
           The operator the approval and the access record name
 
-      --set <KEY=VALUE>
-          One configuration key set over the file and the environment, as `key=value`; repeatable
-
   -h, --help
-          Print help
+          Print help (see a summary with '-h')
 ```
 
 ## `ferroehr pmir read-back`
@@ -1760,7 +1768,7 @@ Options:
 ## `ferroehr pmir decide`
 
 ```text
-Decide on documents written while a merge stood, and print the review as it stands then. `leave` keeps each where it is, and with no `objects` closes a review that has none left to decide on. `move` writes each into the other patient's record and then deletes it here
+Decide on documents written while a merge stood, and print the review as it stands then. `leave` keeps each where it is, and with no `objects` closes a review that has none left to decide on. `move` writes each into the other patient's record and then deletes it here. `dismiss` says that the copies of moved documents under `not_on_copy` need no restriction or hold that was set after the move
 
 Usage: ferroehr pmir decide [OPTIONS] --operator <NAME> <MERGE_ID>
 
@@ -1773,7 +1781,7 @@ Options:
           The TOML configuration file; unset, the product's `_CONFIG` variable names it
 
       --input <FILE>
-          The file with the decision, a JSON object of `decision` (`leave` or `move`), `objects`, `reason` and, for a move, `to` (the EHR, where the other patient has more than one) and `even_if_from_a_system`; `-` reads standard input. The reason names no identifier
+          The file with the decision, a JSON object of `decision` (`leave`, `move` or `dismiss`), `objects`, `reason`, for a move `to` (the EHR, where the other patient has more than one) and `even_if_from_a_system`, and for `dismiss` the `marks` of each document as they are listed; `-` reads standard input. The reason names no identifier
           
           [default: -]
 
@@ -1818,7 +1826,7 @@ Options:
 ## `ferroehr pmir sort-record`
 
 ```text
-Move documents of a record two patients can be of, or say that a record nobody can place holds none any more, and print the record as it stands then. `move` writes each document into the record `to` and deletes it here, both or neither. `back` undoes such a move. `empty` ends the doubt about the record. See with `record-in-doubt` first what a move leaves behind. For an index that asked nothing and never answers, `answer` says whose the record is and `nobody` that nobody can tell; `withdraw` takes such an answer back
+Move documents of a record two patients can be of, or say that a record nobody can place holds none any more, and print the record as it stands then. `move` writes each document into the record `to` and deletes it here, both or neither. `back` undoes such a move. `dismiss` says that the copies of moved documents under `not_on_copy` need no restriction or hold that was set after the move. `empty` ends the doubt about the record. See with `record-in-doubt` first what a move leaves behind. For an index that asked nothing and never answers, `answer` says whose the record is and `nobody` that nobody can tell; `withdraw` takes such an answer back
 
 Usage: ferroehr pmir sort-record [OPTIONS] --operator <NAME> <EHR_ID>
 
@@ -1831,7 +1839,7 @@ Options:
           The TOML configuration file; unset, the product's `_CONFIG` variable names it
 
       --input <FILE>
-          The file with the decision, a JSON object of `decision` (`move`, `back`, `empty`, `answer`, `nobody` or `withdraw`), `decided_by` (the name and role of who said whose the documents are) and `reason`; for a move `versions`, the `version_uid` of each document as it was read, and `to` (the EHR of the patient they are about); for a way back `objects`, each `object_id` as `record-in-doubt` lists it; for a move also `even_if_from_a_system` and `even_if_signed`; and for an answer `patient`, one of `patients`. `-` reads standard input. The reason names no identifier
+          The file with the decision, a JSON object of `decision` (`move`, `back`, `dismiss`, `empty`, `answer`, `nobody` or `withdraw`), `decided_by` (the name and role of who said whose the documents are) and `reason`; for a move `versions`, the `version_uid` of each document as it was read, and `to` (the EHR of the patient they are about); for a way back and for `dismiss` `objects`, each `object_id` as `record-in-doubt` lists it, and for `dismiss` the `marks` of each as listed; for a move also `even_if_from_a_system` and `even_if_signed`; and for an answer `patient`, one of `patients`. `-` reads standard input. The reason names no identifier
           
           [default: -]
 

@@ -290,6 +290,28 @@ pub async fn keep_move(
     Ok(kept.rows_affected() > 0)
 }
 
+/// Takes the begun move of `vo_id` back, for one that was refused and made no copy: the document
+/// is undecided again, so its version of then can be moved or left.
+///
+/// A move that knows its copy stays.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn take_back_move(
+    conn: &mut PgConnection,
+    (merge, vo_id): (Uuid, VoId),
+) -> Result<(), StorageError> {
+    sqlx::query(
+        "DELETE FROM undone_merge_decision WHERE merge_id = $1 AND vo_id = $2 \
+            AND decision = 'move' AND moved_to IS NULL AND done_at IS NULL",
+    )
+    .bind(merge)
+    .bind(vo_id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
 /// Gives up the lease on a move that stopped, so it is taken up again at once.
 ///
 /// # Errors

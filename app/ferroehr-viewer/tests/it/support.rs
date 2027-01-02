@@ -13,6 +13,7 @@ use app::cdr::dashboard::{COMMITTED, COMPOSITIONS, EHRS, EHRS_SINCE};
 use app::cdr::drafts::DRAFTS;
 use app::cdr::filed::{
     ALLERGIES, ALLERGY_SECTIONS, MEDICATION, MEDICATION_SECTIONS, PROBLEM_SECTIONS, PROBLEMS,
+    STATED, STATED_SECTIONS,
 };
 use app::cdr::left_out::BRANCHED;
 use app::cdr::record::{RECENT, RESULTS, STEPS, VITALS, Vital};
@@ -616,6 +617,8 @@ impl Viewer {
             (PROBLEMS, "record-problems.json"),
             (MEDICATION, "record-medication.json"),
             (ALLERGIES, "record-allergies.json"),
+            (STATED, "record-no-sections.json"),
+            (STATED_SECTIONS, "record-no-sections.json"),
             (PROBLEM_SECTIONS, "record-problem-sections.json"),
             (MEDICATION_SECTIONS, "record-no-sections.json"),
             (ALLERGY_SECTIONS, "record-no-sections.json"),

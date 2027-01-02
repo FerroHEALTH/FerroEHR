@@ -74,6 +74,7 @@ pub mod health;
 pub mod in_doubt;
 pub mod left_out;
 pub mod merged;
+pub mod not_on_copy;
 pub mod number;
 pub mod operator;
 pub mod read_back;
@@ -86,8 +87,10 @@ pub mod undone;
 
 pub(crate) mod body;
 mod confirm;
+pub mod confirmed;
 pub(in crate::service) mod demographics;
 mod holders;
+mod leaving;
 mod owner;
 mod plan;
 mod question;
