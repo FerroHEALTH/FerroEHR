@@ -18,6 +18,7 @@ use axum::Router;
 use ferroehr::policy_register::listen::Listeners;
 use ferroehr::service::FerroEhrService;
 use ferroehr::system_log::sender::{AuditHandle, start};
+use ferroehr_rest::config::AppConfig;
 use http::StatusCode;
 use serde_json::json;
 use sqlx::postgres::PgConnectOptions;
@@ -32,10 +33,19 @@ use crate::hospital::world::{
 /// The second replica over the world's database, auditing to the same
 /// store, its listeners connected; with its audit drain.
 async fn second(world: &World) -> (Router, AuditHandle) {
+    let (_, router, drain) = second_under(world, &world.config).await;
+    (router, drain)
+}
+
+/// [`second`] under `config`, with the service its router serves.
+pub(super) async fn second_under(
+    world: &World,
+    config: &AppConfig,
+) -> (Arc<FerroEhrService>, Router, AuditHandle) {
     let (sender, drain) = start(audit(), None, world.pool.clone())
         .await
         .expect("the audit sender");
-    let svc = Arc::new(replica(&world.config, &world.pool, Some(sender)).await);
+    let svc = Arc::new(replica(config, &world.pool, Some(sender)).await);
     let connect = (*world.pool.connect_options()).clone();
     Listeners::on(
         connect,
@@ -55,7 +65,8 @@ async fn second(world: &World) -> (Router, AuditHandle) {
         );
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    (router(&world.config, &svc).await, drain)
+    let router = router(config, &svc).await;
+    (svc, router, drain)
 }
 
 /// A second replica whose caller facts copy was read once and then holds:
