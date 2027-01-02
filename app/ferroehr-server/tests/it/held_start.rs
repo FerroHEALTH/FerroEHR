@@ -21,6 +21,10 @@ use ferrohealth_health::registry::HealthIndicator as _;
 const KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 
 /// A server with its journal of withdrawals in `place`.
+#[expect(
+    clippy::expect_used,
+    reason = "a fixture that cannot be made fails its case"
+)]
 fn configured(place: &TempDir) -> FerroEhrConfig {
     let key = place.child("key");
     key.write_str(KEY).expect("the key");

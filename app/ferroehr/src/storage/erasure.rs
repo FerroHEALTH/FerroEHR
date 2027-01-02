@@ -255,7 +255,9 @@ pub struct ErasedAmong {
 }
 
 /// Whether the EHR `target`, the EHR `source` an extract was made of and the `documents` it
-/// brings were erased here, and which of its `objects` another EHR holds. An EHR that is back has the time it was first created.
+/// brings were erased here, and which of its `objects` another EHR holds.
+///
+/// An EHR that is back has the time it was first created.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.

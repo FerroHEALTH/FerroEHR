@@ -103,7 +103,7 @@ impl Since {
 
     /// The record it was moved to is erased.
     async fn erased() -> Self {
-        let since = Self::moved().await;
+        let since = Box::pin(Self::moved()).await;
         since.erases(0).await;
         journalled(&since.db, &since.place, "clinical").await;
         since
@@ -122,8 +122,10 @@ impl Since {
         let named = [first.0, moved];
         let loaded = self.svc.load_bringing_back(&self.dump, &named).await;
         let loaded = loaded.expect("the load");
-        assert_eq!(left(&self.db, &[moved]).await, (0, 0));
-        assert_eq!(loaded.brought_back, BTreeSet::from([first.0]));
+        let content = left(&self.db, &[moved]).await;
+        assert_eq!(content, (0, 0), "the document has no content here");
+        let back = BTreeSet::from([first.0]);
+        assert_eq!(loaded.brought_back, back, "its record is back");
         let moved = moved.to_string();
         let told = loaded.erased.iter().any(|one| one.entity_id == moved);
         assert!(told, "{:?}", loaded.erased);
