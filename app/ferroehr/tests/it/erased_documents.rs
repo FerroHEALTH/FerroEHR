@@ -222,9 +222,11 @@ async fn the_line_of_an_ehr_empties_no_document_of_the_same_id() {
     let place = Place::new();
     begun(&pool_of(&db, "clinical"), &place, "clinical").await;
     let svc = plain(&db);
-    let source = create_ehr(&svc).await;
-    let written = document(&write(&svc, source, "Of The Other").await);
-    let extract = svc.export_ehr(source, &Unscoped).await.expect("exported");
+    let elsewhere = testkit::db().await.expect("testkit database");
+    let away = plain(&elsewhere);
+    let source = create_ehr(&away).await;
+    let written = document(&write(&away, source, "Of The Other").await);
+    let extract = away.export_ehr(source, &Unscoped).await.expect("exported");
     let twice = Uuid::now_v7();
     let extract = extract
         .to_string()
@@ -266,7 +268,7 @@ async fn the_line_of_a_document_erases_no_ehr_of_the_same_id() {
 }
 
 /// Takes the id of its EHR out of the manifest of `extract`, which may lack it (RM
-/// ehr_extract, EXTRACT_ENTITY_MANIFEST.ehr_id 0..1).
+/// `ehr_extract`, `EXTRACT_ENTITY_MANIFEST.ehr_id` 0..1).
 fn unnamed(extract: &mut Value) {
     let entity = extract
         .pointer_mut("/specification/manifest/entities/0")
