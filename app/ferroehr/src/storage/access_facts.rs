@@ -567,6 +567,27 @@ pub async fn refused_versions(
     Ok(refused)
 }
 
+/// The versions of `vo_id`, an object of `ehr_id` with `stored` versions, the running
+/// request may not read: what its revision history and an extract of it leave out.
+///
+/// It asks the store nothing for an object of one version, which is judged before its
+/// versions are read, nor where no rule reads the object.
+///
+/// # Errors
+/// As [`refused_versions`].
+pub async fn refused_of_object(
+    pool: &sqlx::PgPool,
+    ehr_id: EhrId,
+    vo_id: VoId,
+    stored: usize,
+) -> Result<RefusedVersions, StorageError> {
+    if stored < 2 || !judges_each_version(Some(ehr_id)) {
+        return Ok(RefusedVersions::default());
+    }
+    let mut conn = crate::db::acquire::acquire(pool).await?;
+    refused_versions(&mut conn, &[vo_id]).await
+}
+
 /// What each version of `vo_ids` is judged by, with its ordinal and the rest of its
 /// `OBJECT_VERSION_ID`: what it states itself, and what the latest version does.
 async fn version_facts(

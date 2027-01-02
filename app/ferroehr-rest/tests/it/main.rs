@@ -138,6 +138,7 @@ mod error_chain;
 mod example_http;
 mod exchanged_patient_token_http;
 mod exclusion_conflict_http;
+mod export_counts_http;
 mod extensions_openapi;
 mod federation_http;
 mod fixture_smoke;

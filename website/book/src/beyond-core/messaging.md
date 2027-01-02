@@ -52,6 +52,13 @@ item with `is_masked` true, so the receiver sees that something was left out. A 
 who exports their own record gets their own `PERSON`. An import stores a party only for a
 caller who may commit it on its own route.
 
+**The count of versions.** For each object the extract gives the number of versions in
+`total_version_count`. It counts the versions the caller may read, and the revision
+history in the extract lists the same ones. The Reference Model counts every version of
+the original object (RM EHR Extract, `X_VERSIONED_OBJECT`); Regulation (EU) 2025/327
+Art. 8, under which a person restricts access to their data, goes before it. A caller who
+may read every version gets the count of the Reference Model.
+
 ## Importing and cloning across systems
 
 Import is the inverse, and it is where openEHR's distributed version identity
