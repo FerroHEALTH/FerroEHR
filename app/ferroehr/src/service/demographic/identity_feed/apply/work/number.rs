@@ -108,6 +108,7 @@ impl Work<'_> {
             .contains(&identifier_type)
         {
             self.left_out.insert(LeftOut::SignIn);
+            self.signs_in.insert(pix.to_owned());
             return Ok(());
         }
         if whose == Whose::Anothers {

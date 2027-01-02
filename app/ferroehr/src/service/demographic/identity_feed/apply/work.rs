@@ -33,6 +33,7 @@ use super::super::question::{self, Placed};
 use super::super::receive::Origin;
 use super::super::waiting::{self, Wait};
 use super::super::{ChangeKind, FeedEvent, Identifier, LeftOut, Refusal};
+use super::parts::Tie;
 use super::{ApplyError, Claimed};
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
@@ -91,6 +92,8 @@ pub(super) struct Work<'a> {
     nobodys: BTreeSet<Uuid>,
     /// What the message says that the feed may not write.
     left_out: BTreeSet<LeftOut>,
+    /// The patients whose number would be a way to sign in, which is left out.
+    signs_in: BTreeSet<String>,
     /// The protected `PERSON`s that keep a pseudonym the Registry says is another's.
     astray: BTreeSet<Uuid>,
     /// What an administrator approved, in a message that is an approval.
@@ -125,6 +128,7 @@ impl<'a> Work<'a> {
             claims: BTreeSet::new(),
             nobodys: BTreeSet::new(),
             left_out: BTreeSet::new(),
+            signs_in: BTreeSet::new(),
             astray: BTreeSet::new(),
             approved: None,
             outdated: false,
@@ -333,6 +337,13 @@ impl Work<'_> {
         let astray = (!self.astray.is_empty()).then_some(LeftOut::Pseudonym);
         let kinds = self.left_out.iter().copied().chain(astray);
         kinds.map(LeftOut::code).collect()
+    }
+
+    /// Whose the things are this apply left out, for an operator or for good.
+    pub(super) fn of_left_out(&self) -> BTreeSet<Tie> {
+        let persons = self.untouched().into_iter().map(Tie::Person);
+        let patients = self.signs_in.iter().cloned().map(Tie::Patient);
+        persons.chain(patients).collect()
     }
 
     /// Whether `person` is a policy party, which only an administrator writes: what the

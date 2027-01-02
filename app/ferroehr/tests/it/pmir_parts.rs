@@ -79,7 +79,7 @@ pub(crate) async fn assert_refused(svc: &FerroEhrService, parts: &[&[&str]]) {
 }
 
 /// Asserts that each of `patients` has a `PERSON` with their own pseudonym.
-async fn assert_worked_in(db: &testkit::TestDb, patients: &[Alone]) {
+pub(crate) async fn assert_worked_in(db: &testkit::TestDb, patients: &[Alone]) {
     let now = declared(db).await;
     for [_, number, pseudonym] in patients {
         assert!(now.contains(&vec![pseudonym.clone()]), "{number}: {now:?}");
@@ -88,7 +88,7 @@ async fn assert_worked_in(db: &testkit::TestDb, patients: &[Alone]) {
 
 /// Two patients of one message, tied by a number, of whom the first is stated with the
 /// pseudonym of `of`.
-fn refused_pair(of: &Patient) -> ([String; 2], [Notice; 2]) {
+pub(crate) fn refused_pair(of: &Patient) -> ([String; 2], [Notice; 2]) {
     let [a, b] = [unknown(), unknown()];
     let notices = [
         states(&a, &["NAT-SHARED"], &[&of.pseudonym]),
@@ -381,7 +381,10 @@ pub(crate) async fn stopped_turn(svc: &FerroEhrService, db: &testkit::TestDb, ps
 }
 
 /// The state, the reason, the stopped commits and the database's class of `id`.
-async fn row(db: &testkit::TestDb, id: &str) -> (String, Option<String>, i32, Option<String>) {
+pub(crate) async fn row(
+    db: &testkit::TestDb,
+    id: &str,
+) -> (String, Option<String>, i32, Option<String>) {
     sqlx::query_as(
         "SELECT state, reason, stopped, sqlstate FROM party.pmir_message WHERE message_id = $1",
     )

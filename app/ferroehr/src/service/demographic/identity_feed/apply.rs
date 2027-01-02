@@ -20,6 +20,7 @@ pub(super) mod parts;
 pub(super) mod stopped;
 mod work;
 
+use std::collections::BTreeSet;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -44,6 +45,7 @@ use crate::system_log::event::EventActionCode;
 use crate::versioning::audit::change_type;
 use crate::versioning::change::{self, Change};
 use crate::versioning::committer::{CommitterIdentity, with_committer};
+use parts::Tie;
 use work::Work;
 
 /// The longest the applier waits between two looks at the queue.
@@ -76,6 +78,9 @@ pub(super) enum ApplyError {
     /// It cannot be applied as it states.
     #[error(transparent)]
     Refused(Refusal),
+    /// It is applied but for what it says of these, which the feed may not write.
+    #[error("{0}")]
+    LeftOut(Refusal, BTreeSet<Tie>),
     /// The database refused its commit, with this SQLSTATE; it is tried again a few times.
     #[error("the database refused its commit")]
     Stopped(#[source] Box<ServiceError>, String),
@@ -257,7 +262,7 @@ impl FerroEhrService {
                 return Ok(Step::Done(None));
             };
             if message.is_retried() && self.is_overtaken(&message).await? {
-                if self.take_apart(&message).await? {
+                if self.take_apart(&message, &BTreeSet::new()).await? {
                     return Ok(Step::Next);
                 }
                 // NOTE: our own design (#8857), the upgrade puts a contested message back without
@@ -327,10 +332,12 @@ impl FerroEhrService {
     /// What becomes of `message`, which did not apply for `error`.
     async fn not_applied(&self, message: Claimed, error: ApplyError) -> Result<Step, ServiceError> {
         match error {
-            ApplyError::Refused(refusal) => self.give_way(message, refusal).await,
+            ApplyError::Refused(refusal) => self.give_way(message, refusal, &BTreeSet::new()).await,
+            ApplyError::LeftOut(refusal, of) => self.give_way(message, refusal, &of).await,
             ApplyError::Stopped(error, sqlstate) => {
                 if self.count_stopped(&message, &sqlstate).await? {
-                    self.give_way(message, Refusal::Commit).await
+                    self.give_way(message, Refusal::Commit, &BTreeSet::new())
+                        .await
                 } else {
                     Err(*error)
                 }
@@ -343,9 +350,15 @@ impl FerroEhrService {
         }
     }
 
-    /// Takes `message` apart, which was refused for `refusal`, or else marks it refused.
-    async fn give_way(&self, message: Claimed, refusal: Refusal) -> Result<Step, ServiceError> {
-        if self.take_apart(&message).await? {
+    /// Takes `message` apart, which was refused for `refusal`, or else marks it refused. What
+    /// it says is applied but for `left_out`, unless that is empty.
+    async fn give_way(
+        &self,
+        message: Claimed,
+        refusal: Refusal,
+        left_out: &BTreeSet<Tie>,
+    ) -> Result<Step, ServiceError> {
+        if self.take_apart(&message, left_out).await? {
             return Ok(Step::Next);
         }
         if !self.refuse(&message, refusal.code()).await? {
@@ -541,6 +554,7 @@ impl FerroEhrService {
         let undid = work.undid();
         let untouched = work.untouched();
         let left_out = work.left_out();
+        let of_left_out = work.of_left_out();
         let fed = work.fed();
         let changes = work.changes().await?;
         if !changes.is_empty() {
@@ -564,7 +578,7 @@ impl FerroEhrService {
         // operator, so the message stays with them and what else it says holds already.
         let whole = untouched.is_empty() && left_out.is_empty();
         if whole {
-            Self::done(&mut tx, message).await?;
+            Self::done(&mut tx, &message.message_id).await?;
         } else {
             Self::leave_out(&mut tx, message, &left_out).await?;
         }
@@ -584,11 +598,15 @@ impl FerroEhrService {
             self.mark_undone_by(&message.message_id).await;
         }
         self.settle_doubt_after().await;
-        match (whole, left_out.is_empty()) {
-            (true, _) => Ok(()),
-            (false, false) => Err(ApplyError::Refused(Refusal::ProtectedPerson)),
-            (false, true) => Err(ApplyError::Refused(Refusal::Contested)),
+        if whole {
+            return Ok(());
         }
+        let refusal = if left_out.is_empty() {
+            Refusal::Contested
+        } else {
+            Refusal::ProtectedPerson
+        };
+        Err(ApplyError::LeftOut(refusal, of_left_out))
     }
 
     /// Commits `changes` as the contribution `message` makes, which may write `fed` on a
@@ -640,14 +658,14 @@ impl FerroEhrService {
         Ok(())
     }
 
-    /// Marks `message` applied, which keeps nothing of what it said.
-    async fn done(tx: &mut sqlx::PgConnection, message: &Claimed) -> Result<(), ApplyError> {
+    /// Marks the message `message_id` applied, which keeps nothing of what it said.
+    async fn done(tx: &mut sqlx::PgConnection, message_id: &str) -> Result<(), StorageError> {
         sqlx::query(
             "UPDATE pmir_message SET state = 'applied', events = NULL, reason = NULL, settled_at = now(), \
              attempts = attempts + 1, leased_by = NULL, leased_until = NULL \
              WHERE message_id = $1",
         )
-        .bind(&message.message_id)
+        .bind(message_id)
         .execute(&mut *tx)
         .await?;
         Ok(())

@@ -2702,7 +2702,8 @@ without an answer stays whole. A commit the database refuses for a value
 (classes 22 and 23) or for a concurrent one (`40001`, `40P01`) is tried again,
 five times at most, and the row keeps the SQLSTATE (#8866), which `pmir list` shows. A
 server refuses, parts or gives up a message only while the lease is its own, and renews
-it while it asks the Registry (#8872). An operator then acts on it (#5725,
+it while it asks the Registry (#8872). Of a message applied but for what the feed may
+not write, only the parts that say that are worked in again. An operator then acts on it (#5725,
 `identity_feed::operator`, `ferroehr pmir`): a retry puts it back to `received`
 at its own `sequence`, so it applies next, under the
 transaction-level advisory lock every apply holds, and is refused when a
