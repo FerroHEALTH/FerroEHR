@@ -194,23 +194,18 @@ async fn wait_until(holds: impl Fn() -> bool, what: &str) {
 }
 
 /// Moves the subject of `ehr_id` to `subject` and announces it, in one
-/// transaction on the database itself.
+/// statement on the database itself.
 async fn move_subject(pool: &PgPool, ehr_id: EhrId, subject: &str) {
-    let mut tx = pool.begin().await.expect("a transaction");
     sqlx::query(
-        "UPDATE clinical.ehr SET subject_id = $1, subject_namespace = 'demographic' WHERE id = $2",
+        "WITH moved AS (UPDATE clinical.ehr SET subject_id = $1, subject_namespace = 'demographic' \
+         WHERE id = $2 RETURNING id) \
+         SELECT pg_notify('ferroehr_ehr_access', id::text) FROM moved",
     )
     .bind(subject)
     .bind(ehr_id)
-    .execute(&mut *tx)
+    .execute(pool)
     .await
-    .expect("the subject moves");
-    sqlx::query("SELECT pg_notify('ferroehr_ehr_access', $1::text)")
-        .bind(ehr_id)
-        .execute(&mut *tx)
-        .await
-        .expect("the change is announced");
-    tx.commit().await.expect("the change commits");
+    .expect("the subject moves and is announced");
 }
 
 /// The subject `svc` judges `ehr_id` on.
@@ -353,10 +348,10 @@ async fn a_database_slow_for_long_is_connected_to_less_and_less() {
         proxy.cut();
         at = pace.end(at, Wait::FirstCheck).await;
         at = pace.end(at, Wait::Answer).await;
-        let (place, pause) = pace.pause(at).await;
+        let (retry, pause) = pace.pause(at).await;
         pauses.push(pause.as_secs());
         proxy.restore();
-        at = pace.end(place, Wait::Retry(pause)).await;
+        at = pace.end(retry, Wait::Retry(pause)).await;
     }
     assert_eq!(pauses, [1, 2, 4, 8, 8]);
 
