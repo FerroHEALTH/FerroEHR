@@ -130,7 +130,7 @@ impl FerroEhrService {
     ) -> Result<Imported, ServiceError> {
         let an_extract: Received = an_extract.into();
         let named = clone_target(an_ehr_id, &an_extract).ok();
-        let mut brought = Brought::of(&an_extract);
+        let mut brought = Brought::default();
         match (
             Box::pin(self.cloned_ehr(an_ehr_id, &an_extract, &mut brought, scope)).await,
             named,
@@ -154,7 +154,7 @@ impl FerroEhrService {
         let (containers, parties) = self
             .admitted(an_extract, Operation::ImportEhr, scope)
             .await?;
-        brought.carries(&containers);
+        brought.carries(an_extract, &containers)?;
         self.check_imported_episodes(&containers, &parties, None)
             .await?;
         super::import_policy::require_ehr_status(&containers)?;
@@ -260,7 +260,7 @@ impl FerroEhrService {
         scope: &dyn ScopeJudge,
     ) -> Result<ImportNotices, ServiceError> {
         let an_extract: Received = an_extract.into();
-        let mut brought = Brought::of(&an_extract);
+        let mut brought = Brought::default();
         match Box::pin(self.landed_extract(an_ehr_id, &an_extract, &mut brought, scope)).await {
             Err(refused) => Err(self.import_refused(an_ehr_id, &brought, refused).await),
             landed => landed,
@@ -282,7 +282,7 @@ impl FerroEhrService {
         let (containers, parties) = self
             .admitted(an_extract, Operation::ImportEhrExtract, scope)
             .await?;
-        brought.carries(&containers);
+        brought.carries(an_extract, &containers)?;
         self.check_imported_episodes(&containers, &parties, Some(an_ehr_id))
             .await?;
         let checking = self.check_beside(&containers, &parties).await?;

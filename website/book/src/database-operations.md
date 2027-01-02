@@ -1097,8 +1097,10 @@ them. A document that was erased with the record it was moved to has a register 
 when the backup lacks it: an import refuses it, and a load brings its record without its content.
 
 That register holds the id of the document and when it was erased. It names no record, no patient
-and no reason. An id is a UUID and says nothing by itself, and without it the server could not keep
-the document from coming back, so it stays (GDPR Art. 5(1)(c) and Art. 17).
+and no reason. The id is still personal data, as your audit records and an extract elsewhere can
+name it too (GDPR Art. 4(5)). It stays so that the erasure can be kept to and shown (Art. 17(3)(b)
+and 5(2)), for as long as a dump, a backup or an extract with the document can exist
+(Art. 5(1)(e)). The server cannot know when the last of those is gone, so it ends no row by itself.
 
 **A line acts on its own kind of object.** When a caller gave one id to an EHR and to a document,
 the line of the one leaves the other alone. The plan says `other_kind` for such a line, and nothing

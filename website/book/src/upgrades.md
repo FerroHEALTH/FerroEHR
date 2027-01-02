@@ -294,9 +294,11 @@ How to move a running deployment to a new release, and how long a release is sup
 - **The register of erased documents starts with what the store and the journal still know.** The
   upgrade takes each document that a record still names as erased, with the time of the upgrade.
   With a journal of withdrawals, the first start takes the ones that only a line names, so start
-  the server once before you load an archive. Two kinds are in neither: a document
-  whose first record was erased as well on a store without a journal, and one whose line is older
-  than `keep_days`. For these, go through your own list of erasures before you load an older dump.
+  the server once before you load an archive. Three kinds are in neither: a document
+  whose first record was erased as well on a store without a journal, one whose line is older
+  than `keep_days`, and one whose first record was gone when v6.0.0-rc22 or v6.0.0-rc23 wrote its
+  line. Such a line says `erased` and does not say that it was a document, so the server does not
+  register it as one. For these, go through your own list of erasures before you load an older dump.
   In a rolling upgrade, import nothing and load nothing through a replica of v6.0.0-rc23 or
   earlier: it does not ask the register.
 - **The upgrade itself erases content, and only the backup brings it back.** Where a document was

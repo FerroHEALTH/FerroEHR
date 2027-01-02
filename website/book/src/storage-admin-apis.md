@@ -535,17 +535,22 @@ An extract does not bring back an EHR that was
 [physically deleted](operations-admin-apis.md) here. `POST {ext}/message/import`
 answers **409** for its id. `PUT /ehr/{ehr_id}` may use the id again, as ITS-REST
 has it, and `POST {ext}/message/import/{ehr_id}` then answers **409** for that new EHR.
-Under another `ehr_id` the extract is refused too, when its manifest names the EHR it was
-made of (`EXTRACT_ENTITY_MANIFEST.ehr_id`). The manifest may leave that id out. The server
-cannot tell then whose extract it is and takes it as it comes, so look at such an extract
-yourself before you send it.
+Under another `ehr_id` the extract is refused too. The server reads whose it is from its manifest
+(`EXTRACT_ENTITY_MANIFEST.ehr_id`, which may be left out) and from the `owner_id` of each versioned
+object, which is mandatory. Where the two name different EHRs, the answer is **400**. An extract
+of a system whose EHR ids are no UUIDs names no EHR of this server and is judged by the ids of its
+objects alone.
+
+**A person who was erased and comes back to care gets a new record under a new id.** Create the
+EHR as for any new patient and write in it what is recorded from then on. Nothing of the erased
+record is needed for that, and its extracts stay refused.
 
 A document is refused the same way when its content was erased with the EHR it had been
 [moved to](operations-admin-apis.md#physical-deletion). The answer is **409** and nothing of the extract is
 stored. Take that document out of the extract and send it again.
 
-The answer is the one for an id that is in use, because who was erased is for the
-controller alone. The server's log and an access record `erased-ehr-id` or
+The answer is the one an extract of an EHR that is here gets, text included, because who was
+erased is for the controller alone. The server's log and an access record `erased-ehr-id` or
 `erased-document-id` say it, and an
 administrator can ask the [existence check](operations-admin-apis.md#the-ehr-existence-check).
 No openEHR specification governs an import after a physical deletion: this is our own

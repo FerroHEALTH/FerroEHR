@@ -17,8 +17,11 @@ use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::storage::erasure;
-use crate::storage::moved_documents::{Moved, empty_document};
+use crate::storage::moved_documents::{Moved, document_emptied, empty_document};
 use crate::system_log::event::{AuditEvent, EventActionCode};
+
+/// What stops the load of a record that would bring an erased content back.
+const NOT_EMPTIED: &str = "the content of a document that was erased here could not be left out";
 
 /// The documents of a record whose content was erased here, with when.
 pub(super) type ErasedDocuments = BTreeMap<VoId, jiff::Timestamp>;
@@ -55,10 +58,11 @@ impl FerroEhrService {
     }
 
     /// Empties the `erased` documents of the EHR `ehr_id`, which `tx` just loaded, and
-    /// answers the access record of each.
+    /// answers the access record of each. A content that is still there afterwards stops
+    /// the load, so what is reported as left out is.
     ///
     /// # Errors
-    /// [`ServiceError::Storage`] when a statement fails.
+    /// [`ServiceError::Storage`] when a statement fails, and an exception for such a content.
     pub(super) async fn empty_erased_documents(
         &self,
         tx: &mut PgConnection,
@@ -76,6 +80,9 @@ impl FerroEhrService {
                 is_modifiable: true,
             };
             empty_document(&mut *tx, &loaded).await?;
+            if document_emptied(&mut *tx, *document).await? != Some(true) {
+                return Err(ServiceError::exception(NOT_EMPTIED));
+            }
             let (action, document) = (EventActionCode::Create, Some(*document));
             let mut record = self.mark_record(action, ehr_id, document, DOCUMENT_LEFT_OUT);
             crate::system_log::stamp_origin(&mut record);

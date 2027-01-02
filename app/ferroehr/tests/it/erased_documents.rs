@@ -42,12 +42,6 @@ fn refusal<T: std::fmt::Debug>(imported: Result<T, ServiceError>) -> (Clash, Str
     }
 }
 
-/// The refusal of an import under the id of `ehr`, as for one that is in use.
-fn taken(ehr: EhrId) -> (Clash, String) {
-    let message = format!("the EHR id {ehr} cannot be used for an import here");
-    (Clash::DuplicateEhrId, message)
-}
-
 async fn create_under(svc: &FerroEhrService, ehr: EhrId) {
     Box::pin(svc.create_ehr_with_id_meta(ehr, WriteRequest::new(None)))
         .await
@@ -78,7 +72,8 @@ struct Since {
 }
 
 impl Since {
-    async fn erased() -> Self {
+    /// The document is moved, and neither record is erased yet.
+    async fn moved() -> Self {
         let mut db = testkit::db().await.expect("testkit database");
         let place = Place::new();
         let svc = consumer(&db, true).await;
@@ -95,10 +90,6 @@ impl Since {
         dumped.await.expect("dumped");
         assert!(left(&db, &[moving.document]).await.0 > 0, "it has content");
         moving.ends(&svc).await;
-        svc.admin_ehr_delete(moving.both[0].ehr)
-            .await
-            .expect("erased");
-        journalled(&db, &place, "clinical").await;
         Self {
             db,
             copy,
@@ -108,6 +99,35 @@ impl Since {
             extract,
             dump,
         }
+    }
+
+    /// The record it was moved to is erased.
+    async fn erased() -> Self {
+        let since = Self::moved().await;
+        since.erases(0).await;
+        journalled(&since.db, &since.place, "clinical").await;
+        since
+    }
+
+    /// Erases one of the two records: 0 is the one it was moved to, 1 the one it was written in.
+    async fn erases(&self, which: usize) {
+        let ehr = self.moving.both[which].ehr;
+        self.svc.admin_ehr_delete(ehr).await.expect("erased");
+    }
+
+    /// Brings the first record back by name from the dump, and holds what the load did to
+    /// what it says: the document has no content here and is reported.
+    async fn first_comes_back_empty(&self) {
+        let (first, moved) = (self.moving.both[1].ehr, self.moving.document);
+        let named = [first.0, moved];
+        let loaded = self.svc.load_bringing_back(&self.dump, &named).await;
+        let loaded = loaded.expect("the load");
+        assert_eq!(left(&self.db, &[moved]).await, (0, 0));
+        assert_eq!(loaded.brought_back, BTreeSet::from([first.0]));
+        let moved = moved.to_string();
+        let told = loaded.erased.iter().any(|one| one.entity_id == moved);
+        assert!(told, "{:?}", loaded.erased);
+        std::fs::remove_dir_all(&self.dump).expect("the archive is removed");
     }
 }
 
@@ -197,21 +217,61 @@ async fn a_load_leaves_the_content_of_an_erased_document_out() {
 #[tokio::test]
 async fn a_record_that_is_brought_back_comes_without_its_erased_document() {
     let since = Since::erased().await;
-    let first = since.moving.both[1].ehr;
-    since.svc.admin_ehr_delete(first).await.expect("erased");
+    since.erases(1).await;
+    since.first_comes_back_empty().await;
+}
+
+/// The same where the first record was erased before the one the document went to.
+#[tokio::test]
+async fn a_record_erased_first_is_brought_back_without_its_erased_document() {
+    let since = Since::moved().await;
+    since.erases(1).await;
+    since.erases(0).await;
+    since.first_comes_back_empty().await;
+}
+
+/// The load leaves the document out and keeps the time it was erased at.
+#[tokio::test]
+async fn a_load_keeps_when_a_document_was_erased() {
+    let since = Since::erased().await;
+    since.erases(1).await;
+    let pool = since.db.pool();
+    let before = registered(&pool, since.moving.document).await;
+    assert!(before.is_some(), "it is registered");
+    since.first_comes_back_empty().await;
+    assert_eq!(registered(&pool, since.moving.document).await, before);
+}
+
+/// Both records are erased in one call. The document was of the second person, so it is held
+/// apart from its first record, here and on a store that is restored.
+#[tokio::test]
+async fn a_document_of_two_records_erased_at_once_is_registered() {
+    let since = Since::moved().await;
+    let both = since.moving.both.each_ref().map(|one| one.ehr);
+    let erased = since.svc.admin_ehr_delete_all(Some(&both)).await;
+    assert_eq!(erased.expect("erased"), 2);
     let moved = since.moving.document;
-    let named = [first.0, moved];
-    let loaded = since.svc.load_bringing_back(&since.dump, &named).await;
-    let loaded = loaded.expect("the load");
-    assert_eq!(left(&since.db, &[moved]).await, (0, 0));
-    assert_eq!(loaded.brought_back, BTreeSet::from([first.0]));
-    let moved = moved.to_string();
+    assert!(registered(&since.db.pool(), moved).await.is_some(), "here");
+    journalled(&since.db, &since.place, "clinical").await;
+    restored(&since.copy, &since.place, "clinical").await;
     assert!(
-        loaded.erased.iter().any(|r| r.entity_id == moved),
-        "{:?}",
-        loaded.erased
+        registered(&since.copy.pool(), moved).await.is_some(),
+        "restored"
     );
-    std::fs::remove_dir_all(&since.dump).expect("the archive is removed");
+    since.first_comes_back_empty().await;
+}
+
+/// The first record is gone when the second is erased. The document has a line all the same,
+/// so a store that is restored registers it.
+#[tokio::test]
+async fn a_document_whose_first_record_is_gone_has_its_line() {
+    let since = Since::moved().await;
+    since.erases(1).await;
+    since.erases(0).await;
+    journalled(&since.db, &since.place, "clinical").await;
+    restored(&since.copy, &since.place, "clinical").await;
+    let held = registered(&since.copy.pool(), since.moving.document).await;
+    assert!(held.is_some(), "the line of the document registers it");
 }
 
 /// A caller had given the id of an EHR that was erased later to a document of another record
@@ -277,30 +337,35 @@ fn unnamed(extract: &mut Value) {
     entity.remove("ehr_id").expect("it named its EHR");
 }
 
-/// The extract of an erased EHR is refused under every id, with the answer for the id it was
-/// to go to, and the access log names the EHR it was made of. One whose manifest names no EHR
-/// is taken as it comes.
+/// The extract of an erased EHR is refused under every id with the very answer it gets while
+/// the EHR is here, also when only the `owner_id` of its objects says whose it is, and the
+/// access log names the EHR.
 #[tokio::test]
 async fn an_extract_of_an_erased_ehr_is_refused_under_another_id() {
     let (_db, pool, svc) = repository().await;
     let (svc, trail) = recording(svc, &pool).await;
     let (source, _) = seed_extract_ehr(&svc).await;
     let mut extract = svc.export_ehr(source, &Unscoped).await.expect("exported");
+    let other = EhrId(Uuid::now_v7());
+    let here = create_ehr(&svc).await;
+    let in_use = svc.import_ehr(Some(other), received(&extract), &Unscoped);
+    let in_use = refusal(in_use.await);
+    let in_use_here = svc.import_ehr_extract(here, received(&extract), &Unscoped);
+    let in_use_here = refusal(Box::pin(in_use_here).await);
     svc.admin_ehr_delete(source).await.expect("erased");
 
-    let other = EhrId(Uuid::now_v7());
     let imported = svc
         .import_ehr(Some(other), received(&extract), &Unscoped)
         .await;
-    assert_eq!(refusal(imported), taken(other));
-    let here = create_ehr(&svc).await;
+    assert_eq!(refusal(imported), in_use);
     let imported = Box::pin(svc.import_ehr_extract(here, received(&extract), &Unscoped)).await;
-    assert_eq!(refusal(imported), taken(here));
+    assert_eq!(refusal(imported), in_use_here);
 
     unnamed(&mut extract);
-    svc.import_ehr(Some(other), received(&extract), &Unscoped)
-        .await
-        .expect("nothing says whose it was");
+    let imported = svc
+        .import_ehr(Some(other), received(&extract), &Unscoped)
+        .await;
+    assert_eq!(refusal(imported), in_use, "its objects name it");
     drained(svc, trail).await;
     let noted: Vec<(Option<String>, i64)> = sqlx::query_as(
         "SELECT ehr_id::text, count(*) FROM audit.access_trail \
@@ -309,7 +374,46 @@ async fn an_extract_of_an_erased_ehr_is_refused_under_another_id() {
     .fetch_all(&pool)
     .await
     .expect("the access records");
-    assert_eq!(noted, [(Some(source.to_string()), 2)]);
+    assert_eq!(noted, [(Some(source.to_string()), 3)]);
+}
+
+/// The manifest names one EHR and the objects another, so nobody can say whose extract it is.
+#[tokio::test]
+async fn an_extract_that_names_two_ehrs_is_refused() {
+    let (_db, _pool, svc) = repository().await;
+    let (source, _) = seed_extract_ehr(&svc).await;
+    let mut extract = svc.export_ehr(source, &Unscoped).await.expect("exported");
+    svc.admin_ehr_delete(source).await.expect("erased");
+    *extract
+        .pointer_mut("/specification/manifest/entities/0/ehr_id")
+        .expect("its manifest names it") = Value::from(Uuid::now_v7().to_string());
+    let other = EhrId(Uuid::now_v7());
+    let imported = svc
+        .import_ehr(Some(other), received(&extract), &Unscoped)
+        .await;
+    let refused = imported.expect_err("two words for one EHR");
+    assert!(
+        matches!(&refused, ServiceError::BadRequest(why) if why.message.contains("different EHRs")),
+        "{refused:?}"
+    );
+}
+
+/// An extract of a system whose EHR ids are no UUIDs names no EHR of this server.
+#[tokio::test]
+async fn an_extract_whose_owner_is_no_uuid_is_taken() {
+    let (_db, _pool, svc) = repository().await;
+    let (source, _) = seed_extract_ehr(&svc).await;
+    let mut extract = svc.export_ehr(source, &Unscoped).await.expect("exported");
+    svc.admin_ehr_delete(source).await.expect("erased");
+    unnamed(&mut extract);
+    let extract = extract
+        .to_string()
+        .replace(&source.to_string(), "record-7.hospital.example");
+    let extract: Value = serde_json::from_str(&extract).expect("an extract");
+    let other = EhrId(Uuid::now_v7());
+    svc.import_ehr(Some(other), received(&extract), &Unscoped)
+        .await
+        .expect("it is taken as it comes");
 }
 
 /// The store as an earlier candidate left it: without the register.

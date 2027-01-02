@@ -20,11 +20,8 @@ use ferrohealth_health::registry::HealthIndicator as _;
 /// A key for the journal of this test: 32 bytes in base64.
 const KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 
-#[tokio::test]
-async fn a_server_starts_beside_a_held_record_and_for_no_other_act() {
-    let db = testkit::db().await.expect("testkit database");
-    let pools = DomainPools::from_shared(&db.pool());
-    let place = TempDir::new().expect("a folder");
+/// A server with its journal of withdrawals in `place`.
+fn configured(place: &TempDir) -> FerroEhrConfig {
     let key = place.child("key");
     key.write_str(KEY).expect("the key");
     let dir = place.child("journal");
@@ -41,6 +38,48 @@ async fn a_server_starts_beside_a_held_record_and_for_no_other_act() {
         r#"{"issuer":{"idp":{"issuer":"https://idp.example.org","audience":["ferroehr"]}}}"#,
     )
     .expect("an [auth] section");
+    config
+}
+
+/// A document that was erased under an earlier candidate has a line and no row in the
+/// register of erased documents. The start of a server registers it (#8829).
+#[tokio::test]
+async fn a_start_registers_the_erased_documents_of_the_journal() {
+    let db = testkit::db().await.expect("testkit database");
+    let pools = DomainPools::from_shared(&db.pool());
+    let place = TempDir::new().expect("a folder");
+    let config = configured(&place);
+    drop(admitted(&config, &pools).await.expect("it starts empty"));
+    let erased = "WITH d AS (INSERT INTO clinical.document_deletion (vo_id) \
+                       VALUES (gen_random_uuid()) RETURNING vo_id) \
+                  INSERT INTO clinical.withdrawal_note (object_id) SELECT vo_id FROM d";
+    sqlx::query(erased)
+        .execute(&db.pool())
+        .await
+        .expect("erased");
+    let registered = async || -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM clinical.document_deletion")
+            .fetch_one(&db.pool())
+            .await
+            .expect("the register reads")
+    };
+    drop(admitted(&config, &pools).await.expect("it writes the line"));
+    sqlx::query("DELETE FROM clinical.document_deletion")
+        .execute(&db.pool())
+        .await
+        .expect("as the upgrade leaves it");
+    assert_eq!(registered().await, 0);
+
+    drop(admitted(&config, &pools).await.expect("it starts"));
+    assert_eq!(registered().await, 1);
+}
+
+#[tokio::test]
+async fn a_server_starts_beside_a_held_record_and_for_no_other_act() {
+    let db = testkit::db().await.expect("testkit database");
+    let pools = DomainPools::from_shared(&db.pool());
+    let place = TempDir::new().expect("a folder");
+    let config = configured(&place);
     let first = admitted(&config, &pools).await.expect("it starts empty");
     drop(first);
 

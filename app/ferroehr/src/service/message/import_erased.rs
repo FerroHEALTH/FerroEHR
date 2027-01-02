@@ -21,7 +21,7 @@ use crate::error::ServiceError;
 use crate::error::refusal::{Clash, Refusal};
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
-use crate::service::message::import_containers::source_ehr_id;
+use crate::service::message::import_containers::made_of;
 use crate::service::message::received::Received;
 use crate::storage::erasure;
 use crate::system_log::event::{EventActionCode, EventOutcome};
@@ -45,10 +45,12 @@ pub(super) fn id_taken(ehr_id: EhrId) -> ServiceError {
 }
 
 /// What an extract brings that may have been erased here, and what of it was.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub(super) struct Brought {
     /// The EHR the extract was made of.
     source: Option<EhrId>,
+    /// Its objects with a version, in the order an import lands them.
+    objects: Vec<VoId>,
     /// Its documents that carry a content.
     documents: Vec<VoId>,
     source_erased: bool,
@@ -56,26 +58,28 @@ pub(super) struct Brought {
 }
 
 impl Brought {
-    /// What `received` brings, whose objects [`Self::carries`] names once they are read.
-    pub(super) fn of(received: &Received) -> Self {
-        Self {
-            // NOTE: RM ehr_extract, EXTRACT_ENTITY_MANIFEST.ehr_id is 0..1 and a String: one that
-            // is absent or no UUID names no EHR of this server, so it is taken as it comes.
-            source: source_ehr_id(received.extract()).ok(),
-            documents: Vec::new(),
-            source_erased: false,
-            erased: Vec::new(),
-        }
-    }
-
-    /// Takes up the documents of `containers`. A version without a content is of a deleted
-    /// one and brings nothing back.
-    pub(super) fn carries(&mut self, containers: &[ImportContainer]) {
+    /// Takes up whose `received` is and the `containers` of it. A version without a content is
+    /// of a deleted document and brings nothing back.
+    ///
+    /// # Errors
+    /// Those of [`made_of`].
+    pub(super) fn carries(
+        &mut self,
+        received: &Received,
+        containers: &[ImportContainer],
+    ) -> Result<(), ServiceError> {
+        self.source = made_of(received)?;
+        self.objects = containers
+            .iter()
+            .filter(|container| !container.versions.is_empty())
+            .map(|container| container.vo_id)
+            .collect();
         self.documents = containers
             .iter()
             .filter(|container| container.versions.iter().any(|one| !one.data.is_null()))
             .map(|container| container.vo_id)
             .collect();
+        Ok(())
     }
 
     /// Refuses an import into the EHR `target` when the EHR of that id was erased, also by a
@@ -83,10 +87,12 @@ impl Brought {
     /// EHR, or when it brings the content of an erased document. Where `vacant`, `target` is
     /// for a clone to take, so the store may not hold it either.
     ///
-    /// Each answer is the one for an id that is in use.
+    /// Each answer is the one for an id that is in use. What another EHR holds is refused here
+    /// too, so an extract of an erased EHR and one of an EHR that is here get one answer at
+    /// one place: that of the first object another EHR holds or held.
     ///
     /// # Errors
-    /// `ehr_create_fail_duplicate_id` (`409`), `conflict` (`409`) for a document, and a
+    /// `ehr_create_fail_duplicate_id` (`409`), `conflict` (`409`) for an object, and a
     /// failure of the store.
     pub(super) async fn never_erased(
         &mut self,
@@ -94,16 +100,17 @@ impl Brought {
         target: EhrId,
         vacant: bool,
     ) -> Result<(), ServiceError> {
-        let found = erasure::erased_among(conn, target, self.source, &self.documents).await?;
-        self.source_erased = found.source_erased && self.source != Some(target);
-        self.erased = found.documents;
-        if found.target_erased || found.source_erased || (vacant && found.target_held) {
+        let brought = (&*self.objects, &*self.documents);
+        let found = erasure::erased_among(conn, target, self.source, brought).await?;
+        if found.target_erased || (vacant && found.target_held) {
             return Err(id_taken(target));
         }
-        match self.erased.first() {
-            Some(document) => Err(held_elsewhere(VoId(*document))),
-            None => Ok(()),
-        }
+        self.source_erased = found.source_erased;
+        self.erased = found.documents;
+        let refused = self.objects.iter().find(|object| {
+            self.source_erased || self.erased.contains(&object.0) || found.held.contains(&object.0)
+        });
+        refused.map_or(Ok(()), |object| Err(held_elsewhere(*object)))
     }
 }
 

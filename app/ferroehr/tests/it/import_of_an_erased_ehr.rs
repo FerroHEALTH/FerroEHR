@@ -85,7 +85,12 @@ async fn an_extract_brings_no_erased_ehr_back() {
         .await;
     assert!(!is_held(&svc, other).await, "its content under another id");
     let refused = imported.expect_err("the import is refused");
-    assert_eq!(refusal(&refused), taken(other));
+    let (kind, message) = refusal(&refused);
+    assert_eq!(kind, Clash::State);
+    assert!(
+        message.ends_with("already exists in another EHR"),
+        "{message}"
+    );
     assert!(!is_held(&svc, ehr).await);
 }
 

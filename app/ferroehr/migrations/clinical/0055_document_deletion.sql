@@ -19,7 +19,7 @@ CREATE TABLE document_deletion (
     deleted_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT pk_document_deletion PRIMARY KEY (vo_id)
 );
-COMMENT ON TABLE document_deletion IS 'One row per document whose content was erased with the EHR it was moved to: its id and when, nothing of its record or its person. An import, a load and a replay ask it. The id alone says nothing, and without it the content could come back (GDPR Art. 5(1)(c), Art. 17). Our own design (#8829).';
+COMMENT ON TABLE document_deletion IS 'One row per document whose content was erased with the EHR it was moved to: its id and when, nothing of its record or its person. An import, a load and a replay ask it. Kept so that the erasure is kept to and can be shown (GDPR Art. 17(3)(b), 5(2)), as long as a dump, a backup or an extract with the document can exist (Art. 5(1)(e)). Our own design (#8829).';
 COMMENT ON COLUMN document_deletion.deleted_at IS 'When it was erased; of one that was erased before this table was made, when the table was. Our own design (#8829).';
 
 DO $do$
@@ -31,14 +31,15 @@ BEGIN
     END IF;
 END $do$;
 
--- The change that has moved_document_erased empty a document registers it.
+-- The change that has moved_document_erased empty a document registers it. One that is there
+-- keeps its time: a load empties a document that was erased before.
 CREATE FUNCTION moved_document_registered() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path = clinical, pg_catalog
     AS $$
 BEGIN
     INSERT INTO document_deletion (vo_id) VALUES (NEW.vo_id)
-    ON CONFLICT (vo_id) DO UPDATE SET deleted_at = EXCLUDED.deleted_at;
+    ON CONFLICT (vo_id) DO NOTHING;
     RETURN NULL;
 END;
 $$;

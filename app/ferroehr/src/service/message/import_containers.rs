@@ -4,10 +4,11 @@
 //! The versions of an EHR Extract gathered by the object they are of, each
 //! object of one kind, and the EHR a clone of it makes.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use openehr_rm::v1_2::ehr_extract::common::extract::Extract;
 use openehr_rm::v1_2::ehr_extract::common::extract_chapter::ExtractChapter;
+use serde_json::Value;
 
 use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
@@ -51,6 +52,41 @@ pub(super) fn clone_target(
     received: &Received,
 ) -> Result<EhrId, ServiceError> {
     an_ehr_id.map_or_else(|| source_ehr_id(received.extract()), Ok)
+}
+
+/// The EHR `received` was made of: the one its manifest names, and the one the `owner_id` of
+/// each versioned object of an EHR in it names. `None` when no word is the UUID of an EHR.
+///
+/// # Errors
+/// [`ServiceError::precondition`] when two of those words name different EHRs.
+pub(super) fn made_of(received: &Received) -> Result<Option<EhrId>, ServiceError> {
+    // NOTE: RM ehr_extract, EXTRACT_ENTITY_MANIFEST.ehr_id is 0..1, and the mandatory
+    // X_VERSIONED_OBJECT.owner_id "identifies source EHR"; that of a party is a SYSTEM. One that
+    // is no UUID names no EHR of this server.
+    let named: BTreeSet<EhrId> = received
+        .canonical()
+        .get("chapters")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|chapter| chapter.get("items").and_then(Value::as_array))
+        .flatten()
+        .filter_map(|item| item.get("item"))
+        .filter(|object| {
+            object
+                .get("_type")
+                .is_some_and(|of| of != "X_VERSIONED_PARTY")
+        })
+        .filter_map(|object| object.pointer("/owner_id/id/value")?.as_str()?.parse().ok())
+        .chain(source_ehr_id(received.extract()).ok())
+        .collect();
+    if named.len() > 1 {
+        return Err(ServiceError::precondition(
+            "the manifest of the extract and the owner_id of its versioned objects name \
+             different EHRs",
+        ));
+    }
+    Ok(named.into_iter().next())
 }
 
 /// The source EHR id an `import_ehr` clone reuses when no fixed id is given:
