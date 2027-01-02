@@ -20,7 +20,7 @@ use crate::fixtures::{commit_audit, composition, lifecycle};
 use crate::journal_replay::begun;
 use crate::pmir_no_holder::announced;
 use crate::pmir_refusals::consumer;
-use crate::pmir_undone::{delete, merge, relocate, review, revise, undo};
+use crate::pmir_undone::{delete, document, merge, relocate, review, revise, undo, write};
 use crate::restored_erasures::{Moving, journalled, left, pool_of, restored, told_of};
 use crate::stated_commit_texts::in_schema;
 use crate::withdrawals::Place;
@@ -386,6 +386,19 @@ async fn brought_back(db: &testkit::TestDb, svc: &FerroEhrService, ehr: EhrId, d
         .expect("it is brought back");
 }
 
+/// A document that was written, deleted and brought back while the two were merged, which is
+/// undone: every version is of the merge, so a move takes it whole.
+async fn revived(db: &testkit::TestDb, svc: &FerroEhrService) -> Moving {
+    let both = announced(svc).await;
+    merge(svc, &both).await;
+    let written = write(svc, both[1].ehr, "Theirs").await;
+    let document = document(&written);
+    delete(svc, both[1].ehr, &written, "By mistake").await;
+    brought_back(db, svc, both[1].ehr, document).await;
+    undo(svc, &both).await;
+    Moving { both, document }
+}
+
 /// A document that was deleted and brought back before its move, which stopped after the
 /// copy, stands until the erasure. So a version written after the stop goes too, and the
 /// change feed is told.
@@ -393,11 +406,18 @@ async fn brought_back(db: &testkit::TestDb, svc: &FerroEhrService, ehr: EhrId, d
 async fn a_move_that_stopped_of_a_document_brought_back_before_it_leaves_nothing() {
     let db = testkit::db().await.expect("testkit database");
     let svc = consumer(&db, true).await;
-    let moving = Moving::undone(&svc).await;
+    let moving = revived(&db, &svc).await;
     let ([a, b], moved) = (&moving.both, moving.document);
-    delete(&svc, b.ehr, &newest(&db, moved).await, "By mistake").await;
-    brought_back(&db, &svc, b.ehr, moved).await;
     moving.stops(&db, &svc).await;
+    let begun: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM clinical.undone_merge_decision \
+          WHERE vo_id = $1 AND decision = 'move'",
+    )
+    .bind(moved)
+    .fetch_one(&db.pool())
+    .await
+    .expect("the decisions");
+    assert_eq!(begun, 1, "the move began");
     revise(&svc, b.ehr, &newest(&db, moved).await).await;
     svc.admin_ehr_delete(a.ehr).await.expect("erased");
 
@@ -419,7 +439,7 @@ async fn a_document_brought_back_after_its_move_stays() {
 
     let (content, stands) = left(&db, &[moved]).await;
     assert!(content > 0 && stands == 1, "{content} rows, {stands}");
-    assert!(told_of(&db, moved).await.is_empty());
+    assert_eq!(told_of(&db, moved).await.len(), 0, "no tombstone");
 }
 
 /// The backup is from before the move, with a deletion that was taken back in it: the replay
@@ -430,10 +450,8 @@ async fn a_replay_tells_of_a_document_that_was_brought_back_before_the_backup() 
     let place = Place::new();
     let svc = consumer(&db, true).await;
     begun(&pool_of(&db, "clinical"), &place, "clinical").await;
-    let moving = Moving::undone(&svc).await;
-    let ([a, b], moved) = (&moving.both, moving.document);
-    delete(&svc, b.ehr, &newest(&db, moved).await, "By mistake").await;
-    brought_back(&db, &svc, b.ehr, moved).await;
+    let moving = revived(&db, &svc).await;
+    let ([a, _], moved) = (&moving.both, moving.document);
     journalled(&db, &place, "clinical").await;
     drop(svc);
     let copy = db.backup().await.expect("a backup");
