@@ -136,8 +136,7 @@ impl FerroEhrService {
                     plan: &plan,
                     params: &params,
                 };
-                // NOTE: our own design (#8945), boxed so a query of one domain holds no room for it.
-                let outcome = Box::pin(self.execute_joined(&joined)).await;
+                let outcome = self.execute_joined(&joined).await;
                 outcome.inspect(|_| record_phase("execute", exec_start))
             }
             Err(failure) => Err(failure),
