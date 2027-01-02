@@ -82,6 +82,15 @@ pub(crate) fn searched(answer: Option<ResponseTemplate>) {
     *INSTEAD.lock().unwrap_or_else(PoisonError::into_inner) = answer;
 }
 
+/// The answer of a Registry that does not know the domain of the identifier searched by (PDQm
+/// 3.2.0 §2:3.78.4.1.3, Case 4).
+pub(crate) fn domain_unknown() -> ResponseTemplate {
+    ResponseTemplate::new(404)
+        .insert_header("content-type", "application/fhir+json")
+        .set_body_json(json!({ "resourceType": "OperationOutcome",
+            "issue": [{ "severity": "error", "code": "not-found" }] }))
+}
+
 /// How many searches the Registry was asked since the last call.
 pub(crate) fn searches() -> usize {
     SEARCHES.swap(0, Ordering::SeqCst)

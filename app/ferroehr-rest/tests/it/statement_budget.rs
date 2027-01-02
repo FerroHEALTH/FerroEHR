@@ -271,6 +271,10 @@ pub(crate) const REQUEST_SPAN: &str = "statement_budget_request";
 /// of them carries as a comment.
 const OWN: &str = "statement_budget_own";
 
+/// What the check of a policy listener reads, left out of the count: the
+/// listener sends it on its own clock, whatever request is measured (#8944).
+const LISTENER_CHECK: &str = "pg_listening_channels";
+
 /// The openings of the nested statements of a chainer round's release of
 /// the records the committed writes held (#5762, #6242): the removal of the
 /// access log's holds and of the system records' holds.
@@ -445,9 +449,11 @@ async fn counted(pool: &PgPool) -> Vec<Counted> {
         "SELECT toplevel, calls, regexp_replace(query, '\\s+', ' ', 'g') FROM pg_stat_statements \
          WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database()) \
          AND query NOT LIKE '%pg_stat_statements%' AND query NOT LIKE '%' || $1 || '%' \
+         AND query NOT LIKE '%' || $2 || '%' \
          ORDER BY toplevel DESC, calls DESC, query",
     )
     .bind(OWN)
+    .bind(LISTENER_CHECK)
     .fetch_all(pool)
     .await
     .expect("pg_stat_statements reads");

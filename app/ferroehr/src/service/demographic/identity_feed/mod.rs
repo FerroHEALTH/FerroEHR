@@ -70,6 +70,7 @@ pub mod approval;
 pub mod ask;
 pub mod closed;
 pub mod config;
+pub mod end_claims;
 pub mod health;
 pub mod in_doubt;
 pub mod left_out;
@@ -86,6 +87,7 @@ pub mod subscribe;
 pub mod undone;
 
 pub(crate) mod body;
+mod claim_ended;
 mod confirm;
 pub mod confirmed;
 pub(in crate::service) mod demographics;

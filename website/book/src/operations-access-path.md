@@ -255,10 +255,17 @@ recording while you investigate.
 - **Health:** `policy_listeners` reads `DEGRADED` and names the listener.
 - **What happens:** the copy reads the database on every request until its
   listener connects again. Decisions stay correct; only latency and database
-  load rise. The listener tries to connect again every second.
+  load rise. The listener tries to connect again after one second, then after
+  two, four and eight, and every eight seconds from then on; an attempt ends
+  after five seconds. The pauses start again at one second once the database
+  has answered a check.
 - **What to do:**
   1. Check the instance's log for `the policy listener failed` or `the policy
-     listener could not connect`, with the channel name.
+     listener could not connect`, with the channel names and the cause. `no
+     answer to a check in time` names a connection that stays open and carries
+     nothing, or a database slower than five seconds. The attempts after that
+     line are logged at debug level, and `the policy listener listens again`
+     ends it.
   2. Check that the instance reaches the PostgreSQL primary. A hot standby
      accepts no `LISTEN`.
   3. Check for a pooler in transaction or statement mode between the instance

@@ -25,8 +25,9 @@ use indexmap::IndexMap;
 use serde::Serialize;
 
 use super::constraint::{
-    WebTemplateClosedAttribute, WebTemplateCodeList, WebTemplateConstraintBinding,
-    WebTemplateExistence, WebTemplateSharedId, WebTemplateSlot, WebTemplateStructuralStub,
+    ClosedNames, FixedName, WebTemplateClosedAttribute, WebTemplateCodeList,
+    WebTemplateConstraintBinding, WebTemplateExistence, WebTemplateSharedId, WebTemplateSlot,
+    WebTemplateStructuralStub,
 };
 
 /// A single Web Template metadata document (master04 §"Web Template Metadata").
@@ -220,6 +221,15 @@ pub struct WebTemplateNode {
     #[serde(skip)]
     pub(crate) shared_ids: Vec<WebTemplateSharedId>,
 
+    /// The names the objects below this node take where the template closes the list,
+    /// re-homed on the parent when a wrapper is hoisted.
+    #[serde(skip)]
+    pub(crate) closed_names: Vec<ClosedNames>,
+
+    /// The names the root of the template takes, none where its name is free.
+    #[serde(skip)]
+    pub(crate) root_names: Vec<FixedName>,
+
     /// The RM attributes of this node the template prohibits (existence `0..0`, or
     /// every constraint object at occurrences `0..0`; AOM 1.4 §existence).
     #[serde(skip)]
@@ -333,6 +343,8 @@ impl WebTemplateNode {
             constraint_bindings: Vec::new(),
             closed_attributes: Vec::new(),
             shared_ids: Vec::new(),
+            closed_names: Vec::new(),
+            root_names: Vec::new(),
             prohibited_attributes: Vec::new(),
             structural_stubs: Vec::new(),
             alternatives: Vec::new(),

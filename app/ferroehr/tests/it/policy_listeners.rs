@@ -53,7 +53,7 @@ async fn a_killed_listener_degrades_health_until_it_reconnects() {
     assert_eq!(health.check().await.state(), State::Up);
     let named: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM pg_stat_activity \
-         WHERE datname = current_database() AND query LIKE 'LISTEN %' AND application_name = $1",
+         WHERE datname = current_database() AND application_name = $1",
     )
     .bind(SESSION_NAME)
     .fetch_one(&db.pool())
@@ -66,8 +66,9 @@ async fn a_killed_listener_degrades_health_until_it_reconnects() {
 
     let killed: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM (SELECT pg_terminate_backend(pid) FROM pg_stat_activity \
-         WHERE datname = current_database() AND query LIKE 'LISTEN %') k",
+         WHERE datname = current_database() AND application_name = $1) k",
     )
+    .bind(SESSION_NAME)
     .fetch_one(&db.pool())
     .await
     .expect("the listener sessions end");
@@ -121,7 +122,7 @@ async fn one_session_per_listen_dsn() {
     .await;
     let sessions: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM pg_stat_activity \
-         WHERE datname = current_database() AND query LIKE 'LISTEN %' AND application_name = $1",
+         WHERE datname = current_database() AND application_name = $1",
     )
     .bind(SESSION_NAME)
     .fetch_one(&db.pool())

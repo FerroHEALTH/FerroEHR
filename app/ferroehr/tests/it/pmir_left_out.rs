@@ -23,7 +23,6 @@ use ferrohealth_config::units::Duration;
 use ferrohealth_health::document::State;
 use ferrohealth_health::registry::HealthIndicator;
 use ihe_iti::pmir::server::notification::Notice;
-use serde_json::json;
 use sqlx::{Connection, PgPool};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, Request, ResponseTemplate};
@@ -38,7 +37,7 @@ use crate::pmir_operator::operator;
 use crate::pmir_person::{Patient, consumer, reopened, states};
 use crate::pmir_read_back::{check, read_all};
 use crate::pmir_refusals::{apply, receive};
-use crate::pmir_registry::{decided, found, read, registry, searched, searches};
+use crate::pmir_registry::{decided, domain_unknown, found, read, registry, searched, searches};
 use crate::pmir_signed_in::{carries, person, worked_in};
 use crate::pmir_subscription::{created, subscription_within};
 use crate::pmir_waiting::{Held, Pair, waiting};
@@ -645,13 +644,11 @@ async fn a_number_left_out_beside_an_erasure_is_not_kept() {
 #[tokio::test]
 async fn nobody_is_no_answer_while_a_patient_states_the_number_or_the_domain_is_unknown() {
     let nobody = || found(b"identifier=urn%3Aoid%3A2.999%7Cnobody");
-    let unknown = || {
-        ResponseTemplate::new(404)
-            .insert_header("content-type", "application/fhir+json")
-            .set_body_json(json!({ "resourceType": "OperationOutcome",
-                "issue": [{ "severity": "error", "code": "not-found" }] }))
-    };
-    for (case, answer) in [("Ben", nobody()), ("Eva", nobody()), ("domain", unknown())] {
+    for (case, answer) in [
+        ("Ben", nobody()),
+        ("Eva", nobody()),
+        ("domain", domain_unknown()),
+    ] {
         let held = Waits::new().await;
         receive(&held.svc, "withdrawn", &[held.eva(&["NAT-EVA"])]).await;
         while apply(&held.svc).await.is_some() {}

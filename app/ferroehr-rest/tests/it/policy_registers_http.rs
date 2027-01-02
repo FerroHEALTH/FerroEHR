@@ -368,8 +368,9 @@ async fn a_lost_listener_falls_back_to_a_read_on_every_request() {
     let (b, reader) = replica(&pool).await;
     let listeners: Vec<i32> = sqlx::query_scalar(
         "SELECT pid FROM pg_stat_activity WHERE datname = current_database() \
-         AND query LIKE 'LISTEN %'",
+         AND application_name = $1",
     )
+    .bind(ferroehr::policy_register::listen::SESSION_NAME)
     .fetch_all(&pool)
     .await
     .expect("the listening sessions");

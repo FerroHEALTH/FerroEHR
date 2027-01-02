@@ -12,12 +12,10 @@ use super::compiled::{ClosedPlan, Id, mark};
 use super::siblings::own_term;
 use super::subtype;
 use crate::flat::instance::Instance;
-use crate::flat::webtemplate::constraint::{
-    FixedName, WebTemplateClosedAttribute, WebTemplateSharedId,
-};
+use crate::flat::webtemplate::constraint::{ClosedNames, FixedName, WebTemplateClosedAttribute};
 use crate::rm_instance::ValidationKind;
 
-/// The objects of one id in a container that each have a name the template fixes.
+/// The objects of one id in a container whose names the template lists.
 #[derive(Debug, Clone)]
 pub(super) struct Told {
     id: Id,
@@ -25,15 +23,12 @@ pub(super) struct Told {
 }
 
 impl Told {
-    /// Those of `closed`, whose objects of one container and id are in `shared`.
-    pub(super) fn of(
-        closed: &WebTemplateClosedAttribute,
-        shared: &[WebTemplateSharedId],
-    ) -> Vec<Self> {
-        let told = closed.told_by_name(shared).into_iter();
-        told.map(|(id, names)| Self {
-            id: Id::new(&id),
-            names,
+    /// Those of `closed`, the lists of its node being `names`.
+    pub(super) fn of(closed: &WebTemplateClosedAttribute, names: &[ClosedNames]) -> Vec<Self> {
+        let here = names.iter().filter(|one| one.attribute == closed.path);
+        here.map(|one| Self {
+            id: Id::new(&one.id),
+            names: one.names.clone(),
         })
         .collect()
     }
@@ -42,18 +37,43 @@ impl Told {
     fn are(&self, id: &str, mark: u64) -> bool {
         self.id.is(Some(id), mark)
     }
+}
 
-    /// Whether `node` has the name of one of them.
-    fn name<'i, I: Instance<'i>>(&self, node: I) -> bool {
-        let text = node.attr("name").and_then(|name| name.str_at("value"));
-        let code = own_term(node);
-        self.names.iter().any(|name| {
-            text == Some(&*name.text) || code.is_some_and(|code| name.code.as_deref() == Some(code))
-        })
-    }
+/// Whether `node` has one of `names`, by its text or by the archetype's own term.
+pub(crate) fn is_named<'i, I: Instance<'i>>(names: &[FixedName], node: I) -> bool {
+    let text = node.attr("name").and_then(|name| name.str_at("value"));
+    let code = own_term(node);
+    names.iter().any(|name| {
+        text == Some(&*name.text) || code.is_some_and(|code| name.code.as_deref() == Some(code))
+    })
+}
+
+/// `names` as a refusal lists them.
+fn listed(names: &[FixedName]) -> String {
+    let names = names.iter().map(|name| format!("'{}'", name.text));
+    names.collect::<Vec<_>>().join(", ")
 }
 
 impl Validator {
+    /// Refuses the root `instance` under a name outside the closed list `names`. A root
+    /// without a name is the RM pass's to judge.
+    pub(super) fn check_root_name<'i, I: Instance<'i>>(
+        &mut self,
+        instance: I,
+        names: &[FixedName],
+    ) {
+        if !names.is_empty() && instance.is_present("name") && !is_named(names, instance) {
+            self.push(
+                "/name",
+                format!(
+                    "the root has a name the template does not give it: {}",
+                    listed(names)
+                ),
+                ValidationKind::Unexpected,
+            );
+        }
+    }
+
     /// Matches every child under one closed attribute against its sibling
     /// alternatives and slots, and returns the per-slot filler counts.
     #[expect(
@@ -97,14 +117,15 @@ impl Validator {
                     );
                 }
                 let mut told = closed.told.iter();
-                if let Some(told) = told.find(|told| told.are(nid, marked) && !told.name(child)) {
-                    let names = told.names.iter().map(|name| format!("'{}'", name.text));
+                if let Some(told) =
+                    told.find(|told| told.are(nid, marked) && !is_named(&told.names, child))
+                {
                     self.push(
                         &ca.path,
                         format!(
                             "node '{nid}' under '{attribute}' has a name the template gives \
                              none of the nodes of that id: {}",
-                            names.collect::<Vec<_>>().join(", ")
+                            listed(&told.names)
                         ),
                         ValidationKind::Unexpected,
                     );
