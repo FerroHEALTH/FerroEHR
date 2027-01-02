@@ -184,14 +184,14 @@ impl Claimed {
         }
     }
 
-    /// The reading back names the other patient alone or with the first one, and keeps why.
+    /// Everybody is read back: the message that names the other patient, who waits for `reason`.
     async fn named_for(&self, reason: &str) -> String {
         self.reads_back().await;
         self.assert_claimed(reason).await;
         let why = [(self.other.clone(), reason.to_owned(), 1)];
         assert_eq!(self.not_settled().await, why);
         let (message, named) = self.unanswered().await;
-        assert!(named.contains(&self.other), "{named:?}");
+        assert_eq!(named, [self.other.as_str()]);
         message
     }
 
@@ -506,12 +506,27 @@ fn because(settled: &Settled) -> Vec<Because> {
 #[tokio::test]
 async fn a_claim_stays_when_somebody_the_patient_leads_to_is_not_answered() {
     let claimed = Claimed::new().await;
-    left_out(&claimed.two.first.0);
-    let message = claimed.named_for("related-unanswered").await;
+    decided(&[unrecorded(&claimed.other, &["NAT-Z"])]);
+    let second = claimed.two.second(&["NAT-B", "NAT-N"]);
+    receive(&claimed.svc, "second", &second).await;
+    applied(&claimed.svc).await;
+    let more = Shared::new(&claimed.svc).await;
+    receive(&claimed.svc, "more", &more.first(&["NAT-C"])).await;
+    applied(&claimed.svc).await;
+    decided(&claimed.two.second(&["NAT-B", "NAT-N", "NAT-C"]));
+    left_out(&more.first.0);
+    claimed.reads_back().await;
+
+    let waits = claimed.two.second.0.clone();
+    let claim = [(Some(claimed.two.first.0.clone()), vec![waits.clone()])];
+    assert_eq!(both(&claimed.svc).await, claim, "read back");
+    let why = [(waits, "related-unanswered".to_owned(), 1)];
+    assert_eq!(claimed.not_settled().await, why);
+    let (message, _) = claimed.unanswered().await;
     let closed = claimed.ends(&message).await.expect("closed");
     assert_eq!(closed.claims_ended, 0);
     assert_eq!(because(&closed), [Because::InUse]);
-    claimed.assert_claimed("in use with the number").await;
+    assert_eq!(both(&claimed.svc).await, claim, "in use with the number");
 }
 
 /// An answer that does not read is its own reason, and no operator ends the claim.
