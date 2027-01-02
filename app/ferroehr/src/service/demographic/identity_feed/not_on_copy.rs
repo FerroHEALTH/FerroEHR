@@ -30,8 +30,8 @@ pub struct NotOnCopy {
     /// What is still to set on the copy: `restriction` or `retention-hold`; empty once they are
     /// dismissed.
     pub marks: Vec<String>,
-    /// Until when the patient does not read the copy themself: a professional held the document
-    /// back after its move, and the copy got the same hold with it. Nothing is to do.
+    /// Until when the patient does not read the copy themself: the copy got the hold of a
+    /// professional on the document, or one of its category. Nothing is to do.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub copy_held_until: Option<jiff::Timestamp>,
     /// The record the copy is in.

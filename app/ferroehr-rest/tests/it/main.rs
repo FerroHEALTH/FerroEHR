@@ -146,6 +146,7 @@ mod format_goldens;
 mod headers;
 mod hospital;
 mod http;
+mod import_holds_http;
 mod import_rules_http;
 mod item_tag_http;
 mod json_coding_http;

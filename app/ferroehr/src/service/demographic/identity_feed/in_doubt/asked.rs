@@ -142,6 +142,7 @@ impl FerroEhrService {
         // Of a record no question is about, nobody knows here which patients it can be of.
         let nowhere = move_to.is_empty() && !question.patients.is_empty();
         self.bar_what_stays(&mut found, nowhere);
+        self.note_holds(&mut found).await?;
         moving([ehr_id, ehr_id], self.bar_another_release(&mut found)).await?;
         let mut left = left_behind(&self.pool, ehr_id).await?;
         let documents = found.into_iter().map(|document| {
@@ -222,6 +223,7 @@ impl DoubtfulDocument {
             deleted: document.deleted,
             what_to_do: document.not_movable.as_ref().map(what_to_do),
             not_movable: document.not_movable,
+            held_from_patient_until: document.held_from_patient_until,
             versions: document.versions,
             decided: document.decided,
             back_since: None,

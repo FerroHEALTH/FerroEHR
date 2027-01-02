@@ -12,12 +12,16 @@
 //! openEHR spec governs a delay of the person's access: our own
 //! design/extension.
 
+use serde_json::Value;
 use sqlx::PgConnection;
 
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
 use crate::ids::{EhrId, VoId};
 use crate::versioning::change::Committed;
+use crate::versioning::import::{ImportContainer, ImportVersion};
+use crate::versioning::latest::{Place, made_in_order};
+use crate::versioning::stated::named_by;
 use crate::versioning::{Kind, SigningCtx};
 
 /// Hold the first version of a COMPOSITION the configured categories cover,
@@ -40,8 +44,8 @@ pub(crate) async fn hold_on_creation(
     };
     // NOTE: EHDS Art. 3(3), the delay withholds data from the person until a professional
     // explains it, so data the person registers themself is not held from them.
-    if committed.kind != Kind::Composition
-        || committed.sys_version != 1
+    if committed.sys_version != 1
+        || committed.kind != Kind::Composition
         || policy.categories().is_empty()
         || crate::system_log::access_context::access_delay_enforced_on(ehr_id)
     {
@@ -57,9 +61,93 @@ pub(crate) async fn hold_on_creation(
         ),
         policy.categories(),
         policy.hours(),
+        None,
     )
     .await?;
     Ok(())
+}
+
+/// Hold a COMPOSITION whose content this store first receives in an import, inside
+/// the import's transaction, when the configured categories cover it.
+///
+/// Art. 3(1) asks access once the data "have been registered in an EHR system", so
+/// the limit counts from when the source registered the latest version with content,
+/// which also names the category, and from now when that lies ahead or is not stated.
+/// A later receipt leaves the object as it is. What the person or who acts for them
+/// wrote at the source is not held from them, nor what they import themself, as in
+/// [`hold_on_creation`].
+///
+/// # Errors
+/// [`ServiceError::Storage`] when the hold cannot be written.
+pub(crate) async fn hold_on_first_content(
+    tx: &mut PgConnection,
+    ctx: &SigningCtx<'_>,
+    ehr_id: Option<EhrId>,
+    container: &ImportContainer,
+) -> Result<(), ServiceError> {
+    let (Some(policy), Some(ehr_id)) = (ctx.access_delay.as_deref(), ehr_id) else {
+        return Ok(());
+    };
+    if container.kind != Kind::Composition
+        || policy.categories().is_empty()
+        || crate::system_log::access_context::access_delay_enforced_on(ehr_id)
+    {
+        return Ok(());
+    }
+    let Some((version, made)) = latest_content(container) else {
+        return Ok(());
+    };
+    if by_the_person(version) {
+        return Ok(());
+    }
+    crate::storage::access_delay::hold_new_composition(
+        tx,
+        ehr_id,
+        container.vo_id,
+        (
+            named_by(container.kind, &version.data),
+            version
+                .data
+                .get("archetype_node_id")
+                .and_then(Value::as_str),
+        ),
+        policy.categories(),
+        policy.hours(),
+        // An instant the store cannot hold is long past, as the epoch is.
+        made.map(|made| made.max(jiff::Timestamp::UNIX_EPOCH)),
+    )
+    .await?;
+    Ok(())
+}
+
+/// The version with content that was made last, and when, no earlier than the versions
+/// before it; no time when its audit states none. `None` when every version is a deletion.
+fn latest_content(
+    container: &ImportContainer,
+) -> Option<(&ImportVersion, Option<jiff::Timestamp>)> {
+    let places: Vec<Place> = container
+        .versions
+        .iter()
+        .map(ImportVersion::place)
+        .collect();
+    made_in_order(&places)
+        .into_iter()
+        .zip(&container.versions)
+        .filter(|(_, version)| !version.data.is_null())
+        .max_by_key(|(made, _)| *made)
+        .map(|(made, version)| (version, version.committed_at().map(|_| made)))
+}
+
+/// Whether the person the record is about, or who acts for them, committed `version`:
+/// RM common `AUDIT_DETAILS.committer` as `PARTY_SELF` or `PARTY_RELATED`.
+fn by_the_person(version: &ImportVersion) -> bool {
+    matches!(
+        version
+            .commit_audit
+            .pointer("/committer/_type")
+            .and_then(Value::as_str),
+        Some("PARTY_SELF" | "PARTY_RELATED")
+    )
 }
 
 /// Refuse, as though the object did not exist, a patient-context write to an
