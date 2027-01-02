@@ -619,10 +619,26 @@ opt-out in its own services, leave the mark unused.
   person (a SMART `patient/` grant or the patient claim), because Art. 10(2)
   names a healthcare provider or health professional. Its access record
   names the emergency with the reason
-  ([Audit](ehds-logging.md#justified-and-emergency-access)), and a
-  route that names the opted-out EHR, in its path or in a `POST
-  /message/export` manifest, adds an access record
-  `access-opt-out-override:ehr-wide` against it.
+  ([Audit](ehds-logging.md#justified-and-emergency-access)), and every
+  answer that reaches the opted-out EHR adds one access record
+  `access-opt-out-override:ehr-wide` against it: a route that names the EHR,
+  a `POST /message/export` manifest, a read of a party that shows a care
+  relationship of its person, and a query, which adds one for each opted-out
+  EHR it serves. A query that names one EHR, with the `ehr_id` of the request
+  or with `e/ehr_id/value =` in its `WHERE`, adds it with no row and with a
+  count of 0 too. The record is stored before the answer leaves.
+- **A query that cannot say whom it served.** In such an emergency a `SELECT
+  DISTINCT` that names no EHR this way is refused with `400` when it does not
+  select `e/ehr_id/value`, or when its `FROM` has an `OR` or no `EHR` at its
+  root. That holds for a query by subject and over a list of EHRs. The
+  refusal depends on the query and the stated emergency alone, whether or not
+  anybody opted out. Name the EHR, or select `e/ehr_id/value` without
+  `DISTINCT`. Without the emergency the query is answered as any other.
+- **What the log says of an override.** With auditing off an emergency lifts
+  the opt-out and leaves no record. A cohort that is withheld because it is
+  small leaves the override record, for its data was read, and no entry of a
+  read. A representative of the person sees the read with the emergency and
+  its reason, and not the override record.
 - **The record.** Each commit and each read through the controller's route
   is an access record on the EHR (`ehr-access:ehr-wide`) naming the
   administrator.

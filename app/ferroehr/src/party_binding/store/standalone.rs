@@ -20,6 +20,7 @@ use crate::party_binding::BindingMapping;
 use crate::party_binding::derive::Facts;
 use crate::party_binding::grants;
 use crate::party_binding::grants::store::GrantHead;
+use crate::party_binding::joined;
 use crate::party_binding::rows::{self, RepresentationRow};
 use crate::party_binding::step::{self, Tag};
 use crate::storage::error::StorageError;
@@ -70,7 +71,16 @@ pub(super) async fn committed(
             before.as_ref(),
         )
         .await?;
-        grants::caller::writer::check_care(tx, mapping, committed.into(), facts, prior).await?
+        let changed =
+            grants::caller::writer::check_care(tx, mapping, committed.into(), facts, prior).await?;
+        // NOTE: our own design (#8869), after the rules on who may write it, so nobody else is told.
+        if let Some(row) = representation_row(facts)
+            && !crate::party_binding::protect::rekey::restores(committed.vo_id.0)
+        {
+            joined::check_representation(tx, mapping, row.representative, &row.representation)
+                .await?;
+        }
+        changed
     };
     if !done.reverse {
         let targets = facts.map_or(&[][..], |f| f.targets.as_slice());

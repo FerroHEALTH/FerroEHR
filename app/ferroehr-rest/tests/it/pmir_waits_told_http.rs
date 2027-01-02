@@ -12,12 +12,19 @@ use crate::common::{self, BASE};
 use crate::pmir_approved_http::approved;
 use crate::pmir_signed_in_http::{CLINICAL, Reader, Somebody, World};
 
-/// Holds that each answer that opens the record of `one` to whoever signs in for them says
-/// `expected` of it, and nothing of `other`.
+/// Holds that each answer that opens the record of `one` to whoever signs in for them, and a
+/// query that names it, says `expected` of it, and nothing of `other`.
 async fn assert_told(w: &World, one: &Somebody, other: &Somebody, expected: Option<&str>) {
     let credential = token_with_role(Some(one.user), &one.ehr);
-    for path in ["", "/ehr_status"] {
-        let uri = format!("{BASE}/ehr/{}{path}", one.ehr);
+    for uri in [
+        format!("{BASE}/ehr/{}", one.ehr),
+        format!("{BASE}/ehr/{}/ehr_status", one.ehr),
+        format!(
+            "{BASE}/query/aql?ehr_id={}\
+             &q=SELECT%20c/uid/value%20FROM%20EHR%20e%20CONTAINS%20COMPOSITION%20c",
+            one.ehr
+        ),
+    ] {
         let request = common::req("GET", &uri)
             .auth(&credential)
             .accept("application/json")

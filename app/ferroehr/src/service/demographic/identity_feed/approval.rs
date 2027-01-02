@@ -247,8 +247,9 @@ impl FerroEhrService {
                     Some(survivor) => format!(
                         "PERSON {} and PERSON {} stay apart: each number, sign-in, representative \
                          and care team finds the records of its own patient alone, and whoever \
-                         opens either record is told `record-in-doubt`, but not by a query. There \
-                         is no time limit: it lasts until somebody decides.",
+                         opens either record is told `record-in-doubt`, by a query only when its \
+                         request names the EHR. There is no time limit: it lasts until somebody \
+                         decides.",
                         patient.person, survivor.person
                     ),
                     None => format!(
@@ -276,16 +277,20 @@ impl FerroEhrService {
         Ok(waiting)
     }
 
-    /// The number of merges and pseudonyms that wait for an administrator.
+    /// The number of merges and pseudonyms that wait for an administrator, a merge nobody
+    /// confirmed among them once a sign-in or a representative was refused for it.
     ///
     /// # Errors
     /// [`ServiceError`] when the store does not answer.
     pub async fn pmir_waiting_count(&self) -> Result<u64, ServiceError> {
         let mut conn = acquire(&self.demographic_pool).await?;
-        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM pmir_waiting")
-            .fetch_one(&mut *conn)
-            .await
-            .map_err(StorageError::from)?;
+        let count: i64 = sqlx::query_scalar(
+            "SELECT (SELECT count(*) FROM pmir_waiting) + (SELECT count(*) FROM pmir_merge \
+               WHERE refused_at IS NOT NULL AND confirmed_by IS NULL AND reverted_by IS NULL)",
+        )
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(StorageError::from)?;
         let count = u64::try_from(count)
             .map_err(|error| ServiceError::internal("counting what waits", error))?;
         crate::telemetry::metrics::metrics()

@@ -19,12 +19,13 @@ use openehr_rm::draft::access_control::terminology::{AccessDefault, Refusal};
 use crate::access_eval::caseload::{Ask, Caseload, Reach};
 use crate::access_eval::condition::care::{Care, CareUnsettled};
 use crate::access_eval::condition::{AccessCondition, EhrEntry, InForce, RequestAccess, current};
-use crate::access_eval::procedure::{Lifted, Outcome, Verdict};
+use crate::access_eval::procedure::{Outcome, Verdict};
 use crate::access_eval::scope::{CategoryIndex, Item, Pred};
 use crate::error::ServiceError;
 use crate::ids::EhrId;
 use crate::service::FerroEhrService;
 use crate::storage::access_projection::{EhrSubject, Revision};
+use crate::storage::error::StorageError;
 
 /// An EHR that names `subject` and was not written yet, as the evaluator reads it.
 pub(super) fn unwritten(subject: Option<&EhrSubject>) -> EhrEntry {
@@ -250,30 +251,34 @@ impl FerroEhrService {
     ) -> Result<std::collections::HashSet<uuid::Uuid>, ServiceError> {
         let existing = crate::storage::ehr_repo::existing_ehr_ids(&self.pool, ids)
             .await
-            .map_err(|e| match e {
-                crate::storage::error::StorageError::Acquire(acquire) => {
-                    ServiceError::Acquire(acquire)
-                }
-                other => ServiceError::internal("resolve the requested ehr_ids", other),
-            })?;
+            .map_err(unresolved)?;
         let mut present = std::collections::HashSet::with_capacity(existing.len());
         for id in existing {
-            let told = match current() {
-                Some(access) => {
-                    let verdict = self.ehr_verdict(&access, id).await?;
-                    let told = verdict.answer(&Item::Ehr).outcome;
-                    if matches!(told, Outcome::Absent(_)) {
-                        access.note(id, &verdict, &Item::Ehr);
-                    }
-                    told
-                }
-                None => Outcome::Admit,
-            };
-            if !matches!(told, Outcome::Absent(_)) {
+            if !matches!(self.answer_on(id).await?, Outcome::Absent(_)) {
                 present.insert(id.0);
             }
         }
         Ok(present)
+    }
+
+    /// The answer of the running request on the EHR `ehr_id` itself, noted when it reads as
+    /// absent; outside a request it is admitted.
+    ///
+    /// # Errors
+    /// As [`Self::ehr_verdict`].
+    pub(in crate::service) async fn answer_on(
+        &self,
+        ehr_id: EhrId,
+    ) -> Result<Outcome, ServiceError> {
+        let Some(access) = current() else {
+            return Ok(Outcome::Admit);
+        };
+        let verdict = self.ehr_verdict(&access, ehr_id).await?;
+        let answer = verdict.answer(&Item::Ehr).outcome;
+        if matches!(answer, Outcome::Absent(_)) {
+            access.note(ehr_id, &verdict, &Item::Ehr);
+        }
+        Ok(answer)
     }
 
     /// The condition a query of the running request applies: every settings
@@ -645,46 +650,6 @@ impl FerroEhrService {
     }
 }
 
-/// The name the access record gives an override of the opt-out.
-pub(in crate::service) const OPT_OUT_OVERRIDE: &str = "access-opt-out-override";
-
-impl FerroEhrService {
-    /// Record that the running request reached each EHR among `ehr_ids` under
-    /// the EHDS Art. 10(2) override of its opt-out, once per EHR; an EHR whose
-    /// verdict lifted no opt-out records nothing.
-    ///
-    /// Each record carries the declared purpose and the emergency
-    /// justification with its reason, beside the access record of the
-    /// request itself.
-    ///
-    /// # Errors
-    /// As [`Self::ehr_verdict`]; `service_overloaded` when an access record
-    /// could not be written.
-    pub async fn record_access_opt_out_overrides(
-        &self,
-        ehr_ids: &[EhrId],
-    ) -> Result<(), ServiceError> {
-        let Some(access) = current() else {
-            return Ok(());
-        };
-        let named: std::collections::BTreeSet<EhrId> = ehr_ids.iter().copied().collect();
-        for ehr_id in named {
-            let verdict = self.ehr_verdict(&access, ehr_id).await?;
-            if verdict.lifted.contains(&Lifted::OptOut) && self.audit_enabled() {
-                let mut event = self.mark_record(
-                    crate::system_log::event::EventActionCode::Execute,
-                    ehr_id,
-                    None,
-                    OPT_OUT_OVERRIDE,
-                );
-                event.justification = access.decision(Some(ehr_id)).justification;
-                self.record_access(event).await?;
-            }
-        }
-        Ok(())
-    }
-}
-
 /// The probe of the clinical care projection for the caller of `access`, or
 /// `None` when the policy's grace has a unit of time below a day, which a
 /// date cannot carry as [`crate::party_binding::grants::caller::care_of::CareOf::live_on`]
@@ -757,6 +722,14 @@ fn within_episodes(
         Pred::InEpisodes(Arc::from(ask.episodes.as_slice())),
         access.episode_shared(),
     ])))
+}
+
+/// The failure of a read of the EHRs a request names.
+pub(in crate::service) fn unresolved(error: StorageError) -> ServiceError {
+    match error {
+        StorageError::Acquire(acquire) => ServiceError::Acquire(acquire),
+        other => ServiceError::internal("resolve the requested ehr_ids", other),
+    }
 }
 
 /// Whether `care` admits any EHR, so the copy it was read from must hold the

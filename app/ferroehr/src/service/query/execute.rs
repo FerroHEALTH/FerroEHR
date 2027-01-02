@@ -32,7 +32,7 @@ use crate::aql::error::{AqlError, ExecError};
 use crate::aql::ir::{Params, QueryDomain, QueryIr};
 use crate::aql::sql::SqlCtx;
 use crate::aql::sql::readers::PolicyParties;
-use crate::error::refusal::{Missing, Refusal, Refused};
+use crate::error::refusal::{Refusal, Refused};
 use crate::error::{ErrorChain, ServiceError};
 use crate::service::FerroEhrService;
 use crate::service::demographic::care_query::QueryCare;
@@ -191,9 +191,9 @@ impl FerroEhrService {
         let bounds = apply_result_ceiling(limit, self.query_result_ceiling)?;
         // Multi-EHR scoping (`ehr_ids: List<UUID>`): an absent id raises
         // `ehr_id_does_not_exist`.
-        self.check_ehr_ids(&request.ehr_ids).await?;
+        let notices = self.check_request_ehrs(request).await?;
         let pinned = pinned_ehrs(ir, params, request);
-        let mut ehr_access = Box::pin(self.domain_condition(ir.domain, request, pinned.as_deref()))
+        let mut ehr_access = Box::pin(self.domain_condition(ir, request, pinned.as_deref()))
             .await
             .map_err(Failure::analysis)?;
         // The stored specialisation graph an archetype predicate widens a
@@ -274,13 +274,12 @@ impl FerroEhrService {
         // the original query as submitted.
         let executed = substitute_params(aql, params);
         let served_rows = u64::try_from(result.rows.len()).unwrap_or(u64::MAX);
-        let served_ehrs = Box::pin(self.served_ehr_list(&result, request)).await?;
+        let served_ehrs = Box::pin(self.ehrs_served(&result, request, pinned.as_deref())).await?;
         let ehrs_unnamed = result.ehrs_unnamed;
         let rows_name_no_record =
             ir.selects_constants() || (ir.aggregates() && result.served_ehrs.is_empty());
         let served = result.served_objects.take().unwrap_or_default();
-        let served_origins = result.served_origins.clone();
-        let origin_count = result.origin_count;
+        let (served_origins, origin_count) = (result.served_origins.clone(), result.origin_count);
         let (accessed, served_ehr_content) = accessed_content(&result);
         let mut outcome = QueryOutcome::plain(result_set_json(aql, &executed, name, result));
         outcome.served_ehrs = served_ehrs;
@@ -292,6 +291,7 @@ impl FerroEhrService {
         outcome.accessed = Some(accessed);
         outcome.served_ehr_content = served_ehr_content;
         outcome.domain = ir.domain;
+        outcome.notices = notices;
         outcome.served_unnamed = served.unnamed || ehrs_unnamed;
         care.record(&mut outcome, served.named.as_deref());
         Ok(outcome)
@@ -311,27 +311,6 @@ impl FerroEhrService {
         Box::pin(self.judge_served(care, served))
             .await
             .map_err(Failure::analysis)
-    }
-
-    /// The EHRs `result` served, each with its served-row count, and each
-    /// EHR the named scope of `request` names that its rows did not
-    /// ([`Self::add_named_ehrs`]).
-    async fn served_ehr_list(
-        &self,
-        result: &aql::exec::QueryResult,
-        request: &AqlQueryRequest,
-    ) -> Result<Vec<(String, u64)>, Failure> {
-        let mut served_ehrs = result
-            .served_ehrs
-            .iter()
-            .map(|(ehr, count)| (ehr.to_string(), *count))
-            .collect();
-        if request.ehr_scope_kind == aql::sql::EhrScopeKind::Named {
-            Box::pin(self.add_named_ehrs(&request.ehr_ids, &mut served_ehrs))
-                .await
-                .map_err(Failure::analysis)?;
-        }
-        Ok(served_ehrs)
     }
 
     /// Parse, terminology-expand, and lower `aql` into a typed [`QueryIr`],
@@ -394,30 +373,6 @@ impl FerroEhrService {
         };
         aql::check_params(&plan.ir, params).map_err(Failure::plan)?;
         Ok(Planned::Single(plan))
-    }
-
-    /// Check that every EHR the request scopes exists. An empty list scopes
-    /// nothing (the population gate over `is_queryable` EHRs applies).
-    ///
-    /// # Errors
-    ///
-    /// [`Failure`] (all labelled `analysis_error`) on a database fault during
-    /// the existence check (exception), or a listed EHR that does not exist
-    /// (`ehr_id_does_not_exist`).
-    pub(super) async fn check_ehr_ids(&self, ids: &[EhrId]) -> Result<(), Failure> {
-        if ids.is_empty() {
-            return Ok(());
-        }
-        // Verify existence in one round-trip and report the first absent id, as
-        // a set: a cohort names 100 000 EHRs and a probe per id is quadratic (#3159).
-        let present = self.visible_ehr_ids(ids).await.map_err(Failure::analysis)?;
-        if let Some(missing) = ids.iter().find(|id| !present.contains(&id.0)) {
-            return Err(Failure::analysis(ServiceError::not_found(
-                Missing::Ehr,
-                format!("no EHR with id {missing}"),
-            )));
-        }
-        Ok(())
     }
 }
 

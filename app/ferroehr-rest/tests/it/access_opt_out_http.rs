@@ -27,6 +27,7 @@ use axum::Router;
 use axum::body::Body;
 use ferroehr::config::authz::AuthzConfig;
 use ferroehr::party_binding::grants::operation::{GrantCeiling, Operation};
+use ferroehr::service::FerroEhrService;
 use ferroehr::system_log::config::AuditConfig;
 use ferroehr::system_log::sender::{AuditHandle, start};
 use ferroehr::system_log::store::AuditStore;
@@ -65,7 +66,15 @@ fn basic(name: &str) -> String {
 /// own care, an access service and a caller naming [`ACCESS_SERVICE`] with no
 /// grant, and the IPS template uploaded; `declared` decides whether `[authz.grants] allowed`
 /// allows `access_service` and the CDR grants it to the access service.
-async fn app(declared: bool) -> (testkit::TestDb, PgPool, Router) {
+pub(crate) async fn app(declared: bool) -> (testkit::TestDb, PgPool, Router) {
+    Box::pin(app_with(declared, std::convert::identity)).await
+}
+
+/// [`app`] over the service `wired` makes of its own.
+pub(crate) async fn app_with(
+    declared: bool,
+    wired: impl FnOnce(FerroEhrService) -> FerroEhrService,
+) -> (testkit::TestDb, PgPool, Router) {
     let (db, pool) = common::migrated_pool().await;
     let audit = AuditConfig {
         purpose_codes: vec!["TREAT".to_owned(), "ETREAT".to_owned()],
@@ -79,13 +88,13 @@ async fn app(declared: bool) -> (testkit::TestDb, PgPool, Router) {
     } else {
         Vec::new()
     };
-    let svc = Arc::new(
+    let svc = Arc::new(wired(
         common::binding_service(&pool)
             .with_audit(sender)
             .with_audit_store(AuditStore::new(pool.clone()))
             .with_binding_mapping(crate::party_binding_http::mapping())
             .with_grant_ceiling(GrantCeiling::new(allowed)),
-    );
+    ));
     let mut config = common::api_config(true);
     common::with_basic_users(
         &mut config,
@@ -156,7 +165,7 @@ async fn app(declared: bool) -> (testkit::TestDb, PgPool, Router) {
 
 /// Sends `method uri` as `user`, with an optional declared purpose and body;
 /// `ETREAT` is declared with [`REASON`].
-async fn send(
+pub(crate) async fn send(
     app: &Router,
     method: &str,
     uri: &str,
@@ -188,7 +197,7 @@ async fn send(
 
 /// Creates an EHR as the clinician and commits the IPS composition into it;
 /// returns the EHR id and the composition's versioned-object id.
-async fn ehr_with_composition(app: &Router) -> (String, String) {
+pub(crate) async fn ehr_with_composition(app: &Router) -> (String, String) {
     let (status, body) = send(app, "POST", &format!("{BASE}/ehr"), "clinician", None, None).await;
     assert_eq!(status, StatusCode::CREATED, "EHR create: {body}");
     let value: Value = serde_json::from_str(&body).expect("EHR json");
@@ -274,7 +283,7 @@ async fn commit_settings(
 /// The admin records (`reverse = false`) or reverses the opt-out of `ehr`, by
 /// reading the current `EHR_ACCESS` and committing a version with or without
 /// an `opt_out` directive; returns the answer.
-async fn opt_out(app: &Router, ehr: &str, reverse: bool) -> (StatusCode, String) {
+pub(crate) async fn opt_out(app: &Router, ehr: &str, reverse: bool) -> (StatusCode, String) {
     let current = match versions(app, ehr).await {
         Ok(versions) => versions.first().cloned().expect("a current version"),
         Err(refused) => return refused,
@@ -492,6 +501,30 @@ async fn recording_reversing_and_reading_the_opt_out_are_access_records() {
     assert_eq!(actions, ["R", "U", "R", "U", "R"]);
 }
 
+/// A query that names an opted-out EHR reads it as absent to the access service: a `404` that
+/// tells nothing of the record (#8896).
+#[tokio::test]
+async fn a_query_tells_nothing_of_an_opted_out_record_it_names() {
+    let (_db, pool, app) = Box::pin(app(true)).await;
+    let (ehr, _) = ehr_with_composition(&app).await;
+    assert_eq!(opt_out(&app, &ehr, false).await.0, StatusCode::OK);
+    sqlx::query("UPDATE clinical.ehr SET archived_at = now()")
+        .execute(&pool)
+        .await
+        .expect("the record is marked archived");
+    let request = Request::get(format!(
+        "{BASE}/query/aql?ehr_id={ehr}\
+         &q=SELECT%20c/uid/value%20FROM%20EHR%20e%20CONTAINS%20COMPOSITION%20c"
+    ))
+    .header(header::AUTHORIZATION, basic("service"))
+    .header(PURPOSE, "TREAT")
+    .body(Body::empty())
+    .expect("a request");
+    let (status, headers, body) = common::send(&app, request).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert!(!headers.contains_key("ferroehr-notices"), "{body}");
+}
+
 /// An access service invoking the emergency justification with a reason
 /// reads the opted-out EHR under Art. 10(2), with the justification and its
 /// reason on its record and the override recorded against the EHR; an
@@ -511,8 +544,9 @@ async fn the_vital_interest_override_reads_the_ehr_and_is_recorded() {
     assert!(uids.iter().any(|uid| uid.starts_with(&vo)), "{uids:?}");
 
     assert_eq!(
-        trail(&pool, "access-opt-out-override:ehr-wide", 1).await,
-        vec![("E".to_owned(), "service".to_owned(), true)]
+        trail(&pool, "access-opt-out-override:ehr-wide", 2).await,
+        vec![("E".to_owned(), "service".to_owned(), true); 2],
+        "the read of the document and the query that served it"
     );
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
     loop {

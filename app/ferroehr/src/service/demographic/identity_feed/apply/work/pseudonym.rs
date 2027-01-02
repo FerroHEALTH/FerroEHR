@@ -463,7 +463,8 @@ impl Work<'_> {
                 }
                 self.rehome(declarer, holder, &subject, &subject).await?;
                 self.withhold(tx, (declarer, holder), &subject).await?;
-                Self::remember(tx, declarer, holder, &subject).await
+                self.remember(tx, pix, (declarer, holder), &subject[0])
+                    .await
             }
             // NOTE: our own design (#8867), whoever has a sign-in keeps it split, for an administrator.
             Whose::Anothers if self.astray.contains(&declarer) => Ok(()),
@@ -491,7 +492,7 @@ impl Work<'_> {
             self.may_move([from, patient.1], &[subject]);
             return Ok(false);
         }
-        let waits = waiting::is_protected(tx, &[from, patient.1]).await?;
+        let waits = self.opens_to_somebody(tx, &[from, patient.1]).await?;
         if waits && self.outdated {
             return Err(ApplyError::Refused(Refusal::ApprovalOutdated));
         }
@@ -523,14 +524,15 @@ impl Work<'_> {
         Ok(())
     }
 
-    /// Records that `subjects` moved from the `PERSON` `from`, of an identity
-    /// that stands merged, onto `to`, so the undoing of the merge gives them
-    /// back.
+    /// Records that `subject` moved from the `PERSON` `from`, of an identity
+    /// that stands merged, onto `to`, of `pix`, so the undoing of the merge gives it back.
+    /// Nobody has confirmed the merge with it, unless this very pseudonym was approved.
     async fn remember(
+        &self,
         tx: &mut PgConnection,
-        from: Uuid,
-        to: Uuid,
-        subjects: &[SubjectRef],
+        pix: &str,
+        (from, to): (Uuid, Uuid),
+        subject: &SubjectRef,
     ) -> Result<(), ApplyError> {
         let Some(merged) = plan::identity_of(tx, from).await? else {
             return Ok(());
@@ -538,15 +540,23 @@ impl Work<'_> {
         let Some(mut merge) = plan::standing_merge(tx, &merged).await? else {
             return Ok(());
         };
-        merge.subjects.extend_from_slice(subjects);
+        merge.subjects.push(subject.clone());
+        let approved = self
+            .approved
+            .as_ref()
+            .is_some_and(|wait| wait.is_pseudonym((pix, to), subject));
         sqlx::query(
-            "UPDATE pmir_merge SET subjects = $2, merged_person = $3, survivor_person = $4 \
+            "UPDATE pmir_merge SET subjects = $2, merged_person = $3, survivor_person = $4, \
+                    confirmed_by = CASE WHEN $5 THEN confirmed_by END, \
+                    confirmed_at = CASE WHEN $5 THEN confirmed_at END, \
+                    confirm_reason = CASE WHEN $5 THEN confirm_reason END \
              WHERE id = $1",
         )
         .bind(merge.id)
         .bind(sqlx::types::Json(&merge.subjects))
         .bind(from)
         .bind(to)
+        .bind(approved)
         .execute(&mut *tx)
         .await?;
         Ok(())

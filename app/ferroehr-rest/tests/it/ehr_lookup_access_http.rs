@@ -23,6 +23,7 @@ use crate::access_confidentiality_http::{marked, put_policy};
 use crate::access_evaluator_http::{
     EMERGENCY, EMERGENCY_REASON, app, credential, directive, naming, put_emergency_policy,
 };
+use crate::access_opt_out_override_http::overrides;
 use crate::common;
 use crate::common::{BASE, PURPOSE_HEADER, REASON_HEADER, TEST_SUBJECTS};
 use crate::controller_rules_http::{performs, role, rule, term};
@@ -549,15 +550,8 @@ const IN_AN_EMERGENCY: (Option<&str>, Option<&str>) = (Some(EMERGENCY), Some(EME
 
 /// The EHR of each record of an opt-out that an emergency lifted, in order.
 async fn overridden(pool: &PgPool) -> Vec<String> {
-    let mut ehrs: Vec<String> = sqlx::query_scalar(
-        "SELECT ehr_id::text FROM audit.access_trail \
-         WHERE resource_id = 'access-opt-out-override:ehr-wide'",
-    )
-    .fetch_all(pool)
-    .await
-    .expect("read the trail");
-    ehrs.sort();
-    ehrs
+    let records = overrides(pool).await;
+    records.into_iter().map(|(ehr, _, _)| ehr).collect()
 }
 
 /// Settings under which the person opted out of access by an access service.
