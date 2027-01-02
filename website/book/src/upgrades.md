@@ -432,6 +432,20 @@ How to move a running deployment to a new release, and how long a release is sup
   draft too. A template with `timezone_validity` sees the zone of a compact time such as
   `103000-0500`. Stored versions stay readable, and a new version of one has to meet the
   template. [Find them](#find-the-patterns-with-a-zone-or-a-number) before the upgrade (#8787).
+- **A name outside a closed list is refused, from the release after v6.0.0-rc23.** A template
+  can give a node a closed list of names, of one name or more. A node under another name is
+  refused with `422`, and the answer names the node's place, its id and the allowed names, not
+  the name that was sent. That holds for a node alone under its id, for a node beside siblings
+  and for the composition itself, and for a draft too. Such a node was taken before unless the
+  name was needed to tell siblings apart. A list that the template leaves open (`list_open`)
+  refuses nothing. Where the list goes with a term of the archetype, a coded name with that
+  code is accepted in any words. FLAT and STRUCTURED have no key for the name of a node: where a
+  list of several names lacks the name the archetype gives, write that record as canonical JSON
+  or XML (#8947). Look in what your applications write for three things: a
+  translated name, a number behind a name as in "X #2", and a composition with a title of its
+  own. Stored versions stay readable and are asked for the right name only when a new version
+  is written. [Find them](#find-the-nodes-and-compositions-outside-a-closed-list-of-names)
+  before the upgrade (#8766).
 - **An internal reference in an ADL 1.4 template is read.** A template can point to a node
   elsewhere in the same archetype in place of repeating it. The server now checks such a
   node like the one it points to, and refuses a node the template has no place for beside
@@ -1341,6 +1355,30 @@ archetype in other words is accepted, and so is an entry that stands in an open 
 An id is unique within one archetype only. Where the template uses several archetypes, name
 the one that holds the node: `CONTAINS CLUSTER a[openEHR-EHR-CLUSTER.example.v1] CONTAINS
 ELEMENT n`.
+
+### Find the nodes and compositions outside a closed list of names
+
+From the release after v6.0.0-rc23 a new version is refused where a node, or the composition
+itself, has a name outside the closed list its template gives. In an ADL 1.4 template such a
+list stands below the attribute `name`, as the `<list>` of a `C_STRING` without
+`<list_open>true</list_open>`.
+
+Take the template id and the names from the template. For a node, run the query of [the nodes
+under a name the template does not give](#find-the-nodes-under-a-name-the-template-does-not-give)
+once for each id that has a list. For the composition itself, run this. It answers the latest
+version of each composition of the template under another name, and that name:
+
+```sql
+SELECT e/ehr_id/value, c/uid/value, c/name/value
+FROM EHR e CONTAINS COMPOSITION c
+WHERE c/archetype_details/template_id/value = 'your template id'
+  AND NOT c/name/value matches {'Discharge report', 'Transfer report'}
+```
+
+Both queries find more than is refused: a coded name that states the right term of its
+archetype in other words is accepted, and so is an entry that stands in an open slot. What
+they find stays readable. Correct the application that wrote the name, or the template, and
+the next version of each is accepted.
 
 ### Find the templates with an internal reference
 
