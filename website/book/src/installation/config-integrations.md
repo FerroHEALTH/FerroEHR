@@ -1309,8 +1309,9 @@ once stays one, so the merge waits until you do one of these:
 
 A number the Registry takes back while the merged patient's `PERSON` is the policy party cannot come
 off it. It stays closed, FerroEHR asks about it again only when the Registry states it again, and
-each message about the survivor is listed with `policy-party` while the rest of it is applied. Take
-the number off that `PERSON` over the Demographic API as an administrator.
+each message about the survivor is listed with `policy-party` while the rest of it is applied. Compare
+the number at the Registry first. When it is no longer theirs, take it off that `PERSON` over the
+Demographic API as an administrator.
 
 An approval given just before the `PERSON` became a policy party moves nothing: its message is
 refused with `policy-party`, and the merge waits on. Close that message with
