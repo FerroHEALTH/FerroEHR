@@ -340,11 +340,7 @@ async fn run(
             Ok(resp) => {
                 let resp = resp.unwrap_or_else(IntoResponse::into_response);
                 let resp = pep::post_check(state, op, resp).await;
-                if resp.extensions().get::<AuditServedEhrs>().is_none() {
-                    return resp;
-                }
-                // Boxed, so a request that names no served EHR does not hold the room for it.
-                Box::pin(record_served_overrides(state, resp)).await
+                record_served_overrides(state, resp).await
             }
             Err(deny) => *deny,
         }
@@ -377,11 +373,8 @@ async fn record_served_overrides(state: &AppState, resp: Response) -> Response {
     let Some(served) = resp.extensions().get::<AuditServedEhrs>() else {
         return resp;
     };
-    match state
-        .backend()
-        .record_served_overrides(served.served())
-        .await
-    {
+    let recorded = Box::pin(state.backend().record_served_overrides(served.served())).await;
+    match recorded {
         Ok(()) => resp,
         Err(error) => RestError::from(error).into_response(),
     }
