@@ -20,6 +20,7 @@ use uuid::Uuid;
 
 use super::super::receive::identities;
 use super::super::{ChangeKind, FeedEvent, Identifier, plan};
+use super::omitted::OfWhom;
 use super::{APPLY_LOCK, Claimed};
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
@@ -116,14 +117,15 @@ fn parted(tied: Vec<BTreeSet<Tie>>) -> Vec<Part> {
 }
 
 /// The places of `parts` still to work in and those that are applied, when what the message
-/// says is applied but for `left_out`. All of them are still to work in when nothing is
-/// applied, or when something left out is of no part: then it cannot be told whose it is.
-fn still_to_apply(parts: Vec<Part>, left_out: &BTreeSet<Tie>) -> (Vec<Vec<usize>>, Vec<usize>) {
+/// says is applied but for what is of `left_out`. All of them are still to work in when that is
+/// untold, or is of a patient or a `PERSON` of no part.
+fn still_to_apply(parts: Vec<Part>, left_out: &OfWhom) -> (Vec<Vec<usize>>, Vec<usize>) {
     let places = |parts: Vec<Part>| parts.into_iter().map(|(_, places)| places);
     let known = |tie: &Tie| parts.iter().any(|(ties, _)| ties.contains(tie));
-    if left_out.is_empty() || !left_out.iter().all(known) {
-        return (places(parts).collect(), Vec::new());
-    }
+    let left_out = match left_out {
+        OfWhom::These(ties) if !ties.is_empty() && ties.iter().all(known) => ties,
+        OfWhom::These(_) | OfWhom::Untold => return (places(parts).collect(), Vec::new()),
+    };
     let (open, applied): (Vec<Part>, Vec<Part>) = parts
         .into_iter()
         .partition(|(ties, _)| !ties.is_disjoint(left_out));
@@ -200,7 +202,7 @@ impl FerroEhrService {
     pub(super) async fn take_apart(
         &self,
         message: &Claimed,
-        left_out: &BTreeSet<Tie>,
+        left_out: &OfWhom,
     ) -> Result<bool, ServiceError> {
         let unanswered = message.names_unanswered();
         if message.events.len() < 2 || unanswered {
@@ -355,7 +357,7 @@ impl FerroEhrService {
 
 #[cfg(test)]
 mod tests {
-    use super::{Tie, parted, still_to_apply};
+    use super::{OfWhom, Tie, parted, still_to_apply};
 
     fn patients(ids: &[&str]) -> std::collections::BTreeSet<Tie> {
         ids.iter()
@@ -379,16 +381,14 @@ mod tests {
     #[test]
     fn a_part_with_nothing_left_out_is_not_worked_in_again() {
         let parts = || parted(["a", "b", "c", "d"].map(|id| patients(&[id])).to_vec());
-        let all = vec![vec![0], vec![1], vec![2], vec![3]];
+        let all = (vec![vec![0], vec![1], vec![2], vec![3]], vec![]);
+        let these = |ids: &[&str]| OfWhom::These(patients(ids));
         assert_eq!(
-            still_to_apply(parts(), &patients(&["b"])),
+            still_to_apply(parts(), &these(&["b"])),
             (vec![vec![1]], vec![0, 2, 3])
         );
-        assert_eq!(
-            still_to_apply(parts(), &patients(&[])),
-            (all.clone(), vec![])
-        );
-        let unknown = patients(&["b", "somebody else"]);
-        assert_eq!(still_to_apply(parts(), &unknown), (all, vec![]));
+        for untold in [these(&[]), these(&["b", "somebody else"]), OfWhom::Untold] {
+            assert_eq!(still_to_apply(parts(), &untold), all, "{untold:?}");
+        }
     }
 }

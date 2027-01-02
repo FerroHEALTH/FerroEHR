@@ -382,7 +382,10 @@ nobody's or their own, never to another patient's:
   [a number of two patients](#a-number-of-two-patients).
 - An identifier announced for a patient who has a `PERSON`, while the `PERSON` of somebody
   the feed has not tied yet carries it, is refused as `contested`. From receipt on it
-  no longer opens the record it was on. What else the message says is applied.
+  no longer opens the record it was on. What else the message says is applied. The list
+  then names the patients something was left out of, and the others in the message are done.
+  When the Registry states the message otherwise by then, or FerroEHR cannot tell whose the
+  rest is, it works in every patient of the message again, each by themselves.
 - A `PERSON` the feed has not tied to anybody is taken for the patient whose identifier it
   carries. When it carries another identifier too, which the message does not give this
   patient, FerroEHR asks the Registry whose that one is (`POST [base]/Patient/_search`,

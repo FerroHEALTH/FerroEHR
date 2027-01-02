@@ -34,8 +34,8 @@ impl Work<'_> {
             .as_ref()
             .is_some_and(|wait| wait.is_merge(merged, survivor))
             || !self.opens_to_somebody(tx, &persons).await?
-            || self.is_policy_party(tx, merged.1).await?
-            || self.is_policy_party(tx, survivor.1).await?
+            || self.is_policy_party(tx, merged.1, merged.0).await?
+            || self.is_policy_party(tx, survivor.1, merged.0).await?
         {
             return Ok(false);
         }

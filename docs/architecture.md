@@ -2703,7 +2703,10 @@ without an answer stays whole. A commit the database refuses for a value
 five times at most, and the row keeps the SQLSTATE (#8866), which `pmir list` shows. A
 server refuses, parts or gives up a message only while the lease is its own, and renews
 it while it asks the Registry (#8872). Of a message applied but for what the feed may
-not write, only the parts that say that are worked in again. An operator then acts on it (#5725,
+not write, a part is marked applied only when nothing of any of its patients was left out,
+which is noted with the `Patient.id` of the statement where it is left out, and when each
+patient and `PERSON` so noted is of some part. Otherwise, and whenever the Registry stated
+the message otherwise than it was told, every part is worked in again. An operator then acts on it (#5725,
 `identity_feed::operator`, `ferroehr pmir`): a retry puts it back to `received`
 at its own `sequence`, so it applies next, under the
 transaction-level advisory lock every apply holds, and is refused when a

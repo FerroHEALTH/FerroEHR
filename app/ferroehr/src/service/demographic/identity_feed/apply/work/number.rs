@@ -16,7 +16,7 @@ use super::super::super::number::{self, Claim};
 use super::super::super::owner::{line, stands_for};
 use super::super::super::plan::Row;
 use super::super::super::{
-    ChangeKind, FeedEvent, Identifier, LeftOut, Refusal, body, left_out, owner, plan, waiting,
+    ChangeKind, FeedEvent, Identifier, Refusal, body, left_out, owner, plan, waiting,
 };
 use super::super::ApplyError;
 use super::Work;
@@ -107,8 +107,7 @@ impl Work<'_> {
             .sign_in_types()
             .contains(&identifier_type)
         {
-            self.left_out.insert(LeftOut::SignIn);
-            self.signs_in.insert(pix.to_owned());
+            self.omitted.sign_in(pix);
             return Ok(());
         }
         if whose == Whose::Anothers {
@@ -120,7 +119,9 @@ impl Work<'_> {
         let key = match kept {
             Some(kept) => {
                 let key = (kept.person_id, key.1, key.2);
-                if self.added.contains(&key) || self.is_policy_party(tx, kept.person_id).await? {
+                if self.added.contains(&key)
+                    || self.is_policy_party(tx, kept.person_id, pix).await?
+                {
                     return Ok(());
                 }
                 if self.person(kept.person_id).await?.is_none() {
@@ -218,7 +219,7 @@ impl Work<'_> {
     ) -> Result<Whose, ApplyError> {
         let mut whose = Whose::Theirs;
         for row in rows {
-            if self.is_policy_party(tx, row.holder).await? {
+            if self.is_policy_party(tx, row.holder, pix).await? {
                 whose = Whose::Nobodys;
                 continue;
             }
@@ -235,7 +236,7 @@ impl Work<'_> {
                 Hold::Waits if whose == Whose::Theirs => whose = Whose::Waits,
                 Hold::Keeps | Hold::Waits => {}
                 Hold::Nobodys => {
-                    self.nobodys.insert(row.holder);
+                    self.omitted.nobodys(row.holder, pix);
                     whose = Whose::Nobodys;
                 }
             }
@@ -355,13 +356,6 @@ impl Work<'_> {
         .execute(&mut *tx)
         .await?;
         Ok(())
-    }
-
-    /// The `PERSON`s this message leaves as they are, whose splits stay: of nobody the
-    /// Registry named with a number it announces, or with a sign-in and a pseudonym it says
-    /// is another's.
-    pub(in super::super) fn untouched(&self) -> Vec<Uuid> {
-        self.nobodys.union(&self.astray).copied().collect()
     }
 
     /// What becomes of `identifier` on the `PERSON` `from`: its identity gives it up when

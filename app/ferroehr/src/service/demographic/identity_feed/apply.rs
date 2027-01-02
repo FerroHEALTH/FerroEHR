@@ -16,11 +16,11 @@
 //! §2:3.93.4.1.3).
 
 mod lease;
+mod omitted;
 pub(super) mod parts;
 pub(super) mod stopped;
 mod work;
 
-use std::collections::BTreeSet;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -45,7 +45,7 @@ use crate::system_log::event::EventActionCode;
 use crate::versioning::audit::change_type;
 use crate::versioning::change::{self, Change};
 use crate::versioning::committer::{CommitterIdentity, with_committer};
-use parts::Tie;
+use omitted::OfWhom;
 use work::Work;
 
 /// The longest the applier waits between two looks at the queue.
@@ -80,7 +80,7 @@ pub(super) enum ApplyError {
     Refused(Refusal),
     /// It is applied but for what it says of these, which the feed may not write.
     #[error("{0}")]
-    LeftOut(Refusal, BTreeSet<Tie>),
+    LeftOut(Refusal, OfWhom),
     /// The database refused its commit, with this SQLSTATE; it is tried again a few times.
     #[error("the database refused its commit")]
     Stopped(#[source] Box<ServiceError>, String),
@@ -262,7 +262,7 @@ impl FerroEhrService {
                 return Ok(Step::Done(None));
             };
             if message.is_retried() && self.is_overtaken(&message).await? {
-                if self.take_apart(&message, &BTreeSet::new()).await? {
+                if self.take_apart(&message, &OfWhom::Untold).await? {
                     return Ok(Step::Next);
                 }
                 // NOTE: our own design (#8857), the upgrade puts a contested message back without
@@ -332,11 +332,11 @@ impl FerroEhrService {
     /// What becomes of `message`, which did not apply for `error`.
     async fn not_applied(&self, message: Claimed, error: ApplyError) -> Result<Step, ServiceError> {
         match error {
-            ApplyError::Refused(refusal) => self.give_way(message, refusal, &BTreeSet::new()).await,
+            ApplyError::Refused(refusal) => self.give_way(message, refusal, &OfWhom::Untold).await,
             ApplyError::LeftOut(refusal, of) => self.give_way(message, refusal, &of).await,
             ApplyError::Stopped(error, sqlstate) => {
                 if self.count_stopped(&message, &sqlstate).await? {
-                    self.give_way(message, Refusal::Commit, &BTreeSet::new())
+                    self.give_way(message, Refusal::Commit, &OfWhom::Untold)
                         .await
                 } else {
                     Err(*error)
@@ -351,12 +351,12 @@ impl FerroEhrService {
     }
 
     /// Takes `message` apart, which was refused for `refusal`, or else marks it refused. What
-    /// it says is applied but for `left_out`, unless that is empty.
+    /// it says is applied but for what is of `left_out`, unless that is untold.
     async fn give_way(
         &self,
         message: Claimed,
         refusal: Refusal,
-        left_out: &BTreeSet<Tie>,
+        left_out: &OfWhom,
     ) -> Result<Step, ServiceError> {
         if self.take_apart(&message, left_out).await? {
             return Ok(Step::Next);
@@ -552,9 +552,15 @@ impl FerroEhrService {
         }
         let withheld = work.withheld();
         let undid = work.undid();
-        let untouched = work.untouched();
-        let left_out = work.left_out();
-        let of_left_out = work.of_left_out();
+        let untouched = work.omitted().untouched();
+        let left_out = work.omitted().kinds();
+        // NOTE: our own design (#8872), a message is parted as it was told, so what the
+        // Registry states otherwise by now may be of a patient the parts do not name.
+        let of_left_out = if message.events == told {
+            work.omitted().of_whom()
+        } else {
+            OfWhom::Untold
+        };
         let fed = work.fed();
         let changes = work.changes().await?;
         if !changes.is_empty() {

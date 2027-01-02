@@ -32,8 +32,8 @@ use super::super::plan::{self, Row};
 use super::super::question::{self, Placed};
 use super::super::receive::Origin;
 use super::super::waiting::{self, Wait};
-use super::super::{ChangeKind, FeedEvent, Identifier, LeftOut, Refusal};
-use super::parts::Tie;
+use super::super::{ChangeKind, FeedEvent, Identifier, Refusal};
+use super::omitted::Omitted;
 use super::{ApplyError, Claimed};
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
@@ -88,14 +88,8 @@ pub(super) struct Work<'a> {
     freed: BTreeMap<String, BTreeSet<String>>,
     /// The numbers of another patient the message states for one of its own.
     claims: BTreeSet<Claim>,
-    /// The `PERSON`s of nobody the Registry named that carry a number of the message.
-    nobodys: BTreeSet<Uuid>,
-    /// What the message says that the feed may not write.
-    left_out: BTreeSet<LeftOut>,
-    /// The patients whose number would be a way to sign in, which is left out.
-    signs_in: BTreeSet<String>,
-    /// The protected `PERSON`s that keep a pseudonym the Registry says is another's.
-    astray: BTreeSet<Uuid>,
+    /// What the message says and this apply leaves out, for an operator or for good.
+    omitted: Omitted,
     /// What an administrator approved, in a message that is an approval.
     approved: Option<Wait>,
     /// Whether what was approved is no longer what the administrator was shown.
@@ -126,10 +120,7 @@ impl<'a> Work<'a> {
             undid: false,
             freed: BTreeMap::new(),
             claims: BTreeSet::new(),
-            nobodys: BTreeSet::new(),
-            left_out: BTreeSet::new(),
-            signs_in: BTreeSet::new(),
-            astray: BTreeSet::new(),
+            omitted: Omitted::default(),
             approved: None,
             outdated: false,
             waits: Vec::new(),
@@ -332,31 +323,22 @@ impl Work<'_> {
         std::mem::take(&mut self.withheld)
     }
 
-    /// What this apply left out for the feed may not write it.
-    pub(super) fn left_out(&self) -> Vec<&'static str> {
-        let astray = (!self.astray.is_empty()).then_some(LeftOut::Pseudonym);
-        let kinds = self.left_out.iter().copied().chain(astray);
-        kinds.map(LeftOut::code).collect()
-    }
-
-    /// Whose the things are this apply left out, for an operator or for good.
-    pub(super) fn of_left_out(&self) -> BTreeSet<Tie> {
-        let persons = self.untouched().into_iter().map(Tie::Person);
-        let patients = self.signs_in.iter().cloned().map(Tie::Patient);
-        persons.chain(patients).collect()
+    /// What this apply left out.
+    pub(super) const fn omitted(&self) -> &Omitted {
+        &self.omitted
     }
 
     /// Whether `person` is a policy party, which only an administrator writes: what the
-    /// message says of it is left out, and what it splits there stays split.
+    /// message says of it for the patient `pix` is left out, and what it splits there stays split.
     async fn is_policy_party(
         &mut self,
         tx: &mut PgConnection,
         person: Uuid,
+        pix: &str,
     ) -> Result<bool, ApplyError> {
         let marked = policy_mark::marked(tx, VoId(person)).await?;
         if marked {
-            self.left_out.insert(LeftOut::PolicyParty);
-            self.nobodys.insert(person);
+            self.omitted.policy_party(person, pix);
         }
         Ok(marked)
     }
@@ -460,7 +442,7 @@ impl Work<'_> {
             if self.merge_waits(tx, pair).await? {
                 return self.come_back(tx, (from, event)).await;
             }
-            let Some(moved) = self.bring(tx, from, to).await? else {
+            let Some(moved) = self.bring(tx, (from, to), &event.id).await? else {
                 waiting::end_merge(tx, &event.id).await?;
                 return Ok(());
             };
@@ -550,16 +532,16 @@ impl Work<'_> {
         Ok(false)
     }
 
-    /// Moves the record subjects the `PERSON` `from` of a merged patient declares onto `to`,
-    /// the survivor's, but for one both declare; `None` when either is a policy party, which
-    /// takes no part in a merge of the feed.
+    /// Moves the record subjects the `PERSON` `from` of the merged patient `pix` declares onto
+    /// `to`, the survivor's, but for one both declare; `None` when either is a policy party,
+    /// which takes no part in a merge of the feed.
     async fn bring(
         &mut self,
         tx: &mut PgConnection,
-        from: Uuid,
-        to: Uuid,
+        (from, to): (Uuid, Uuid),
+        pix: &str,
     ) -> Result<Option<Vec<SubjectRef>>, ApplyError> {
-        if self.is_policy_party(tx, from).await? || self.is_policy_party(tx, to).await? {
+        if self.is_policy_party(tx, from, pix).await? || self.is_policy_party(tx, to, pix).await? {
             return Ok(None);
         }
         let own = self
@@ -630,7 +612,7 @@ impl Work<'_> {
             Self::bind(tx, &event.id, None, None).await?;
             return Ok(());
         };
-        if self.is_policy_party(tx, holder).await? {
+        if self.is_policy_party(tx, holder, &event.id).await? {
             return Ok(());
         }
         for pseudonym in pseudonyms {
