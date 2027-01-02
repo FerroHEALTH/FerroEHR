@@ -59,6 +59,9 @@ pub struct ExpiredHold {
 /// the template's mapping first, the root archetype's when the template has
 /// none (`category_map`, the boot mirror of `[audit.categories]`).
 ///
+/// The `hours` count from `registered`, or from now when that is absent or ahead;
+/// where they have passed, nothing is held.
+///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn hold_new_composition(
@@ -68,6 +71,7 @@ pub async fn hold_new_composition(
     content: (Option<&str>, Option<&str>),
     categories: &[String],
     hours: i32,
+    registered: Option<jiff::Timestamp>,
 ) -> Result<bool, StorageError> {
     let (template_id, root_archetype) = content;
     let held: Option<Uuid> = sqlx::query_scalar(
@@ -77,8 +81,10 @@ pub async fn hold_new_composition(
              (SELECT array_agg(m.category) FROM category_map m \
                WHERE m.key_kind = 'archetype' AND m.key = lower($4::text COLLATE \"C\"))) AS cats), \
          held AS (INSERT INTO access_delay (ehr_id, vo_id, basis, withheld_until) \
-             SELECT $1, $2, 'category', now() + make_interval(hours => $6) FROM c \
-              WHERE c.cats && $5::text[] RETURNING vo_id, withheld_until) \
+             SELECT $1, $2, 'category', counted.ends FROM c, \
+                    (SELECT least($7::timestamptz, now()) + make_interval(hours => $6) AS ends) \
+                      AS counted \
+              WHERE c.cats && $5::text[] AND counted.ends > now() RETURNING vo_id, withheld_until) \
          UPDATE vo_head h SET person_withheld_until = held.withheld_until FROM held \
           WHERE h.vo_id = held.vo_id RETURNING h.vo_id",
     )
@@ -88,6 +94,7 @@ pub async fn hold_new_composition(
     .bind(root_archetype)
     .bind(categories)
     .bind(hours)
+    .bind(registered.map(jiff_sqlx::Timestamp::from))
     .fetch_optional(&mut *tx)
     .await?;
     Ok(held.is_some())

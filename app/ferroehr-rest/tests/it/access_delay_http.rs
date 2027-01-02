@@ -131,9 +131,14 @@ fn staff(sub: &str, roles: &[&str]) -> String {
 /// The person's token: `patient/` read and query grants in the launch context
 /// of `ehr`.
 pub(crate) fn patient(ehr: &str) -> String {
+    patient_with(ehr, "patient/composition-*.r patient/aql-*.s")
+}
+
+/// The person's token for `scope` in the launch context of `ehr`.
+pub(crate) fn patient_with(ehr: &str, scope: &str) -> String {
     common::bearer(&json!({ "sub": PATIENT, "iss": PATIENTS, "aud": AUDIENCE,
         "exp": jiff::Timestamp::now().as_second() + 3600,
-        "scope": "patient/composition-*.r patient/aql-*.s", "ehrId": ehr }))
+        "scope": scope, "ehrId": ehr }))
 }
 
 /// Sends `method uri` with `credential` and an optional body.

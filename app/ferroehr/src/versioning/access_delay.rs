@@ -60,22 +60,25 @@ pub(crate) async fn hold_on_creation(
         ),
         policy.categories(),
         policy.hours(),
+        None,
     )
     .await?;
     Ok(())
 }
 
-/// Hold a COMPOSITION this store first receives in an import, inside the import's
-/// transaction, when the configured categories cover it.
+/// Hold a COMPOSITION whose content this store first receives in an import, inside
+/// the import's transaction, when the configured categories cover it.
 ///
-/// The person has not seen here what another system registered, so the limit counts
-/// from the import. The latest version with content names the category. A later
-/// receipt leaves the object as it is, and an import the person makes holds nothing
-/// from them, as in [`hold_on_creation`].
+/// Art. 3(1) asks access once the data "have been registered in an EHR system", so
+/// the limit counts from when the source registered the latest version with content,
+/// which also names the category, and from now when that lies ahead or is not stated.
+/// A later receipt leaves the object as it is. What the person or who acts for them
+/// wrote at the source is not held from them, nor what they import themself, as in
+/// [`hold_on_creation`].
 ///
 /// # Errors
 /// [`ServiceError::Storage`] when the hold cannot be written.
-pub(crate) async fn hold_on_first_receipt(
+pub(crate) async fn hold_on_first_content(
     tx: &mut PgConnection,
     ctx: &SigningCtx<'_>,
     ehr_id: Option<EhrId>,
@@ -90,9 +93,12 @@ pub(crate) async fn hold_on_first_receipt(
     {
         return Ok(());
     }
-    let Some(version) = container.versions.iter().rfind(|v| !v.data.is_null()) else {
+    let Some((version, made)) = container.latest_content() else {
         return Ok(());
     };
+    if version.by_the_person() {
+        return Ok(());
+    }
     crate::storage::access_delay::hold_new_composition(
         tx,
         ehr_id,
@@ -106,6 +112,8 @@ pub(crate) async fn hold_on_first_receipt(
         ),
         policy.categories(),
         policy.hours(),
+        // An instant the store cannot hold is long past, as the epoch is.
+        made.map(|made| made.max(jiff::Timestamp::UNIX_EPOCH)),
     )
     .await?;
     Ok(())

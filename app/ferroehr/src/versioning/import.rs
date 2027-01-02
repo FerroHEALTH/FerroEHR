@@ -50,7 +50,7 @@ use crate::storage::compact::RootIdentity;
 use crate::storage::node_write::write_nodes;
 use crate::storage::render::Decomposed;
 use crate::storage::version_repo::stated::Stated;
-use crate::versioning::access_delay::hold_on_first_receipt;
+use crate::versioning::access_delay::hold_on_first_content;
 use crate::versioning::audit::AuditInput;
 use crate::versioning::import_parties::judge_party;
 use crate::versioning::latest::{Place, made_in_order};
@@ -76,6 +76,8 @@ pub(super) struct ContainerState {
     max_trunk: i32,
     /// The highest storage ordinal currently held.
     max_ordinal: i32,
+    /// Whether any version held has content, which a deletion has not.
+    has_content: bool,
 }
 
 /// Read + map the container state through the storage row I/O; an existing
@@ -96,6 +98,7 @@ pub(super) async fn container_state(
         owner: row.owner,
         max_trunk: row.max_trunk,
         max_ordinal: row.max_ordinal,
+        has_content: row.has_content,
     })
 }
 
@@ -163,6 +166,25 @@ impl ImportVersion {
         }
     }
 
+    /// When the source committed it, as its own audit states.
+    fn committed_at(&self) -> Option<jiff::Timestamp> {
+        self.commit_audit
+            .pointer("/time_committed/value")
+            .and_then(Value::as_str)
+            .and_then(|made| made.parse().ok())
+    }
+
+    /// Whether the person the record is about, or who acts for them, committed it:
+    /// RM common `AUDIT_DETAILS.committer` as `PARTY_SELF` or `PARTY_RELATED`.
+    pub(crate) fn by_the_person(&self) -> bool {
+        matches!(
+            self.commit_audit
+                .pointer("/committer/_type")
+                .and_then(Value::as_str),
+            Some("PARTY_SELF" | "PARTY_RELATED")
+        )
+    }
+
     /// Its place in the tree and when it was made.
     fn place(&self) -> Place {
         Place {
@@ -170,12 +192,7 @@ impl ImportVersion {
             system: self.creating_system_id.clone(),
             // NOTE: `parse_wrapped_commit_audit` refuses an audit without an instant, so none
             // here is legitimately the earliest time, which keeps the tree's order.
-            made: self
-                .commit_audit
-                .pointer("/time_committed/value")
-                .and_then(Value::as_str)
-                .and_then(|made| made.parse().ok())
-                .unwrap_or(jiff::Timestamp::MIN),
+            made: self.committed_at().unwrap_or(jiff::Timestamp::MIN),
         }
     }
 }
@@ -202,6 +219,19 @@ impl ImportContainer {
             .zip(versions)
             .max_by_key(|(made, _)| *made)
             .map(|(_, version)| version)
+    }
+
+    /// The version with content that was made last, and when, no earlier than the
+    /// versions before it; no time when its audit states none. `None` when every
+    /// version is a deletion.
+    pub(crate) fn latest_content(&self) -> Option<(&ImportVersion, Option<jiff::Timestamp>)> {
+        let places: Vec<Place> = self.versions.iter().map(ImportVersion::place).collect();
+        made_in_order(&places)
+            .into_iter()
+            .zip(&self.versions)
+            .filter(|(_, version)| !version.data.is_null())
+            .max_by_key(|(made, _)| *made)
+            .map(|(made, version)| (version, version.committed_at().map(|_| made)))
     }
 }
 
@@ -481,8 +511,8 @@ async fn land_first_receipt(
 }
 
 /// Derives from the landed versions of `container` what the store keeps beside them:
-/// its head row, the person's hold of a composition that is `new` here, and the index
-/// of a party.
+/// its head row, the person's hold of a composition whose content is `new` here, and
+/// the index of a party.
 ///
 /// # Errors
 /// Storage errors from the derived rows.
@@ -496,7 +526,7 @@ async fn settle_container(
     // container recomputes it once at the end rather than per version.
     crate::storage::version_repo::import::sync_heads(tx, &[container.vo_id]).await?;
     if new {
-        hold_on_first_receipt(tx, act.ctx, act.ehr_id, container).await?;
+        hold_on_first_content(tx, act.ctx, act.ehr_id, container).await?;
     }
     crate::party_binding::store::reindex_imported(
         tx,
@@ -774,7 +804,7 @@ pub(super) async fn commit_import_scoped(
             ordinal += 1;
             outbox_versions.push(import_one_version(tx, &act, &cursor, index, ordinal).await?);
         }
-        settle_container(tx, &act, &container, state.kind.is_none()).await?;
+        settle_container(tx, &act, &container, !state.has_content).await?;
     }
     if ctx.outbox_enabled && !outbox_versions.is_empty() {
         crate::storage::version_repo::commit::write_outbox(

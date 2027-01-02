@@ -728,6 +728,8 @@ pub struct ContainerStateRow {
     pub max_trunk: i32,
     /// The highest storage ordinal currently held.
     pub max_ordinal: i32,
+    /// Whether any version held has content, which a deletion has not.
+    pub has_content: bool,
 }
 
 /// Takes the per-object advisory lock of every named container, in ascending
@@ -777,6 +779,7 @@ pub async fn imported_container_state(
     let row = sqlx::query(
         "SELECT max(trunk_version) FILTER (WHERE branch_number = 0) AS max_trunk, \
                 max(sys_version) AS max_ordinal, \
+                coalesce(bool_or(lifecycle_state <> '523'), false) AS has_content, \
                 (array_agg(kind))[1] AS kind, \
                 (array_agg(ehr_id))[1] AS owner \
          FROM version WHERE vo_id = $1",
@@ -793,5 +796,6 @@ pub async fn imported_container_state(
         owner: row.try_get("owner")?,
         max_trunk: row.try_get::<Option<i32>, _>("max_trunk")?.unwrap_or(0),
         max_ordinal,
+        has_content: row.try_get("has_content")?,
     })
 }
