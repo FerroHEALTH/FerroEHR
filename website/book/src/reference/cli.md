@@ -1538,7 +1538,7 @@ Commands:
   approve          Approve a merge or a pseudonym that waits because a `PERSON` of it has a sign-in or a representation. Without `--yes` it prints both `PERSON`s, the records concerned, whom the approval opens them for and closes them to, what holds until then and a `digest` of it all, and approves nothing. With `--yes` and that digest a running replica asks the Registry once more and works it in. When a record, a number or somebody who reaches the records came or went since, nothing is approved and the new state is printed
   read-back        Read every patient the feed tied to a `PERSON` back from the Registry, for changes the feed cannot tell of: a message passed over at the Registry, or a subscription switched off and on again within a minute. A running replica begins within a minute; `list` says how far it is
   open-numbers     Open the closed numbers of a `PERSON`, each look-up by which finds the record again. The Registry is asked at once. They open when it gives them to this patient, or on your reason when no answer comes, and `to_check` says what you have to check then. A number of somebody else is told first: run it again once you checked it
-  settle           Close a refused message without applying it: `discard` keeps its splits, `lift-splits` removes them so its identifiers and record subjects resolve as before the message. A discarded message may still have its splits lifted
+  settle           Close a refused message without applying it: `discard` keeps its splits, `lift-splits` removes them so its identifiers and record subjects resolve as before the message. A discarded message may still have its splits lifted. `end-claims` is for the message that names the patients reading back found no answer for: once a steward confirmed that the Registry has them no more, they wait for no number of another one
   undone-merges    Print the undone merges as JSON, those with something to decide first
   undone-merge     Print as JSON what was written to the records of the two patients while one merge stood: each document with who wrote it, through which system, and why it cannot be moved. The access log names each record as read
   decide           Decide on documents written while a merge stood, and print the review as it stands then. `leave` keeps each where it is, and with no `objects` closes a review that has none left to decide on. `move` writes each into the other patient's record and then deletes it here. `dismiss` says that the copies of moved documents under `not_on_copy` need no restriction or hold that was set after the move
@@ -1683,7 +1683,7 @@ Options:
 ## `ferroehr pmir settle`
 
 ```text
-Close a refused message without applying it: `discard` keeps its splits, `lift-splits` removes them so its identifiers and record subjects resolve as before the message. A discarded message may still have its splits lifted
+Close a refused message without applying it: `discard` keeps its splits, `lift-splits` removes them so its identifiers and record subjects resolve as before the message. A discarded message may still have its splits lifted. `end-claims` is for the message that names the patients reading back found no answer for: once a steward confirmed that the Registry has them no more, they wait for no number of another one
 
 Usage: ferroehr pmir settle [OPTIONS] --decision <DECISION> --reason <TEXT> --operator <NAME> <MESSAGE_ID>
 
@@ -1696,7 +1696,7 @@ Options:
           The TOML configuration file; unset, the product's `_CONFIG` variable names it
 
       --decision <DECISION>
-          `discard` or `lift-splits`
+          `discard`, `lift-splits` or `end-claims`
 
       --reason <TEXT>
           Why, 1 to 1000 characters naming no identifier

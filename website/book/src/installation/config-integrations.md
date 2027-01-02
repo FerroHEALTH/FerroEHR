@@ -535,12 +535,15 @@ ITI-78 at the same base address: without it no merge is applied. Set
 patient. While reading back, no answer proves neither a merge nor a removal, so
 FerroEHR changes nothing for such a patient, and one message refused as
 `unanswered` names them all. Look them up at the Registry; a retry of that message
-has every tied patient read back again, and `discard` closes it.
+has every tied patient read back again, `discard` closes it, and `end-claims` closes it and
+ends what its patients wait for, as
+[a number of two patients](#a-number-of-two-patients) says.
 
 Reading back also asks about each patient who waits for
 [a number of two patients](#a-number-of-two-patients), with or without a `PERSON`. They wait for
 it no longer once the Registry has them in use, knows the domain and states the number for them
-no more.
+no more. When it does not settle that, the reading goes on with the next patient, and the same
+message names them. A merge the Registry states of one of them is worked in.
 
 **An upgrade of FerroPIX from before 0.0.72 needs one step for the feed.** Since
 0.0.73 a subscription belongs to the client that made it, and one from before
@@ -1055,9 +1058,24 @@ names the domain, the patient, since when they wait, how often the Registry was 
 
 | `reason` | What it means | What to do |
 |---|---|---|
-| `registry-silent` | The Registry did not answer. | Nothing once it answers again. |
+| `registry-silent` | The Registry did not answer, or its answer does not read or is not whole. | Nothing once it answers again. |
 | `patient-unknown` | The Registry states nothing of the patient, or of one they lead to. | Look the patient up at the Registry. |
 | `read-back-refused` | FerroEHR refused what the Registry states of the patient. | Look under `messages` for the reason, then retry or settle it. |
+
+| `domain-unknown` | The Registry does not know the domain of the number. | Have the domain added there, or look up why it is gone. |
+
+While somebody else has the number, a patient who waits for it can have such a reason too. Then
+`not_settled` under `numbers_of_two` names them, with the same fields. A message about them is
+lost, as a rule, and the Registry does not say that they have the number no more. For
+`patient-unknown` a correction of the number there is not enough:
+
+- When the patient is in use again at the Registry, or merged into the right one, FerroEHR finds
+  it by itself at the next question.
+- When the Registry has them no more, find the message with the reason `unanswered` that names
+  them under `messages`, and run `ferroehr pmir settle <message> --decision end-claims`. It
+  closes the message and ends what its patients wait for, and with it the notice on the other
+  one's record. It does so only for whom the Registry itself answered that it has them not in
+  use. Without such a message, run `ferroehr pmir read-back` first.
 
 The first question after an unsettled one comes after a minute, each next one after twice as
 long, up to an hour. The other patients are asked about meanwhile.

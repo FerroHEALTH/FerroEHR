@@ -2711,7 +2711,9 @@ and the older one could roll it back. A refused message the upgrade puts back
 is held to the same, part by part, and closes nothing a later one stated. A settlement closes it unapplied with a `decision`, the
 operator (`decided_by`) and a reason: `discard` keeps its suppressions,
 `lift-splits` deletes them and stamps the holders, restoring the resolution
-before the message; either clears its identifiers. No settlement applies a
+before the message, and `end-claims` ends the claims on a number of another
+patient of those the Registry answered it has not in use, for the message that
+names who reading back found no answer for (#8879); each clears its identifiers. No settlement applies a
 message by an operator's choice of `PERSON`, identifier or survivor, which
 would assert an identity the Registry did not state. Every list, retry and
 settlement is an access record of the demographic domain on
