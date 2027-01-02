@@ -9,7 +9,8 @@
 //! applied by the one apply path, so no second rule decides what a merge, its
 //! undoing or a moved identifier does. The place reached is kept after each
 //! patient, so a restart goes on there, and one replica reads at a time. Nothing
-//! is written at the Registry.
+//! is written at the Registry. A patient without a `PERSON` who has a claim on a number is
+//! read back as well (`claim_ended`).
 //!
 //! No answer for a patient proves nothing: a Supplier may leave a merged patient
 //! out (§2:3.78.4.1.3, Case 6). It changes nothing here, and at the end one
@@ -24,7 +25,9 @@ use sqlx::{Connection as _, PgConnection};
 use uuid::Uuid;
 
 use super::apply::parts::waits;
+use super::claim_ended::{self, Heard};
 use super::in_doubt::answer::waits_for;
+use super::number::{self, Held};
 use super::plan::{self, Identity};
 use super::receive::{Answer, Origin, identities, state};
 use super::subscribe::Subscription;
@@ -78,6 +81,15 @@ impl From<sqlx::Error> for ReadBackError {
     }
 }
 
+/// What reading one patient back came to.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct OneRead {
+    /// Why the Registry did not settle all of it; `None` when it did.
+    pub(super) open: Option<Held>,
+    /// Whether a claim of the patient on a number ended.
+    pub(super) ended: bool,
+}
+
 /// What the Registry states of a patient, held against the store.
 #[derive(Debug, PartialEq, Eq)]
 enum Stated {
@@ -88,8 +100,8 @@ enum Stated {
     /// What the store holds, without a number of a patient who waits to be merged into this
     /// one (#8878).
     LeavesOut(Box<FeedEvent>),
-    /// Nothing that can be read, for the patient or for one it leads to.
-    Unanswered,
+    /// Nothing that can be read, for the patient or for one it leads to, and which of these.
+    Unanswered(Held),
 }
 
 /// What reading one patient back once more came to ([`FerroEhrService::make_up`]).
@@ -101,8 +113,8 @@ pub(super) enum MadeUp {
     Stored,
     /// An operator has the same message before them already.
     Refused,
-    /// The Registry states nothing of the patient, or of one they lead to.
-    Unanswered,
+    /// The Registry states nothing of the patient, or of one they lead to, and which of these.
+    Unanswered(Held),
     /// A message about one of the patients concerned was received since the read began.
     Overtaken,
 }
@@ -112,7 +124,7 @@ impl MadeUp {
     pub(super) const fn answered(self) -> Option<bool> {
         match self {
             Self::Agrees | Self::Stored | Self::Refused => Some(true),
-            Self::Unanswered => Some(false),
+            Self::Unanswered(_) => Some(false),
             Self::Overtaken => None,
         }
     }
@@ -149,41 +161,89 @@ impl FerroEhrService {
         let Some((through, unanswered)) = row else {
             return Ok(ReadBack::Idle);
         };
-        let next: Option<String> = sqlx::query_scalar(
-            "SELECT pix_id FROM pmir_identity \
-             WHERE (person_id IS NOT NULL OR merged_into IS NOT NULL) \
-               AND ($1::text IS NULL OR pix_id > $1) ORDER BY pix_id LIMIT 1",
+        let next: Option<(String, bool)> = sqlx::query_as(
+            "SELECT pix_id, bool_or(tied) FROM ( \
+               (SELECT pix_id, true FROM pmir_identity \
+                 WHERE (person_id IS NOT NULL OR merged_into IS NOT NULL) \
+                   AND ($1::text IS NULL OR pix_id > $1) ORDER BY pix_id LIMIT 1) \
+               UNION ALL (SELECT pix_id, false FROM pmir_number_claim \
+                 WHERE $1::text IS NULL OR pix_id > $1 ORDER BY pix_id LIMIT 1)) n (pix_id, tied) \
+             GROUP BY pix_id ORDER BY pix_id LIMIT 1",
         )
         .bind(through)
         .fetch_optional(&mut *tx)
         .await?;
-        let Some(patient) = next else {
+        let Some((patient, tied)) = next else {
             self.finish_reading(&mut tx, registry, unanswered).await?;
             self.commit_act_recorded(tx, Vec::new()).await?;
             return Ok(ReadBack::Idle);
         };
-        let answered = match self.stated(&mut tx, registry, &patient).await? {
-            Stated::Same => true,
-            Stated::Unanswered => false,
-            Stated::LeavesOut(_) | Stated::Differs(_) => {
-                match self.make_up(&mut tx, registry, &patient).await?.answered() {
-                    Some(answered) => answered,
-                    // NOTE: our own design, a message about the patient came in meanwhile, so the state
-                    // read may be the older one: the step is dropped and the patient is read again.
-                    None => return Ok(ReadBack::Read),
-                }
-            }
+        let read = if tied {
+            self.read_one(&mut tx, registry, &patient).await?
+        } else {
+            self.read_claimant(&mut tx, registry, &patient).await?
+        };
+        // NOTE: our own design, a message about the patient came in meanwhile, so the state read
+        // may be the older one: the step is dropped and the patient is read again.
+        let Some(read) = read else {
+            return Ok(ReadBack::Read);
         };
         sqlx::query(
             "UPDATE pmir_feed SET read_through = $1, patients_read = patients_read + 1, \
                unanswered = CASE WHEN $2 THEN unanswered ELSE array_append(unanswered, $1) END",
         )
         .bind(&patient)
-        .bind(answered)
+        .bind(read.open.is_none())
         .execute(&mut *tx)
         .await?;
         self.commit_act_recorded(tx, Vec::new()).await?;
+        drop(conn);
+        if read.ended {
+            self.settle_doubt_after().await;
+        }
         Ok(ReadBack::Read)
+    }
+
+    /// Reads `patient` back in `tx`: what differs is stored as a message, which says itself
+    /// what becomes of their claims, and else each claim is asked about. `None` when a message
+    /// about them was received meanwhile.
+    ///
+    /// # Errors
+    /// A [`ReadBackError`] when the Registry does not state the patient, or the store does not
+    /// answer.
+    pub(super) async fn read_one(
+        &self,
+        tx: &mut PgConnection,
+        registry: &Subscription,
+        patient: &str,
+    ) -> Result<Option<OneRead>, ReadBackError> {
+        let stated = self.stated(&mut *tx, registry, patient).await?;
+        // NOTE: our own design (#8879), the claims are asked about before a lock of the receipt is
+        // taken, so no message waits for the Registry.
+        let heard = match stated {
+            Stated::Same | Stated::LeavesOut(_) => self.ask_claims(tx, registry, patient).await?,
+            Stated::Differs(_) | Stated::Unanswered(_) => Heard::default(),
+        };
+        let made_up = match stated {
+            Stated::Same => MadeUp::Agrees,
+            Stated::Unanswered(held) => MadeUp::Unanswered(held),
+            Stated::LeavesOut(_) | Stated::Differs(_) => {
+                self.make_up(tx, registry, patient).await?
+            }
+        };
+        Ok(match made_up {
+            MadeUp::Overtaken => None,
+            MadeUp::Agrees | MadeUp::Stored | MadeUp::Refused => {
+                Some(claim_ended::settle(tx, patient, heard).await?)
+            }
+            MadeUp::Unanswered(held) => {
+                number::later(tx, patient, None, held).await?;
+                Some(OneRead {
+                    open: Some(held),
+                    ended: false,
+                })
+            }
+        })
     }
 
     /// Reads `patient` once more and stores what still differs as a message.
@@ -193,20 +253,10 @@ impl FerroEhrService {
         registry: &Subscription,
         patient: &str,
     ) -> Result<MadeUp, ReadBackError> {
-        // NOTE: PostgreSQL 19, Explicit Locking: a lock acquired after a savepoint is released when
-        // the savepoint is rolled back, so no receipt waits while the Registry is asked.
-        let mut held = tx.begin().await?;
-        sqlx::query("SELECT pg_advisory_xact_lock($1)")
-            .bind(RECEIPT_LOCK)
-            .execute(&mut *held)
-            .await?;
-        let newest: Option<i64> = sqlx::query_scalar("SELECT max(sequence) FROM pmir_message")
-            .fetch_one(&mut *held)
-            .await?;
-        held.rollback().await?;
+        let newest = newest_received(tx).await?;
         let (events, differs) = match self.stated(&mut *tx, registry, patient).await? {
             Stated::Same => return Ok(MadeUp::Agrees),
-            Stated::Unanswered => return Ok(MadeUp::Unanswered),
+            Stated::Unanswered(held) => return Ok(MadeUp::Unanswered(held)),
             Stated::LeavesOut(own) => (vec![*own], false),
             Stated::Differs(events) => (events, true),
         };
@@ -299,8 +349,10 @@ impl FerroEhrService {
         registry: &Subscription,
         patient: &str,
     ) -> Result<Stated, ReadBackError> {
-        let Answer::Stands(own) = self.read_patient(registry, patient).await? else {
-            return Ok(Stated::Unanswered);
+        let own = match self.read_patient(registry, patient).await? {
+            Answer::Stands(own) => own,
+            Answer::NotInUse => return Ok(Stated::Unanswered(Held::PatientUnknown)),
+            Answer::Unreadable => return Ok(Stated::Unanswered(Held::AnswerUnreadable)),
         };
         let known = plan::identity(tx, patient).await?.unwrap_or_default();
         if !plan::differs(tx, &known, &own).await?
@@ -316,7 +368,7 @@ impl FerroEhrService {
         }
         Ok(match self.concerned(tx, registry, &known, own).await? {
             Some(events) => Stated::Differs(events),
-            None => Stated::Unanswered,
+            None => Stated::Unanswered(Held::RelatedUnanswered),
         })
     }
 
@@ -428,6 +480,25 @@ impl FerroEhrService {
             }
         }
     }
+}
+
+/// The last message received by now, one whose receipt is still under way included.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(super) async fn newest_received(tx: &mut PgConnection) -> Result<Option<i64>, StorageError> {
+    // NOTE: PostgreSQL 19, Explicit Locking: a lock acquired after a savepoint is released when
+    // the savepoint is rolled back, so no receipt waits while the Registry is asked.
+    let mut held = tx.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(RECEIPT_LOCK)
+        .execute(&mut *held)
+        .await?;
+    let newest = sqlx::query_scalar("SELECT max(sequence) FROM pmir_message")
+        .fetch_one(&mut *held)
+        .await?;
+    held.rollback().await?;
+    Ok(newest)
 }
 
 /// Logs that an answer of the Registry about a patient does not read, for `error`,

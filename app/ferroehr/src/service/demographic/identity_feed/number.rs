@@ -61,26 +61,35 @@ macro_rules! left_alone {
 
 /// How many patients in a row the Registry may leave without an answer before a look ends:
 /// it is down then, and not only silent about one of them.
-const IN_A_ROW: usize = 3;
+pub(super) const IN_A_ROW: usize = 3;
 
-/// Why a patient does not have a number nobody else has.
+/// Why the Registry did not settle whether a patient has a number they wait for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Held {
+pub(super) enum Held {
     /// The Registry did not answer.
     RegistrySilent,
-    /// It stated nothing of the patient, or of one they lead to.
+    /// It has the patient not in use.
     PatientUnknown,
+    /// What it answered about the patient does not read.
+    AnswerUnreadable,
+    /// It stated the patient, and nothing that reads of one they lead to.
+    RelatedUnanswered,
     /// What it stated was refused here and waits for an operator.
     ReadBackRefused,
+    /// It does not know the domain of the number.
+    DomainUnknown,
 }
 
 impl Held {
     /// The code the store and the list hold.
-    const fn code(self) -> &'static str {
+    pub(super) const fn code(self) -> &'static str {
         match self {
             Self::RegistrySilent => "registry-silent",
             Self::PatientUnknown => "patient-unknown",
+            Self::AnswerUnreadable => "answer-unreadable",
+            Self::RelatedUnanswered => "related-unanswered",
             Self::ReadBackRefused => "read-back-refused",
+            Self::DomainUnknown => "domain-unknown",
         }
     }
 }
@@ -110,8 +119,22 @@ pub struct NumberToGive {
     pub asked: i32,
     /// When it is asked again at the earliest.
     pub asked_again_at: jiff::Timestamp,
-    /// Why they still wait: `registry-silent`, `patient-unknown` or `read-back-refused`.
+    /// Why they still wait: `registry-silent`, `patient-unknown`, `answer-unreadable`,
+    /// `related-unanswered`, `read-back-refused` or `domain-unknown`.
     pub reason: String,
+}
+
+/// A patient the Registry did not settle a number of two for, as an operator reads it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct NotSettled {
+    /// The Registry's `Patient.id` of the patient.
+    pub patient: String,
+    /// Why it did not: a reason of [`NumberToGive`].
+    pub reason: String,
+    /// How often it was asked.
+    pub asked: i32,
+    /// When it is asked again at the earliest.
+    pub asked_again_at: jiff::Timestamp,
 }
 
 /// A number of more than one patient, as an operator reads it: whose it is, and never the
@@ -129,6 +152,8 @@ pub struct NumberOfTwo {
     pub ehr_ids: Vec<EhrId>,
     /// The Registry's `Patient.id`s of the other patients it is stated for.
     pub also_stated_for: Vec<String>,
+    /// Those of them the Registry was asked about without settling it, and why.
+    pub not_settled: Vec<NotSettled>,
     /// What a caller gets who has the number and nothing else, a contact point or a partner
     /// that attests care ([`FerroEhrService::stated_patient`]).
     pub by_number_alone: &'static str,
@@ -141,6 +166,9 @@ struct Row {
     issuer: String,
     since: jiff_sqlx::Timestamp,
     claimants: Vec<String>,
+    reasons: Vec<Option<String>>,
+    asked: Vec<i32>,
+    ask_at: Vec<jiff_sqlx::Timestamp>,
     waiting: Vec<Uuid>,
     person: Option<Uuid>,
     holder: Option<String>,
@@ -149,6 +177,9 @@ struct Row {
 /// The numbers of more than one patient of whom one has a `PERSON`, oldest first.
 const NUMBERS: &str = "SELECT (array_agg(c.id ORDER BY c.id))[1] AS id, c.issuer, \
        min(c.since) AS since, array_agg(c.pix_id ORDER BY c.pix_id) AS claimants, \
+       array_agg(c.reason ORDER BY c.pix_id) AS reasons, \
+       array_agg(c.asked ORDER BY c.pix_id) AS asked, \
+       array_agg(c.ask_at ORDER BY c.pix_id) AS ask_at, \
        array_remove(array_agg(w.person_id), NULL) AS waiting, \
        h.person_id AS person, h.pix_id AS holder \
      FROM pmir_number_claim c \
@@ -161,6 +192,22 @@ const NUMBERS: &str = "SELECT (array_agg(c.id ORDER BY c.id))[1] AS id, c.issuer
      GROUP BY c.issuer, c.value, h.person_id, h.pix_id \
      HAVING h.person_id IS NOT NULL OR (count(*) > 1 AND count(w.person_id) > 0) \
      ORDER BY 3, 1";
+
+/// Those of the claimants of `row` the Registry did not settle it for.
+fn not_settled(row: &Row) -> Vec<NotSettled> {
+    let asked = row.asked.iter().zip(&row.ask_at);
+    let claims = row.claimants.iter().zip(&row.reasons).zip(asked);
+    claims
+        .filter_map(|((patient, reason), (asked, ask_at))| {
+            Some(NotSettled {
+                patient: patient.clone(),
+                reason: reason.clone()?,
+                asked: *asked,
+                asked_again_at: ask_at.to_jiff(),
+            })
+        })
+        .collect()
+}
 
 /// A number an apply found with another patient, for the patient it is stated for.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -246,8 +293,8 @@ pub(super) async fn keep(
     add(conn, claims).await
 }
 
-/// Adds `claims` to those that stand: one that stands already keeps its time, and an
-/// erased patient gets none.
+/// Adds `claims` to those that stand: one that stands already keeps its time and loses the
+/// reason it was not settled for, and an erased patient gets none.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -269,7 +316,9 @@ pub(super) async fn add(
                 AS w (id, issuer, value, pix_id, identifier_type) \
           WHERE NOT EXISTS (SELECT FROM pmir_identity i WHERE i.pix_id = w.pix_id \
                 AND i.erased_at IS NOT NULL AND i.person_id IS NULL) \
-         ON CONFLICT (issuer, value, pix_id) DO NOTHING",
+         ON CONFLICT (issuer, value, pix_id) DO UPDATE \
+           SET reason = NULL, asked = 0, ask_at = now() \
+         WHERE pmir_number_claim.reason IS NOT NULL",
     )
     .bind(&ids)
     .bind(&issuers)
@@ -325,16 +374,50 @@ pub(super) async fn without_claimed(
 }
 
 /// Has the Registry asked about the numbers `patient` waits for after a minute, each time
-/// after twice as long up to an hour, and notes why they wait.
-async fn later(tx: &mut PgConnection, patient: &str, held: Held) -> Result<(), StorageError> {
+/// after twice as long up to an hour, and notes why they wait. With `number`, a domain and a
+/// value, about that one alone.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(super) async fn later(
+    tx: &mut PgConnection,
+    patient: &str,
+    number: Option<(&str, &str)>,
+    held: Held,
+) -> Result<(), StorageError> {
+    let (issuer, value) = number.unzip();
     sqlx::query(
         "UPDATE pmir_number_claim SET reason = $2, asked = asked + 1, \
                 ask_at = now() + least(interval '1 hour', \
                                        interval '1 minute' * power(2, least(asked, 6))) \
-          WHERE pix_id = $1 AND ask_at <= now()",
+          WHERE pix_id = $1 AND ask_at <= now() \
+            AND ($3::text IS NULL OR (issuer, value) = ($3, $4))",
     )
     .bind(patient)
     .bind(held.code())
+    .bind(issuer)
+    .bind(value)
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
+}
+
+/// Notes that the Registry answered: it states `number`, a domain and a value, for `patient`.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(super) async fn settled(
+    tx: &mut PgConnection,
+    patient: &str,
+    number: (&str, &str),
+) -> Result<(), StorageError> {
+    sqlx::query(
+        "UPDATE pmir_number_claim SET reason = NULL, asked = 0, ask_at = now() \
+          WHERE pix_id = $1 AND issuer = $2 AND value = $3 AND reason IS NOT NULL",
+    )
+    .bind(patient)
+    .bind(number.0)
+    .bind(number.1)
     .execute(&mut *tx)
     .await?;
     Ok(())
@@ -411,8 +494,8 @@ impl FerroEhrService {
                 .await?;
             }
             MadeUp::Stored => {}
-            MadeUp::Refused => later(&mut tx, patient, Held::ReadBackRefused).await?,
-            MadeUp::Unanswered => later(&mut tx, patient, Held::PatientUnknown).await?,
+            MadeUp::Refused => later(&mut tx, patient, None, Held::ReadBackRefused).await?,
+            MadeUp::Unanswered(held) => later(&mut tx, patient, None, held).await?,
             MadeUp::Overtaken => return Ok(()),
         }
         self.commit_act_recorded(tx, Vec::new()).await?;
@@ -426,7 +509,7 @@ impl FerroEhrService {
             .await
             .map_err(ServiceError::from)?;
         let mut tx = conn.begin().await?;
-        later(&mut tx, patient, held).await?;
+        later(&mut tx, patient, None, held).await?;
         self.commit_act_recorded(tx, Vec::new()).await?;
         Ok(())
     }
@@ -537,6 +620,7 @@ impl FerroEhrService {
         Ok(rows
             .into_iter()
             .map(|row| {
+                let not_settled = not_settled(&row);
                 let opened = row.person.and_then(|person| records.get(&person));
                 let ehrs: BTreeSet<EhrId> =
                     opened.into_iter().flatten().map(|(_, ehr)| *ehr).collect();
@@ -545,6 +629,7 @@ impl FerroEhrService {
                     since: row.since.to_jiff(),
                     opens_for: row.holder,
                     ehr_ids: ehrs.into_iter().collect(),
+                    not_settled,
                     also_stated_for: row.claimants,
                     by_number_alone: "refused",
                 }

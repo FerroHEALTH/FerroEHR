@@ -21,7 +21,7 @@
 )]
 
 mod beside_slot;
-mod closure;
+pub(crate) mod closure;
 mod compiled;
 mod declared;
 mod fillers;

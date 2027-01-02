@@ -85,9 +85,14 @@ fn events_of(record: &mut Value) -> &mut Vec<Value> {
 
 /// Uploads the template and creates an EHR, whose id it returns.
 async fn prepared(app: &Router) -> String {
+    prepared_with(app, TEMPLATE.to_owned()).await
+}
+
+/// An EHR beside the stored `template`.
+async fn prepared_with(app: &Router, template: String) -> String {
     let upload = req("POST", format!("{BASE}/definition/template/adl1.4"))
         .header(header::CONTENT_TYPE, "application/xml")
-        .body(TEMPLATE)
+        .body(template)
         .build();
     let (status, _h, text) = send(app, upload).await;
     assert_eq!(status, StatusCode::CREATED, "{text}");
@@ -395,8 +400,14 @@ fn find_version(value: &Value) -> Option<String> {
 /// composition whose `node` was renamed between them stand beside each other.
 async fn assert_versions_found(class: &str, node: impl Fn(&mut Value) -> &mut Value) {
     let (_db, app) = common::app(common::api_config(false)).await;
-    let ehr = prepared(&app).await;
-    let wt = web_template();
+    // A node is renamed only where the template leaves its list of names open (AOM 1.4
+    // `c_string.adoc`, `list_open`), so the list of the entry is.
+    let closed = "<list>Befund</list>";
+    assert_eq!(TEMPLATE.matches(closed).count(), 1, "the name of the entry");
+    let template = TEMPLATE.replace(closed, "<list>Befund</list><list_open>true</list_open>");
+    let ehr = prepared_with(&app, template.clone()).await;
+    let opt = openehr_its::opt14::from_xml(&template).expect("the template parses");
+    let wt = build_web_template(&opt).expect("the Web Template builds");
     let named = |name: &str| {
         let mut record = with_events(&wt, 1);
         node(&mut record)["name"] = json!({ "_type": "DV_TEXT", "value": name });
