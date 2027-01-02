@@ -19,7 +19,7 @@ use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 
 use super::paths::{World, exchange, order};
-use super::{OWN, drained};
+use super::{LISTENER_CHECK, OWN, drained};
 
 /// The measured requests of each path.
 pub(super) const REQUESTS: u64 = 20;
@@ -93,9 +93,11 @@ async fn planned(pool: &PgPool) -> (Vec<(String, String)>, String) {
          regexp_replace(query, '\\s+', ' ', 'g') FROM pg_stat_statements \
          WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database()) \
          AND plans > 0 AND query NOT LIKE '%pg_stat_statements%' \
-         AND query NOT LIKE '%' || $1 || '%' ORDER BY plans DESC, query",
+         AND query NOT LIKE '%' || $1 || '%' \
+         AND query NOT LIKE '%' || $2 || '%' ORDER BY plans DESC, query",
     )
     .bind(OWN)
+    .bind(LISTENER_CHECK)
     .fetch_all(pool)
     .await
     .expect("pg_stat_statements reads");

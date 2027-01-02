@@ -17,6 +17,7 @@
 pub mod access_delay;
 pub mod listen;
 pub mod observed;
+pub mod pace;
 
 use crate::db::domain::Domain;
 use std::fmt;

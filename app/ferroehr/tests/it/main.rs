@@ -291,6 +291,7 @@ mod pmir_waits_told;
 mod policy_elements;
 mod policy_fixtures;
 mod policy_grants;
+mod policy_listener_silent;
 mod policy_listeners;
 mod policy_parties;
 mod policy_parties_aql;
