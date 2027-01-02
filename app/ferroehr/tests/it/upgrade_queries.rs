@@ -6,8 +6,11 @@
 
 use serde_json::{Value, json};
 
+use ferroehr::error::ServiceError;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::query::request::AqlQueryRequest;
+use openehr_sdt::flat::example::{DetailLevel, example_composition};
+use openehr_sdt::flat::webtemplate::builder::build_web_template;
 
 use crate::fixtures::uv;
 
@@ -157,4 +160,117 @@ async fn the_upgrade_queries_find_a_value_the_template_refuses() {
         let found = rows(&svc, &values.replace(quantity, select)).await;
         assert_eq!(found.len(), 2, "{select}: {found:?}");
     }
+}
+
+/// A time without a zone is stored under an open pattern, the template then asks for a zone: the
+/// page finds the template, the version stays readable and its next one has to have the zone
+/// (AM `ADL1.4/master05-cadl.adoc`, the timezone table; #8787).
+#[tokio::test]
+async fn a_stored_time_stays_readable_and_its_next_version_meets_the_zone() {
+    let (db, svc) = crate::fixtures::service().await;
+    let open = read("corpus/templates/dt_time_c_time.opt");
+    assert!(
+        open.contains(">HH:MM:??<"),
+        "the template has an open pattern"
+    );
+    let template_id = "cnf.tpl.dv_time_c_time";
+    svc.template_adl14_upload(&open)
+        .await
+        .expect("the template is accepted");
+    let opt = openehr_its::opt14::from_xml(&open).expect("the template reads");
+    let wt = build_web_template(&opt).expect("the web template builds");
+    let example = example_composition(&wt, DetailLevel::Complete).expect("the example builds");
+    let with = |time: &str| -> Value {
+        let source = example.to_string();
+        assert!(source.contains("\"04:05:06Z\""), "the example has a time");
+        serde_json::from_str(&source.replace("\"04:05:06Z\"", &format!("\"{time}\"")))
+            .expect("the composition is JSON")
+    };
+    let ehr = crate::fixtures::create_ehr(&svc).await;
+    let stored = svc
+        .create_composition(ehr, uv(&with("103000"), "249", None))
+        .await
+        .expect("a time without a zone is stored");
+    let first = stored.version_uid();
+
+    let query = printed("adl14-temporal-patterns");
+    let named = async || -> Vec<(String,)> {
+        sqlx::query_as(sqlx::AssertSqlSafe(query.clone()))
+            .fetch_all(&db.pool())
+            .await
+            .expect("the ADL 1.4 query runs")
+    };
+    assert_eq!(named().await, [], "an open pattern is not named");
+    for (pattern, is_named) in [
+        ("1995-??-XX", true),
+        ("yyyy-mm-ddT08:mm:ss", true),
+        ("HH:30:??", true),
+        ("HH:MM:SSZ", true),
+        ("yyyy-mm-ddTHH:MM:SS", false),
+        ("yyyy-??-??T??:??:??", false),
+        ("HH:MM:??±HH:MM", true),
+    ] {
+        sqlx::query("UPDATE clinical.template_store SET content = $1 WHERE template_id = $2")
+            .bind(open.replace(">HH:MM:??<", &format!(">{pattern}<")))
+            .bind(template_id)
+            .execute(&db.pool())
+            .await
+            .expect("the template changes");
+        assert_eq!(named().await.len(), usize::from(is_named), "{pattern}");
+    }
+
+    let svc = crate::fixtures::service_on(&db);
+    svc.composition_at_version(ehr, first.parse().expect("an OBJECT_VERSION_ID"))
+        .await
+        .expect("the stored version reads");
+    match svc
+        .update_composition(ehr, stored.vo_id, uv(&with("103000"), "251", Some(&first)))
+        .await
+    {
+        Err(ServiceError::ValidationFailed(violations)) => {
+            let told = format!("{violations:?}");
+            assert!(
+                told.contains("HH:MM:??±HH:MM") && told.contains("[at0004]"),
+                "the pattern and the place: {told}"
+            );
+            assert!(!told.contains("103000"), "not the value: {told}");
+        }
+        outcome => panic!("a time without the zone was answered {outcome:?}"),
+    }
+    svc.update_composition(
+        ehr,
+        stored.vo_id,
+        uv(&with("103000-0500"), "251", Some(&first)),
+    )
+    .await
+    .expect("a compact time with the zone is accepted");
+}
+
+/// The page finds an ADL 2 template or archetype by the zone or the number in its pattern, and
+/// none by a date or a range.
+#[tokio::test]
+async fn the_page_finds_an_adl2_pattern_with_a_zone_or_a_number() {
+    let (db, _svc) = crate::fixtures::service().await;
+    for (hrid, constraint) in [
+        ("a date", "value matches {1995-05-01}"),
+        ("a number", "value matches {1995-??-XX}"),
+        ("a pattern", "value matches {yyyy-mm-ddThh:mm:??}"),
+        ("a range", "value matches {|>= 09:30:00|}"),
+        ("a zone", "value matches { hh:mm:ss±hh; 09:30:00+02 }"),
+    ] {
+        sqlx::query(
+            "INSERT INTO clinical.adl2_artefact (hrid, kind, adl) VALUES ($1, 'archetype', $2)",
+        )
+        .bind(hrid)
+        .bind(constraint)
+        .execute(&db.pool())
+        .await
+        .expect("the archetype is stored");
+    }
+    let named: Vec<(String,)> =
+        sqlx::query_as(sqlx::AssertSqlSafe(printed("adl2-temporal-patterns")))
+            .fetch_all(&db.pool())
+            .await
+            .expect("the ADL 2 query runs");
+    assert_eq!(named, [("a number".to_owned(),), ("a zone".to_owned(),)]);
 }

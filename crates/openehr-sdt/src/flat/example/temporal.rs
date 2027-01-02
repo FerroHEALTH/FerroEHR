@@ -12,12 +12,12 @@
 
 use serde_json::Value;
 
-use crate::flat::validation::leaf::{canonical_pattern, split_date_time};
 use crate::flat::validation::order::temporal_in_range;
+use crate::flat::validation::temporal::{canonical_pattern, split_date_time};
 use crate::flat::webtemplate::model::WebTemplateNode;
 
-/// A deterministic temporal example honouring the leaf's AOM 1.4 pattern (`XX`
-/// parts omitted) and `timezone_validity` (`1003` drops the designator).
+/// A deterministic temporal example honouring the leaf's pattern (`XX` parts omitted, a number
+/// as it stands, `Z` for each zone) and `timezone_validity` (`1003` drops the designator).
 pub(super) fn example_temporal(node: &WebTemplateNode, rm: &str) -> String {
     let pattern = node
         .inputs
@@ -26,13 +26,13 @@ pub(super) fn example_temporal(node: &WebTemplateNode, rm: &str) -> String {
         .and_then(|v| v.pattern.as_ref())
         .or_else(|| node.times.first()?.pattern.as_ref())
         .map(|p| canonical_pattern(p));
-    let (pat_date, pat_time) = split_date_time(pattern.as_deref().unwrap_or_default());
+    let (pat_date, pat_time, _) = split_date_time(pattern.as_deref().unwrap_or_default());
     let tz = if node.tz_validity == Some(1003) {
         ""
     } else {
         "Z"
     };
-    let date = temporal_segments(pat_date, DATE_SEGMENTS, '-');
+    let date = temporal_segments(pat_date, date_segments(pat_date), '-');
     let value = match rm {
         "DV_DATE" => date,
         "DV_TIME" => format!("{}{tz}", temporal_segments(pat_time, TIME_SEGMENTS, ':')),
@@ -67,27 +67,35 @@ pub(super) fn example_temporal(node: &WebTemplateNode, rm: &str) -> String {
     }
 }
 
-/// The example date's segments, coarsest first.
-const DATE_SEGMENTS: [&str; 3] = ["2022", "02", "03"];
+/// The example date's segments, coarsest first: a day that the pattern gives as a number exists
+/// in the year and month beside it.
+fn date_segments(pattern: &str) -> [&'static str; 3] {
+    match pattern.rsplit('-').next() {
+        Some("29") => ["2024", "02", "03"],
+        Some("30" | "31") => ["2022", "01", "03"],
+        _ => ["2022", "02", "03"],
+    }
+}
 
 /// The example time's segments, coarsest first.
 const TIME_SEGMENTS: [&str; 3] = ["04", "05", "06"];
 
 /// Renders one temporal half up to the first segment the pattern marks `XX`,
-/// since ISO 8601 partial precision truncates right to left.
+/// since ISO 8601 partial precision truncates right to left. A number in the
+/// pattern is the value's own.
 fn temporal_segments(pattern: &str, full: [&str; 3], separator: char) -> String {
-    let segments: Vec<&str> = if pattern.is_empty() {
-        Vec::new()
-    } else {
-        pattern.splitn(3, separator).collect()
-    };
-    let mut out = String::from(full[0]);
-    for (i, part) in full.iter().enumerate().skip(1) {
-        if segments.get(i).is_some_and(|s| *s == "XX") {
-            break;
+    let mut segments = pattern.splitn(3, separator);
+    let mut out = String::new();
+    for (i, part) in full.into_iter().enumerate() {
+        let segment = segments.next().unwrap_or_default();
+        if i > 0 {
+            if segment == "XX" {
+                break;
+            }
+            out.push(separator);
         }
-        out.push(separator);
-        out.push_str(part);
+        let given = !segment.is_empty() && segment.bytes().all(|b| b.is_ascii_digit());
+        out.push_str(if given { segment } else { part });
     }
     out
 }

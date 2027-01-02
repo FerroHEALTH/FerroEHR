@@ -135,6 +135,16 @@ async fn assert_a_write_needs(stated: Option<&str>, short: &str, enough: &str) {
     assert!(status.is_success(), "{status} {body}");
 }
 
+/// What an import of `items` under a grant to create alone is answered, without the
+/// `instance` of the problem, which names the one request (RFC 9457 §3.1.5).
+async fn answered(world: &World, items: &[Value]) -> (StatusCode, bool, Value) {
+    let (status, challenged, said) = imported(world, CREATE, items).await;
+    let mut said: Value = serde_json::from_str(&said).expect("a problem");
+    let problem = said.as_object_mut().expect("an object");
+    problem.remove("instance").expect("it names its request");
+    (status, challenged, said)
+}
+
 /// Under a grant to create alone, an extract of an EHR that was erased here gets the
 /// refusal an extract of an EHR that is here gets, text included.
 #[tokio::test]
@@ -149,10 +159,10 @@ async fn a_grant_to_create_gets_one_refusal_for_an_erased_source_and_one_in_use(
     of_source["item"]["owner_id"]["id"]["value"] = json!(source);
     let items = [of_source];
 
-    let in_use = imported(&world, CREATE, &items).await;
+    let in_use = answered(&world, &items).await;
     assert_eq!(in_use.0, StatusCode::FORBIDDEN, "{}", in_use.2);
     let erased = EhrId(source.parse().expect("an EHR id"));
     let deleted = service(&world.db).admin_ehr_delete(erased).await;
     deleted.expect("erased");
-    assert_eq!(imported(&world, CREATE, &items).await, in_use);
+    assert_eq!(answered(&world, &items).await, in_use);
 }
