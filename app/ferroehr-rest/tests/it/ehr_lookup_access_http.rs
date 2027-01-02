@@ -565,6 +565,13 @@ fn opted_out() -> Value {
     common::directive_settings(&[common::access_directive("opt_out", &[])])
 }
 
+/// Writes a policy of `members` under which an access service may state an emergency.
+async fn emergency_of_the_access_services(app: &Router, mut members: Value) {
+    let stated = common::justification(&[EMERGENCY], true, &["access_service"]);
+    members["justifications"] = json!([stated]);
+    put_emergency_policy(app, &members).await;
+}
+
 /// An access service finds no record of a person who opted out. In an emergency it is served
 /// the record, and each answer has one record of the override (EHDS Art. 10(2)).
 #[tokio::test]
@@ -573,7 +580,7 @@ async fn an_opt_out_hides_the_record_from_a_look_up_outside_an_emergency() {
     let id = ehr(&app, "lookup-opt-out").await;
     let named = Named::new(&id, "lookup-opt-out");
     common::grant_to(&svc, &pool, "nurse", Operation::AccessService).await;
-    put_emergency_policy(&app, &json!({})).await;
+    emergency_of_the_access_services(&app, json!({})).await;
     settle(&svc, &id, opted_out()).await;
     named.unknown(&app, "nurse", "opted out").await;
     assert_eq!(overridden(&pool).await, Vec::<String>::new());
@@ -595,7 +602,7 @@ async fn a_look_up_a_rule_refuses_in_an_emergency_records_no_override() {
     common::grant_to(&svc, &pool, "nurse", Operation::AccessService).await;
     let services = json!({ "_type": "ACCESS_ACTOR_SCOPE", "caller_kind": term("access_service") });
     let denied = json!({ "applies_to": [services], "operations": [term("read")] });
-    put_emergency_policy(&app, &json!({ "rules": [rule("deny", &denied)] })).await;
+    emergency_of_the_access_services(&app, json!({ "rules": [rule("deny", &denied)] })).await;
     settle(&svc, &id, opted_out()).await;
     named
         .refused(&app, "nurse", IN_AN_EMERGENCY, "refused-policy-denied")
@@ -616,7 +623,7 @@ async fn a_look_up_records_the_override_of_the_other_record_it_names() {
     let other = ehr(&app, &b).await;
     let asked = ehr(&app, &a).await;
     common::grant_to(&svc, &pool, "nurse", Operation::AccessService).await;
-    put_emergency_policy(&app, &json!({})).await;
+    emergency_of_the_access_services(&app, json!({})).await;
     for id in [&asked, &other] {
         settle(&svc, id, opted_out()).await;
     }
