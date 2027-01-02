@@ -221,3 +221,95 @@ async fn an_erased_party_takes_each_relationship_that_names_it() {
             .expect("the rows read");
     assert_eq!(stand, 7, "a relationship of others stays");
 }
+
+/// The statement the book gives an operator to find such relationships.
+fn of_the_book() -> &'static str {
+    let book = include_str!("../../../../website/book/src/operations-admin-apis.md");
+    let from = book
+        .find("WITH named AS (")
+        .expect("the statement stands in the book");
+    let end = book[from..].find(';').expect("it ends");
+    &book[from..from + end]
+}
+
+/// When the register says each of `objects` was deleted.
+async fn registered(pool: &PgPool, objects: &[Uuid]) -> Vec<jiff_sqlx::Timestamp> {
+    sqlx::query_scalar(
+        "SELECT deleted_at FROM party.party_deletion WHERE vo_id = ANY ($1) ORDER BY vo_id",
+    )
+    .bind(objects)
+    .fetch_all(pool)
+    .await
+    .expect("the register reads")
+}
+
+/// The book's statement lists the party that was erased here apart from one that never was,
+/// and a second erasure takes what still names the first and nothing else.
+#[tokio::test]
+async fn a_second_erasure_takes_what_still_names_the_party() {
+    let (_db, pool, svc) = repository().await;
+    let (gone, never) = (a_person(&svc).await, Uuid::now_v7());
+    let one = a_person(&svc).await.to_string();
+    let two = a_person(&svc).await.to_string();
+    let first = svc.physical_party_delete(gone).await.expect("erased");
+    assert!(first.held && first.relationships == 0, "{first:?}");
+
+    let mark = format!("{one}::mark");
+    let upper = gone.to_string().to_uppercase();
+    let mut made = Vec::new();
+    for (ends, named) in [
+        ((mark.as_str(), two.as_str()), format!("{upper}::ward")),
+        ((two.as_str(), mark.as_str()), gone.to_string()),
+        ((two.as_str(), mark.as_str()), never.to_string()),
+        ((two.as_str(), one.as_str()), String::new()),
+    ] {
+        let vo = related(&svc, &[ends]).await;
+        let sql = format!(
+            "UPDATE node SET data = replace(data::text, '{mark}', '{named}')::jsonb \
+              WHERE vo_id = '{vo}'; \
+             UPDATE version SET body = replace(body, '{mark}', '{named}') WHERE vo_id = '{vo}'"
+        );
+        in_schema(&pool, "party", &sql).await;
+        made.push(vo.0);
+    }
+    let listed: Vec<(bool, String, String, i64)> = sqlx::query_as(of_the_book())
+        .fetch_all(&pool)
+        .await
+        .expect("the statement of the book runs");
+    let demographic = "demographic".to_owned();
+    assert_eq!(
+        listed,
+        [
+            (true, gone.to_string(), demographic.clone(), 2),
+            (false, never.to_string(), demographic, 1),
+        ]
+    );
+
+    let at = registered(&pool, &[gone.0]).await;
+    assert_eq!(at.len(), 1, "the first erasure is registered");
+    let again = svc.physical_party_delete(gone).await;
+    let again = again.expect("a party that was erased before is taken");
+    assert!(!again.held && again.relationships == 2, "{again:?}");
+    let stand: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT vo_id FROM party.version WHERE kind = 'PARTY_RELATIONSHIP' ORDER BY vo_id",
+    )
+    .fetch_all(&pool)
+    .await
+    .expect("the rows read");
+    let mut kept = made.split_off(2);
+    kept.sort_unstable();
+    assert_eq!(stand, kept, "the relationships of others stay");
+    assert_eq!(
+        registered(&pool, &made).await.len(),
+        2,
+        "both are registered"
+    );
+
+    let last = svc.physical_party_delete(gone).await.expect("nothing left");
+    assert!(!last.held && last.relationships == 0, "{last:?}");
+    assert_eq!(
+        registered(&pool, &[gone.0]).await,
+        at,
+        "the first time stays"
+    );
+}

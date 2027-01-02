@@ -68,7 +68,7 @@ Three commands delete the rest, each with `--operator NAME`:
 
 | Command | Deletes | Refused |
 |---|---|---|
-| `ferroehr party delete` | the demographic party whose id a file or standard input holds, every `PARTY_RELATIONSHIP` naming it as source or target, and all their versions, contributions and commit audits | an id that names no party; a relationship's id is refused the same way |
+| `ferroehr party delete` | the demographic party whose id a file or standard input holds, every `PARTY_RELATIONSHIP` naming it as source or target, and all their versions, contributions and commit audits. Of a party that was deleted here before, the relationships that still name it; the command says how many | an id that names no party and none that was deleted here; a relationship's id is refused the same way |
 | `ferroehr definitions delete-template TEMPLATE_ID` | an OPT 1.4 template | an unknown template, and one a committed version still references |
 | `ferroehr definitions delete-query NAME VERSION` | one version of a stored query | an unknown name or version |
 
@@ -137,7 +137,8 @@ WHERE NOT EXISTS (SELECT FROM clinical.commit_audit_facts f WHERE f.shared = s.i
 deletes a party physically. The released Admin API defines deletion for EHRs
 only, so the command is our own design. It writes one
 erasure tombstone on the party domain's own outbox before its transaction
-commits, naming the party and every `PARTY_RELATIONSHIP` erased with it. A
+commits, naming the party and every `PARTY_RELATIONSHIP` erased with it. For
+a party that was deleted before, it names the relationships erased now. A
 consumer of the party stream has no other way to learn the identity is gone.
 The access log records it the way it records an EHR delete: action `D` under
 the operation `admin_party_delete`, on the demographic resource, with the
@@ -166,6 +167,45 @@ Three more things stay after an erasure, and each can hold a name:
 The erasure does not find the first record in four cases: a backup from before the move was
 restored, the document was moved twice, its move stopped half way, or the repository was
 loaded from a dump. Look at the record a document was moved from by hand then.
+
+Three parts of the records of other parties name a deleted party and stay:
+
+- **A relationship another party holds within itself**, in its `relationships`: one whose
+  name has no code FerroEHR stores apart. Its text and the id of the deleted party stay in
+  the versions of that party.
+- **The `ROLE` of a deleted `PERSON`**, with its `performer` and its credentials. It is a
+  party of its own: delete it with its own id.
+- **`covers_for` in a care relationship of others** that names the deleted professional.
+
+**To find relationships that name a party the store does not hold,** run this on the
+database of the party store. It reads every version, archived ones included:
+
+```sql
+WITH named AS (
+  SELECT v.vo_id, e.ref ->> 'namespace' AS namespace,
+         lower(split_part(e.ref #>> '{id,value}', '::', 1)) AS party
+    FROM party.version v
+   CROSS JOIN LATERAL (VALUES (v.body::jsonb -> 'source'),
+                              (v.body::jsonb -> 'target')) e (ref)
+   WHERE v.kind = 'PARTY_RELATIONSHIP'
+)
+SELECT d.vo_id IS NOT NULL AS deleted_here, n.party, n.namespace,
+       count(DISTINCT n.vo_id) AS relationships
+  FROM named n
+  LEFT JOIN party.party_deletion d ON d.vo_id::text = n.party
+ WHERE n.party IS NOT NULL
+   AND NOT EXISTS (SELECT FROM party.vo_head h WHERE h.vo_id::text = n.party)
+ GROUP BY 1, 2, 3
+ ORDER BY 1 DESC, 2, 3;
+```
+
+- **`deleted_here` is true:** the party was deleted here. Give its id to
+  `ferroehr party delete`, which deletes these relationships.
+- **`deleted_here` is false:** the store has no record of a deletion of that party. A load
+  or an import can bring a relationship whose other end was never here, also one of another
+  system, which `namespace` can tell. That is no fault. A party deleted by a release before
+  the register of deletions can be among them too, so compare the list with your own
+  records of erasure requests.
 
 **An erasure answers `503` when the database cancels it.** It is one transaction, so nothing
 of the EHR is gone then, and the same request takes as long again. A very large record can need

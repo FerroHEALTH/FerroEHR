@@ -1158,7 +1158,7 @@ Options:
 ## `ferroehr party delete`
 
 ```text
-Physically delete one party with every version of it and of each relationship that names it. It cannot be undone. The access records that name the party stay
+Physically delete one party with every version of it and of each relationship that names it. It cannot be undone. The access records that name the party stay. Of a party that was deleted here before, it deletes the relationships that still name it
 
 Usage: ferroehr party delete [OPTIONS] --operator <NAME>
 

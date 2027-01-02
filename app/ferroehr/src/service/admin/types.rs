@@ -128,6 +128,17 @@ impl ExportSpec {
     }
 }
 
+/// What the physical deletion of a party took.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PartyErased {
+    /// Whether the store held the party; `false` when it was erased here before.
+    pub held: bool,
+    /// How many `PARTY_RELATIONSHIP`s named it and went.
+    pub relationships: usize,
+    /// Whether a record in doubt can still hold documents of the person.
+    pub in_doubt: bool,
+}
+
 /// The dump or load outcome of one entity (an `EHR`, a `PARTY`).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct DumpLoadFailReport {
