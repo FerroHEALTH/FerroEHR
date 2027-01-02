@@ -215,8 +215,10 @@ async fn an_erased_party_takes_each_relationship_that_names_it() {
     for ends in [(extended.as_str(), two.as_str()), (&two, &extended)] {
         kept.push(related(&svc, &[ends]).await.0);
     }
-    let covering = covering(&svc, (&one, &two), &lower).await;
-    kept.push(covering.0);
+    let covering_live = covering(&svc, (&one, &two), &lower).await;
+    let covering_archived = covering(&svc, (&one, &two), &lower).await;
+    kept.extend([covering_live.0, covering_archived.0]);
+    cold.push(covering_archived);
     let mut parts = String::new();
     for holding in [format!("example.a{lower}"), format!("{lower}0")] {
         for ends in [(part.as_str(), two.as_str()), (&two, &part)] {
@@ -251,7 +253,10 @@ async fn an_erased_party_takes_each_relationship_that_names_it() {
         .fetch_one(&pool)
         .await
         .expect("the archive reads");
-    assert_eq!(archived, 24, "half of them lie in the archive");
+    assert_eq!(
+        archived, 25,
+        "half of them lie in the archive, and one that covers for the party"
+    );
 
     let before = by_the_nodes(&pool, gone, str::to_owned).await;
     assert_eq!(against(&whole, &before), (Vec::new(), 0), "the whole text");
@@ -260,18 +265,23 @@ async fn an_erased_party_takes_each_relationship_that_names_it() {
     })
     .await;
     assert_eq!(against(&named, &today), (Vec::new(), 0), "by the root");
-    let hit: bool = sqlx::query_scalar(
-        "SELECT party.ids_named(body) @> ARRAY[$1] FROM party.version WHERE vo_id = $2",
-    )
-    .bind(gone)
-    .bind(covering)
-    .fetch_one(&pool)
-    .await
-    .expect("the body reads");
-    assert!(
-        hit,
-        "the index holds it under the party: the two ends leave it out"
-    );
+    for (tier, covering) in [
+        ("version_hot", covering_live),
+        ("version_cold", covering_archived),
+    ] {
+        let hit =
+            format!("SELECT party.ids_named(body) @> ARRAY[$1] FROM party.{tier} WHERE vo_id = $2");
+        let hit: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(hit))
+            .bind(gone)
+            .bind(covering)
+            .fetch_one(&pool)
+            .await
+            .expect("the body reads");
+        assert!(
+            hit,
+            "the index of {tier} holds it under the party: the two ends leave it out"
+        );
+    }
 
     let mut tx = conn.begin().await.expect("a transaction");
     sqlx::query("SET LOCAL search_path = party, ext, public")
@@ -307,7 +317,7 @@ async fn an_erased_party_takes_each_relationship_that_names_it() {
             .fetch_one(&pool)
             .await
             .expect("the rows read");
-    assert_eq!(stand, 8, "a relationship of others stays");
+    assert_eq!(stand, 9, "a relationship of others stays");
 }
 
 /// The statement the book gives an operator to find such relationships.

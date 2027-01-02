@@ -1018,16 +1018,26 @@ How to move a running deployment to a new release, and how long a release is sup
   start. The three take about 40 bytes for each archived version and as much for each
   attestation, computed as some 4 GB for 100 million versions.
 - **The erasure of a party no longer reads the parties of all others.** The party migrations
-  `0058` to `0060` build an index each on the cold tier, and `0062` and `0063` one on each tier
-  over the ids that a stored party or relationship names. They are built as the three for an EHR
-  above are, and what is said there of open transactions, a `statement_timeout` and replicas
-  that start holds for them too: commits, archiving and erasing go on meanwhile. On a CI runner
-  with PostgreSQL 19, a store with 40,000 versions, 8,000 of them relationships and half of all
-  archived, had each of the five within 0.12 seconds
-  ([run 53314707561](https://github.com/FerroHEALTH/FerroEHR/actions/runs/53314707561)). There the
-  two over versions took 32 bytes for each archived version, the one over attestations 37 for
-  each archived attestation, and those over the ids about 150 for each version of a
-  relationship.
+  `0058` to `0063` do this on a store that exists: `0058` and `0059` index its archived versions
+  by `CONTRIBUTION` and by commit audit, `0060` its archived attestations by `CONTRIBUTION`.
+  `0061` adds a function that reads the ids a stored body names, and touches no row. `0062`
+  (live) and `0063` (archived) index the stored parties and relationships by those ids. No
+  stored row changes. The five indexes are built as the three for an EHR above are, and what is
+  said there of open transactions, a `statement_timeout` and replicas that start holds for them
+  too: commits, archiving and erasing go on meanwhile. A build that is cut off is dropped and
+  done again at the next start. On a CI runner, a store with 40,000 versions, 8,000 of them
+  relationships and half of all archived, took
+  ([run 53314707561](https://github.com/FerroHEALTH/FerroEHR/actions/runs/53314707561)):
+
+  | Migration | PostgreSQL 19 | PostgreSQL 18 | Size of the index |
+  |---|---|---|---|
+  | `0058`, 20,020 archived versions | 20 ms | 21 ms | 632 KiB |
+  | `0059`, 20,020 archived versions | 28 ms | 26 ms | 632 KiB |
+  | `0060`, 4,000 archived attestations | 8 ms | 4 ms | 144 KiB |
+  | `0062`, 4,001 live relationships | 114 ms | 116 ms | 576 KiB |
+  | `0063`, 4,040 archived relationships | 115 ms | 114 ms | 576 KiB |
+
+  Commits written beside each build took at most 8 ms there. A larger store was not measured.
 - **An erasure reads the change feed's outbox once.** It read it once for each `CONTRIBUTION` of
   the EHR. The clinical migration `0048` and the party migration `0044` put a trigger in the
   place of a foreign key. They read no row, and commits and the readings of the feed and of
