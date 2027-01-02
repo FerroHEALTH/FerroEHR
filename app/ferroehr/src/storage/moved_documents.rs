@@ -15,6 +15,19 @@ use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
 use crate::withdrawals::access::MovedOn;
 
+/// What of a moved document stands in the record it was moved from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
+#[sqlx(type_name = "text", rename_all = "lowercase")]
+pub enum Stands {
+    /// It stands there with nothing later of another's, so all of it goes.
+    Whole,
+    /// Its move stopped before the deletion, so the change feed was told of no move, and a
+    /// later version stays.
+    Stopped,
+    /// It ended there.
+    Ended,
+}
+
 /// A document that was moved out of a record, or was to be, as it is there when the content
 /// it was moved for is erased.
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -23,22 +36,59 @@ pub struct Moved {
     pub ehr_id: EhrId,
     /// The document.
     pub vo_id: VoId,
-    /// Whether it stands there still, since its move stopped before the deletion.
-    pub stands: bool,
+    /// What of it stands there.
+    pub stands: Stands,
     /// Whether its processing or that of its EHR is restricted (GDPR Art. 18).
     pub restricted: bool,
     /// `EHR_STATUS.is_modifiable` of that EHR.
     pub is_modifiable: bool,
 }
 
-/// The columns of a [`Moved`], off an `ehr` `e` and the `vo_head` `h` of the document.
-/// One that has a deleted version was deleted by its move.
+/// How the audit of the deletion that ends a move begins; the version the document became
+/// follows, then a full stop and the reason.
+pub const MOVED_TO: &str = "Moved after an undone merge to ";
+
+/// Reads each [`Moved`] of the `vo_head` `h` that `$from` names, where `$ours` holds for the
+/// decision `u` of a move the erasure is about. `$2` is [`MOVED_TO`].
+///
+/// A deletion later than the version that was moved ends what the move was to bring, and so
+/// does a later version that another move which has not ended is to bring elsewhere. A move
+/// stopped when it has not ended and made no deletion, whoever deleted the document since.
 macro_rules! moved {
-    () => {
-        "e.id AS ehr_id, h.vo_id, h.lifecycle_state <> '523' AND NOT EXISTS ( \
-           SELECT 1 FROM version d WHERE d.vo_id = h.vo_id AND d.lifecycle_state = '523') \
-           AS stands, COALESCE(h.restricted_at, e.restricted_at) IS NOT NULL AS restricted, \
-         e.is_modifiable"
+    ($ours:literal, $from:literal) => {
+        concat!(
+            "SELECT e.id AS ehr_id, h.vo_id, CASE WHEN h.lifecycle_state = '523' THEN 'ended' \
+                WHEN COALESCE(w.theirs <= w.ours, w.theirs IS NULL) AND NOT EXISTS ( \
+                    SELECT 1 FROM version d WHERE d.tier = h.tier AND d.vo_id = h.vo_id \
+                       AND d.lifecycle_state = '523' AND d.sys_version > w.ours) THEN 'whole' \
+                WHEN COALESCE(w.open, true) THEN 'stopped' ELSE 'ended' END AS stands, \
+                COALESCE(h.restricted_at, e.restricted_at) IS NOT NULL AS restricted, \
+                e.is_modifiable FROM ",
+            $from,
+            " JOIN ehr e ON e.id = h.ehr_id CROSS JOIN LATERAL ( \
+                SELECT max(f.sys_version) FILTER (WHERE ",
+            $ours,
+            ") AS ours, \
+                       max(f.sys_version) FILTER (WHERE u.done_at IS NULL AND NOT (",
+            $ours,
+            ")) AS theirs, \
+                       bool_or(u.done_at IS NULL AND NOT EXISTS ( \
+                           SELECT 1 FROM version d JOIN commit_audit a ON a.id = d.commit_audit_id \
+                            WHERE d.tier = h.tier AND d.vo_id = h.vo_id \
+                              AND d.lifecycle_state = '523' AND d.sys_version > f.sys_version \
+                              AND starts_with(a.description ->> 'value', \
+                                              $2 || u.moved_to || '.'))) \
+                           FILTER (WHERE ",
+            $ours,
+            ") AS open \
+                  FROM undone_merge_decision u JOIN version f \
+                    ON f.tier = h.tier AND f.vo_id = h.vo_id \
+                   AND f.vo_id::text || '::' || f.creating_system_id || '::' \
+                       || f.trunk_version::text || CASE WHEN f.branch_number = 0 THEN '' \
+                          ELSE '.' || f.branch_number::text || '.' || f.branch_version::text \
+                          END = u.moved_from \
+                 WHERE u.ehr_id = h.ehr_id AND u.vo_id = h.vo_id AND u.decision = 'move') w "
+        )
     };
 }
 
@@ -98,13 +148,15 @@ async fn moved_into(
     ehr_ids: &[EhrId],
 ) -> Result<Vec<Moved>, StorageError> {
     Ok(sqlx::query_as(concat!(
-        "SELECT ",
-        moved!(),
-        " FROM (SELECT DISTINCT m.vo_id FROM moved_into($1) m WHERE m.ehr_id <> ALL($1)) m \
-           JOIN vo_head h ON h.vo_id = m.vo_id JOIN ehr e ON e.id = h.ehr_id \
-         ORDER BY h.vo_id"
+        moved!(
+            "u.merge_id = ANY(i.merges)",
+            "(SELECT m.vo_id, array_agg(m.merge_id) AS merges FROM moved_into($1) m \
+               WHERE m.ehr_id <> ALL($1) GROUP BY m.vo_id) i JOIN vo_head h ON h.vo_id = i.vo_id"
+        ),
+        "ORDER BY h.vo_id"
     ))
     .bind(ehr_ids)
+    .bind(MOVED_TO)
     .fetch_all(conn)
     .await?)
 }
@@ -124,14 +176,13 @@ pub async fn lock_document(
     .bind(vo_id)
     .execute(&mut *tx)
     .await?;
-    Ok(sqlx::query_as(concat!(
-        "SELECT ",
-        moved!(),
-        " FROM vo_head h JOIN ehr e ON e.id = h.ehr_id WHERE h.vo_id = $1"
-    ))
-    .bind(vo_id)
-    .fetch_optional(tx)
-    .await?)
+    Ok(
+        sqlx::query_as(concat!(moved!("true", "vo_head h"), "WHERE h.vo_id = $1"))
+            .bind(vo_id)
+            .bind(MOVED_TO)
+            .fetch_optional(tx)
+            .await?,
+    )
 }
 
 /// Whether the content of the document `vo_id` was erased with the EHR it was moved to, and
@@ -298,7 +349,7 @@ pub async fn empty_document(tx: &mut PgConnection, moved: &Moved) -> Result<(), 
     .bind(moved.vo_id)
     .execute(&mut *tx)
     .await?;
-    if moved.stands {
+    if moved.stands == Stands::Whole {
         whole_documents(&mut *tx, &[moved.vo_id]).await?;
     }
     sqlx::query(
