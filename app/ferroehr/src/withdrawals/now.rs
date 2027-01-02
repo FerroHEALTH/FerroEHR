@@ -114,17 +114,19 @@ pub(super) async fn ehr(
     }))
 }
 
-/// What `object`, which is no EHR here, is: a document of one, an erased EHR, or neither.
+/// What `object`, which is no EHR here, is: an erased EHR, a document, also an erased one
+/// that no record names any more, or neither. An id of both is of the EHR (#8829).
 /// An EHR whose register does not name what had moved on from it is [`State::Erased`].
 async fn no_ehr(tx: &mut PgConnection, object: Uuid) -> Result<State, StorageError> {
     let (document, moves_named): (bool, Option<bool>) = sqlx::query_as(
-        "SELECT EXISTS (SELECT 1 FROM vo_head WHERE vo_id = $1), \
+        "SELECT EXISTS (SELECT 1 FROM vo_head WHERE vo_id = $1) \
+             OR EXISTS (SELECT 1 FROM document_deletion WHERE vo_id = $1), \
                 (SELECT d.moves_named FROM ehr_deletion d WHERE d.ehr_id = $1)",
     )
     .bind(object)
     .fetch_one(&mut *tx)
     .await?;
-    if document {
+    if document && moves_named.is_none() {
         return Ok(State::DocumentErased);
     }
     if moves_named != Some(true) {

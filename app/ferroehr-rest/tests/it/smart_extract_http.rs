@@ -122,7 +122,11 @@ async fn sent(
 }
 
 /// Imports `items` into the EHR of `world` under `scope`.
-async fn imported(world: &World, scope: &str, items: &[Value]) -> (StatusCode, bool, String) {
+pub(crate) async fn imported(
+    world: &World,
+    scope: &str,
+    items: &[Value],
+) -> (StatusCode, bool, String) {
     let path = format!("/message/import/{}", world.ehr);
     let body = ("application/json", extract(items).to_string());
     sent(world, &path, scope, body).await

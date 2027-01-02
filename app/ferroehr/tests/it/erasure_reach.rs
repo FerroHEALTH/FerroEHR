@@ -62,6 +62,10 @@ const NOT_OF_AN_EHR: &[(&str, &str)] = &[
         "what names no record subject; commit_audit_erasure holds that",
     ),
     ("definition_revision", "a counter"),
+    (
+        "document_deletion",
+        "the id of an erased document and when, which an import, a load and a replay ask",
+    ),
     ("dpop_proof", "a proof of a token"),
     ("event_outbox_horizon", "a position"),
     ("event_outbox_reader", "a position"),

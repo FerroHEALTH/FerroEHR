@@ -12,6 +12,7 @@
 //! while the copies are current. No openEHR spec governs this: our own
 //! design (#5513).
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use openehr_rm::draft::access_control::terminology::{AccessDefault, Refusal};
@@ -249,11 +250,11 @@ impl FerroEhrService {
     pub(crate) async fn visible_ehr_ids(
         &self,
         ids: &[EhrId],
-    ) -> Result<std::collections::HashSet<uuid::Uuid>, ServiceError> {
+    ) -> Result<HashSet<uuid::Uuid>, ServiceError> {
         let existing = crate::storage::ehr_repo::existing_ehr_ids(&self.pool, ids)
             .await
             .map_err(unresolved)?;
-        let mut present = std::collections::HashSet::with_capacity(existing.len());
+        let mut present = HashSet::with_capacity(existing.len());
         for id in existing {
             if !matches!(self.answer_on(id).await?, Outcome::Absent(_)) {
                 present.insert(id.0);
@@ -599,21 +600,21 @@ impl FerroEhrService {
         let settled: Vec<EhrId> = result
             .settled_ehrs
             .iter()
-            .map(|ehr| EhrId(*ehr))
+            .map(|(ehr, _)| EhrId(*ehr))
             .filter(|ehr_id| access.judgement(*ehr_id).is_none())
             .collect();
-        let carried: std::collections::HashSet<&uuid::Uuid> = result.settled_ehrs.iter().collect();
+        let carried: HashSet<uuid::Uuid> =
+            result.settled_ehrs.iter().map(|(ehr, _)| *ehr).collect();
         for (ehr, _) in &result.served_ehrs {
             let ehr_id = EhrId(*ehr);
             if !carried.contains(ehr) && access.judgement(ehr_id).is_none() {
                 access.judge_unsettled(ehr_id);
             }
         }
-        if settled.is_empty() {
-            return Ok(());
-        }
-        for (ehr_id, entry) in self.ehr_access_entries(&settled).await? {
-            access.judge_ehr(ehr_id, &entry).await?;
+        if !settled.is_empty() {
+            for (ehr_id, entry) in self.ehr_access_entries(&settled).await? {
+                access.judge_ehr(ehr_id, &entry).await?;
+            }
         }
         Ok(())
     }
@@ -624,8 +625,11 @@ impl FerroEhrService {
     /// a query's scope, that its rows did not name, with no row: a count, an
     /// empty or a past-the-end page still accesses the EHR it names (EHDS
     /// Art. 9). Each is judged as a served EHR is, and a verdict that admits
-    /// none of its data notes its refusal for the EHR's access record. Our
-    /// own design (#5639).
+    /// none of its data notes its refusal for the EHR's access record. In an
+    /// emergency that may lift an opt-out, two or more are judged by the
+    /// settings the store holds, read in one statement; the EHR a request
+    /// names alone was compared with the store before its query ran. Our own
+    /// design (#5639, #8936).
     ///
     /// # Errors
     /// As [`Self::ehr_verdict`].
@@ -634,6 +638,16 @@ impl FerroEhrService {
         named: &[EhrId],
         served: &mut Vec<(String, u64)>,
     ) -> Result<(), ServiceError> {
+        if let (Some(access), [_, _, ..]) = (current(), named)
+            && access.states_an_emergency_over_opt_outs()
+        {
+            let without_row: Vec<EhrId> = named
+                .iter()
+                .copied()
+                .filter(|ehr_id| !served.iter().any(|(id, _)| *id == ehr_id.to_string()))
+                .collect();
+            self.judge_in_store(&access, &without_row).await?;
+        }
         for ehr_id in named {
             let id = ehr_id.to_string();
             if served.iter().any(|(served, _)| *served == id) {

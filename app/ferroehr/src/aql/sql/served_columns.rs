@@ -12,7 +12,7 @@ use sea_query::{Expr, Query, SelectStatement};
 
 use crate::access_log::member::PartyClass;
 use crate::aql::ir::{PathTarget, QueryDomain, QueryIr, SelectValue, Source, VersionField};
-use crate::db::iden::{Ehr, Node, VersionRow};
+use crate::db::iden::{AccessSettings, Ehr, Node, VersionRow};
 
 use super::Builder;
 use super::expr::{col, derived_col, iden};
@@ -64,9 +64,8 @@ impl Builder<'_> {
     /// that contributed is named (#5639).
     /// The contract is on [`super::ACCESS_EHR_PREFIX`].
     ///
-    /// Beside each, for a query a request judges, it appends whether that EHR
-    /// carries `EHR_ACCESS` settings ([`super::ACCESS_SETTLED_PREFIX`]),
-    /// returned second.
+    /// Beside each, for a query a request judges, it appends which settings
+    /// that EHR carries ([`super::ACCESS_SETTLED_PREFIX`]), returned second.
     pub(super) fn build_access_ehr_columns(&mut self, ir: &QueryIr) -> (Vec<String>, Vec<String>) {
         let aggregates = ir.aggregates();
         let served = self.served_ehr_ids();
@@ -81,11 +80,16 @@ impl Builder<'_> {
             // so only its statement asks which served EHRs carry settings.
             if self.ctx.ehr_access.groups().is_some() {
                 let flag = format!("{}{i}", super::ACCESS_SETTLED_PREFIX);
-                let held = super::access::settled(&self.ctx.ehr_access, ehr.clone());
+                let condition = &self.ctx.ehr_access;
+                // NOTE: our own design (#8936), a row names the version of the settings that
+                // filtered it, which a pinned query compares in its statement already.
                 let held = if aggregates {
+                    let held = super::access::settled(condition, ehr.clone());
                     contributing(ehr.clone(), Some(held))
+                } else if condition.pinned().is_some() {
+                    super::access::settled(condition, ehr.clone())
                 } else {
-                    held
+                    settings_version(ehr.clone())
                 };
                 self.q.expr_as(held, iden(flag.as_str()));
                 settled.push(flag);
@@ -313,6 +317,16 @@ fn contributing(id: Expr, held: Option<Expr>) -> Expr {
             [id.clone(), id, held],
         ),
     }
+}
+
+/// The version of the `EHR_ACCESS` settings the EHR `target` carries, NULL for
+/// one without: one probe of the settings row by its key, as
+/// [`super::access::settled`] probes it.
+fn settings_version(target: Expr) -> Expr {
+    let mut row = super::access::settings_row(target);
+    row.clear_selects();
+    row.expr(col(super::access::SETTINGS, AccessSettings::SysVersion));
+    Expr::SubQuery(None, Box::new(row.into()))
 }
 
 #[cfg(test)]

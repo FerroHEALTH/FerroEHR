@@ -3,7 +3,9 @@
 
 //! An EHR that was physically deleted here (GDPR Art. 17) does not come back with an
 //! EHR Extract: an import under its id is refused, also into an EHR that was created
-//! under that id since. Nor does a party ([`crate::versioning::import_parties`]).
+//! under that id since, and so is an extract that was made of it, under any id. Nor does
+//! a document whose content was erased with the EHR it was moved to (#8829), or a party
+//! ([`crate::versioning::import_parties`]).
 //!
 //! The answer is the one for an id that is in use, because who was erased is for the
 //! controller alone ([`crate::service::admin::existence`]); the server's log and an
@@ -12,17 +14,24 @@
 //! after a physical deletion: our own design.
 
 use sqlx::PgConnection;
+use uuid::Uuid;
 
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::error::refusal::{Clash, Refusal};
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
+use crate::service::message::import_containers::made_of;
+use crate::service::message::received::Received;
 use crate::storage::erasure;
 use crate::system_log::event::{EventActionCode, EventOutcome};
+use crate::versioning::import::{ImportContainer, held_elsewhere};
 
 /// The register the access record of a refused import under the id of an erased EHR names.
 const ERASED_ID: &str = "erased-ehr-id";
+
+/// The register the access record of a refused import of an erased document names.
+const ERASED_DOCUMENT: &str = "erased-document-id";
 
 /// The register the access record of a refused import of an erased party names.
 const ERASED_PARTY: &str = "erased-party-id";
@@ -35,53 +44,170 @@ pub(super) fn id_taken(ehr_id: EhrId) -> ServiceError {
     ))
 }
 
-/// Refuses a clone into the id of an EHR this store holds or erased.
-///
-/// # Errors
-/// `ehr_create_fail_duplicate_id` (`409`), and a failure of the store.
-pub(super) async fn free_target(
-    conn: &mut PgConnection,
-    ehr_id: EhrId,
-) -> Result<(), ServiceError> {
-    match erasure::existence(conn, &[ehr_id]).await?.first() {
-        Some((_, false, None, _)) | None => Ok(()),
-        Some(_) => Err(id_taken(ehr_id)),
-    }
+/// What an extract brings that may have been erased here, and what of it was.
+#[derive(Debug, Default)]
+pub(super) struct Brought {
+    /// The EHR the extract was made of.
+    source: Option<EhrId>,
+    /// Its objects with a version, in the order an import lands them.
+    objects: Vec<VoId>,
+    /// Its documents that carry a content.
+    documents: Vec<VoId>,
+    source_erased: bool,
+    erased: Vec<Uuid>,
+    /// Its objects that an EHR other than the target holds.
+    held: Vec<Uuid>,
+    /// Whether the id of the target was an erased EHR's, or is not free for a clone.
+    target_taken: bool,
 }
 
-/// Refuses the clone whose transaction just inserted the row of `ehr_id`, when the EHR
-/// of that id was erased, also by a deletion the insert waited for.
-///
-/// # Errors
-/// `ehr_create_fail_duplicate_id` (`409`), and a failure of the store.
-pub(super) async fn never_erased(tx: &mut PgConnection, ehr_id: EhrId) -> Result<(), ServiceError> {
-    match erasure::existence(tx, &[ehr_id]).await?.first() {
-        Some((_, _, Some(_), _)) => Err(id_taken(ehr_id)),
-        _ => Ok(()),
+impl Brought {
+    /// Takes up whose `received` is and the `containers` of it. A version without a content is
+    /// of a deleted document and brings nothing back.
+    ///
+    /// # Errors
+    /// Those of [`made_of`].
+    pub(super) fn carries(
+        &mut self,
+        received: &Received,
+        containers: &[ImportContainer],
+    ) -> Result<(), ServiceError> {
+        self.source = made_of(received)?;
+        self.objects = containers
+            .iter()
+            .filter(|container| !container.versions.is_empty())
+            .map(|container| container.vo_id)
+            .collect();
+        self.documents = containers
+            .iter()
+            .filter(|container| container.versions.iter().any(|one| !one.data.is_null()))
+            .map(|container| container.vo_id)
+            .collect();
+        Ok(())
     }
-}
 
-/// Refuses an import into the EHR `ehr_id` that was created after the EHR of that id was
-/// erased, so the erased content does not come back in it.
-///
-/// # Errors
-/// `ehr_create_fail_duplicate_id` (`409`), and a failure of the store.
-pub(super) async fn not_erased_before(
-    tx: &mut PgConnection,
-    ehr_id: EhrId,
-) -> Result<(), ServiceError> {
-    if erasure::erased_id(tx, ehr_id).await? {
-        return Err(id_taken(ehr_id));
+    /// Reads what of it was erased here, also by a deletion the transaction of `conn` waited
+    /// for, and what an EHR other than `target` holds. Where `vacant`, `target` is for a clone
+    /// to take, so the store may not hold it either.
+    ///
+    /// # Errors
+    /// A failure of the store.
+    pub(super) async fn looked_up(
+        &mut self,
+        conn: &mut PgConnection,
+        target: EhrId,
+        vacant: bool,
+    ) -> Result<(), ServiceError> {
+        let brought = (&*self.objects, &*self.documents);
+        let found = erasure::erased_among(conn, target, self.source, brought).await?;
+        self.target_taken = found.target_erased || (vacant && found.target_held);
+        self.source_erased = found.source_erased;
+        self.erased = found.documents;
+        self.held = found.held;
+        Ok(())
     }
-    Ok(())
+
+    /// Whether an EHR other than the target holds the object `id`, or held it until it was
+    /// erased, as [`Self::looked_up`] read it.
+    pub(super) fn is_elsewhere(&self, id: VoId) -> bool {
+        self.source_erased || self.erased.contains(&id.0) || self.held.contains(&id.0)
+    }
+
+    /// Refuses an import into the EHR `target` when [`Self::looked_up`] found that the EHR of
+    /// that id was erased, that the extract was made of an erased EHR, or that it brings the
+    /// content of an erased document.
+    ///
+    /// Each answer is the one for an id that is in use. What another EHR holds is refused here
+    /// too, so an extract of an erased EHR and one of an EHR that is here get one answer at
+    /// one place: that of the first object another EHR holds or held.
+    ///
+    /// # Errors
+    /// `ehr_create_fail_duplicate_id` (`409`), and `conflict` (`409`) for an object.
+    pub(super) fn nothing_erased(&self, target: EhrId) -> Result<(), ServiceError> {
+        if self.target_taken {
+            return Err(id_taken(target));
+        }
+        let refused = self
+            .objects
+            .iter()
+            .find(|object| self.is_elsewhere(**object));
+        refused.map_or(Ok(()), |object| Err(held_elsewhere(*object)))
+    }
+
+    /// Looks up what it brings and refuses the import as [`Self::nothing_erased`] does.
+    ///
+    /// # Errors
+    /// Those of [`Self::looked_up`] and [`Self::nothing_erased`].
+    pub(super) async fn never_erased(
+        &mut self,
+        conn: &mut PgConnection,
+        target: EhrId,
+        vacant: bool,
+    ) -> Result<(), ServiceError> {
+        self.looked_up(conn, target, vacant).await?;
+        self.nothing_erased(target)
+    }
 }
 
 impl FerroEhrService {
+    /// `refused`, the refusal of an import of what `brought` holds into the EHR `target`.
+    /// When something of it was erased here, the server's log and the access log say so.
+    ///
+    /// The failure to read the register or to write the record is answered in its place.
+    pub(super) async fn import_refused(
+        &self,
+        target: EhrId,
+        brought: &Brought,
+        refused: ServiceError,
+    ) -> ServiceError {
+        match self.brought_noted(target, brought).await {
+            Ok(()) => self.id_refused(target, refused).await,
+            Err(error) => error,
+        }
+    }
+
+    /// Notes the erased EHR the extract was made of and each erased document it brought.
+    ///
+    /// # Errors
+    /// [`ServiceError::Unrecorded`].
+    async fn brought_noted(&self, target: EhrId, brought: &Brought) -> Result<(), ServiceError> {
+        if let Some(source) = brought.source.filter(|_| brought.source_erased) {
+            tracing::warn!(%source, "an import was refused: the extract is of an EHR that was erased here");
+            self.erased_import_recorded(source, None, ERASED_ID).await?;
+        }
+        for document in &brought.erased {
+            tracing::warn!(%document, "an import was refused: the content of this document was erased here");
+            self.erased_import_recorded(target, Some(VoId(*document)), ERASED_DOCUMENT)
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// Writes the access record of an import that was refused for what was erased here.
+    ///
+    /// # Errors
+    /// [`ServiceError::Unrecorded`].
+    async fn erased_import_recorded(
+        &self,
+        ehr_id: EhrId,
+        document: Option<VoId>,
+        register: &str,
+    ) -> Result<(), ServiceError> {
+        if !self.audit_enabled() {
+            return Ok(());
+        }
+        let mut record = self.mark_record(EventActionCode::Create, ehr_id, document, register);
+        record.outcome = EventOutcome::MinorFailure;
+        record.result_count = None;
+        crate::system_log::stamp_origin(&mut record);
+        Box::pin(self.record_access(record)).await
+    }
+
     /// `refused`, the refusal of an import under the id `ehr_id`. When the EHR of that id
     /// was erased, the server's log and the access log say so.
     ///
     /// The failure to read the register or to write the record is answered in its place.
-    pub(super) async fn id_refused(&self, ehr_id: EhrId, refused: ServiceError) -> ServiceError {
+    async fn id_refused(&self, ehr_id: EhrId, refused: ServiceError) -> ServiceError {
         match &refused {
             ServiceError::Conflict(clash) if clash.kind == Clash::DuplicateEhrId => {}
             _ => return refused,
@@ -101,14 +227,7 @@ impl FerroEhrService {
             return Ok(());
         }
         tracing::warn!(%ehr_id, "an import was refused: the EHR of this id was erased here");
-        if !self.audit_enabled() {
-            return Ok(());
-        }
-        let mut record = self.mark_record(EventActionCode::Create, ehr_id, None, ERASED_ID);
-        record.outcome = EventOutcome::MinorFailure;
-        record.result_count = None;
-        crate::system_log::stamp_origin(&mut record);
-        Box::pin(self.record_access(record)).await
+        self.erased_import_recorded(ehr_id, None, ERASED_ID).await
     }
 
     /// `refused`, the refusal of an import that brings `parties`. When one of them was

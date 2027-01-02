@@ -16,6 +16,13 @@
 //! once a copy it already read again is found older once more and
 //! [`STALE_WAIT`] has passed since the first stale statement, or once a
 //! fresh read stays equal to the stale one for [`STALE_WAIT`] of pauses.
+//!
+//! The rows of a query over several EHRs name the version of the settings that
+//! filtered each. In an emergency that may lift an opt-out, whose record states
+//! what the rows were served over, settings that changed while the statement
+//! ran have it run once more, and the query is refused only when they change
+//! again under that second run (`FerroEhrService::outrun`, #8936).
+//!
 //! Each case is counted on `aql_stale_access_total{copy, outcome}`. No
 //! openEHR spec governs the copies or the refusal: our own design (#5794).
 
@@ -24,11 +31,16 @@ use std::time::{Duration, Instant};
 
 use crate::access_eval::condition::{AccessCondition, current};
 use crate::access_eval::stale::{STALE_POLL, STALE_WAIT};
-use crate::aql::error::StaleCopy;
+use crate::aql::error::{AqlError, StaleCopy};
+use crate::aql::exec::QueryResult;
 use crate::error::ServiceError;
 use crate::ids::EhrId;
 use crate::service::FerroEhrService;
+use crate::service::query::execute::Failure;
 use crate::service::query::request::QueryAccess;
+
+/// The metric label of settings that changed under the rows they filtered.
+const SERVED: &str = "served";
 
 /// What a query's re-judge loop has seen of the store since its first
 /// statement that found a copy stale.
@@ -38,6 +50,8 @@ pub(super) struct Rejudge {
     since: Option<Instant>,
     /// The copies this query has read again.
     read_again: Vec<StaleCopy>,
+    /// Whether the statement ran again for settings that changed under its rows.
+    outrun: bool,
 }
 
 impl Rejudge {
@@ -64,6 +78,30 @@ impl Rejudge {
 }
 
 impl FerroEhrService {
+    /// The condition of a query whose statement failed with `error`: judged
+    /// again ([`Self::judged_again`]) when the statement found an access copy
+    /// older than the store.
+    ///
+    /// # Errors
+    /// `error` itself when it is any other, and as [`Self::judged_again`].
+    pub(super) async fn judged_after(
+        &self,
+        error: AqlError,
+        base: &QueryAccess,
+        pinned: Option<&[EhrId]>,
+        stale: &AccessCondition,
+        rejudge: &mut Rejudge,
+    ) -> Result<AccessCondition, Failure> {
+        // NOTE: our own design (#5794), a verdict judged on a stale copy is judged again, or the
+        // query is refused; it never answers fewer rows.
+        let Some(copy) = error.stale_copy() else {
+            return Err(Failure::exec(error));
+        };
+        self.judged_again(copy, base, pinned, stale, rejudge)
+            .await
+            .map_err(Failure::exec_refused)
+    }
+
     /// The condition of a query whose statement found `copy` stale, judged
     /// again from a fresh read: the running request's condition, or the one
     /// `base` gives outside a request, with its care resolved and its EHR decided for
@@ -76,7 +114,7 @@ impl FerroEhrService {
     /// # Errors
     /// [`ServiceError::AccessRefreshing`] (`503`) when the store kept moving
     /// or the copy did not catch up, and the errors of the reads.
-    pub(super) async fn judged_again(
+    async fn judged_again(
         &self,
         copy: StaleCopy,
         base: &QueryAccess,
@@ -104,7 +142,7 @@ impl FerroEhrService {
                 if rejudge.refuses(moved, Instant::now()) {
                     break;
                 }
-                count(copy, "judged_again");
+                count(copy.label(), "judged_again");
                 return Ok(fresh);
             }
             if paused >= STALE_WAIT {
@@ -113,17 +151,49 @@ impl FerroEhrService {
             tokio::time::sleep(STALE_POLL).await;
             paused = paused.saturating_add(STALE_POLL);
         }
-        count(copy, "refused");
+        count(copy.label(), "refused");
         Err(ServiceError::access_refreshing())
+    }
+
+    /// Whether the statement that served `result` runs once more: in an
+    /// emergency that may lift an opt-out, the settings of an EHR it served
+    /// changed since, so the record of the override would state other settings
+    /// than the rows were served over. Each served EHR is judged on the way.
+    ///
+    /// # Errors
+    /// [`ServiceError::AccessRefreshing`] (`503`) when they changed again under
+    /// the second run, and the errors of the reads.
+    pub(super) async fn outrun(
+        &self,
+        result: &QueryResult,
+        rejudge: &mut Rejudge,
+    ) -> Result<bool, ServiceError> {
+        // NOTE: EHDS Art. 10(2), only an emergency lifts an opt-out.
+        let Some(access) = current().filter(|access| access.states_an_emergency_over_opt_outs())
+        else {
+            return Ok(false);
+        };
+        self.seams.around_served_judged().await;
+        self.judge_served_ehrs(result).await?;
+        if !self.judged_on_other_settings(&access, result).await? {
+            return Ok(false);
+        }
+        if std::mem::replace(&mut rejudge.outrun, true) {
+            count(SERVED, "refused");
+            return Err(ServiceError::access_refreshing());
+        }
+        count(SERVED, "judged_again");
+        self.seams.around_served_judged().await;
+        Ok(true)
     }
 }
 
 /// Increment `aql_stale_access_total{copy, outcome}`.
-fn count(copy: StaleCopy, outcome: &'static str) {
+fn count(copy: &'static str, outcome: &'static str) {
     crate::telemetry::metrics::metrics().aql_stale_access.add(
         1,
         &[
-            opentelemetry::KeyValue::new("copy", copy.label()),
+            opentelemetry::KeyValue::new("copy", copy),
             opentelemetry::KeyValue::new("outcome", outcome),
         ],
     );
