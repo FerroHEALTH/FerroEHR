@@ -1017,6 +1017,17 @@ How to move a running deployment to a new release, and how long a release is sup
   on local disks, so some 20 to 60 minutes for 100 million, which one server adds to its
   start. The three take about 40 bytes for each archived version and as much for each
   attestation, computed as some 4 GB for 100 million versions.
+- **The erasure of a party no longer reads the parties of all others.** The party migrations
+  `0058` to `0060` build an index each on the cold tier, and `0062` and `0063` one on each tier
+  over the ids that a stored party or relationship names. They are built as the three for an EHR
+  above are, and what is said there of open transactions, a `statement_timeout` and replicas
+  that start holds for them too: commits, archiving and erasing go on meanwhile. On a CI runner
+  with PostgreSQL 19, a store with 40,000 versions, 8,000 of them relationships and half of all
+  archived, had each of the five within 0.12 seconds
+  ([run 53314707561](https://github.com/FerroHEALTH/FerroEHR/actions/runs/53314707561)). There the
+  two over versions took 32 bytes for each archived version, the one over attestations 37 for
+  each archived attestation, and those over the ids about 150 for each version of a
+  relationship.
 - **An erasure reads the change feed's outbox once.** It read it once for each `CONTRIBUTION` of
   the EHR. The clinical migration `0048` and the party migration `0044` put a trigger in the
   place of a foreign key. They read no row, and commits and the readings of the feed and of

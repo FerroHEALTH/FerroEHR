@@ -118,7 +118,7 @@ macro_rules! joined {
 }
 
 /// The pieces of [`member_data`] over `alias` and `key`, handed to `join`:
-/// `concat` for literals, [`joined!`] for run-time text.
+/// [`joined!`] for run-time text.
 macro_rules! member_data_text {
     ($join:ident, $alias:expr, $key:expr) => {
         $join!(
@@ -148,7 +148,6 @@ macro_rules! member_data_text {
         )
     };
 }
-pub(crate) use member_data_text;
 
 /// The pieces of [`resolved_data`] over `alias`, handed to `join` as
 /// [`member_data_text!`] hands its own.
