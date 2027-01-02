@@ -226,7 +226,14 @@ impl FerroEhrService {
             )
             .await;
             match run {
-                Ok(result) => break result,
+                Ok(served) => {
+                    if !Box::pin(self.outrun(&served, &mut rejudge))
+                        .await
+                        .map_err(Failure::exec_refused)?
+                    {
+                        break served;
+                    }
+                }
                 // NOTE: our own design (#5794), a verdict judged on a stale copy is judged again,
                 // or the query is refused; it never answers fewer rows.
                 Err(e) => match e.stale_copy() {

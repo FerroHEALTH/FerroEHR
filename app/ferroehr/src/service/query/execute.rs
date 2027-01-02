@@ -242,8 +242,18 @@ impl FerroEhrService {
                 ),
             );
             match self.within_budget(run).await? {
-                Ok(result) if !self.care_refused(&mut care, &result).await? => break result,
-                Ok(_) => {}
+                Ok(mut served) => {
+                    if self.care_refused(&mut care, &served).await? {
+                        continue;
+                    }
+                    name_the_pinned(pinned.as_deref(), &ehr_access, &mut served);
+                    if !Box::pin(self.outrun(&served, &mut rejudge))
+                        .await
+                        .map_err(Failure::exec_refused)?
+                    {
+                        break served;
+                    }
+                }
                 // NOTE: our own design (#5794), a verdict judged on a stale copy is judged again,
                 // or the query is refused; it never answers fewer rows.
                 Err(e) => match e.stale_copy() {
@@ -264,7 +274,6 @@ impl FerroEhrService {
         };
         record_phase("execute", exec_start);
         bounds.refuse_past_ceiling(result.rows.len())?;
-        name_the_pinned(pinned.as_deref(), &ehr_access, &mut result);
         read_pinned(&ehr_access, &result);
         Box::pin(self.settle_served(ir, &mut result))
             .await
