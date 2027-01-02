@@ -57,26 +57,34 @@ async fn looked_up(
         && let Err(refusal) = ehr_access::enforce_each(state, "ehr_get_by_subject", &[ehr_id]).await
     {
         if refusal.status() != StatusCode::NOT_FOUND {
-            let mut refusal = *refusal;
-            refusal.extensions_mut().insert(AuditObject {
-                ehr_id: Some(ehr_id.to_string()),
-                ..AuditObject::default()
-            });
-            return Ok(Looked::Answered(ehr_id, refusal));
+            return Ok(refused(ehr_id, *refusal));
         }
         // NOTE: our own design (#6106), the `404` of a read by id names the id, which an EHR
         // erased since the look-up found it does not tell.
         found = None;
     }
     let read = state.backend().ehr_read_for_subject(found, namespace).await;
-    match read {
-        Ok(read) => Ok(Looked::Answered(
+    match (read, found) {
+        (Ok(read), _) => Ok(Looked::Answered(
             parse_ehr_id(read.body.ehr_id.value())?,
             ehr_read_response(headers, StatusCode::OK, &read),
         )),
-        Err(missing @ ServiceError::NotFound(_)) => Ok(Looked::Missing(missing)),
-        Err(error) => Err(error.into()),
+        (Err(missing @ ServiceError::NotFound(_)), _) => Ok(Looked::Missing(missing)),
+        (Err(restricted @ ServiceError::Restricted(_)), Some(ehr_id)) => {
+            Ok(refused(ehr_id, RestError::from(restricted).into_response()))
+        }
+        (Err(error), _) => Err(error.into()),
     }
+}
+
+/// The look-up that `refusal` answers, which the access log has against
+/// `ehr_id`, the record the request does not name.
+fn refused(ehr_id: EhrId, mut refusal: Response) -> Looked {
+    refusal.extensions_mut().insert(AuditObject {
+        ehr_id: Some(ehr_id.to_string()),
+        ..AuditObject::default()
+    });
+    Looked::Answered(ehr_id, refusal)
 }
 
 /// The `ehr_get_by_subject` operation.

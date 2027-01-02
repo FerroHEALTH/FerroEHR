@@ -841,6 +841,10 @@ How to move a running deployment to a new release, and how long a release is sup
   with the look-up itself. On `refused-reason-missing`, `refused-purpose-missing` or
   `refused-no-care-relationship` it asks for them and looks up again. A `403` says that there
   is a record, so create none.
+  FerroSMART's patient picker looks patients up by subject: upgrade FerroSMART first, to a
+  release after 0.28.2, so that the picker tells a user who may not open the record. The picker
+  sends a purpose of use and no reason, so a launch on an emergency or another justified ground
+  ends in `refused-reason-missing` there. Such a launch names the patient without the picker.
 - **An export by subject finds what a look-up by subject finds.** `POST /message/export`
   with a `subject_id` answers `404` to a caller who may not find that EHR with
   `GET /ehr?subject_id=`. An application that exported by subject what its user may
