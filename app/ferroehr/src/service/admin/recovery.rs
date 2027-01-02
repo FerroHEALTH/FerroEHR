@@ -22,6 +22,7 @@
 mod compared;
 mod erased;
 pub mod journal;
+mod moved;
 pub mod record;
 
 use serde::Serialize;

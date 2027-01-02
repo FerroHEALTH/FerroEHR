@@ -100,17 +100,31 @@ impl State {
     }
 }
 
-/// A document that a move after an undone merge took out of an EHR that was erased later:
-/// it is another person's, and a backup from before the move has it in the erased one.
+/// A document that a move took out of an EHR: it is another person's, and a backup from
+/// before the move has it in the first one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, sqlx::FromRow)]
 #[serde(deny_unknown_fields)]
 pub struct MovedOn {
-    /// The document in the erased EHR.
+    /// The document in the EHR it left.
     pub document: Uuid,
     /// The EHR it is in since.
     pub to: Uuid,
     /// The version it became there.
     pub became: String,
+}
+
+/// A document that left an EHR which is still there, as the line of that EHR names it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MovedOut {
+    /// The document in the EHR it left.
+    pub document: Uuid,
+    /// The EHR it went to; `None` once that one is erased.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<Uuid>,
+    /// The version it became there; `None` with [`Self::to`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub became: Option<String>,
 }
 
 impl std::fmt::Debug for State {
@@ -166,6 +180,12 @@ pub struct EhrAccess {
     pub subject: Option<String>,
     /// The canonical text of `EHR_ACCESS.settings`; `None` for none.
     pub settings: Option<String>,
+    /// The documents that were moved out of it and are in another EHR now (#8908).
+    ///
+    /// So is one that a restore brought back, until somebody moves it again or says that it
+    /// belongs there. A line of v6.0.0-rc23 or earlier has none, which says nothing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub moved: Vec<MovedOut>,
 }
 
 /// One request to restrict processing.
