@@ -535,7 +535,15 @@ ITI-78 at the same base address: without it no merge is applied. Set
 patient. While reading back, no answer proves neither a merge nor a removal, so
 FerroEHR changes nothing for such a patient, and one message refused as
 `unanswered` names them all. Look them up at the Registry; a retry of that message
-has every tied patient read back again, and `discard` closes it.
+has every tied patient read back again, `discard` closes it, and `end-claims` closes it and
+ends what those of its patients wait for whom the Registry has not in use, as
+[a number of two patients](#a-number-of-two-patients) says.
+
+Reading back also asks about each patient who waits for
+[a number of two patients](#a-number-of-two-patients), with or without a `PERSON`. They wait for
+it no longer once the Registry has them in use, knows the domain and states the number for them
+no more. When it does not settle that, the reading goes on with the next patient, and the same
+message names them. A merge the Registry states of one of them is worked in.
 
 **An upgrade of FerroPIX from before 0.0.72 needs one step for the feed.** Since
 0.0.73 a subscription belongs to the client that made it, and one from before
@@ -716,6 +724,7 @@ person. The `pmir_records_in_doubt` gauge counts it, with the label
 | `open` | look with a clinician whose results they are, and have a steward answer it at the index; with `"stated": false` nobody will there, so [answer here](#a-registry-that-does-not-say-what-is-in-question) |
 | `nobody-can-tell` | nobody can tell whose it is: [move its documents](#documents-of-another-patient) |
 | `answer-not-applied` | the index has said whose it is, and the message is not applied: retry the refused message, or have the index send that patient again. After an `answer` given here there is no message to retry: FerroEHR reads that patient back from the Registry, and asks again until the Registry answers |
+| `waits-for-approval` | its patient is known and has a sign-in or a representative, so an administrator decides first: find it under `waiting` and [approve it](#a-patient-with-a-sign-in-or-a-representative) |
 | `still-to-erase` | the record is of a patient who was erased meanwhile: erase it (`DELETE /admin/ehr/{ehr_id}`) |
 | `stands-again` | a document that was moved out of it is back with a restore, by its id in `documents`: [decide on each](#a-document-that-stands-again-after-a-restore) |
 
@@ -983,6 +992,7 @@ then on, and each of its `patients` has the notice again. **From that moment on 
 nobody's number, also while the Registry does not answer**: a look-up of the patient the
 answer named gives their own record alone. Whoever kept its `ehr_id` and may read it is told
 `record-in-doubt`, a caller in an emergency too. The right answer can follow at once.
+What of the answer waited for an administrator is listed no more.
 Then look for documents written meanwhile: they went to the record of the wrong patient.
 
 FerroEHR does not check `decided_by`: it is what the operator typed. Keep the decision in
@@ -1030,9 +1040,9 @@ typing error at one source. FerroEHR then applies the message without that numbe
   one of them has none, it opens the other one's record, with the notice.
 - FerroEHR keeps no number of a patient without a `PERSON` while nobody else has it, so
   each time a `PERSON` gets a number it asks the Registry who else has it (ITI-78). Until
-  the answer the number opens that record without the notice. No message waits for the
-  asking. After three patients in a row without an answer the Registry is left alone for a
-  minute. One patient it has no answer for is asked about again in the next round. The
+  the answer the number opens that record without the notice, which follows at the end of the
+  asking and within about a minute of the answer. No message waits for the asking. After three
+  patients in a row without an answer the Registry is left alone for a minute. One patient it has no answer for is asked about again in the next round. The
   `pmir_numbers_to_ask` gauge counts the patients still to ask about, one whose number the
   index left out while a merge waits among them, and
   `pmir_numbers_to_ask_age_seconds` says for how long the first one waits. Both are written
@@ -1040,7 +1050,8 @@ typing error at one source. FerroEHR then applies the message without that numbe
   stays the same means that it does not. The age says less after an upgrade, since everybody
   waits from the same moment and it grows until the last one is answered. The upgrade has
   every patient with a `PERSON` asked about once, and a first load does the same. One is asked
-  about after the other. Calculated from a short run against a stub that answers at once, 100,000
+  about after the other, and whoever the feed brings meanwhile before those of the upgrade.
+  Calculated from a short run against a stub that answers at once, 100,000
   patients with one number each take about 5 minutes, and the time the Registry needs for
   100,000 searches comes on top.
 - FerroEHR does not ask about a number that reaches a `PERSON` over the API or SCIM.
@@ -1065,9 +1076,32 @@ names the domain, the patient, since when they wait, how often the Registry was 
 
 | `reason` | What it means | What to do |
 |---|---|---|
-| `registry-silent` | The Registry did not answer. | Nothing once it answers again. |
-| `patient-unknown` | The Registry states nothing of the patient, or of one they lead to. | Look the patient up at the Registry. |
+| `registry-silent` | The Registry did not answer, or its answer to the search by the number does not read or is not whole. | Nothing once it answers again. |
+| `patient-unknown` | The Registry has the patient not in use. | Look the patient up at the Registry. |
+| `answer-unreadable` | What the Registry answers about the patient does not read. | Have their record corrected at the Registry. |
+| `related-unanswered` | The Registry has the patient, and states nothing that reads of somebody they lead to: their survivor, or who has one of their numbers here. | Look under `messages` whom it names beside them, and look those up at the Registry. |
 | `read-back-refused` | FerroEHR refused what the Registry states of the patient. | Look under `messages` for the reason, then retry or settle it. |
+| `domain-unknown` | The Registry does not know the domain of the number. | Have the domain added there, or look up why it is gone. |
+
+While somebody else has the number, a patient who waits for it can have such a reason too. Then
+`not_settled` under `numbers_of_two` names them, with the same fields. A message about them is
+lost, as a rule, and the Registry does not say that they have the number no more. For
+`patient-unknown` a correction of the number there is not enough:
+
+- When the patient is in use again at the Registry, or merged into the right one, FerroEHR finds
+  it by itself at the next question.
+- When the Registry has them no more, find the message with the reason `unanswered` that names
+  them under `messages`, and run `ferroehr pmir settle <message> --decision end-claims` with
+  `--reason` and `--operator`. It asks the Registry about each patient the message names and
+  prints under `claims` what `ends` and why (`because`), with a `digest`; it writes nothing. Run
+  it again with `--yes <digest>`: it asks once more, closes the message and ends what was printed,
+  and with it the notice on the other one's record. When the Registry answers otherwise by then,
+  nothing is ended and the new state is printed. Without such a message, run `ferroehr pmir
+  read-back` first.
+
+`because` is `not-in-use` for what ends. What stays has `in-use`, `merged`, `answer-unreadable`,
+`registry-silent`, or `stated-since` when a message about the patient came in since. A patient who
+stays waits on, and the Registry is asked about them again.
 
 The first question after an unsettled one comes after a minute, each next one after twice as
 long, up to an hour. The other patients are asked about meanwhile.
@@ -1186,7 +1220,9 @@ care has ended counts for as long as the `relationship_grace` of the access poli
 A running instance then asks the Registry once more, compares the digest again as it works the
 merge in, and works in what the Registry states by then. When the digest differs by then, nothing
 moves: the approval is refused as `approval-outdated`, and the merge or the pseudonym waits on.
-Look at it again and approve it with its new digest, which closes the refused approval. The
+Look at it again and approve it with its new digest, which closes the refused approval. An approval
+of an answer that was taken back meanwhile is refused so too, and nothing waits any more: close it
+with `ferroehr pmir settle <message> --decision discard`. The
 approval keeps who gave it and when. A sign-in or a representative written at the same moment
 as the merge comes before it, and then the merge waits, or after it, and then it is refused until
 somebody confirms the merge. A care relationship written in that very moment is not compared: it
