@@ -492,6 +492,30 @@ async fn recording_reversing_and_reading_the_opt_out_are_access_records() {
     assert_eq!(actions, ["R", "U", "R", "U", "R"]);
 }
 
+/// A query that names an opted-out EHR reads it as absent to the access service: a `404` that
+/// tells nothing of the record (#8896).
+#[tokio::test]
+async fn a_query_tells_nothing_of_an_opted_out_record_it_names() {
+    let (_db, pool, app) = Box::pin(app(true)).await;
+    let (ehr, _) = ehr_with_composition(&app).await;
+    assert_eq!(opt_out(&app, &ehr, false).await.0, StatusCode::OK);
+    sqlx::query("UPDATE clinical.ehr SET archived_at = now()")
+        .execute(&pool)
+        .await
+        .expect("the record is marked archived");
+    let request = Request::get(format!(
+        "{BASE}/query/aql?ehr_id={ehr}\
+         &q=SELECT%20c/uid/value%20FROM%20EHR%20e%20CONTAINS%20COMPOSITION%20c"
+    ))
+    .header(header::AUTHORIZATION, basic("service"))
+    .header(PURPOSE, "TREAT")
+    .body(Body::empty())
+    .expect("a request");
+    let (status, headers, body) = common::send(&app, request).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert!(!headers.contains_key("ferroehr-notices"), "{body}");
+}
+
 /// An access service invoking the emergency justification with a reason
 /// reads the opted-out EHR under Art. 10(2), with the justification and its
 /// reason on its record and the override recorded against the EHR; an

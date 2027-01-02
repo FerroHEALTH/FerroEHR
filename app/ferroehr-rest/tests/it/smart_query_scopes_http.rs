@@ -488,3 +488,77 @@ async fn a_system_query_is_bounded_by_its_composition_read_grants() {
     let (status, body) = common::send_json(&app, stored(&none)).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
 }
+
+/// The answer of the ad-hoc query `q` naming `ehr` under `credential`: its status and what it
+/// tells of the whole record.
+async fn told(
+    app: &Router,
+    credential: &str,
+    method: &str,
+    uri: &str,
+    q: Option<&str>,
+) -> (StatusCode, Option<String>, String) {
+    let request = common::req(method, format!("{BASE}{uri}")).auth(credential);
+    let request = match q {
+        Some(q) => request.json(json!({ "q": q }).to_string()),
+        None => request,
+    };
+    let (status, headers, body) = common::send(app, request.build()).await;
+    let notices = headers.get("ferroehr-notices");
+    let notices = notices.map(|value| value.to_str().expect("text").to_owned());
+    (status, notices, body)
+}
+
+/// Archives both EHRs on 20 December 2026.
+async fn archive(db: &testkit::TestDb) {
+    sqlx::query("UPDATE clinical.ehr SET archived_at = '2026-12-20T08:30:00Z'")
+        .execute(&db.pool())
+        .await
+        .expect("the records are marked archived");
+}
+
+/// A token that reads the COMPOSITIONs of one template is told what holds of the record its
+/// query names, though `GET /ehr/{ehr_id}` needs a read grant on every template: it is shown
+/// documents of that record and has no other way to hear it (#8896).
+#[tokio::test]
+async fn a_query_tells_a_token_that_reads_one_template() {
+    let issuer = issuer().await;
+    let uri = issuer.uri();
+    let (db, app) = common::app(config(&uri, false)).await;
+    let seeded = seed(&db).await;
+    archive(&db).await;
+    let scope = format!("user/aql-*.s user/composition-{REFERRAL}.rs");
+    let credential = token(&uri, &scope, &json!({}));
+    let (status, notices, body) = told(
+        &app,
+        &credential,
+        "POST",
+        &format!("/query/aql?ehr_id={}", seeded.first),
+        Some(TEMPLATES),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(notices.as_deref(), Some("archived=2026-12-20T08:30:00Z"));
+    let record = format!("/ehr/{}", seeded.first);
+    let (status, notices, body) = told(&app, &credential, "GET", &record, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(notices, None, "{body}");
+}
+
+/// A token that reads no COMPOSITION is refused the query and told nothing of the record
+/// (#8896).
+#[tokio::test]
+async fn a_query_tells_a_token_that_reads_no_template_nothing() {
+    let issuer = issuer().await;
+    let uri = issuer.uri();
+    let (db, app) = common::app(config(&uri, false)).await;
+    let seeded = seed(&db).await;
+    archive(&db).await;
+    let credential = token(&uri, "user/aql-*.s", &json!({}));
+    let named = format!("/query/aql?ehr_id={}", seeded.first);
+    for q in [TEMPLATES, COUNT, EHRS] {
+        let (status, notices, body) = told(&app, &credential, "POST", &named, Some(q)).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{q}: {body}");
+        assert_eq!(notices, None, "{q}: {body}");
+    }
+}
