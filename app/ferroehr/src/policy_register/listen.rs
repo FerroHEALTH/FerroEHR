@@ -10,7 +10,9 @@
 //! (<https://www.postgresql.org/docs/18/sql-notify.html>). A notification
 //! marks the copy stale, and the next request reads it again; while the
 //! listener is not connected, every request reads it, so a lost notification
-//! never serves an outdated policy. The admin registers listen on
+//! never serves an outdated policy. A connection that ends without a word is
+//! found by a check the session answers itself, on the waits of [`pace`]
+//! (#8944). The admin registers listen on
 //! [`CHANNEL`], the policy grants and the `EHR_ACCESS` projection on their
 //! own channels; a [`Subscriber`] drops what each notification names before
 //! the notification counts as received. [`Listeners`] holds every channel of
@@ -27,10 +29,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::time::Duration;
 
+use sqlx::Row as _;
 use sqlx::postgres::{PgConnectOptions, PgListener, PgPoolOptions};
 
 use crate::db::domain::Domain;
 use crate::db::{DbConfig, DbError};
+use crate::policy_register::pace::{self, Clocked, Pace, Wait};
 
 /// The channel a register write notifies and every replica listens on.
 pub const CHANNEL: &str = "ferroehr_policy_register";
@@ -38,9 +42,6 @@ pub const CHANNEL: &str = "ferroehr_policy_register";
 /// The `application_name` of every listener session, which tells an operator
 /// a `LISTEN` session from a pooled connection in `pg_stat_activity`.
 pub const SESSION_NAME: &str = "ferroehr policy listener";
-
-/// The pause before a lost listener connects again.
-const RECONNECT: Duration = Duration::from_secs(1);
 
 /// The future a [`Subscriber`] answers with.
 pub type Dropping<'a> = Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
@@ -290,6 +291,8 @@ impl Listened {
 pub struct Listeners {
     /// One entry per session, in the order its first channel was given.
     sessions: Vec<Session>,
+    /// What times their waits.
+    pace: Arc<dyn Pace>,
 }
 
 /// One `LISTEN` session and the copies whose channels it carries.
@@ -340,6 +343,7 @@ impl Listeners {
         }
         Ok(Self {
             sessions: keyed.into_iter().map(|(_, session)| session).collect(),
+            pace: Arc::new(Clocked::drawn()),
         })
     }
 
@@ -352,7 +356,14 @@ impl Listeners {
                 options,
                 listened: listened.to_vec(),
             }],
+            pace: Arc::new(Clocked::drawn()),
         }
+    }
+
+    /// The same sessions, their waits timed by `pace`.
+    #[must_use]
+    pub fn paced(self, pace: Arc<dyn Pace>) -> Self {
+        Self { pace, ..self }
     }
 
     /// The `LISTEN` sessions these copies take, one connection each.
@@ -366,63 +377,168 @@ impl Listeners {
     /// connection is lost.
     pub fn spawn(self) {
         for session in self.sessions {
-            tokio::spawn(listen(session));
+            tokio::spawn(listen(session, Arc::clone(&self.pace)));
         }
     }
 }
 
+/// Why a session no longer carries notifications.
+#[derive(Debug, thiserror::Error)]
+enum Loss {
+    /// The driver reported an error.
+    #[error(transparent)]
+    Failed(#[from] sqlx::Error),
+    /// The connection ended.
+    #[error("the connection ended")]
+    Ended,
+    /// No connection listened in time.
+    #[error("no connection in time")]
+    Unconnected,
+    /// A check went unanswered: the connection is open and carries nothing.
+    #[error("no answer to a check in time")]
+    Unanswered,
+    /// The session holds other channels than it was asked to.
+    #[error("the session holds {held} of {asked} channels")]
+    Unheld {
+        /// The channels it holds.
+        held: i64,
+        /// The channels it was asked to listen on.
+        asked: usize,
+    },
+}
+
 /// The loop of one session: connect, listen on every channel it carries,
-/// mark each copy stale so the reads missed while disconnected are made up,
-/// then mark the copy a notification names stale; on any failure, fall back
-/// to reading on every request and connect again.
+/// drop what each copy holds so the notifications missed while disconnected
+/// are made up, then hand each notification to the copy it names; once the
+/// session is lost, fall back to reading on every request and connect again.
+///
+/// A loss and the return from it are one log line each; the attempts that
+/// fail in between are logged at debug level.
 #[expect(
     clippy::infinite_loop,
     reason = "a detached task that lives as long as the runtime"
 )]
-async fn listen(session: Session) {
+async fn listen(session: Session, pace: Arc<dyn Pace>) {
     let mut channels: Vec<&'static str> = session.listened.iter().map(|l| l.channel).collect();
     channels.sort_unstable();
     channels.dedup();
+    let mut failures = 0;
+    let mut down = false;
     loop {
-        match connect(&channels, &session.options).await {
+        match connect(&channels, &session.options, pace.as_ref()).await {
             Ok(mut listener) => {
                 for copy in &session.listened {
                     copy.connected().await;
                 }
-                loop {
-                    match listener.try_recv().await {
-                        Ok(Some(notification)) => {
-                            let named = session
-                                .listened
-                                .iter()
-                                .filter(|copy| copy.channel == notification.channel());
-                            for copy in named {
-                                copy.heard(notification.payload()).await;
-                            }
-                        }
-                        Ok(None) => break,
-                        Err(error) => {
-                            tracing::warn!(?channels, %error, "the policy listener failed");
-                            break;
-                        }
-                    }
+                if down {
+                    tracing::info!(?channels, "the policy listener listens again");
                 }
+                let loss = hear(
+                    &mut listener,
+                    &session.listened,
+                    channels.len(),
+                    pace.as_ref(),
+                    &mut failures,
+                )
+                .await;
                 for copy in &session.listened {
                     copy.lost().await;
                 }
+                tracing::warn!(?channels, error = %loss, "the policy listener failed");
+            }
+            Err(error) if down => {
+                tracing::debug!(?channels, %error, "the policy listener is still down");
             }
             Err(error) => {
                 tracing::warn!(?channels, %error, "the policy listener could not connect");
             }
         }
-        tokio::time::sleep(RECONNECT).await;
+        down = true;
+        pace.wait(Wait::Retry(pace::retry_after(failures))).await;
+        failures = failures.saturating_add(1);
+    }
+}
+
+/// Hands each notification of `listener` to the copies of `listened` it
+/// names, and checks between them that the session still holds its
+/// `channels` channels, until it does not; an answered check ends the row of
+/// `failures`.
+async fn hear(
+    listener: &mut PgListener,
+    listened: &[Arc<Listened>],
+    channels: usize,
+    pace: &dyn Pace,
+    failures: &mut u32,
+) -> Loss {
+    let mut due = pace.wait(Wait::FirstCheck);
+    loop {
+        tokio::select! {
+            biased;
+            () = &mut due => {
+                if let Err(loss) = check(listener, channels, pace).await {
+                    return loss;
+                }
+                *failures = 0;
+                due = pace.wait(Wait::NextCheck);
+            }
+            received = listener.try_recv() => match received {
+                Ok(Some(notification)) => {
+                    let named = listened
+                        .iter()
+                        .filter(|copy| copy.channel == notification.channel());
+                    for copy in named {
+                        copy.heard(notification.payload()).await;
+                    }
+                }
+                Ok(None) => return Loss::Ended,
+                Err(error) => return Loss::Failed(error),
+            },
+        }
+    }
+}
+
+/// Asks the session of `listener` itself how many channels it holds, which
+/// an open connection that carries nothing does not answer, and a session a
+/// pooler put in its place answers with another count than `asked`.
+///
+/// The notifications that arrive before the answer stay buffered for the
+/// next receive.
+async fn check(listener: &mut PgListener, asked: usize, pace: &dyn Pace) -> Result<(), Loss> {
+    // NOTE: PostgreSQL 18 §9.27, pg_listening_channels: the channels "the current session is
+    // listening to".
+    let held: i64 = tokio::select! {
+        biased;
+        row = sqlx::raw_sql("SELECT count(*) FROM pg_listening_channels()").fetch_one(listener) => {
+            row?.try_get(0)?
+        }
+        () = pace.wait(Wait::Answer) => return Err(Loss::Unanswered),
+    };
+    if usize::try_from(held) == Ok(asked) {
+        Ok(())
+    } else {
+        Err(Loss::Unheld { held, asked })
+    }
+}
+
+/// A listener on every one of `channels`, made by [`open`] in the time
+/// `pace` gives.
+async fn connect(
+    channels: &[&'static str],
+    options: &PgConnectOptions,
+    pace: &dyn Pace,
+) -> Result<PgListener, Loss> {
+    tokio::select! {
+        biased;
+        opened = open(channels, options) => Ok(opened?),
+        () = pace.wait(Wait::Connect) => Err(Loss::Unconnected),
     }
 }
 
 /// A listener on every one of `channels`, on one connection made with
 /// `options` and named [`SESSION_NAME`] that no pool shares, the way
-/// `PgListener::connect` makes it from a URL.
-async fn connect(
+/// `PgListener::connect` makes it from a URL. It never connects again by
+/// itself: the copies would count as listened to while it tried.
+async fn open(
     channels: &[&'static str],
     options: &PgConnectOptions,
 ) -> Result<PgListener, sqlx::Error> {
@@ -435,6 +551,7 @@ async fn connect(
         .await?;
     let mut listener = PgListener::connect_with(&session).await?;
     listener.ignore_pool_close_event(true);
+    listener.eager_reconnect(false);
     listener.listen_all(channels.iter().copied()).await?;
     Ok(listener)
 }
