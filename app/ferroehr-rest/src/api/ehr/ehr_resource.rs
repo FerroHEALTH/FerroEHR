@@ -26,12 +26,66 @@ use ferroehr::storage::access_projection::EhrSubject;
 use ferroehr::storage::ehr_repo::RecordNotices;
 
 use crate::api::RequestParts;
-use crate::extensions::access::admission;
+use crate::extensions::access::{admission, ehr_access};
 use crate::negotiate;
 use crate::negotiate::resource::{Stored, Tree};
 use crate::overview::error::RestError;
 use crate::overview::version_id::parse_ehr_id;
 use crate::state::AppState;
+use crate::system_log::middleware::AuditObject;
+
+/// What a look-up by subject answers of the EHR that names the reference.
+enum Looked {
+    /// The EHR, or the refusal of a read of it, for the caller who looked.
+    Answered(EhrId, Response),
+    /// No EHR the caller can find names the reference.
+    Missing(ServiceError),
+}
+
+/// Answers of `named`, the EHR a look-up found under `namespace`, what a read
+/// of it by its id answers the caller.
+///
+/// No openEHR spec governs whom a record is refused: our own design (#6106).
+async fn looked_up(
+    state: &AppState,
+    headers: &http::HeaderMap,
+    named: Option<EhrId>,
+    namespace: &str,
+) -> Result<Looked, RestError> {
+    let mut found = named;
+    if let Some(ehr_id) = named
+        && let Err(refusal) = ehr_access::enforce_each(state, "ehr_get_by_subject", &[ehr_id]).await
+    {
+        if refusal.status() != StatusCode::NOT_FOUND {
+            return Ok(refused(ehr_id, *refusal));
+        }
+        // NOTE: our own design (#6106), the `404` of a read by id names the id, which an EHR
+        // erased since the look-up found it does not tell.
+        found = None;
+    }
+    let read = state.backend().ehr_read_for_subject(found, namespace).await;
+    match (read, found) {
+        (Ok(read), _) => Ok(Looked::Answered(
+            parse_ehr_id(read.body.ehr_id.value())?,
+            ehr_read_response(headers, StatusCode::OK, &read),
+        )),
+        (Err(missing @ ServiceError::NotFound(_)), _) => Ok(Looked::Missing(missing)),
+        (Err(restricted @ ServiceError::Restricted(_)), Some(ehr_id)) => {
+            Ok(refused(ehr_id, RestError::from(restricted).into_response()))
+        }
+        (Err(error), _) => Err(error.into()),
+    }
+}
+
+/// The look-up that `refusal` answers, which the access log has against
+/// `ehr_id`, the record the request does not name.
+fn refused(ehr_id: EhrId, mut refusal: Response) -> Looked {
+    refusal.extensions_mut().insert(AuditObject {
+        ehr_id: Some(ehr_id.to_string()),
+        ..AuditObject::default()
+    });
+    Looked::Answered(ehr_id, refusal)
+}
 
 /// The `ehr_get_by_subject` operation.
 pub(crate) async fn get_by_subject(
@@ -39,7 +93,6 @@ pub(crate) async fn get_by_subject(
     parts: RequestParts,
 ) -> Result<Response, RestError> {
     let h = &parts.headers;
-    let ok = StatusCode::OK;
     // EHR / EHR_STATUS have no Simplified-Formats mapping (they are not
     // templated) — a simplified Content-Type/Accept is rejected uniformly.
     crate::formats::dispatch::guard_non_templated(h)?;
@@ -48,13 +101,13 @@ pub(crate) async fn get_by_subject(
         EhrGetBySubjectParams::PARAMS,
     )?;
     let backend = state.backend();
-    let read = backend
-        .ehr_read_for_subject(&p.subject_id, &p.subject_namespace)
-        .await;
-    let (found, read) = match read {
-        Ok(read) => (Some(parse_ehr_id(read.body.ehr_id.value())?), Ok(read)),
-        Err(missing @ ServiceError::NotFound(_)) => (None, Err(missing)),
-        Err(error) => return Err(error.into()),
+    let named = backend
+        .ehr_id_for_subject(&p.subject_id, &p.subject_namespace)
+        .await?;
+    let looked = looked_up(&state, h, named, &p.subject_namespace).await?;
+    let found = match &looked {
+        Looked::Answered(ehr_id, _) => Some(*ehr_id),
+        Looked::Missing(_) => None,
     };
     // NOTE: ITS-REST 1.1.0 `ehr_get_by_subject` answers the one EHR that names the reference; that
     // the person has others is said beside it (RFC 8288), our own design (#8330).
@@ -66,9 +119,9 @@ pub(crate) async fn get_by_subject(
     // Last-Modified": the value "is usually taken from e.g.
     // VERSIONED_OBJECT.uid.value, VERSION.uid.value,
     // EHR.ehr_id.value"). No Location on a GET (§Location).
-    let mut out = match read {
-        Ok(read) => ehr_read_response(h, ok, &read),
-        Err(error) => {
+    let mut out = match looked {
+        Looked::Answered(_, answer) => answer,
+        Looked::Missing(error) => {
             let mut missing = RestError::from(error).into_response();
             let notices = RecordNotices {
                 in_doubt_since: backend.doubt_without_a_record(&subject).await?,
