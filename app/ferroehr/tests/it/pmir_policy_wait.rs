@@ -206,9 +206,117 @@ async fn the_list_and_the_refused_approval_name_the_policy_party_and_the_ways_ou
         assert!(said.contains(words), "{said}");
         assert!(one.otherwise.contains(words), "{}", one.otherwise);
     }
+    assert!(!said.contains("another patient"), "no way out here: {said}");
     assert!(!without.otherwise.contains("policy party"), "not before");
     assert_eq!(apply(&held.svc).await, None, "nothing is stored to apply");
     assert_eq!(survivors(&held).await, [held.pair.eva.pix.as_str()]);
+}
+
+/// Another survivor is a way out when the policy party is the survivor's `PERSON` alone.
+#[tokio::test]
+async fn the_list_offers_another_survivor_only_when_that_helps() {
+    let held = Waits::withdrawn().await;
+    let (ben, eva) = (held.pair.ben_person, held.pair.eva_person);
+    policy_party(&held, eva).await;
+
+    let alone = told(&held).await.otherwise;
+    policy_party(&held, ben).await;
+    let both = told(&held).await.otherwise;
+
+    assert!(
+        alone.contains(&format!("PERSON {eva} is a policy party")),
+        "{alone}"
+    );
+    assert!(alone.contains("another patient"), "{alone}");
+    let named = format!("PERSON {ben} and PERSON {eva} are policy parties");
+    assert!(both.contains(&named), "the merged patient's first: {both}");
+    assert!(both.contains("erase one of them"), "{both}");
+    assert!(!both.contains("another patient"), "{both}");
+}
+
+/// Ben's `PERSON` became a policy party while it still carried the number the Registry takes
+/// back: the feed cannot take it off, so it stays closed, and Eva is worked in all the same.
+#[tokio::test]
+async fn a_withdrawn_number_on_a_policy_party_stays_closed_and_holds_up_no_survivor() {
+    let held = Waits::new().await;
+    policy_party(&held, held.pair.ben_person).await;
+    worked_in(&held.svc, "withdrawn", &[held.eva(&["NAT-EVA"])]).await;
+    assert_eq!(held.asks().await, 1, "the Registry is asked once");
+
+    let without = [held.eva(&["NAT-EVA", "NAT-NEW"])];
+    worked_in(&held.svc, "new", &without).await;
+
+    assert_eq!(
+        carries(&held.db, held.pair.eva_person).await,
+        ["NI NAT-EVA", "NI NAT-NEW"],
+        "she is worked in"
+    );
+    assert_eq!(
+        carries(&held.db, held.pair.ben_person).await,
+        ["NI NAT-BEN", "login NAT-BEN"],
+        "the feed writes no policy party"
+    );
+    assert_eq!(held.finds("NAT-BEN").await, None, "his number stays closed");
+    assert_eq!(waiting(&held.db).await, 1, "the merge waits");
+    let listed = list(&held.svc).await;
+    assert!(!listed.is_empty(), "what was left out is listed");
+    for message in listed {
+        assert_eq!(message.reason, "protected-person", "{}", message.message_id);
+        assert_eq!(message.left_out, ["policy-party"], "{}", message.message_id);
+    }
+    held.later().await;
+    assert_eq!(held.asks().await, 0, "and is not asked over and over");
+}
+
+/// The Registry states the number it took back for Eva again, as a merge has it.
+#[tokio::test]
+async fn a_number_closed_on_a_policy_party_opens_when_the_registry_states_it_again() {
+    let held = Waits::new().await;
+    policy_party(&held, held.pair.ben_person).await;
+    worked_in(&held.svc, "withdrawn", &[held.eva(&["NAT-EVA"])]).await;
+    held.asks().await;
+    assert_eq!(held.finds("NAT-BEN").await, None, "closed");
+
+    let again = [held.eva(&["NAT-EVA", "NAT-BEN"])];
+    worked_in(&held.svc, "again", &again).await;
+    assert_eq!(held.asks().await, 1, "asked anew");
+
+    assert_eq!(held.finds("NAT-BEN").await, Some(vec![held.pair.ben.ehr]));
+    assert_eq!(waiting(&held.db).await, 1, "the merge waits");
+}
+
+/// Cara, whom no message named before, is known by the pseudonym on her `PERSON`. No message
+/// gives it any more once the refused ones are settled.
+#[tokio::test]
+async fn a_moved_merge_leaves_the_list_when_the_new_survivor_is_erased() {
+    let held = Waits::withdrawn().await;
+    let cara = Patient::registered(&held.svc).await;
+    let cara_person = person(&held.svc, &cara, &[(NATIONAL, "NAT-CARA", "NI")]).await;
+    policy_party(&held, cara_person).await;
+    let [eva, _] = held.pair.apart();
+    let both = [cara.pseudonym.as_str(), &held.pair.ben.pseudonym];
+    let merge = [
+        merges(&held.pair.ben.pix, &cara.pix),
+        states(&cara.pix, &["NAT-CARA", "NAT-BEN"], &both),
+        eva,
+    ];
+    worked_in(&held.svc, "another", &merge).await;
+    assert_eq!(survivors(&held).await, [cara.pix.as_str()], "it moved");
+    for message in list(&held.svc).await {
+        let settled = held
+            .svc
+            .pmir_settle(&message.message_id, Decision::Discard, "looked at");
+        with_committer(Some(operator()), settled)
+            .await
+            .expect("it is settled");
+    }
+
+    held.svc
+        .physical_party_delete(VoId(cara_person))
+        .await
+        .expect("erased");
+
+    assert_eq!(waiting(&held.db).await, 0);
 }
 
 #[tokio::test]
