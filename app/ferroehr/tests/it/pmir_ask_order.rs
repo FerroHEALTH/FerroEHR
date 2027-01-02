@@ -32,7 +32,7 @@ async fn is_marked(db: &testkit::TestDb, pix: &str) -> bool {
 
 /// The upgrade puts each patient who is marked now behind those the feed marks later.
 async fn upgraded(db: &testkit::TestDb) {
-    let migration = include_str!("../../migrations/party/0056_feed_asked_first.sql");
+    let migration = include_str!("../../migrations/party/0057_feed_asked_first.sql");
     let (_, mark) = migration
         .split_once("UPDATE pmir_identity")
         .expect("the marking");
