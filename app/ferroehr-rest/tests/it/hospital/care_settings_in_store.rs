@@ -68,6 +68,16 @@ impl Way {
             Self::OfSource | Self::OfTarget | Self::Query => StatusCode::OK,
         }
     }
+
+    /// Whether `body` serves `relationship`. A refused version names the id
+    /// the request asked for, as an unknown one does, so the version itself
+    /// is looked for.
+    fn serves(self, body: &str, relationship: &str) -> bool {
+        match self {
+            Self::Version => body.contains("ORIGINAL_VERSION"),
+            Self::OfSource | Self::OfTarget | Self::Query => body.contains(relationship),
+        }
+    }
 }
 
 /// Eva's restriction against Dr. Jansen, committed through the first process,
@@ -83,7 +93,7 @@ async fn judged_by_the_store(way: Way) {
     let shown = way.ask(&world, &other).await;
     assert_eq!(shown.status, StatusCode::OK, "{way:?}: {}", shown.body);
     assert!(
-        shown.body.contains(&relationship),
+        way.serves(&shown.body, &relationship),
         "{way:?} serves the relationship to who treats her: {}",
         shown.body
     );
@@ -103,7 +113,7 @@ async fn judged_by_the_store(way: Way) {
     );
     assert_eq!(answer.status, way.refused(), "{way:?}: {}", answer.body);
     assert!(
-        !answer.body.contains(&relationship),
+        !way.serves(&answer.body, &relationship),
         "{way:?} is judged by the settings the store holds: {}",
         answer.body
     );
