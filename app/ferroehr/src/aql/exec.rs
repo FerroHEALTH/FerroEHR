@@ -73,8 +73,10 @@ pub struct QueryResult {
     /// access per record accessed, rather than one per statement.
     pub served_ehrs: Vec<(Uuid, u64)>,
     /// The EHRs among [`Self::served_ehrs`] whose `EHR_ACCESS` carried
-    /// settings when the statement ran, whose access record reads them.
-    pub settled_ehrs: Vec<Uuid>,
+    /// settings when the statement ran, whose access record reads them, each
+    /// with the version of those settings, or `None` where the statement does
+    /// not say which.
+    pub settled_ehrs: Vec<(Uuid, Option<i32>)>,
     /// Whether the rows came from EHRs [`Self::served_ehrs`] does not name: a
     /// `SELECT DISTINCT` that does not select their `ehr_id`.
     pub ehrs_unnamed: bool,
@@ -207,6 +209,7 @@ pub async fn execute(
                 &layout.access_ehr_cols,
                 &layout.access_settled_cols,
                 layout.access_aggregated,
+                ctx,
             )?,
             unnamed: false,
         }
@@ -497,7 +500,7 @@ fn selected_ids(rows: &[Vec<Cell>], ids: &[SelectedId]) -> Option<SelectedIds> {
 /// The EHRs a statement served, as [`QueryResult`] holds them.
 struct ServedEhrs {
     served: Vec<(Uuid, u64)>,
-    settled: Vec<Uuid>,
+    settled: Vec<(Uuid, Option<i32>)>,
     unnamed: bool,
 }
 
@@ -515,7 +518,10 @@ impl ServedEhrs {
             .collect();
         Self {
             settled: if ctx.ehr_access.groups().is_some() {
-                served.iter().map(|(ehr, _)| *ehr).collect()
+                served
+                    .iter()
+                    .map(|(ehr, _)| (*ehr, pinned_version(ctx, *ehr)))
+                    .collect()
             } else {
                 Vec::new()
             },
@@ -563,9 +569,17 @@ fn served_ehrs(
         .collect())
 }
 
-/// The served EHRs whose `EHR_ACCESS` carried settings, read off the hidden
-/// columns the builder appended beside each access-EHR column, in order and
-/// without repeats.
+/// The version of the settings the query of `ctx` was judged on when it is
+/// pinned to `ehr`, which its statement compared with the store's.
+fn pinned_version(ctx: &SqlCtx, ehr: Uuid) -> Option<i32> {
+    let pinned = ctx.ehr_access.pinned().filter(|pinned| pinned.ehr == ehr)?;
+    pinned.revision.settings
+}
+
+/// The served EHRs whose `EHR_ACCESS` carried settings, each with their
+/// version where the statement names it, read off the hidden columns the
+/// builder appended beside each access-EHR column, in order and without
+/// repeats.
 ///
 /// # Errors
 /// [`ExecError`] when a column the builder declared cannot be read back.
@@ -574,18 +588,30 @@ fn settled_ehrs(
     access_cols: &[String],
     settled_cols: &[String],
     aggregated: bool,
-) -> Result<Vec<Uuid>, AqlError> {
-    let mut settled: indexmap::IndexSet<Uuid> = indexmap::IndexSet::new();
+    ctx: &SqlCtx,
+) -> Result<Vec<(Uuid, Option<i32>)>, AqlError> {
+    let mut settled: indexmap::IndexMap<Uuid, Option<i32>> = indexmap::IndexMap::new();
     for row in rows {
-        for (name, flag) in access_cols.iter().zip(settled_cols) {
+        for (name, held) in access_cols.iter().zip(settled_cols) {
             if aggregated {
-                settled.extend(ehrs_of(row, flag, true)?);
+                let ehrs = ehrs_of(row, held, true)?;
+                settled.extend(ehrs.map(|ehr| (ehr, pinned_version(ctx, ehr))));
                 continue;
             }
             let ehr: Option<Uuid> = row.try_get(name.as_str()).map_err(ExecError::from)?;
-            let held: Option<bool> = row.try_get(flag.as_str()).map_err(ExecError::from)?;
-            if let (Some(ehr), Some(true)) = (ehr, held) {
-                settled.insert(ehr);
+            let Some(ehr) = ehr else {
+                continue;
+            };
+            if ctx.ehr_access.pinned().is_some() {
+                let held: Option<bool> = row.try_get(held.as_str()).map_err(ExecError::from)?;
+                if held == Some(true) {
+                    settled.insert(ehr, pinned_version(ctx, ehr));
+                }
+                continue;
+            }
+            let version: Option<i32> = row.try_get(held.as_str()).map_err(ExecError::from)?;
+            if version.is_some() {
+                settled.insert(ehr, version);
             }
         }
     }
