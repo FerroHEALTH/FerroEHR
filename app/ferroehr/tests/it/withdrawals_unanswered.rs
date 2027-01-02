@@ -266,6 +266,7 @@ fn a_sealed_erasure_has_the_size_of_a_common_line() {
         is_modifiable: true,
         subject: None,
         settings: Some(crate::admin_existence::restricted().to_string()),
+        moved: Vec::new(),
     });
     let login = Bound {
         selector: "login".to_owned(),

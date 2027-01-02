@@ -21,6 +21,7 @@ use uuid::Uuid;
 
 use super::compared::{holds_as, in_force, restricts_as, same_part, status_as};
 use super::erased::held;
+use super::moved::BACK;
 use super::{Reason, Standing};
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
@@ -75,6 +76,10 @@ pub struct JournalLine {
     /// is empty where one may be there and nothing names it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub documents_of_others: Option<Vec<Uuid>>,
+    /// The documents that were moved out of the EHR after the backup and stand in it again
+    /// (#8908).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub documents_back: Vec<Uuid>,
     /// What a person has to do.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub to_do: Option<&'static str>,
@@ -248,7 +253,11 @@ impl FerroEhrService {
             let pending = store.pending().await.map_err(failed(store))?;
             let mut acts = Vec::with_capacity(pending.acts.len());
             for act in &pending.acts {
-                let standing = self.journal_standing(store, act).await?;
+                let back = self.came_back(act).await?;
+                let standing = match self.journal_standing(store, act).await? {
+                    Standing::AlreadyDone if !back.is_empty() => Standing::ToDo,
+                    standing => standing,
+                };
                 let others = self.documents_of_others(store, act, standing).await?;
                 acts.push(JournalLine {
                     id: act.id,
@@ -256,8 +265,9 @@ impl FerroEhrService {
                     at: act.at.to_string(),
                     object_id: Some(act.sealed.object).filter(|id| *id != POLICY),
                     standing,
-                    to_do: held(standing, others.as_ref()),
+                    to_do: held(standing, others.as_ref()).or((!back.is_empty()).then_some(BACK)),
                     documents_of_others: others,
+                    documents_back: back,
                 });
             }
             let silent_from = match pending.silent_until {
@@ -340,7 +350,8 @@ impl FerroEhrService {
                 }
             }
             for line in &mut part.acts {
-                line.to_do = held(line.standing, line.documents_of_others.as_ref());
+                line.to_do = held(line.standing, line.documents_of_others.as_ref())
+                    .or((!line.documents_back.is_empty()).then_some(BACK));
             }
             // The acts done here are lines of the journal too.
             store.copy().await.map_err(failed(store))?;
@@ -358,6 +369,11 @@ impl FerroEhrService {
             self.operate(operator.clone(), recorded, self.pmir_read_back())
                 .await?;
         }
+        let mut lines = plan.stores.iter().flat_map(|part| &part.acts);
+        if lines.any(|line| !line.documents_back.is_empty()) {
+            // No replica serves the store yet, so whoever opens the record first is told.
+            Box::pin(self.settle_records_in_doubt()).await?;
+        }
         Ok(plan)
     }
 
@@ -369,6 +385,7 @@ impl FerroEhrService {
         act: &Owed,
     ) -> Standing {
         let done = async {
+            let noted = self.note_what_came_back(operator, act).await?;
             let mut standing = self.journal_standing(store, act).await?;
             if standing == Standing::ToDo {
                 let recorded = Act {
@@ -382,6 +399,8 @@ impl FerroEhrService {
                 if standing == Standing::ByHand {
                     store.hold(act.id).await.map_err(failed(store))?;
                 }
+            } else if noted && standing == Standing::AlreadyDone {
+                standing = Standing::Done;
             }
             if act.sealed.state.is_erased() && standing != Standing::ByHand {
                 self.register_erased(operator, store, act).await?;
