@@ -52,6 +52,18 @@ item with `is_masked` true, so the receiver sees that something was left out. A 
 who exports their own record gets their own `PERSON`. An import stores a party only for a
 caller who may commit it on its own route.
 
+**The count of versions and the age of an object.** For each object the extract gives the
+number of versions in `total_version_count` and the time it was created in `time_created`.
+Both speak of the versions the caller may read: the count is their number, the time is the
+commit time of the first of them, and the revision history in the extract lists the same
+ones. `GET {base}/ehr/{ehr_id}/versioned_composition/{versioned_object_uid}` and the other
+routes of a versioned object give the same `time_created`. The Reference Model speaks of
+every version of the object (RM common, `VERSIONED_OBJECT`, and RM EHR Extract,
+`X_VERSIONED_OBJECT`); Regulation (EU) 2025/327 Art. 8, under which a person restricts
+access to their data, goes before it. A caller who may read every version gets the values
+of the Reference Model. The `Last-Modified` of `GET {base}/ehr/{ehr_id}` takes the
+creation of a directory from the first version the caller may read.
+
 ## Importing and cloning across systems
 
 Import is the inverse, and it is where openEHR's distributed version identity

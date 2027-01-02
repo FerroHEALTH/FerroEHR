@@ -204,7 +204,7 @@ pub(crate) async fn get_by_id(state: AppState, parts: RequestParts) -> Result<Re
     .await?
     .read()
     .await?;
-    let read = ahead.served(ehr_id)?;
+    let read = ahead.served(state.backend(), ehr_id).await?;
     Ok(ehr_read_response(h, ok, &read))
 }
 
