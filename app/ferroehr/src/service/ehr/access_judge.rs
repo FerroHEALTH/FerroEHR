@@ -596,6 +596,9 @@ impl FerroEhrService {
         let Some(access) = current() else {
             return Ok(());
         };
+        if access.states_an_emergency_over_opt_outs() {
+            self.seams.around_served_judged().await;
+        }
         let settled: Vec<EhrId> = result
             .settled_ehrs
             .iter()
