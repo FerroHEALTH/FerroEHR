@@ -409,6 +409,42 @@ pub struct EhrSummaryRead {
     pub access_revision: crate::storage::access_projection::Revision,
 }
 
+/// What a query that names the EHR `ehr_id` reads of its row; `None` when it does not exist.
+///
+/// # Errors
+/// Returns [`StorageError::Database`] on a driver failure.
+pub async fn named_ehr(pool: &PgPool, ehr_id: EhrId) -> Result<Option<NamedEhr>, StorageError> {
+    let row = sqlx::query(concat!(
+        "SELECT ",
+        record_notices!(),
+        "e.restricted_at IS NOT NULL AS restricted, ",
+        access_revision!("e.id"),
+        " FROM ehr e WHERE e.id = $1"
+    ))
+    .bind(ehr_id)
+    .fetch_optional(&mut *acquire(pool).await?)
+    .await?;
+    row.map(|row| {
+        Ok(NamedEhr {
+            restricted: row.try_get("restricted")?,
+            notices: RecordNotices::read(&row)?,
+            access_revision: crate::storage::access_projection::Revision::read(&row)?,
+        })
+    })
+    .transpose()
+}
+
+/// The row of the EHR a query names ([`named_ehr`]).
+#[derive(Debug)]
+pub struct NamedEhr {
+    /// Whether the whole EHR is under a restriction of processing.
+    pub restricted: bool,
+    /// What the row tells of the whole record.
+    pub notices: RecordNotices,
+    /// The revision of the EHR's access settings row.
+    pub access_revision: crate::storage::access_projection::Revision,
+}
+
 /// Resolves the EHR's directory slot and its current version metadata.
 ///
 /// One `ehr_folder`⋈`version`⋈`audit` statement, ordered live-first by `rank`,

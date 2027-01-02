@@ -193,6 +193,7 @@ mod precompressed_read_http;
 mod protocol_tail;
 mod query_caseload_http;
 mod query_ehr_id_header;
+mod query_notices_http;
 mod query_refusals_http;
 mod rbac_e2e;
 mod reference_pages;

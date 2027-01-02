@@ -488,12 +488,13 @@ async fn without_justifications_a_reason_admits_nothing() {
     );
 }
 
-/// Whoever a justification admits, an emergency or another one, is told that the record is in
-/// doubt, and that one is when the patient has no record: a missing or wrong allergy does most
-/// harm there, and the word is a day and no name (#8877). Without one they learn nothing.
-#[tokio::test]
-async fn who_a_justification_admits_is_told_that_the_record_is_in_doubt() {
-    let fx = Deployment::new().await.justified().await;
+/// The documents of a record, and those of it nobody wrote.
+const DOCUMENTS: &str = "SELECT%20c/uid/value%20FROM%20EHR%20e%20CONTAINS%20COMPOSITION%20c";
+const NO_DOCUMENT: &str = "SELECT%20c/uid/value%20FROM%20EHR%20e%20CONTAINS%20COMPOSITION%20c\
+                           %20WHERE%20c/name/value%20=%20'nobody%20wrote%20it'";
+
+/// Puts the record of the subject in doubt since 30 December 2026.
+async fn in_doubt(fx: &Deployment) {
     sqlx::query(
         "INSERT INTO clinical.record_doubt (question, namespace, value, standing, since) \
          VALUES ($1, $2, lower($3), 'own', '2026-12-30T22:15:00Z')",
@@ -504,6 +505,67 @@ async fn who_a_justification_admits_is_told_that_the_record_is_in_doubt() {
     .execute(&fx.pool)
     .await
     .expect("a question stands");
+}
+
+/// A query whose request names the record tells what opening it tells, with no row too. One
+/// that names it in its text alone, or names none, does not, and nobody is told of a record
+/// under a restriction of processing (#8896).
+#[tokio::test]
+async fn a_query_tells_of_the_one_record_its_request_names() {
+    let fx = Deployment::new().await;
+    in_doubt(&fx).await;
+    let asked = async |query: &str, named: Option<&str>| {
+        let mut request = Request::get(format!("{BASE}/query/aql?q={query}"))
+            .header(header::AUTHORIZATION, basic("clinician"))
+            .header(header::ACCEPT, "application/json");
+        if let Some(ehr) = named {
+            request = request.header("openehr-ehr-id", ehr);
+        }
+        let request = request.body(Body::empty()).expect("a request");
+        let (status, headers, body) = common::send(&fx.app, request).await;
+        let notices = headers.get("ferroehr-notices");
+        let notices = notices.map(|value| value.to_str().expect("text").to_owned());
+        (status, notices, body)
+    };
+    let by_parameter = format!("{DOCUMENTS}&ehr_id={}", fx.ehr);
+    for (query, named) in [
+        (by_parameter.as_str(), None),
+        (DOCUMENTS, Some(fx.ehr.as_str())),
+        (NO_DOCUMENT, Some(fx.ehr.as_str())),
+    ] {
+        let (status, notices, body) = asked(query, named).await;
+        assert_eq!(status, StatusCode::OK, "{query}: {body}");
+        assert_eq!(
+            notices.as_deref(),
+            Some("record-in-doubt=2026-12-30"),
+            "{query}"
+        );
+    }
+    let in_its_text = DOCUMENTS.replace(
+        "EHR%20e",
+        &format!("EHR%20e%5Behr_id/value='{}'%5D", fx.ehr),
+    );
+    for query in [in_its_text.as_str(), DOCUMENTS] {
+        let (_, notices, body) = asked(query, None).await;
+        assert_eq!(notices, None, "{query}: {body}");
+    }
+
+    let ehr = fx.ehr.parse().expect("the EHR's id");
+    fx.svc
+        .restrict_processing(ehr, None, "gdpr-18-1-a", None)
+        .await
+        .expect("restricted");
+    let (_, notices, body) = asked(DOCUMENTS, Some(&fx.ehr)).await;
+    assert_eq!(notices, None, "restricted: {body}");
+}
+
+/// Whoever a justification admits, an emergency or another one, is told that the record is in
+/// doubt, and that one is when the patient has no record: a missing or wrong allergy does most
+/// harm there, and the word is a day and no name (#8877). Without one they learn nothing.
+#[tokio::test]
+async fn who_a_justification_admits_is_told_that_the_record_is_in_doubt() {
+    let fx = Deployment::new().await.justified().await;
+    in_doubt(&fx).await;
     let asked = async |route: &str, stated: Option<&str>| {
         let mut request = Request::get(format!("{BASE}{route}"))
             .header(header::AUTHORIZATION, basic("clinician"))
@@ -528,6 +590,8 @@ async fn who_a_justification_admits_is_told_that_the_record_is_in_doubt() {
         format!("/ehr/{}", fx.ehr),
         format!("/ehr/{}/ehr_status", fx.ehr),
         lookup.clone(),
+        format!("/query/aql?q={DOCUMENTS}&ehr_id={}", fx.ehr),
+        format!("/query/aql?q={NO_DOCUMENT}&ehr_id={}", fx.ehr),
     ];
     for route in &routes {
         for stated in ["TREAT", "ETREAT"] {
@@ -535,8 +599,15 @@ async fn who_a_justification_admits_is_told_that_the_record_is_in_doubt() {
             assert_eq!(status, StatusCode::OK, "{stated} at {route}: {body}");
             assert_eq!(notices, told, "{stated} at {route}");
         }
-        let (_, notices, body) = asked(route, None).await;
+        let (status, notices, body) = asked(route, None).await;
         assert_eq!(notices, None, "no justification at {route}: {body}");
+        // A query leaves out what its caller may not read, and a look-up by subject names the
+        // EHR to anybody but a confined caller (#6106); opening the record is refused.
+        assert_eq!(
+            status == StatusCode::OK,
+            route.starts_with("/query") || *route == lookup,
+            "no justification at {route}: {status} {body}"
+        );
     }
 
     let ehr = fx.ehr.parse().expect("the EHR's id");

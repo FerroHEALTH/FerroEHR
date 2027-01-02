@@ -11,6 +11,8 @@
 //!   execution orchestration (parse → plan → execute → assemble), paging
 //!   composition, `ehr_ids` resolution, and the per-query execution budget.
 //!   The AQL *engine* it drives is [`crate::aql`].
+//! - `named_ehr` — that the EHRs a request names exist, and what its caller is told of the
+//!   whole record of a single one (#8896).
 //! - `domain` — the access gates a query of each domain takes: the access
 //!   evaluator's on a clinical query, none on a demographic one (#6087).
 //! - `budget` — the page, the row ceiling and the time budget of one
@@ -38,6 +40,7 @@ pub mod config;
 mod domain;
 mod execute;
 mod join;
+mod named_ehr;
 pub mod plan_cache;
 pub mod result_set;
 

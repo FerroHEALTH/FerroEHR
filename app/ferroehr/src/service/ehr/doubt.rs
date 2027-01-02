@@ -28,7 +28,7 @@ use crate::versioning::contribution::PlannedVersion;
 /// document that is missing or is another patient's does most harm there (#8877). A look-up by
 /// the subject also names an EHR to who may not read it, and they learn nothing. No openEHR
 /// spec governs it: our own design.
-pub(super) fn told(ehr_id: EhrId, notices: RecordNotices) -> RecordNotices {
+pub(in crate::service) fn told(ehr_id: EhrId, notices: RecordNotices) -> RecordNotices {
     RecordNotices {
         in_doubt_since: notices.in_doubt_since.filter(|_| {
             current().is_none_or(|access| {

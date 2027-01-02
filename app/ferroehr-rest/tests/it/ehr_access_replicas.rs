@@ -377,6 +377,49 @@ async fn a_change_before_its_notification_is_never_admitted_on_another_replica()
     }
 }
 
+/// A gate-keeper revoked before the commit's notification reaches the other replica is told
+/// nothing there of the whole record by a query that names it: the row that tells it carries
+/// the revision of the settings in force, and the query is judged on that one (#8896).
+#[tokio::test]
+async fn a_query_tells_a_revoked_gate_keeper_nothing_before_the_notification() {
+    let (_db, pool) = common::migrated_pool().await;
+    let (a, writer) = replica(&pool, true).await;
+    let (b, reader) = replica(&pool, true).await;
+    let ehr = restricted_to_bob(&a, &writer, &pool).await;
+    sqlx::query("UPDATE clinical.ehr SET archived_at = '2026-12-30T22:15:00Z'")
+        .execute(&pool)
+        .await
+        .expect("the record is marked archived");
+    let told = async || {
+        let asked = request(
+            &format!("/query/aql?q=SELECT%20e/ehr_id/value%20FROM%20EHR%20e&ehr_id={EHR_ID}"),
+            "bob",
+        );
+        let (code, headers, body) =
+            common::send(&reader, asked.body(Body::empty()).expect("a request")).await;
+        (code, headers.contains_key("ferroehr-notices"), body)
+    };
+    let (code, notices, body) = told().await;
+    assert_eq!(code, StatusCode::OK, "the gate-keeper asks: {body}");
+    assert!(notices, "the gate-keeper is told: {body}");
+
+    unnotified(&pool).await;
+    let seen = b.ehr_access_listened().notifications();
+    let carol = common::basic_person(&pool, "carol").await;
+    let settings = common::access_settings("restricted", &[carol]);
+    commit(&writer, &ehr, &settings, 2).await;
+    let (code, notices, body) = told().await;
+    assert!(
+        !notices,
+        "the revoked gate-keeper is told nothing: {code} {body}"
+    );
+    assert_eq!(
+        b.ehr_access_listened().notifications(),
+        seen,
+        "the other replica was never notified"
+    );
+}
+
 /// A change of the EHR's subject, whose care relationships the decision
 /// reads, decides the other replica's next read before its notification
 /// arrives: the read finds the subject in force differ from the one the
