@@ -124,6 +124,7 @@ async fn migrations_apply_cleanly_and_idempotently() {
             "commit_audit_stated",
             "contribution",
             "definition_revision",
+            "document_deletion",
             "dpop_proof",
             "ehr",
             "ehr_deletion",

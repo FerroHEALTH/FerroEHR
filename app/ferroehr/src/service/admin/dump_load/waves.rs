@@ -10,7 +10,7 @@ use std::path::Path;
 
 use uuid::Uuid;
 
-use super::prepared_load::{Loaded, Standing, left_out};
+use super::prepared_load::{Loaded, Standing, document_left_out, left_out};
 use super::{
     ArchiveReader, DemographicCommons, DemographicRecord, EhrRecord, Manifest, OnProgress,
     unread_entry,
@@ -66,7 +66,8 @@ impl FerroEhrService {
                     if matches!(standing, Standing::Erased(_)) {
                         done.brought_back.insert(ehr_id.0);
                     }
-                    let record = (record, standing);
+                    let erased = self.erased_documents_of(&record.versions).await?;
+                    let record = (record, standing, &erased);
                     let report = self
                         .load_ehr_record(
                             (&mut *archive, wave.dir, &wave.manifest.blobs),
@@ -79,6 +80,8 @@ impl FerroEhrService {
                         self.emit_extract_audit(ehr_id, EventActionCode::Create, None)
                             .await?;
                         loaded.push(ehr_id);
+                        let left = erased.iter().map(|(id, at)| document_left_out(*id, *at));
+                        done.erased.extend(left);
                         done.marks_unknown += u64::from(unmarked);
                     }
                     done.reports.extend(report);

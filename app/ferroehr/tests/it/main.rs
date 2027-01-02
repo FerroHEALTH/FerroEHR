@@ -168,6 +168,7 @@ mod dump_marks;
 mod ehr_create_race;
 mod ehr_index_ihe;
 mod episode_placement;
+mod erased_documents;
 mod erasure_beside_commit;
 mod erasure_of_an_archive;
 mod erasure_reach;

@@ -76,7 +76,7 @@ use crate::service::ehr::access_settings::check_written_settings;
 use crate::service::ehr::scope::ScopeJudge;
 use crate::service::message::Imported;
 use crate::service::message::import_containers::{clone_target, push_version};
-use crate::service::message::import_erased::id_taken;
+use crate::service::message::import_erased::{Brought, id_taken};
 use crate::service::message::received::Received;
 use crate::storage::{ehr_repo, moved_back::still_in_doubt};
 use crate::versioning::Kind;
@@ -130,11 +130,12 @@ impl FerroEhrService {
     ) -> Result<Imported, ServiceError> {
         let an_extract: Received = an_extract.into();
         let named = clone_target(an_ehr_id, &an_extract).ok();
+        let mut brought = Brought::default();
         match (
-            Box::pin(self.cloned_ehr(an_ehr_id, &an_extract, scope)).await,
+            Box::pin(self.cloned_ehr(an_ehr_id, &an_extract, &mut brought, scope)).await,
             named,
         ) {
-            (Err(refused), Some(ehr_id)) => Err(self.id_refused(ehr_id, refused).await),
+            (Err(refused), Some(id)) => Err(self.import_refused(id, &brought, refused).await),
             (answered, _) => answered,
         }
     }
@@ -147,11 +148,13 @@ impl FerroEhrService {
         &self,
         an_ehr_id: Option<EhrId>,
         an_extract: &Received,
+        brought: &mut Brought,
         scope: &dyn ScopeJudge,
     ) -> Result<Imported, ServiceError> {
         let (containers, parties) = self
             .admitted(an_extract, Operation::ImportEhr, scope)
             .await?;
+        brought.carries(an_extract, &containers)?;
         self.check_imported_episodes(&containers, &parties, None)
             .await?;
         super::import_policy::require_ehr_status(&containers)?;
@@ -163,7 +166,9 @@ impl FerroEhrService {
         let signing = self.signing_ctx();
         if !parties.is_empty() {
             // The parties commit on their own, so a refusal by the id leaves none behind.
-            super::import_erased::free_target(&mut *acquire(&self.pool).await?, ehr_id).await?;
+            brought
+                .never_erased(&mut *acquire(&self.pool).await?, ehr_id, true)
+                .await?;
             self.import_parties(&signing, &audit, parties)
                 .await
                 .map_err(ServiceError::flattened)?;
@@ -171,17 +176,16 @@ impl FerroEhrService {
 
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await.map_err(ServiceError::from)?;
-        // Into an *empty* target: a duplicate EHR id is
-        // `ehr_create_fail_duplicate_id`. The EHR is created locally, so its
-        // immutable `system_id` is ours (master06 §Distributed Versioning — the
-        // committing system is the local one).
+        // Into an *empty* target: a duplicate EHR id is `ehr_create_fail_duplicate_id`. The
+        // EHR is created locally, so its immutable `system_id` is ours (master06 §Distributed
+        // Versioning — the committing system is the local one).
         // NOTE: no openEHR spec governs the storage SQL — our own design: the
         // clone-target EHR row is inserted here (master06 §Copying Case-1)
         // rather than through the EHR create, which would mint a fresh EHR_STATUS.
         if !ehr_repo::insert_bare_ehr(&mut tx, ehr_id, &self.effective_system_id()).await? {
             return Err(id_taken(ehr_id));
         }
-        super::import_erased::never_erased(&mut tx, ehr_id).await?;
+        brought.never_erased(&mut tx, ehr_id, false).await?;
         let touches_ehr_access = containers.iter().any(|c| c.kind == Kind::EhrAccess);
         let landed: Vec<VoId> = containers.iter().map(|c| c.vo_id).collect();
         commit_import(&mut tx, &signing, &self.privacy, ehr_id, &audit, containers)
@@ -255,8 +259,10 @@ impl FerroEhrService {
         an_extract: impl Into<Received> + Send,
         scope: &dyn ScopeJudge,
     ) -> Result<ImportNotices, ServiceError> {
-        match Box::pin(self.landed_extract(an_ehr_id, &an_extract.into(), scope)).await {
-            Err(refused) => Err(self.id_refused(an_ehr_id, refused).await),
+        let an_extract: Received = an_extract.into();
+        let mut brought = Brought::default();
+        match Box::pin(self.landed_extract(an_ehr_id, &an_extract, &mut brought, scope)).await {
+            Err(refused) => Err(self.import_refused(an_ehr_id, &brought, refused).await),
             landed => landed,
         }
     }
@@ -269,12 +275,14 @@ impl FerroEhrService {
         &self,
         an_ehr_id: EhrId,
         an_extract: &Received,
+        brought: &mut Brought,
         scope: &dyn ScopeJudge,
     ) -> Result<ImportNotices, ServiceError> {
         self.admit_import_target(an_ehr_id).await?;
         let (containers, parties) = self
             .admitted(an_extract, Operation::ImportEhrExtract, scope)
             .await?;
+        brought.carries(an_extract, &containers)?;
         self.check_imported_episodes(&containers, &parties, Some(an_ehr_id))
             .await?;
         let checking = self.check_beside(&containers, &parties).await?;
@@ -283,15 +291,8 @@ impl FerroEhrService {
         let audit = self.audit(change_type::CREATION, "EHR Extract import");
         let signing = self.signing_ctx();
         if !parties.is_empty() {
-            // NOTE: our own design (#5879), the parties commit on their own, so the import is
-            // judged once before them and gives its connection back, and again as it lands.
-            let mut conn = acquire(&self.pool).await?;
-            let mut tx = sqlx::Connection::begin(&mut *conn)
-                .await
-                .map_err(ServiceError::from)?;
-            super::import_commit_rules::judge_into(&mut tx, an_ehr_id, &containers, scope).await?;
-            tx.rollback().await.map_err(ServiceError::from)?;
-            drop(conn);
+            self.judged_first(an_ehr_id, (&containers, brought), scope)
+                .await?;
             self.import_parties(&signing, &audit, parties)
                 .await
                 .map_err(ServiceError::flattened)?;
@@ -299,7 +300,8 @@ impl FerroEhrService {
 
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await.map_err(ServiceError::from)?;
-        super::import_commit_rules::judge_into(&mut tx, an_ehr_id, &containers, scope).await?;
+        super::import_commit_rules::judge_into(&mut tx, an_ehr_id, (&containers, brought), scope)
+            .await?;
 
         let touches_ehr_access = containers.iter().any(|c| c.kind == Kind::EhrAccess);
         let landed: Vec<VoId> = containers.iter().map(|c| c.vo_id).collect();

@@ -56,16 +56,15 @@ pub async fn lock_objects(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), 
 
 /// The statement of [`delete_ehrs`]: the node rows and the notices have no foreign
 /// key into `version` (#5969), so it deletes them through the versions the cascade
-/// removes, each version's rows by their primary key, and the events withheld from
-/// a feed reader by their EHR. The attestations go in it too: the cascade reaches the
-/// CONTRIBUTIONs before the versions, and an attestation holds its CONTRIBUTION. The
-/// decisions on an undone merge have no foreign key into `ehr`, whose cascade is one
-/// more statement for every EHR. A move into an erased EHR, one that stopped half way too,
-/// stays decided in every record its document passed, unnamed, which empties the document
-/// there (`moved_document_erased`) and names it for the journal. The move of one that went on
-/// to an EHR that stays, and into no erased one after, names that EHR (`moved_through`).
-/// The statement also writes the deletion register, reads whether the journal takes a line
-/// and whether a restriction is in force, and answers the commit audits.
+/// removes, and the events withheld from a feed reader by their EHR. The attestations go in
+/// it too, as each holds its CONTRIBUTION, which the cascade reaches first. A move into an
+/// erased EHR, one that stopped half way too, stays decided in every record its document
+/// passed, unnamed, which empties the document there (`moved_document_erased`). Each of those
+/// goes into the register of erased documents and is named for the journal, also when its
+/// first record is gone or goes now. The move of one that went on to an EHR that stays, and
+/// into no erased one after, names that EHR (`moved_through`). It also writes the deletion
+/// register, reads whether the journal takes a line and whether a restriction is in force,
+/// and answers the commit audits.
 macro_rules! delete_ehrs {
     () => {
         // NOTE: our own design (#8670), an EHR restored and erased again has its row; ON CONFLICT
@@ -107,8 +106,10 @@ macro_rules! delete_ehrs {
                  WHERE g.merge_id = k.merge_id AND g.vo_id = k.vo_id \
                  RETURNING g.vo_id, g.ehr_id, k.erased), \
               s AS (SELECT g.vo_id FROM g JOIN ehr s ON s.id = g.ehr_id WHERE g.erased), \
+              z AS (INSERT INTO document_deletion (vo_id) SELECT DISTINCT i.vo_id FROM i \
+                 ON CONFLICT (vo_id) DO UPDATE SET deleted_at = EXCLUDED.deleted_at), \
               j AS (INSERT INTO withdrawal_note (object_id) \
-                 SELECT s.vo_id FROM s CROSS JOIN withdrawal_head h WHERE h.kept UNION \
+                 SELECT i.vo_id FROM i CROSS JOIN withdrawal_head h WHERE h.kept UNION \
                  SELECT g.ehr_id FROM g CROSS JOIN withdrawal_head h WHERE h.kept \
                  AND g.ehr_id <> ALL($1) UNION \
                  SELECT c.ehr_id FROM c CROSS JOIN withdrawal_head h WHERE h.kept), \
@@ -236,6 +237,73 @@ pub async fn existence(
     .bind(ehr_ids)
     .fetch_all(conn)
     .await?)
+}
+
+/// What of an extract the store holds or erased, as [`erased_among`] reads it.
+#[derive(Debug, sqlx::FromRow)]
+pub struct ErasedAmong {
+    /// Whether the store holds the EHR the extract goes to.
+    pub target_held: bool,
+    /// Whether an EHR of that id was erased here and no older one came back.
+    pub target_erased: bool,
+    /// Whether the EHR the extract was made of was erased here and did not come back.
+    pub source_erased: bool,
+    /// The documents whose content was erased here.
+    pub documents: Vec<Uuid>,
+    /// The objects an EHR other than the target holds.
+    pub held: Vec<Uuid>,
+}
+
+/// Whether the EHR `target`, the EHR `source` an extract was made of and the `documents` it
+/// brings were erased here, and which of its `objects` another EHR holds.
+///
+/// An EHR that is back has the time it was first created.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn erased_among(
+    conn: &mut PgConnection,
+    target: EhrId,
+    source: Option<EhrId>,
+    (objects, documents): (&[VoId], &[VoId]),
+) -> Result<ErasedAmong, StorageError> {
+    Ok(sqlx::query_as(
+        "WITH erased AS (SELECT d.ehr_id FROM ehr_deletion d WHERE d.ehr_id IN ($1, $2) \
+            AND NOT EXISTS (SELECT 1 FROM ehr e WHERE e.id = d.ehr_id \
+                             AND e.time_created < d.deleted_at)) \
+         SELECT EXISTS (SELECT 1 FROM ehr e WHERE e.id = $1) AS target_held, \
+                EXISTS (SELECT 1 FROM erased WHERE ehr_id = $1) AS target_erased, \
+                EXISTS (SELECT 1 FROM erased WHERE ehr_id = $2) AS source_erased, \
+                ARRAY(SELECT d.vo_id FROM document_deletion d WHERE d.vo_id = ANY($3) \
+                      ORDER BY d.vo_id) AS documents, \
+                ARRAY(SELECT h.vo_id FROM vo_head h WHERE h.vo_id = ANY($4) \
+                       AND h.ehr_id <> $1 ORDER BY h.vo_id) AS held",
+    )
+    .bind(target)
+    .bind(source)
+    .bind(documents)
+    .bind(objects)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// Those of `documents` whose content was erased here, with when.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn erased_documents(
+    conn: &mut PgConnection,
+    documents: &[VoId],
+) -> Result<BTreeMap<VoId, jiff::Timestamp>, StorageError> {
+    let rows: Vec<(VoId, jiff_sqlx::Timestamp)> =
+        sqlx::query_as("SELECT vo_id, deleted_at FROM document_deletion WHERE vo_id = ANY($1)")
+            .bind(documents)
+            .fetch_all(conn)
+            .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, at)| (id, at.to_jiff()))
+        .collect())
 }
 
 /// Those of `vo_ids`, parties and relationships, that were erased here and are not in
