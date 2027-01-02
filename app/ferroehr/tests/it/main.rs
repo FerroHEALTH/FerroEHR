@@ -276,6 +276,7 @@ mod pmir_operator;
 mod pmir_overtaken;
 mod pmir_parts;
 mod pmir_person;
+mod pmir_policy_wait;
 mod pmir_read_back;
 mod pmir_refusal_log;
 mod pmir_refusals;

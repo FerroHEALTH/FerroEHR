@@ -43,10 +43,10 @@ use crate::pmir_subscription::{created, subscription_within};
 use crate::pmir_waiting::{Held, Pair, waiting};
 
 /// A store in which the merge of Ben, who has a sign-in, into Eva waits.
-struct Waits {
-    db: testkit::TestDb,
-    svc: FerroEhrService,
-    pair: Pair,
+pub(crate) struct Waits {
+    pub(crate) db: testkit::TestDb,
+    pub(crate) svc: FerroEhrService,
+    pub(crate) pair: Pair,
 }
 
 impl Waits {
@@ -105,7 +105,7 @@ impl Waits {
     }
 
     /// The Registry withdrew Ben's number, and it came off his `PERSON`.
-    async fn withdrawn() -> Self {
+    pub(crate) async fn withdrawn() -> Self {
         let held = Self::new().await;
         receive(&held.svc, "withdrawn", &[held.eva(&["NAT-EVA"])]).await;
         while apply(&held.svc).await.is_some() {}
