@@ -170,82 +170,89 @@ impl FerroEhrService {
     {
         // Boxed, as `commit_one`.
         Box::pin(async move {
-            let signing_ctx = self.signing_ctx();
-            for _ in 0..ATTEMPTS {
-                let mut conn = self.guarded_conn(pool).await?;
-                let write = judge()(&mut conn).await?;
-                let ehr_id = write.ehr_id;
-                let in_doubt_since = write.known.in_doubt_since;
-                let mut guard = write.guard.clone().ok_or_else(|| {
-                    ServiceError::exception("a COMPOSITION write reached its commit unguarded")
-                })?;
-                let unread = guard.unread.is_some();
-                // NOTE: our own design (#7658), a write whose statement proves its copies held
-                // reads its fences at that statement's own snapshot, in its unread guard.
-                let at_own = guard.unread.as_ref().is_some_and(|u| u.fence.is_some());
-                if guard.party.is_none() && !at_own {
-                    guard.fence = match self.fenced() {
-                        super::access_fence::Fenced::Unchecked => None,
-                        super::access_fence::Fenced::Refused => {
-                            return Err(ServiceError::access_refreshing());
-                        }
-                        super::access_fence::Fenced::Held(held) => Some(Box::new(held)),
+            let answer: Result<Committed, ServiceError> = async {
+                let signing_ctx = self.signing_ctx();
+                for _ in 0..ATTEMPTS {
+                    let mut conn = self.guarded_conn(pool).await?;
+                    let write = judge()(&mut conn).await?;
+                    let ehr_id = write.ehr_id;
+                    let in_doubt_since = write.known.in_doubt_since;
+                    let mut guard = write.guard.clone().ok_or_else(|| {
+                        ServiceError::exception("a COMPOSITION write reached its commit unguarded")
+                    })?;
+                    let unread = guard.unread.is_some();
+                    // NOTE: our own design (#7658), a write whose statement proves its copies held
+                    // reads its fences at that statement's own snapshot, in its unread guard.
+                    let at_own = guard.unread.as_ref().is_some_and(|u| u.fence.is_some());
+                    if guard.party.is_none() && !at_own {
+                        guard.fence = match self.fenced() {
+                            super::access_fence::Fenced::Unchecked => None,
+                            super::access_fence::Fenced::Refused => {
+                                return Err(ServiceError::access_refreshing());
+                            }
+                            super::access_fence::Fenced::Held(held) => Some(Box::new(held)),
+                        };
+                    }
+                    self.seams.after_gate().await;
+                    let fence = guard.fence.clone();
+                    let ready = prepare_write(&mut conn, write, guard, &signing_ctx).await?;
+                    let transaction = ready.needs_transaction(&signing_ctx) || !tags.is_empty();
+                    if unread && transaction {
+                        return Err(run_again("transaction"));
+                    }
+                    let facts = Self::written_facts(ehr_id, ready.committed());
+                    // NOTE: our own design (#5747, #5986, #6256), the records are durable before the
+                    // statement that makes the write visible inserts their reservation beside it.
+                    let held = self.hold_records(&mut conn, (&facts, None)).await?;
+                    crate::policy_register::observed::wrote();
+                    let recording = held.as_ref().map_or_default(Held::recording);
+                    let outcome = if transaction {
+                        let tx = sqlx::Connection::begin(&mut *conn).await?;
+                        self.commit_fenced(
+                            tx,
+                            (ready, &tags),
+                            &signing_ctx,
+                            recording,
+                            fence.as_deref(),
+                        )
+                        .await
+                    } else {
+                        ready.commit(&mut conn, &signing_ctx, recording).await
                     };
-                }
-                self.seams.after_gate().await;
-                let fence = guard.fence.clone();
-                let ready = prepare_write(&mut conn, write, guard, &signing_ctx).await?;
-                let transaction = ready.needs_transaction(&signing_ctx) || !tags.is_empty();
-                if unread && transaction {
-                    return Err(run_again("transaction"));
-                }
-                let facts = Self::written_facts(ehr_id, ready.committed());
-                // NOTE: our own design (#5747, #5986, #6256), the records are durable before the
-                // statement that makes the write visible inserts their reservation beside it.
-                let held = self.hold_records(&mut conn, (&facts, None)).await?;
-                crate::policy_register::observed::wrote();
-                let recording = held.as_ref().map_or_default(Held::recording);
-                let outcome = if transaction {
-                    let tx = sqlx::Connection::begin(&mut *conn).await?;
-                    self.commit_fenced(
-                        tx,
-                        (ready, &tags),
-                        &signing_ctx,
-                        recording,
-                        fence.as_deref(),
-                    )
-                    .await
-                } else {
-                    ready.commit(&mut conn, &signing_ctx, recording).await
-                };
-                let settled = if unread && missed(&outcome) {
-                    if let Some(held) = &held {
-                        self.discard_held(&mut conn, held).await;
-                    }
-                    None
-                } else {
-                    self.settle_held(&mut conn, held, outcome).await?
-                };
-                match settled {
-                    Some(committed) => {
-                        if unread {
-                            crate::party_binding::request::unread::write_proven();
+                    let settled = if unread && missed(&outcome) {
+                        if let Some(held) = &held {
+                            self.discard_held(&mut conn, held).await;
                         }
-                        drop(conn);
-                        let committed = self.counted(ehr_id, committed).await?;
-                        let versions = std::slice::from_ref(&committed);
-                        self.ends_with_a_deletion(ehr_id, in_doubt_since, versions)
-                            .await;
-                        return Ok(Committed {
-                            in_doubt_since,
-                            ..committed
-                        });
+                        None
+                    } else {
+                        self.settle_held(&mut conn, held, outcome).await?
+                    };
+                    match settled {
+                        Some(committed) => {
+                            if unread {
+                                crate::party_binding::request::unread::write_proven();
+                            }
+                            drop(conn);
+                            let committed = self.counted(ehr_id, committed).await?;
+                            let versions = std::slice::from_ref(&committed);
+                            self.ends_with_a_deletion(ehr_id, in_doubt_since, versions)
+                                .await;
+                            return Ok(Committed {
+                                in_doubt_since,
+                                ..committed
+                            });
+                        }
+                        None if unread => return Err(run_again("unread")),
+                        None => {}
                     }
-                    None if unread => return Err(run_again("unread")),
-                    None => {}
                 }
+                Err(ServiceError::overloaded(MOVED, Contended))
             }
-            Err(ServiceError::overloaded(MOVED, Contended))
+            .await;
+            if let Err(refused) = &answer {
+                crate::party_binding::joined::note_refused(pool, refused).await;
+            }
+            answer
         })
     }
 

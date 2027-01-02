@@ -37,6 +37,7 @@ use crate::ids::VoId;
 use crate::party_binding::BindingMapping;
 use crate::party_binding::derive::{Facts, container};
 use crate::party_binding::grants;
+use crate::party_binding::joined;
 use crate::party_binding::key_space;
 use crate::party_binding::protect::judged::Judged;
 use crate::party_binding::rows::{self, Professional, write_identifiers};
@@ -225,7 +226,8 @@ fn readable(ctx: &SigningCtx<'_>, facts: Option<&Facts>) -> Result<(), ServiceEr
 /// for a logical delete), whatever route brings it: the protection rules
 /// ([`crate::party_binding::protect::check`]), the grants a `ROLE` may give
 /// ([`grants::check_role`]) and the care writer's
-/// ([`grants::caller::writer::check_care`]).
+/// ([`grants::caller::writer::check_care`]), then whether a merge nobody confirmed keeps the
+/// `PERSON` from a sign-in ([`joined::check_person`]), so only whoever may write it is told.
 ///
 /// # Errors
 /// The refusals of those rules, the `403` of a patient's own credential, and a
@@ -252,6 +254,11 @@ async fn judge_party(
         grants::check_role(tx, judged.vo_id.0, facts, ctx.grants).await?;
     }
     grants::caller::writer::check_care(tx, ctx.binding, judged, facts, prior).await?;
+    if judged.kind == Kind::Person
+        && let Some(facts) = facts
+    {
+        joined::check_person(tx, ctx, judged, facts, prior).await?;
+    }
     Ok(())
 }
 

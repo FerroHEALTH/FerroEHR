@@ -341,6 +341,8 @@ struct Budget {
     name: &'static str,
     /// The AQL body of the request, given the EHR it is pinned to.
     body: fn(&str) -> String,
+    /// Whether the request names that EHR as `ehr_id` beside its text.
+    named: bool,
     /// The EHRs one request serves.
     served: u64,
     /// The round trips one request sends.
@@ -350,17 +352,30 @@ struct Budget {
     nested: u64,
 }
 
-const BUDGETS: [Budget; 2] = [
+const BUDGETS: [Budget; 3] = [
     Budget {
         name: "single-EHR AQL",
         body: single,
+        named: false,
         served: 1,
         round_trips: 1,
+        nested: 4,
+    },
+    // Whether the EHR exists and what holds of its whole record are one statement (#8896).
+    Budget {
+        name: "AQL whose request names its EHR",
+        body: |_| {
+            json!({ "q": "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c" }).to_string()
+        },
+        named: true,
+        served: 1,
+        round_trips: 2,
         nested: 4,
     },
     Budget {
         name: "population AQL",
         body: population,
+        named: false,
         served: EHRS,
         round_trips: 3,
         nested: 4,
@@ -498,10 +513,15 @@ async fn entries(pool: &PgPool) -> u64 {
 /// span, pinned to each of `ehrs` in turn.
 async fn query(app: &Router, budget: &Budget, ehrs: &[String], requests: u64) {
     for (_, ehr) in (0..requests).zip(ehrs.iter().cycle()) {
+        let named = if budget.named {
+            format!("?ehr_id={ehr}")
+        } else {
+            String::new()
+        };
         let (status, body) = send(
             app,
             "POST",
-            &format!("{BASE}/query/aql"),
+            &format!("{BASE}/query/aql{named}"),
             "nurse",
             None,
             Some(("application/json", (budget.body)(ehr))),

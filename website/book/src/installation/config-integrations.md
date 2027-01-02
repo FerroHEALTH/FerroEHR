@@ -619,6 +619,7 @@ in the container the server runs in:
 | Settle it without applying it: `discard` keeps its splits, `lift-splits` removes them so its identifiers and record subjects resolve as before the message; the reason is recorded | `ferroehr pmir settle <id> --decision <decision> --reason <text> --operator <name>` |
 | Open the numbers of a `PERSON` that [stay closed after a refill](#numbers-closed-after-a-refill), once you checked them at the Registry | `ferroehr pmir open-numbers <person> --reason <text> --operator <name>` |
 | Approve a merge or a pseudonym that waits (see below). Without `--yes` it prints what the approval does and approves nothing | `ferroehr pmir approve <id> --yes <digest> --operator <name>` |
+| Confirm a merge that stands although nobody was asked, or every one applied until a moment ([when it is asked for](#a-merge-nobody-confirmed)). Without `--yes` it prints what the confirmation is of and confirms nothing | `ferroehr pmir approve <id> --yes <digest> --reason <text> --operator <name>`, or `--applied-until <time>` in place of the id |
 
 A retry is refused once a message received after it that names one of the same patients
 was applied, refused or settled: the older announcement could put back what changed
@@ -1012,8 +1013,8 @@ typing error at one source. FerroEHR then applies the message without that numbe
 - An application that opens the record of either one is told `record-in-doubt`
   ([what holds of the whole record](../using-the-api/resources.md#what-holds-of-the-whole-record)):
   whoever looks the other patient up by the number gets the first one's record, so new
-  documents there can be the other one's and be missing in their own. A query and a read of one
-  document do not tell it.
+  documents there can be the other one's and be missing in their own. A query tells it
+  only when its request names the EHR as `ehr_id`, and a read of one document does not.
 - **A caller who has the number and nothing else gets no record by it**: a MyHealth@EU
   [contact point](../identity-providers.md#the-myhealtheu-contact-point-route) and a
   credential that attests care under an agreement of `attested_care`. They cannot check
@@ -1146,23 +1147,25 @@ It does not say why, and names nobody. Both records take new documents, and a re
 of them does not close the other.
 
 - **Who is told:** everybody who may read the record, a caller in an emergency too.
-- **Which answers do not tell it:** a query, a read of one document, and the write of a
-  `COMPOSITION` or a `CONTRIBUTION`. An import and the erasure of the EHR do tell it. An
-  application has to open the record (`GET /ehr/{ehr_id}`) before it relies on a query.
+- **Which answers do not tell it:** a query whose request does not name the EHR as `ehr_id`, a
+  read of one document, and the write of a `COMPOSITION` or a `CONTRIBUTION`. A query that
+  [names it](../using-the-api/resources.md#what-holds-of-the-whole-record), an import and the
+  erasure of the EHR do tell it.
 - **When:** the notice comes and goes right after the message is worked in. When a store does not
   answer at that moment, it follows within some ten seconds of its answering again.
 
-**Merges an earlier candidate of v6.0.0 applied stay as they are.** They waited for nobody, and the
-upgrade undoes none of them. Where the survivor of such a merge has a representative, that
+**Merges an earlier candidate of v6.0.0 applied stay as they are.** Most waited for
+nobody, and the upgrade undoes none of them. Where the survivor of such a merge has a representative, that
 representative reads the records of both patients. `ferroehr pmir list` shows them under
 `standing_merges`: every merge that stands where one of the two has a sign-in or a representation by
-now, with the records it moved (`ehr_ids`), who reaches them (`since_the_merge`) and who approved it
-(`approved_by`, absent when nobody was asked). `several_pseudonyms` lists every `PERSON` with a
+now, with the records it moved (`ehr_ids`), who reaches them (`since_the_merge`) and who confirmed it
+(`approved_by`, absent while nobody did). One that somebody waits for stands first, with
+`refused_at`. `unconfirmed_merges` counts every merge nobody confirmed, the ones not listed too. `several_pseudonyms` lists every `PERSON` with a
 sign-in or a representation that declares more than one pseudonym of a domain, also one no merge
 tells of, with the records (`ehr_ids`) and who reaches them (`reached_by`). Read both lists after
 the upgrade. What you can do:
 
-- **It is right:** nothing. It stays listed.
+- **It is right:** [confirm it](#a-merge-nobody-confirmed). It stays listed.
 - **It is wrong:** have the Registry undo the merge. Each record then goes back to its patient, and
   the merge leaves the list.
 - **It is wrong and the Registry cannot undo it**, because it deleted the survivor (the entry then
@@ -1184,8 +1187,10 @@ A running instance then asks the Registry once more, compares the digest again a
 merge in, and works in what the Registry states by then. When the digest differs by then, nothing
 moves: the approval is refused as `approval-outdated`, and the merge or the pseudonym waits on.
 Look at it again and approve it with its new digest, which closes the refused approval. The
-approval keeps who gave it and when. A representative or a care relationship written in the very
-moment the merge is made is not compared: it counts as one written just after it.
+approval keeps who gave it and when. A sign-in or a representative written at the same moment
+as the merge comes before it, and then the merge waits, or after it, and then it is refused until
+somebody confirms the merge. A care relationship written in that very moment is not compared: it
+counts as one written just after it.
 
 When the Registry undoes a merge that waits, it leaves the list. When it undoes an approved one,
 each record goes back to its patient without an administrator.
@@ -1231,6 +1236,68 @@ A refused message with the reason `protected-person` is applied but for what `le
 | `sign-in` | A number of a domain whose `[[pix.identifier_domain]]` type is that of a sign-in. The server warns of such a domain when it starts. Give one of the two another type, then retry |
 | `policy-party` | What the message says of a policy party. Correct the `PERSON` over the Demographic API, then retry |
 | `pseudonym` | A pseudonym the Registry says is another patient's, on the `PERSON` of a patient with a sign-in or a representation. It stays closed there. Take it off over the Demographic API, then retry |
+
+#### A merge nobody confirmed
+
+A merge of two patients without a sign-in or a representative is made at once, and no administrator
+looks at it. So the survivor's `PERSON`, which holds the records of both by then, is given nobody
+new: **a sign-in or a representative newly given to it is refused with `409` until an administrator
+confirms the merge.** Nothing is written then, and care goes on as before. The same holds for a
+`PERSON` that took over the record of a merged patient, and for each merge of a chain. An approval of a
+merge that waited confirms it, and no other merge that the Registry states with it: that one stays
+unconfirmed, and `unconfirmed_merges` counts it.
+
+What is refused:
+
+- a sign-in the `PERSON` did not have, also by a re-key or when a deleted `PERSON` is brought back;
+- a representation by somebody who has none in force, one that lapsed and is renewed among them;
+- a pseudonym the merge moved, written on a `PERSON` that has a sign-in or a representative.
+  Written back on the merged patient's own `PERSON` it is accepted.
+
+What goes on: a sign-in and a representation that were there, with a later end too, every other
+change of the `PERSON`, and what the feed brings.
+
+An administrator reads the id of each merge in the answer. Everybody else, the desk and the patient
+among them, reads that the record waits for an administrator and that nothing was written. **At the
+desk:** pass that on to the administrator of patient data, who finds the merge first on the list of
+`ferroehr pmir list`, with `refused_at`. The gauge `pmir_waiting` counts it from then on, so the alert
+`PatientMergeWaits` fires.
+
+**Confirm one merge.** `ferroehr pmir approve <id> --operator <name>`, with the `id` under
+`standing_merges`, prints the two patients, the records and who reaches them, and a `digest`. Look at
+it, then run it again with `--yes <digest> --reason <text>`. The reason is kept with who confirmed it
+and when, so name no patient in it. Nothing is moved and the Registry is not asked. When something changed since,
+nothing is confirmed and the new state is printed. A merge somebody else confirmed is refused and
+names them. A merge that takes in another pseudonym later has to be confirmed again, and so has one the
+Registry undid and made again.
+
+**Confirm many at once**, when you checked the merges in your own patient index, for example before
+you switch a portal on:
+
+1. `ferroehr pmir approve --applied-until <time> --operator <name>` prints how many merges applied
+   until that moment nobody confirmed, and one `digest` over them. The moment is a timestamp with
+   its zone, such as `2027-01-31T00:00:00Z`.
+2. Compare the number with your index.
+3. Run it again with `--yes <digest> --reason <text>`. It confirms all of them or, when one came or
+   changed since, none. Each keeps who confirmed it, when and why, and has an access record of its
+   own.
+
+**A new issuer waits as well.** When you add the `[auth.issuer.<name>.party]` table of a portal whose
+sign-ins are stored already, or refill the party binding, the sign-ins that were not in use yet are
+looked at first. When one would open a record joined by a merge nobody confirmed, the sign-ins of that
+issuer stay `pending` and the log names the merges. The server looks again after five minutes. A
+refill stops and names them, and changes nothing. Sign-ins that were in use go on.
+
+What this rule does not cover:
+
+- **Care relationships.** A care team put on the survivor after the merge reads the records of both.
+- **Pseudonyms without a merge.** A `PERSON` can declare two because the Registry stated both, with no
+  merge here. `several_pseudonyms` lists it once it has a sign-in or a representative.
+- **A dump and a load.** The dump holds the joined `PERSON` and not the merge, so nothing is asked
+  after the load. Confirm the merges, or have them undone, before the dump. A restore of the database
+  keeps them; one from before a confirmation asks for it again. What the journal replays after a
+  restore is not asked about: a sign-in or a representation can come back as the journal says it
+  stood, and `standing_merges` lists its merge without `approved_by`.
 
 ## `[record.change_feed]`
 
