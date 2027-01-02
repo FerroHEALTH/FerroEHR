@@ -20,6 +20,7 @@ use uuid::Uuid;
 
 use super::super::receive::identities;
 use super::super::{ChangeKind, FeedEvent, Identifier, plan};
+use super::omitted::OfWhom;
 use super::{APPLY_LOCK, Claimed};
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
@@ -27,7 +28,7 @@ use crate::storage::error::StorageError;
 
 /// What two changes have in common when their patients are applied together.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-enum Tie {
+pub(in super::super) enum Tie {
     Patient(String),
     Person(Uuid),
     Number(String, String),
@@ -91,10 +92,13 @@ async fn ties(conn: &mut PgConnection, event: &FeedEvent) -> Result<BTreeSet<Tie
     Ok(ties)
 }
 
+/// What ties the changes of one part, and their places in the message.
+type Part = (BTreeSet<Tie>, Vec<usize>);
+
 /// The places of the changes in `tied` by what ties them, each part in message order
 /// and the parts by their first change.
-fn parted(tied: Vec<BTreeSet<Tie>>) -> Vec<Vec<usize>> {
-    let mut parts: Vec<(BTreeSet<Tie>, Vec<usize>)> = Vec::new();
+fn parted(tied: Vec<BTreeSet<Tie>>) -> Vec<Part> {
+    let mut parts: Vec<Part> = Vec::new();
     for (at, ties) in tied.into_iter().enumerate() {
         let (joined, apart): (Vec<_>, Vec<_>) = parts
             .into_iter()
@@ -108,32 +112,49 @@ fn parted(tied: Vec<BTreeSet<Tie>>) -> Vec<Vec<usize>> {
         parts = apart;
         parts.push(part);
     }
-    let mut places: Vec<Vec<usize>> = parts.into_iter().map(|(_, places)| places).collect();
-    places.sort_unstable();
-    places
+    parts.sort_unstable_by(|(_, one), (_, other)| one.cmp(other));
+    parts
 }
 
-/// The oldest message after the place `sequence` that names one of `patients`, with its
-/// state: it was applied, refused or settled, so what an older one says may hold no more.
+/// The places of `parts` still to work in and those that are applied, when what the message
+/// says is applied but for what is of `left_out`. All of them are still to work in when that is
+/// untold, or is of a patient or a `PERSON` of no part.
+fn still_to_apply(parts: Vec<Part>, left_out: &OfWhom) -> (Vec<Vec<usize>>, Vec<usize>) {
+    let places = |parts: Vec<Part>| parts.into_iter().map(|(_, places)| places);
+    let known = |tie: &Tie| parts.iter().any(|(ties, _)| ties.contains(tie));
+    let left_out = match left_out {
+        OfWhom::These(ties) if !ties.is_empty() && ties.iter().all(known) => ties,
+        OfWhom::These(_) | OfWhom::Untold => return (places(parts).collect(), Vec::new()),
+    };
+    let (open, applied): (Vec<Part>, Vec<Part>) = parts
+        .into_iter()
+        .partition(|(ties, _)| !ties.is_disjoint(left_out));
+    let mut applied: Vec<usize> = places(applied).flatten().collect();
+    applied.sort_unstable();
+    (places(open).collect(), applied)
+}
+
+/// Whether a message after the place `sequence` names one of `patients` and was applied,
+/// refused or settled, so what an older one says may hold no more.
+///
 /// One still to apply follows in order. The row FerroEHR makes itself of two patients with
 /// one `PERSON` says nothing new of either.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
-pub(in super::super) async fn overtaking(
+async fn overtaking(
     conn: &mut PgConnection,
     sequence: i64,
     patients: &[String],
-) -> Result<Option<(String, String)>, StorageError> {
-    Ok(sqlx::query_as(
-        "SELECT message_id, state FROM pmir_message \
+) -> Result<bool, StorageError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM pmir_message \
          WHERE state <> 'received' AND sequence > $1 AND identities && $2 \
-           AND message_id NOT LIKE 'shared-person-%' \
-         ORDER BY sequence, part LIMIT 1",
+           AND message_id NOT LIKE 'shared-person-%')",
     )
     .bind(sequence)
     .bind(patients)
-    .fetch_optional(&mut *conn)
+    .fetch_one(&mut *conn)
     .await?)
 }
 
@@ -173,9 +194,16 @@ impl FerroEhrService {
     /// are tied, so it is refused as it is. So is one of patients without an answer: one
     /// message names them all, and its retry reads every tied patient back.
     ///
+    /// When it is applied but for `left_out`, only the parts that say something of those are
+    /// worked in again, and the others stand as one applied message (#8872).
+    ///
     /// # Errors
     /// [`ServiceError`] when the store does not answer.
-    pub(super) async fn take_apart(&self, message: &Claimed) -> Result<bool, ServiceError> {
+    pub(super) async fn take_apart(
+        &self,
+        message: &Claimed,
+        left_out: &OfWhom,
+    ) -> Result<bool, ServiceError> {
         let unanswered = message.names_unanswered();
         if message.events.len() < 2 || unanswered {
             return Ok(false);
@@ -190,9 +218,11 @@ impl FerroEhrService {
         // NOTE: our own design, an erasure takes a patient out of the stored changes, so they are
         // read again under the lock.
         let stored: Option<sqlx::types::Json<Vec<FeedEvent>>> = sqlx::query_scalar(
-            "SELECT events FROM pmir_message WHERE message_id = $1 AND state = 'received' FOR UPDATE",
+            "SELECT events FROM pmir_message \
+             WHERE message_id = $1 AND state = 'received' AND leased_by = $2 FOR UPDATE",
         )
         .bind(&message.message_id)
+        .bind(message.replica)
         .fetch_optional(&mut *tx)
         .await
         .map_err(StorageError::from)?;
@@ -203,16 +233,17 @@ impl FerroEhrService {
         for event in &events {
             tied.push(ties(&mut tx, event).await?);
         }
-        let parts: Vec<Vec<FeedEvent>> = parted(tied)
-            .into_iter()
-            .map(|places| {
-                let own = places.into_iter().filter_map(|at| events.get(at));
-                own.cloned().collect()
-            })
-            .collect();
+        let parts = parted(tied);
         if parts.len() < 2 {
             return Ok(false);
         }
+        let changes = |places: Vec<usize>| -> Vec<FeedEvent> {
+            let own = places.into_iter().filter_map(|at| events.get(at));
+            own.cloned().collect()
+        };
+        let (open, applied) = still_to_apply(parts, left_out);
+        let parts: Vec<Vec<FeedEvent>> = open.into_iter().map(changes).collect();
+        let applied = changes(applied);
         let kept: Vec<Kept> = sqlx::query_as(
             "DELETE FROM pmir_suppression WHERE message_id = $1 \
              RETURNING holder_id, kind, namespace, value",
@@ -227,19 +258,22 @@ impl FerroEhrService {
             // NOTE: our own design (#8865), what an overtaken part says is no news: it keeps the
             // splits its message had, and closes nothing a later message stated.
             let overtaken = message.is_retried()
-                && overtaking(&mut tx, message.sequence, &identities(part))
-                    .await?
-                    .is_some();
+                && overtaking(&mut tx, message.sequence, &identities(part)).await?;
             if !overtaken {
                 Self::withhold_splits(&mut tx, &id, part).await?;
             }
             ids.push(id);
+        }
+        if !applied.is_empty() {
+            let id = Self::store_part(&mut tx, &message.message_id, false, &applied).await?;
+            Self::done(&mut tx, &id).await?;
         }
         Self::keep_unexplained(&mut tx, &ids, &kept).await?;
         self.commit_act_recorded(tx, Vec::new()).await?;
         tracing::warn!(
             message_id = message.message_id,
             parts = parts.len(),
+            applied = applied.len(),
             "an ITI-93 message is refused whole: what nothing ties is worked in by itself"
         );
         Ok(true)
@@ -317,14 +351,13 @@ impl FerroEhrService {
     /// [`ServiceError`] when the store does not answer.
     pub(super) async fn is_overtaken(&self, message: &Claimed) -> Result<bool, ServiceError> {
         let mut conn = crate::db::acquire::acquire(&self.demographic_pool).await?;
-        let later = overtaking(&mut conn, message.sequence, &identities(&message.events)).await?;
-        Ok(later.is_some())
+        Ok(overtaking(&mut conn, message.sequence, &identities(&message.events)).await?)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Tie, parted};
+    use super::{OfWhom, Tie, parted, still_to_apply};
 
     fn patients(ids: &[&str]) -> std::collections::BTreeSet<Tie> {
         ids.iter()
@@ -341,6 +374,21 @@ mod tests {
             patients(&["d", "y"]),
             patients(&["x", "y"]),
         ];
-        assert_eq!(parted(tied), [vec![0], vec![1, 3, 4], vec![2]]);
+        let places: Vec<Vec<usize>> = parted(tied).into_iter().map(|(_, places)| places).collect();
+        assert_eq!(places, [vec![0], vec![1, 3, 4], vec![2]]);
+    }
+
+    #[test]
+    fn a_part_with_nothing_left_out_is_not_worked_in_again() {
+        let parts = || parted(["a", "b", "c", "d"].map(|id| patients(&[id])).to_vec());
+        let all = (vec![vec![0], vec![1], vec![2], vec![3]], vec![]);
+        let these = |ids: &[&str]| OfWhom::These(patients(ids));
+        assert_eq!(
+            still_to_apply(parts(), &these(&["b"])),
+            (vec![vec![1]], vec![0, 2, 3])
+        );
+        for untold in [these(&[]), these(&["b", "somebody else"]), OfWhom::Untold] {
+            assert_eq!(still_to_apply(parts(), &untold), all, "{untold:?}");
+        }
     }
 }

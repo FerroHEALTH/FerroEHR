@@ -15,8 +15,10 @@
 //! specification governs the apply: our own design (PMIR 1.6.0
 //! §2:3.93.4.1.3).
 
+mod lease;
+mod omitted;
 pub(super) mod parts;
-mod stopped;
+pub(super) mod stopped;
 mod work;
 
 use std::pin::Pin;
@@ -28,7 +30,7 @@ use uuid::Uuid;
 use super::holders::Holders;
 use super::plan::Resolved;
 use super::read_back::ReadBackError;
-use super::receive::{Origin, identities};
+use super::receive::identities;
 use super::shared::Look;
 use super::subscribe::Subscription;
 use super::{ChangeKind, FeedEvent, FeedSender, Refusal, standing};
@@ -43,10 +45,8 @@ use crate::system_log::event::EventActionCode;
 use crate::versioning::audit::change_type;
 use crate::versioning::change::{self, Change};
 use crate::versioning::committer::{CommitterIdentity, with_committer};
+use omitted::OfWhom;
 use work::Work;
-
-/// How long a claim holds a message before another replica may take it.
-const LEASE_SECONDS: f64 = 60.0;
 
 /// The longest the applier waits between two looks at the queue.
 pub(super) const IDLE: Duration = Duration::from_secs(10);
@@ -78,9 +78,15 @@ pub(super) enum ApplyError {
     /// It cannot be applied as it states.
     #[error(transparent)]
     Refused(Refusal),
+    /// It is applied but for what it says of these, which the feed may not write.
+    #[error("{0}")]
+    LeftOut(Refusal, OfWhom),
     /// The database refused its commit, with this SQLSTATE; it is tried again a few times.
     #[error("the database refused its commit")]
     Stopped(#[source] Box<ServiceError>, String),
+    /// Another replica took it, or it is settled: nothing of it is this one's to decide.
+    #[error("another replica took the message")]
+    Lost,
     /// The store stopped it; it applies on a later turn.
     #[error(transparent)]
     Transient(ServiceError),
@@ -140,31 +146,21 @@ impl From<ReadBackError> for ApplyError {
     }
 }
 
-/// A `pmir_message` row as a claim reads it.
-type ClaimRow = (
-    String,
-    i64,
-    i32,
-    String,
-    String,
-    String,
-    sqlx::types::Json<Vec<FeedEvent>>,
-    jiff_sqlx::Timestamp,
-    Option<String>,
-    Option<Uuid>,
-    Option<String>,
-);
-
 /// A message claimed for apply.
 #[derive(Debug, Clone)]
 pub(super) struct Claimed {
     /// Its `MessageHeader.id`.
     pub(super) message_id: String,
+    /// Who claimed it.
+    replica: Uuid,
     sequence: i64,
     /// How many attempts ended before this one.
     attempts: i32,
-    /// Why an earlier release refused it, when the upgrade put it back.
+    /// Why it is to be refused, when an apply left something of it out and ended before that was
+    /// written, or why an earlier release refused it, when the upgrade put it back.
     before: Option<String>,
+    /// Whether it is a part of a message that was taken apart.
+    is_part: bool,
     /// Whether it was found by reading back.
     read_back: bool,
     /// The [`super::waiting::Wait`] an administrator approved with it, and the digest of
@@ -209,6 +205,13 @@ impl Claimed {
     /// Whether it was refused before and applies what it said then, once more.
     fn is_retried(&self) -> bool {
         self.attempts > 0 && !self.names_unanswered()
+    }
+
+    /// Whether the Registry is asked about each of its patients, also one it moves nothing of:
+    /// an apply before may have written what it told of them and left out what the Registry
+    /// stated beside that.
+    fn asks_of_each(&self) -> bool {
+        self.is_part || self.is_retried() || self.before.is_some()
     }
 
     /// Whether an operator retries the patients the Registry had no answer for.
@@ -269,14 +272,14 @@ impl FerroEhrService {
                 return Ok(Step::Done(None));
             };
             if message.is_retried() && self.is_overtaken(&message).await? {
-                if self.take_apart(&message).await? {
+                if self.take_apart(&message, &OfWhom::Untold).await? {
                     return Ok(Step::Next);
                 }
                 // NOTE: our own design (#8857), the upgrade puts a contested message back without
                 // its reason.
                 let before = message.before.as_deref();
                 let before = before.unwrap_or(Refusal::Contested.code());
-                self.refuse(&message.message_id, before).await?;
+                self.refuse(&message, before).await?;
                 return Ok(Step::Next);
             }
             // NOTE: our own design (#8840), a message the upgrade put back was read by a release that
@@ -284,11 +287,10 @@ impl FerroEhrService {
             if message.attempts > 0
                 && let Err(error) = self.hold_again(&message).await
             {
-                self.release(&message.message_id).await?;
-                return Err(error);
+                return self.not_applied(message, error).await;
             }
             if let Err(error) = self.grants.confirm().await {
-                self.release(&message.message_id).await?;
+                self.release(&message).await?;
                 return Err(ServiceError::exception(format!(
                     "the policy grants could not be read: {error}"
                 )));
@@ -297,7 +299,7 @@ impl FerroEhrService {
             if message.approves.is_some()
                 && let Err(error) = self.confirm_policy(false, true).await
             {
-                self.release(&message.message_id).await?;
+                self.release(&message).await?;
                 return Err(error);
             }
             let sender = &message.sender;
@@ -332,127 +334,96 @@ impl FerroEhrService {
             .await;
             match applied {
                 Ok(()) => Ok(Step::Done(Some(Applied::Applied(message.message_id)))),
-                Err(ApplyError::Refused(refusal)) => self.give_way(message, refusal).await,
-                Err(ApplyError::Stopped(error, sqlstate)) => {
-                    if self.count_stopped(&message.message_id, &sqlstate).await? {
-                        self.give_way(message, Refusal::Commit).await
-                    } else {
-                        Err(*error)
-                    }
-                }
-                Err(ApplyError::Transient(error)) => {
-                    self.release(&message.message_id).await?;
-                    Err(error)
-                }
+                Err(error) => self.not_applied(message, error).await,
             }
         }))
     }
 
-    /// Takes `message` apart, which was refused for `refusal`, or else marks it refused.
-    async fn give_way(&self, message: Claimed, refusal: Refusal) -> Result<Step, ServiceError> {
-        if self.take_apart(&message).await? {
+    /// What becomes of `message`, which did not apply for `error`.
+    async fn not_applied(&self, message: Claimed, error: ApplyError) -> Result<Step, ServiceError> {
+        match error {
+            ApplyError::Refused(refusal) => self.give_way(message, refusal, &OfWhom::Untold).await,
+            ApplyError::LeftOut(refusal, of) => self.give_way(message, refusal, &of).await,
+            ApplyError::Stopped(error, sqlstate) => {
+                if self.count_stopped(&message, &sqlstate).await? {
+                    self.give_way(message, Refusal::Commit, &OfWhom::Untold)
+                        .await
+                } else {
+                    Err(*error)
+                }
+            }
+            ApplyError::Lost => Ok(Step::Next),
+            ApplyError::Transient(error) => {
+                self.release(&message).await?;
+                Err(error)
+            }
+        }
+    }
+
+    /// Takes `message` apart, which was refused for `refusal`, or else marks it refused. What
+    /// it says is applied but for what is of `left_out`, unless that is untold.
+    async fn give_way(
+        &self,
+        message: Claimed,
+        refusal: Refusal,
+        left_out: &OfWhom,
+    ) -> Result<Step, ServiceError> {
+        if self.take_apart(&message, left_out).await? {
             return Ok(Step::Next);
         }
-        self.refuse(&message.message_id, refusal.code()).await?;
+        if !self.refuse(&message, refusal.code()).await? {
+            return Ok(Step::Next);
+        }
         Ok(Step::Done(Some(Applied::Refused(
             message.message_id,
             refusal,
         ))))
     }
 
-    /// Takes the lease on the oldest message still to apply.
-    async fn claim(&self, replica: Uuid) -> Result<Option<Claimed>, ServiceError> {
-        let mut conn = acquire(&self.demographic_pool).await?;
-        let row: Option<ClaimRow> = sqlx::query_as(
-            "UPDATE pmir_message m SET leased_by = $1, \
-                     leased_until = now() + make_interval(secs => $2) \
-                 WHERE m.message_id = (SELECT message_id FROM pmir_message \
-                     WHERE state = 'received' ORDER BY sequence, part LIMIT 1) \
-                   AND (m.leased_until IS NULL OR m.leased_until < now() OR m.leased_by = $1) \
-                 RETURNING m.message_id, m.sequence, m.attempts, m.origin, m.issuer, m.client_id, m.events, \
-                   now(), m.reason, m.approves, m.approved_digest",
-        )
-        .bind(replica)
-        .bind(LEASE_SECONDS)
-        .fetch_optional(&mut *conn)
-        .await
-        .map_err(StorageError::from)?;
-        Ok(row.map(
-            |(
-                message_id,
-                sequence,
-                attempts,
-                origin,
-                issuer,
-                client_id,
-                events,
-                at,
-                before,
-                approves,
-                digest,
-            )| {
-                Claimed {
-                    approves: approves.zip(digest),
-                    message_id,
-                    sequence,
-                    attempts,
-                    before,
-                    read_back: origin == Origin::ReadBack.code(),
-                    sender: FeedSender { issuer, client_id },
-                    events: events.0,
-                    holders: Holders::default(),
-                    at,
-                }
-            },
-        ))
-    }
-
     /// Holds again what `message` splits and says of a pseudonym in question.
-    async fn hold_again(&self, message: &Claimed) -> Result<(), ServiceError> {
-        let mut conn = self.recorded_conn(&self.demographic_pool).await?;
+    async fn hold_again(&self, message: &Claimed) -> Result<(), ApplyError> {
+        let mut conn = self
+            .recorded_conn(&self.demographic_pool)
+            .await
+            .map_err(ServiceError::from)?;
         let mut tx = conn.begin().await.map_err(StorageError::from)?;
         sqlx::query("SELECT pg_advisory_xact_lock_shared($1)")
             .bind(APPLY_LOCK)
             .execute(&mut *tx)
             .await
             .map_err(StorageError::from)?;
+        message.held(&mut tx).await?;
         Self::withhold_splits(&mut tx, &message.message_id, &message.events).await?;
-        self.commit_act_recorded(tx, Vec::new()).await
-    }
-
-    /// Gives up the lease on `message_id`, so any replica takes it again.
-    async fn release(&self, message_id: &str) -> Result<(), ServiceError> {
-        let mut conn = acquire(&self.demographic_pool).await?;
-        sqlx::query(
-            "UPDATE pmir_message SET leased_by = NULL, leased_until = NULL WHERE message_id = $1",
-        )
-        .bind(message_id)
-        .execute(&mut *conn)
-        .await
-        .map_err(StorageError::from)?;
+        self.commit_act_recorded(tx, Vec::new()).await?;
         Ok(())
     }
 
-    /// Marks `message_id` refused for `reason`; its splits stay.
-    async fn refuse(&self, message_id: &str, reason: &str) -> Result<(), ServiceError> {
+    /// Marks `message` refused for `reason`; its splits stay. `false` when it is no longer
+    /// this replica's, which then refuses nothing.
+    async fn refuse(&self, message: &Claimed, reason: &str) -> Result<bool, ServiceError> {
+        let message_id = message.message_id.as_str();
         let mut conn = acquire(&self.demographic_pool).await?;
-        sqlx::query(
+        let refused = sqlx::query(
             "UPDATE pmir_message SET state = 'refused', reason = $2, refused_at = now(), \
              attempts = attempts + 1, leased_by = NULL, leased_until = NULL \
-             WHERE message_id = $1 AND state = 'received'",
+             WHERE message_id = $1 AND state = 'received' AND leased_by = $3",
         )
         .bind(message_id)
         .bind(reason)
+        .bind(message.replica)
         .execute(&mut *conn)
         .await
         .map_err(StorageError::from)?;
+        if refused.rows_affected() == 0 {
+            return Ok(false);
+        }
         tracing::error!(
             message_id,
             reason,
             "an ITI-93 message is refused: what it splits stays unresolved until it is settled"
         );
         self.pmir_refused_count().await?;
-        Ok(())
+        Ok(true)
     }
 
     /// Withholds what the messages stored after `message` split off, now that
@@ -491,10 +462,16 @@ impl FerroEhrService {
         message: &Claimed,
         registry: &Subscription,
     ) -> Result<(), ApplyError> {
-        let confirmed = match message.approves {
-            Some(_) => self.pmir_approval_states(registry, &message.events).await?,
-            None => self.pmir_confirmed(registry, &message.events).await?,
+        let asking = async {
+            match message.approves {
+                Some(_) => self.pmir_approval_states(registry, &message.events).await,
+                None => {
+                    self.pmir_confirmed(registry, &message.events, message.asks_of_each())
+                        .await
+                }
+            }
         };
+        let confirmed = self.leased(message, asking).await?;
         let Some((events, holders)) = confirmed else {
             return Err(ApplyError::Refused(Refusal::Unanswered));
         };
@@ -570,14 +547,7 @@ impl FerroEhrService {
             .bind(APPLY_LOCK)
             .execute(&mut *tx)
             .await?;
-        let state: Option<String> =
-            sqlx::query_scalar("SELECT state FROM pmir_message WHERE message_id = $1 FOR UPDATE")
-                .bind(&message.message_id)
-                .fetch_optional(&mut *tx)
-                .await?;
-        if state.as_deref() != Some("received") {
-            return Ok(());
-        }
+        message.held(&mut tx).await?;
         Self::in_turn(&mut tx, message, concerned).await?;
         let path = self
             .binding
@@ -595,8 +565,15 @@ impl FerroEhrService {
         }
         let withheld = work.withheld();
         let undid = work.undid();
-        let untouched = work.untouched();
-        let left_out = work.left_out();
+        let untouched = work.omitted().untouched();
+        let left_out = work.omitted().kinds();
+        // NOTE: our own design (#8872), a message is parted as it was told, so what the
+        // Registry states otherwise by now may be of a patient the parts do not name.
+        let of_left_out = if message.events == told {
+            work.omitted().of_whom()
+        } else {
+            OfWhom::Untold
+        };
         let fed = work.fed();
         let changes = work.changes().await?;
         if !changes.is_empty() {
@@ -619,10 +596,15 @@ impl FerroEhrService {
         // NOTE: our own design (#8857), a number on a PERSON the feed did not make is for an
         // operator, so the message stays with them and what else it says holds already.
         let whole = untouched.is_empty() && left_out.is_empty();
-        if whole {
-            Self::done(&mut tx, message).await?;
+        let refusal = if left_out.is_empty() {
+            Refusal::Contested
         } else {
-            Self::leave_out(&mut tx, message, &left_out).await?;
+            Refusal::ProtectedPerson
+        };
+        if whole {
+            Self::done(&mut tx, &message.message_id).await?;
+        } else {
+            Self::leave_out(&mut tx, message, &left_out, refusal).await?;
         }
         let record = self.party_record(
             EventActionCode::Update,
@@ -640,11 +622,10 @@ impl FerroEhrService {
             self.mark_undone_by(&message.message_id).await;
         }
         self.settle_doubt_after().await;
-        match (whole, left_out.is_empty()) {
-            (true, _) => Ok(()),
-            (false, false) => Err(ApplyError::Refused(Refusal::ProtectedPerson)),
-            (false, true) => Err(ApplyError::Refused(Refusal::Contested)),
+        if whole {
+            return Ok(());
         }
+        Err(ApplyError::LeftOut(refusal, of_left_out))
     }
 
     /// Commits `changes` as the contribution `message` makes, which may write `fed` on a
@@ -682,28 +663,31 @@ impl FerroEhrService {
     }
 
     /// Notes on `message`, which stays with an operator, the kinds `left_out` of what it
-    /// says.
+    /// says and the `refusal` it is due: a server that stops before it writes that leaves a
+    /// message whose next apply asks the Registry about each patient.
     async fn leave_out(
         tx: &mut sqlx::PgConnection,
         message: &Claimed,
         left_out: &[&str],
+        refusal: Refusal,
     ) -> Result<(), ApplyError> {
-        sqlx::query("UPDATE pmir_message SET left_out = $2 WHERE message_id = $1")
+        sqlx::query("UPDATE pmir_message SET left_out = $2, reason = $3 WHERE message_id = $1")
             .bind(&message.message_id)
             .bind(left_out)
+            .bind(refusal.code())
             .execute(&mut *tx)
             .await?;
         Ok(())
     }
 
-    /// Marks `message` applied, which keeps nothing of what it said.
-    async fn done(tx: &mut sqlx::PgConnection, message: &Claimed) -> Result<(), ApplyError> {
+    /// Marks the message `message_id` applied, which keeps nothing of what it said.
+    async fn done(tx: &mut sqlx::PgConnection, message_id: &str) -> Result<(), StorageError> {
         sqlx::query(
             "UPDATE pmir_message SET state = 'applied', events = NULL, reason = NULL, settled_at = now(), \
              attempts = attempts + 1, leased_by = NULL, leased_until = NULL \
              WHERE message_id = $1",
         )
-        .bind(&message.message_id)
+        .bind(message_id)
         .execute(&mut *tx)
         .await?;
         Ok(())
