@@ -1,0 +1,360 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! A document whose content was erased with the EHR it had been moved to stays erased: an
+//! import, a load and a replay ask for it by its id (#8829, GDPR Art. 17). No openEHR spec
+//! governs a restore, a load or a physical deletion: our own design.
+
+use std::collections::BTreeSet;
+
+use ferroehr::error::ServiceError;
+use ferroehr::error::refusal::Clash;
+use ferroehr::ids::EhrId;
+use ferroehr::service::FerroEhrService;
+use ferroehr::service::admin::recovery::Standing;
+use ferroehr::service::admin::types::ExportSpec;
+use ferroehr::service::ehr::WriteRequest;
+use ferroehr::service::ehr::scope::Unscoped;
+use openehr_rm::prelude::Extract;
+use serde_json::Value;
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use crate::admin_fixture::{archive_dir, repository};
+use crate::fixtures::{create_ehr, seed_extract_ehr};
+use crate::journal_replay::{begun, journal, opened};
+use crate::operator_acts::{drained, recording};
+use crate::pmir_refusals::consumer;
+use crate::pmir_undone::{document, write};
+use crate::restored_erasures::{Moving, journalled, left, plain, pool_of, restored};
+use crate::whole_repository::WholeRepository as _;
+use crate::withdrawals::Place;
+
+fn received(extract: &Value) -> Extract {
+    openehr_its::json::from_canonical_value(extract).expect("an extract")
+}
+
+/// The kind and the message of the `409` that `imported` is.
+fn refusal<T: std::fmt::Debug>(imported: Result<T, ServiceError>) -> (Clash, String) {
+    match imported {
+        Err(ServiceError::Conflict(clash)) => (clash.kind, clash.message.clone()),
+        other => panic!("no conflict: {other:?}"),
+    }
+}
+
+/// The refusal of an import under the id of `ehr`, as for one that is in use.
+fn taken(ehr: EhrId) -> (Clash, String) {
+    let message = format!("the EHR id {ehr} cannot be used for an import here");
+    (Clash::DuplicateEhrId, message)
+}
+
+async fn create_under(svc: &FerroEhrService, ehr: EhrId) {
+    Box::pin(svc.create_ehr_with_id_meta(ehr, WriteRequest::new(None)))
+        .await
+        .expect("a new id is free");
+}
+
+/// When `document` was erased, as the register says.
+async fn registered(pool: &PgPool, document: Uuid) -> Option<jiff::Timestamp> {
+    let at: Option<jiff_sqlx::Timestamp> =
+        sqlx::query_scalar("SELECT deleted_at FROM clinical.document_deletion WHERE vo_id = $1")
+            .bind(document)
+            .fetch_optional(pool)
+            .await
+            .expect("the register reads");
+    at.map(jiff_sqlx::Timestamp::to_jiff)
+}
+
+/// A document that was written, moved and erased after the backup, with what was made of
+/// its first record before the move.
+struct Since {
+    db: testkit::TestDb,
+    copy: testkit::TestDb,
+    place: Place,
+    svc: FerroEhrService,
+    moving: Moving,
+    extract: Value,
+    dump: String,
+}
+
+impl Since {
+    async fn erased() -> Self {
+        let mut db = testkit::db().await.expect("testkit database");
+        let place = Place::new();
+        let svc = consumer(&db, true).await;
+        begun(&pool_of(&db, "clinical"), &place, "clinical").await;
+        journalled(&db, &place, "clinical").await;
+        drop(svc);
+        let copy = db.backup().await.expect("a backup");
+        let svc = consumer(&db, false).await;
+        let moving = Moving::undone(&svc).await;
+        let first = moving.both[1].ehr;
+        let extract = svc.export_ehr(first, &Unscoped).await.expect("exported");
+        let dump = archive_dir();
+        let dumped = svc.export_ehrs(dump.clone(), ExportSpec::canonical_json(1));
+        dumped.await.expect("dumped");
+        assert!(left(&db, &[moving.document]).await.0 > 0, "it has content");
+        moving.ends(&svc).await;
+        svc.admin_ehr_delete(moving.both[0].ehr)
+            .await
+            .expect("erased");
+        journalled(&db, &place, "clinical").await;
+        Self {
+            db,
+            copy,
+            place,
+            svc,
+            moving,
+            extract,
+            dump,
+        }
+    }
+}
+
+/// The store that was restored knows nothing of the document. The replay registers it with
+/// the time of its line.
+#[tokio::test]
+async fn a_replay_registers_a_document_the_backup_lacks() {
+    let since = Since::erased().await;
+    let done = restored(&since.copy, &since.place, "clinical").await;
+    assert!(!done.contains(&Standing::Failed), "{done:?}");
+    let lines = journal(&since.place, "clinical").read(1).expect("it reads");
+    let line = lines
+        .iter()
+        .rfind(|line| {
+            let sealed = line.sealed.as_ref();
+            sealed.is_some_and(|act| act.object == since.moving.document)
+        })
+        .expect("its line");
+    let at = registered(&since.copy.pool(), since.moving.document).await;
+    let at = at.expect("the register holds it");
+    assert_eq!(at.as_microsecond(), line.open.at.as_microsecond());
+}
+
+/// The extract of the first record is refused, into a new EHR and into one that is here, with
+/// the answer for a document another EHR holds. The access log says what it was.
+#[tokio::test]
+async fn an_extract_brings_no_erased_document_back() {
+    let since = Since::erased().await;
+    restored(&since.copy, &since.place, "clinical").await;
+    let pool = since.copy.pool();
+    let (svc, trail) = recording(plain(&since.copy), &pool).await;
+    let moved = since.moving.document;
+    let in_use = format!("versioned object {moved} already exists in another EHR");
+
+    let imported = svc
+        .import_ehr(None, received(&since.extract), &Unscoped)
+        .await;
+    assert_eq!(left(&since.copy, &[moved]).await, (0, 0), "a new EHR");
+    assert_eq!(refusal(imported).1, in_use);
+    let here = create_ehr(&svc).await;
+    let imported = Box::pin(svc.import_ehr_extract(here, received(&since.extract), &Unscoped));
+    let imported = imported.await;
+    assert_eq!(left(&since.copy, &[moved]).await, (0, 0), "one here");
+    assert_eq!(refusal(imported).1, in_use);
+
+    drained(svc, trail).await;
+    let noted: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit.access_trail WHERE resource_id LIKE 'erased-document-id:%'",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("the access records");
+    assert_eq!(noted, 2);
+}
+
+/// A dump from before the move brings the first record, with the document as the erasure
+/// leaves one, and the operator is told.
+#[tokio::test]
+async fn a_load_leaves_the_content_of_an_erased_document_out() {
+    let since = Since::erased().await;
+    restored(&since.copy, &since.place, "clinical").await;
+    let svc = plain(&since.copy);
+    let loaded = svc.load_bringing_back(&since.dump, &[]).await;
+    let loaded = loaded.expect("the load");
+    let moved = since.moving.document;
+    assert_eq!(left(&since.copy, &[moved]).await, (0, 0));
+    let (held, versions): (bool, i64) = sqlx::query_as(
+        "SELECT EXISTS (SELECT 1 FROM clinical.ehr WHERE id = $1), \
+                (SELECT count(*) FROM clinical.version WHERE vo_id = $2)",
+    )
+    .bind(since.moving.both[1].ehr)
+    .bind(moved)
+    .fetch_one(&since.copy.pool())
+    .await
+    .expect("the record");
+    assert!(held, "the record is loaded: {:?}", loaded.reports);
+    assert_eq!(versions, 1, "its place is kept, as a deleted one");
+    let told: BTreeSet<&str> = loaded.erased.iter().map(|r| &*r.entity_id).collect();
+    let (moved, erased) = (moved.to_string(), since.moving.both[0].ehr.to_string());
+    assert_eq!(told, BTreeSet::from([&*moved, &*erased]));
+    std::fs::remove_dir_all(&since.dump).expect("the archive is removed");
+}
+
+/// The first record was erased too, and an operator brings it back by name from a dump of
+/// before the move. Its document was another person's, so the name does not reach it, and
+/// its own id loads nothing.
+#[tokio::test]
+async fn a_record_that_is_brought_back_comes_without_its_erased_document() {
+    let since = Since::erased().await;
+    let first = since.moving.both[1].ehr;
+    since.svc.admin_ehr_delete(first).await.expect("erased");
+    let moved = since.moving.document;
+    let named = [first.0, moved];
+    let loaded = since.svc.load_bringing_back(&since.dump, &named).await;
+    let loaded = loaded.expect("the load");
+    assert_eq!(left(&since.db, &[moved]).await, (0, 0));
+    assert_eq!(loaded.brought_back, BTreeSet::from([first.0]));
+    let moved = moved.to_string();
+    assert!(
+        loaded.erased.iter().any(|r| r.entity_id == moved),
+        "{:?}",
+        loaded.erased
+    );
+    std::fs::remove_dir_all(&since.dump).expect("the archive is removed");
+}
+
+/// A caller had given the id of an EHR that was erased later to a document of another record
+/// too. The line of the EHR leaves that document alone, and the operator is told.
+#[tokio::test]
+async fn the_line_of_an_ehr_empties_no_document_of_the_same_id() {
+    let mut db = testkit::db().await.expect("testkit database");
+    let place = Place::new();
+    begun(&pool_of(&db, "clinical"), &place, "clinical").await;
+    let svc = plain(&db);
+    let source = create_ehr(&svc).await;
+    let written = document(&write(&svc, source, "Of The Other").await);
+    let extract = svc.export_ehr(source, &Unscoped).await.expect("exported");
+    let twice = Uuid::now_v7();
+    let extract = extract
+        .to_string()
+        .replace(&written.to_string(), &twice.to_string());
+    let extract: Value = serde_json::from_str(&extract).expect("an extract");
+    let other = EhrId(Uuid::now_v7());
+    svc.import_ehr(Some(other), received(&extract), &Unscoped)
+        .await
+        .expect("imported");
+    assert_eq!(left(&db, &[twice]).await.1, 1, "it stands");
+    journalled(&db, &place, "clinical").await;
+    drop(svc);
+    let copy = db.backup().await.expect("a backup");
+
+    let svc = plain(&db);
+    create_under(&svc, EhrId(twice)).await;
+    svc.admin_ehr_delete(EhrId(twice)).await.expect("erased");
+    journalled(&db, &place, "clinical").await;
+    let done = restored(&copy, &place, "clinical").await;
+    let (content, stands) = left(&copy, &[twice]).await;
+    assert!(content > 0 && stands == 1, "the document is another's");
+    assert_eq!(done, [Standing::OtherKind]);
+}
+
+/// The line of a document leaves an EHR of the same id alone, and the operator is told.
+#[tokio::test]
+async fn the_line_of_a_document_erases_no_ehr_of_the_same_id() {
+    let since = Since::erased().await;
+    let ehr = EhrId(since.moving.document);
+    create_under(&plain(&since.copy), ehr).await;
+    let done = restored(&since.copy, &since.place, "clinical").await;
+    let held: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM clinical.ehr WHERE id = $1)")
+        .bind(ehr)
+        .fetch_one(&since.copy.pool())
+        .await
+        .expect("the EHR");
+    assert!(held, "the EHR is another's");
+    assert!(done.contains(&Standing::OtherKind), "{done:?}");
+}
+
+/// Takes the id of its EHR out of the manifest of `extract`, which may lack it (RM
+/// ehr_extract, EXTRACT_ENTITY_MANIFEST.ehr_id 0..1).
+fn unnamed(extract: &mut Value) {
+    let entity = extract
+        .pointer_mut("/specification/manifest/entities/0")
+        .and_then(Value::as_object_mut)
+        .expect("its entity");
+    entity.remove("ehr_id").expect("it named its EHR");
+}
+
+/// The extract of an erased EHR is refused under every id, with the answer for the id it was
+/// to go to, and the access log names the EHR it was made of. One whose manifest names no EHR
+/// is taken as it comes.
+#[tokio::test]
+async fn an_extract_of_an_erased_ehr_is_refused_under_another_id() {
+    let (_db, pool, svc) = repository().await;
+    let (svc, trail) = recording(svc, &pool).await;
+    let (source, _) = seed_extract_ehr(&svc).await;
+    let mut extract = svc.export_ehr(source, &Unscoped).await.expect("exported");
+    svc.admin_ehr_delete(source).await.expect("erased");
+
+    let other = EhrId(Uuid::now_v7());
+    let imported = svc
+        .import_ehr(Some(other), received(&extract), &Unscoped)
+        .await;
+    assert_eq!(refusal(imported), taken(other));
+    let here = create_ehr(&svc).await;
+    let imported = Box::pin(svc.import_ehr_extract(here, received(&extract), &Unscoped)).await;
+    assert_eq!(refusal(imported), taken(here));
+
+    unnamed(&mut extract);
+    svc.import_ehr(Some(other), received(&extract), &Unscoped)
+        .await
+        .expect("nothing says whose it was");
+    drained(svc, trail).await;
+    let noted: Vec<(Option<String>, i64)> = sqlx::query_as(
+        "SELECT ehr_id::text, count(*) FROM audit.access_trail \
+          WHERE resource_id LIKE 'erased-ehr-id:%' GROUP BY ehr_id",
+    )
+    .fetch_all(&pool)
+    .await
+    .expect("the access records");
+    assert_eq!(noted, [(Some(source.to_string()), 2)]);
+}
+
+/// The store as an earlier candidate left it: without the register.
+async fn of_a_candidate(pool: &PgPool) {
+    for statement in [
+        "DROP FUNCTION clinical.moved_document_registered() CASCADE",
+        "DROP TABLE clinical.document_deletion",
+    ] {
+        sqlx::query(statement).execute(pool).await.expect("dropped");
+    }
+}
+
+/// Runs the migration that makes the register on `pool`.
+async fn upgraded(pool: &PgPool) {
+    let file = include_str!("../../migrations/clinical/0055_document_deletion.sql");
+    let statements = format!("SET search_path = clinical, ext, public; {file}; RESET search_path");
+    sqlx::raw_sql(sqlx::AssertSqlSafe(statements))
+        .execute(pool)
+        .await
+        .expect("the migration runs");
+}
+
+/// A document that was erased under an earlier candidate is in the register after the upgrade
+/// where its first record still names it.
+#[tokio::test]
+async fn an_upgrade_registers_the_documents_a_record_still_names() {
+    let since = Since::erased().await;
+    let pool = since.db.pool();
+    of_a_candidate(&pool).await;
+    upgraded(&pool).await;
+    assert!(registered(&pool, since.moving.document).await.is_some());
+}
+
+/// Where the first record was erased as well, the line of the document alone names it, and
+/// the server registers it when it starts.
+#[tokio::test]
+async fn a_start_registers_the_documents_only_the_journal_names() {
+    let since = Since::erased().await;
+    let pool = since.db.pool();
+    let first = since.moving.both[1].ehr;
+    since.svc.admin_ehr_delete(first).await.expect("erased");
+    journalled(&since.db, &since.place, "clinical").await;
+    of_a_candidate(&pool).await;
+    upgraded(&pool).await;
+    assert_eq!(registered(&pool, since.moving.document).await, None);
+    let store = opened(&pool_of(&since.db, "clinical"), &since.place, "clinical");
+    assert_eq!(store.register_documents().await.expect("registered"), 1);
+    assert!(registered(&pool, since.moving.document).await.is_some());
+    assert_eq!(store.register_documents().await.expect("registered"), 0);
+}

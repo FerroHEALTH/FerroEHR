@@ -57,7 +57,7 @@ pub(super) fn clone_target(
 /// the `ehr_id` of the manifest entity the extract's entity chapter is keyed
 /// by, or of the manifest's one entity when the content sits in a plain
 /// chapter (master06 §Copying Case 1; `extract_entity_chapter.adoc`).
-fn source_ehr_id(extract: &Extract) -> Result<EhrId, ServiceError> {
+pub(super) fn source_ehr_id(extract: &Extract) -> Result<EhrId, ServiceError> {
     let entities = extract
         .specification
         .as_ref()

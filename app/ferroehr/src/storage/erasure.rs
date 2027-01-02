@@ -238,6 +238,66 @@ pub async fn existence(
     .await?)
 }
 
+/// What of an extract the store holds or erased, as [`erased_among`] reads it.
+#[derive(Debug, sqlx::FromRow)]
+pub struct ErasedAmong {
+    /// Whether the store holds the EHR the extract goes to.
+    pub target_held: bool,
+    /// Whether an EHR of that id was erased here and no older one came back.
+    pub target_erased: bool,
+    /// Whether the EHR the extract was made of was erased here and did not come back.
+    pub source_erased: bool,
+    /// The documents whose content was erased here.
+    pub documents: Vec<Uuid>,
+}
+
+/// Whether the EHR `target`, the EHR `source` an extract was made of and the `documents` it
+/// brings were erased here. An EHR that is back has the time it was first created.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn erased_among(
+    conn: &mut PgConnection,
+    target: EhrId,
+    source: Option<EhrId>,
+    documents: &[VoId],
+) -> Result<ErasedAmong, StorageError> {
+    Ok(sqlx::query_as(
+        "WITH erased AS (SELECT d.ehr_id FROM ehr_deletion d WHERE d.ehr_id IN ($1, $2) \
+            AND NOT EXISTS (SELECT 1 FROM ehr e WHERE e.id = d.ehr_id \
+                             AND e.time_created < d.deleted_at)) \
+         SELECT EXISTS (SELECT 1 FROM ehr e WHERE e.id = $1) AS target_held, \
+                EXISTS (SELECT 1 FROM erased WHERE ehr_id = $1) AS target_erased, \
+                EXISTS (SELECT 1 FROM erased WHERE ehr_id = $2) AS source_erased, \
+                ARRAY(SELECT d.vo_id FROM document_deletion d WHERE d.vo_id = ANY($3) \
+                      ORDER BY d.vo_id) AS documents",
+    )
+    .bind(target)
+    .bind(source)
+    .bind(documents)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// Those of `documents` whose content was erased here, with when.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn erased_documents(
+    conn: &mut PgConnection,
+    documents: &[VoId],
+) -> Result<BTreeMap<VoId, jiff::Timestamp>, StorageError> {
+    let rows: Vec<(VoId, jiff_sqlx::Timestamp)> =
+        sqlx::query_as("SELECT vo_id, deleted_at FROM document_deletion WHERE vo_id = ANY($1)")
+            .bind(documents)
+            .fetch_all(conn)
+            .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, at)| (id, at.to_jiff()))
+        .collect())
+}
+
 /// Those of `vo_ids`, parties and relationships, that were erased here and are not in
 /// the store, with when.
 ///

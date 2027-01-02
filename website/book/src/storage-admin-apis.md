@@ -391,6 +391,11 @@ Repeat `--bring-back` for each id. An id that the archive does not hold, or that
 erased here, is named at the end and the command exits non-zero. A party and each of its relationships have an id of
 their own.
 
+A document whose content was erased with the EHR it had been moved to stays out as well. Its
+first EHR is loaded with the document as a deleted one, and the reports list it as a
+`document`. `--bring-back` with the id of that EHR does not reach the document, and its own id
+loads nothing: it was about another person.
+
 > [!WARNING]
 > The server knows by its id what was erased **here**. It cannot know that a dump of
 > another repository holds a person who was erased here under another id, or one who
@@ -530,10 +535,18 @@ An extract does not bring back an EHR that was
 [physically deleted](operations-admin-apis.md) here. `POST {ext}/message/import`
 answers **409** for its id. `PUT /ehr/{ehr_id}` may use the id again, as ITS-REST
 has it, and `POST {ext}/message/import/{ehr_id}` then answers **409** for that new EHR.
-Under another `ehr_id` the extract is imported as a new EHR.
+Under another `ehr_id` the extract is refused too, when its manifest names the EHR it was
+made of (`EXTRACT_ENTITY_MANIFEST.ehr_id`). The manifest may leave that id out. The server
+cannot tell then whose extract it is and takes it as it comes, so look at such an extract
+yourself before you send it.
+
+A document is refused the same way when its content was erased with the EHR it had been
+[moved to](operations-admin-apis.md#physical-deletion). The answer is **409** and nothing of the extract is
+stored. Take that document out of the extract and send it again.
 
 The answer is the one for an id that is in use, because who was erased is for the
-controller alone. The server's log and an access record `erased-ehr-id` say it, and an
+controller alone. The server's log and an access record `erased-ehr-id` or
+`erased-document-id` say it, and an
 administrator can ask the [existence check](operations-admin-apis.md#the-ehr-existence-check).
 No openEHR specification governs an import after a physical deletion: this is our own
 design. It holds for a deleted test record as well, and for a record that moved to

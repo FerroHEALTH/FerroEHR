@@ -291,6 +291,14 @@ How to move a running deployment to a new release, and how long a release is sup
   that it is damaged and do not start (read in the code, not tried). So stop every one of their
   servers before the upgrade and copy the journal directory with the backup. Go back with those
   two together, and never run `recovery accept-gap` because of such a line: it would give up a good journal.
+- **The register of erased documents starts with what the store and the journal still know.** The
+  upgrade takes each document that a record still names as erased, with the time of the upgrade.
+  With a journal of withdrawals, the first start takes the ones that only a line names, so start
+  the server once before you load an archive. Two kinds are in neither: a document
+  whose first record was erased as well on a store without a journal, and one whose line is older
+  than `keep_days`. For these, go through your own list of erasures before you load an older dump.
+  In a rolling upgrade, import nothing and load nothing through a replica of v6.0.0-rc23 or
+  earlier: it does not ask the register.
 - **The upgrade itself erases content, and only the backup brings it back.** Where a document was
   moved twice after undone merges and the last record was erased, v6.0.0-rc21 left its content in the
   first one. The migration empties it there, also under a restriction of processing. When you offload

@@ -85,6 +85,7 @@ use crate::error::refusal::{ArchiveDefect, Clash, Malformed, Refusal};
 use crate::error::unread::{UnreadBody, UnreadJson};
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
+use crate::service::admin::dump_load::erased_documents::{ErasedDocuments, without};
 use crate::service::admin::dump_load::prepared_load::{
     BROUGHT_BACK, Loaded, PreparedLoad, Standing,
 };
@@ -1204,7 +1205,7 @@ impl FerroEhrService {
     async fn load_ehr_record(
         &self,
         (archive, dir, blobs): (&mut ArchiveReader, &Path, &[String]),
-        (mut record, standing): (EhrRecord, Standing),
+        (mut record, standing, erased): (EhrRecord, Standing, &ErasedDocuments),
         format: ExportFormat,
         archived: &BTreeSet<Uuid>,
     ) -> Result<Option<DumpLoadFailReport>, ServiceError> {
@@ -1234,17 +1235,15 @@ impl FerroEhrService {
         }
         #[cfg(not(feature = "multimedia"))]
         let _: (&Path, &[String]) = (dir, blobs);
+        let versions = without(&mut record.versions, erased, |one| one.vo_id);
+        let attestations = without(&mut record.attestations, erased, |one| one.vo_id);
         #[cfg(feature = "multimedia")]
-        self.import_blobs_named(archive, dir, blobs, &record.versions)
+        self.import_blobs_named(archive, dir, blobs, versions)
             .await?;
-        let named = references::named_parties(
-            &self.grants.namespace(),
-            &record.versions,
-            &record.audits,
-            &record.attestations,
-        );
+        let namespace = self.grants.namespace();
+        let named = references::named_parties(&namespace, versions, &record.audits, attestations);
         let brought_back = matches!(standing, Standing::Erased(_));
-        match self.load_one_ehr(record, brought_back).await {
+        match self.load_one_ehr(record, brought_back, erased).await {
             Ok(()) => {
                 self.missing_parties(("EHR", ehr_id.0), &named, archived)
                     .await
@@ -1303,6 +1302,7 @@ impl FerroEhrService {
         &self,
         record: EhrRecord,
         brought_back: bool,
+        erased: &ErasedDocuments,
     ) -> Result<(), ServiceError> {
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await?;
@@ -1391,6 +1391,7 @@ impl FerroEhrService {
             crate::system_log::stamp_origin(&mut event);
             records.push(event);
         }
+        records.extend(self.leave_out(&mut tx, ehr_id, erased).await?);
         if brought_back {
             let mut event = self.mark_record(EventActionCode::Create, ehr_id, None, BROUGHT_BACK);
             crate::system_log::stamp_origin(&mut event);
@@ -1518,6 +1519,7 @@ mod archived_episodes;
 #[cfg(feature = "multimedia")]
 mod blobs;
 mod demographic_load;
+mod erased_documents;
 mod export;
 mod heads;
 pub mod marks;

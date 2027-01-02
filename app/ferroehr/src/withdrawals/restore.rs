@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
-use super::access::{EMPTY, Sealed, State};
+use super::access::{EMPTY, POLICY, Sealed, State};
 use super::journal::{Journal, Line};
 use super::store::{CopyError, Standing, Store, known, locked, signed};
 use crate::db::acquire::acquire;
@@ -248,18 +248,72 @@ impl Store {
         Ok(())
     }
 
-    /// Holds `object`, whose line says that it was erased, in the register of what was
-    /// erased, with the time of that line: an import, a load and the identity feed ask it
-    /// (#8721, #8696).
+    /// Holds each erased document in its register that an earlier release wrote a line for and
+    /// that no record of the store names any more (#8829). Returns how many it held.
+    ///
+    /// Such an object is no EHR, no erased one and no document here. The line alone says what
+    /// it was, so it is read; one of an EHR that a restore did not bring back is left alone.
+    ///
+    /// # Errors
+    /// A line does not read, and a failure of the store.
+    pub async fn register_documents(&self) -> Result<u64, CopyError> {
+        if !self.clinical() {
+            return Ok(0);
+        }
+        let unknown: Vec<i64> = sqlx::query_scalar(
+            "SELECT w.number FROM withdrawal w \
+              WHERE w.number IS NOT NULL AND NOT w.waits AND NOT w.owed \
+                AND w.object_id NOT IN ($1, $2) \
+                AND NOT EXISTS (SELECT 1 FROM ehr e WHERE e.id = w.object_id) \
+                AND NOT EXISTS (SELECT 1 FROM ehr_deletion d WHERE d.ehr_id = w.object_id) \
+                AND NOT EXISTS (SELECT 1 FROM document_deletion d WHERE d.vo_id = w.object_id) \
+              ORDER BY w.number",
+        )
+        .bind(POLICY)
+        .bind(EMPTY)
+        .fetch_all(&mut *acquire(&self.pool).await.map_err(StorageError::from)?)
+        .await?;
+        if unknown.is_empty() {
+            return Ok(0);
+        }
+        let lines = self
+            .on_disk(move |journal| {
+                let mut lines = Vec::new();
+                for number in unknown.into_iter().map(i64::unsigned_abs) {
+                    let open = journal.open_part(number)?;
+                    if let (Some((open, _)), Some(sealed)) = (open, journal.sealed_part(number)?) {
+                        lines.push((open.at, sealed));
+                    }
+                }
+                Ok(lines)
+            })
+            .await?;
+        let mut held = 0_u64;
+        for (at, sealed) in lines {
+            if sealed.state == State::DocumentErased {
+                self.register_erased(&sealed, at).await?;
+                held = held.saturating_add(1);
+            }
+        }
+        Ok(held)
+    }
+
+    /// Holds the object of `line`, which says that it was erased, in the register of its
+    /// kind, with the time of that line: an import, a load and the identity feed ask it
+    /// (#8721, #8696, #8829).
     ///
     /// # Errors
     /// The statement fails.
     pub async fn register_erased(
         &self,
-        object: Uuid,
+        line: &Sealed,
         at: jiff::Timestamp,
     ) -> Result<(), CopyError> {
-        let sql = if self.clinical() {
+        let object = line.object;
+        let sql = if line.state == State::DocumentErased {
+            "INSERT INTO document_deletion (vo_id, deleted_at) VALUES ($1, $2) \
+             ON CONFLICT (vo_id) DO UPDATE SET deleted_at = EXCLUDED.deleted_at"
+        } else if self.clinical() {
             "INSERT INTO ehr_deletion (ehr_id, deleted_at, journaled) VALUES ($1, $2, true) \
              ON CONFLICT (ehr_id) DO UPDATE SET deleted_at = EXCLUDED.deleted_at"
         } else {

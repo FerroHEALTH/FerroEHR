@@ -402,7 +402,8 @@ impl FerroEhrService {
             } else if noted && standing == Standing::AlreadyDone {
                 standing = Standing::Done;
             }
-            if act.sealed.state.is_erased() && standing != Standing::ByHand {
+            let erased = act.sealed.state.is_erased() || act.sealed.state == State::DocumentErased;
+            if erased && standing != Standing::ByHand {
                 self.register_erased(operator, store, act).await?;
             }
             if standing != Standing::ByHand {
@@ -527,10 +528,17 @@ impl FerroEhrService {
         Ok(match (&line, &now) {
             (State::Policy, _) => Standing::ByHand,
             // Nothing brings the content of a document back, so whatever was noted since.
-            (
-                State::Erased | State::EhrErased { .. } | State::DocumentErased,
-                State::DocumentErased,
-            ) => self.document_standing(VoId(act.sealed.object)).await?,
+            (State::DocumentErased, now) => {
+                let document = self.document_standing(VoId(act.sealed.object)).await?;
+                let an_ehr = matches!(now, State::Ehr(_)) && document == Standing::NotInStore;
+                if an_ehr {
+                    Standing::OtherKind
+                } else {
+                    document
+                }
+            }
+            // The store has a document under the id, and the line is of an EHR (#8829).
+            (_, State::DocumentErased) => Standing::OtherKind,
             (_, State::Erased | State::EhrErased { .. }) => Standing::NotInStore,
             _ if in_force(&line, &now) => Standing::AlreadyDone,
             _ if act.changed => Standing::ByHand,
@@ -589,7 +597,7 @@ impl FerroEhrService {
             (State::Party(line), State::Party(now)) if line.created == now.created => {
                 self.put_party_access(VoId(object), line).await?;
             }
-            (_, State::DocumentErased) => {
+            (State::DocumentErased, _) => {
                 self.erase_document_again(VoId(object)).await?;
                 return Ok(Standing::Done);
             }
