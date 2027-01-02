@@ -293,7 +293,7 @@ async fn a_round_goes_on_after_a_patient_without_an_answer() {
     let registry = registry().await;
     answers_for(&registry, "NAT-A", |_| ResponseTemplate::new(403)).await;
     let ended = svc
-        .pmir_ask_round(&registry.subscription, &mut Round::default())
+        .pmir_ask_round(&registry.subscription, &mut Round::default(), Duration::MAX)
         .await;
     assert!(matches!(ended, Ok(Asked::Unanswered)), "{ended:?}");
     assert_eq!(marked(&db).await, 1, "the second one has an answer");
@@ -313,7 +313,7 @@ async fn a_registry_that_answers_for_nobody_is_left_alone() {
     searched(Some(ResponseTemplate::new(403)));
     searches();
     let ended = svc
-        .pmir_ask_round(&registry.subscription, &mut Round::default())
+        .pmir_ask_round(&registry.subscription, &mut Round::default(), Duration::MAX)
         .await;
     searched(None);
     assert!(ended.is_err(), "{ended:?}");
@@ -339,7 +339,7 @@ async fn the_gauge_counts_while_a_round_is_under_way() {
     })
     .await;
     let ended = svc
-        .pmir_ask_round(&registry.subscription, &mut Round::default())
+        .pmir_ask_round(&registry.subscription, &mut Round::default(), Duration::MAX)
         .await;
     assert!(matches!(ended, Ok(Asked::All)), "{ended:?}");
     let rendered = meanwhile.lock().expect("the metrics as they were").clone();

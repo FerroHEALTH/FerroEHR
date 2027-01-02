@@ -126,11 +126,13 @@ pub enum FeedCmd {
     /// Close a refused message without applying it: `discard` keeps its
     /// splits, `lift-splits` removes them so its identifiers and record
     /// subjects resolve as before the message. A discarded message may still
-    /// have its splits lifted.
+    /// have its splits lifted. `end-claims` is for the message that names the
+    /// patients reading back found no answer for: once a steward confirmed that
+    /// the Registry has them no more, they wait for no number of another one.
     Settle {
         /// The message's `MessageHeader.id`.
         message_id: String,
-        /// `discard` or `lift-splits`.
+        /// `discard`, `lift-splits` or `end-claims`.
         #[arg(long, value_name = "DECISION")]
         decision: String,
         /// Why, 1 to 1000 characters naming no identifier.
@@ -327,7 +329,9 @@ async fn act(
                     ..
                 } => {
                     let decision = Decision::of(decision).with_context(|| {
-                        format!("--decision {decision:?} is neither discard nor lift-splits")
+                        format!(
+                            "--decision {decision:?} is none of discard, lift-splits and end-claims"
+                        )
                     })?;
                     let settled = service
                         .pmir_settle(message_id, decision, reason)

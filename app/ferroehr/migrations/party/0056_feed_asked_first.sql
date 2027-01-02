@@ -20,3 +20,21 @@ DROP INDEX ix_pmir_identity_to_ask;
 CREATE INDEX ix_pmir_identity_to_ask
     ON pmir_identity (numbers_to_ask_behind, numbers_to_ask_since, pix_id)
     WHERE numbers_to_ask_since IS NOT NULL;
+
+-- Why a patient waits for a number, also while another PERSON carries it: the Registry does not
+-- know its domain.
+ALTER TABLE pmir_number_claim
+    DROP CONSTRAINT ck_pmir_number_claim_reason,
+    ADD CONSTRAINT ck_pmir_number_claim_reason
+        CHECK (reason IN ('registry-silent', 'patient-unknown', 'read-back-refused',
+                          'domain-unknown'));
+COMMENT ON COLUMN pmir_number_claim.reason IS 'Why the Registry did not settle whether the patient has the number: it did not answer, it has the patient or one they lead to not in use, what it stated was refused here, or it does not know the domain. NULL before it was asked and once it answered. Our own design (#8863, #8879).';
+
+-- An operator can confirm that the Registry has a patient no more, which ends what they wait for.
+ALTER TABLE pmir_message
+    DROP CONSTRAINT ck_pmir_message_decision,
+    ADD CONSTRAINT ck_pmir_message_decision
+        CHECK ((state = 'settled') = (decision IS NOT NULL)
+               AND (decision IS NULL OR decision IN ('discard', 'lift-splits', 'end-claims'))
+               AND (decision IS NULL OR (decided_by IS NOT NULL AND decision_reason IS NOT NULL)));
+COMMENT ON COLUMN pmir_message.decision IS 'The operator''s settlement of a refused message: discard keeps its splits, lift-splits removes them, end-claims ends what the patients wait for whom the Registry has not in use; our own design.';

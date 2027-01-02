@@ -26,6 +26,7 @@ use uuid::Uuid;
 use super::apply::APPLY_LOCK;
 use super::apply::parts::overtaking;
 use super::approval::Waiting;
+use super::claim_ended;
 use super::closed::Closed;
 use super::in_doubt::RecordInDoubt;
 use super::merged;
@@ -86,6 +87,9 @@ pub enum Decision {
     Discard,
     /// Close it without applying and lift its splits.
     LiftSplits,
+    /// Close it without applying, and end what its patients wait for whom the Registry does not
+    /// have in use (#8879).
+    EndClaims,
 }
 
 impl Decision {
@@ -95,6 +99,7 @@ impl Decision {
         match self {
             Self::Discard => "discard",
             Self::LiftSplits => "lift-splits",
+            Self::EndClaims => "end-claims",
         }
     }
 
@@ -104,6 +109,7 @@ impl Decision {
         match code {
             "discard" => Some(Self::Discard),
             "lift-splits" => Some(Self::LiftSplits),
+            "end-claims" => Some(Self::EndClaims),
             _ => None,
         }
     }
@@ -152,6 +158,8 @@ pub struct Settled {
     pub decision: Decision,
     /// The identifiers and record subjects whose split it lifted.
     pub lifted: u64,
+    /// The claims on a number of another patient it ended.
+    pub claims_ended: u64,
 }
 
 /// A `pmir_message` row as the list reads it.
@@ -384,14 +392,22 @@ impl FerroEhrService {
         }
         let mut conn = self.recorded_conn(&self.demographic_pool).await?;
         let mut tx = conn.begin().await.map_err(StorageError::from)?;
-        let row: Option<(String, Option<String>)> = sqlx::query_as(
-            "SELECT state, decision FROM pmir_message WHERE message_id = $1 FOR UPDATE",
+        if decision == Decision::EndClaims {
+            sqlx::query("SELECT pg_advisory_xact_lock($1)")
+                .bind(APPLY_LOCK)
+                .execute(&mut *tx)
+                .await
+                .map_err(StorageError::from)?;
+        }
+        let row: Option<(String, Option<String>, bool)> = sqlx::query_as(
+            "SELECT state, decision, COALESCE(events @> '[{\"kind\": \"unanswered\"}]', false) \
+               FROM pmir_message WHERE message_id = $1 FOR UPDATE",
         )
         .bind(message_id)
         .fetch_optional(&mut *tx)
         .await
         .map_err(StorageError::from)?;
-        let (state, settled) = row.ok_or_else(|| missing(message_id))?;
+        let (state, settled, names_unanswered) = row.ok_or_else(|| missing(message_id))?;
         let lifts_discarded = state == "settled"
             && settled.as_deref() == Some(Decision::Discard.code())
             && decision == Decision::LiftSplits;
@@ -401,8 +417,19 @@ impl FerroEhrService {
                  and a discarded one only has its splits lifted"
             )));
         }
+        if decision == Decision::EndClaims && !names_unanswered {
+            return Err(ServiceError::conflict(format!(
+                "the message {message_id} does not name the patients reading back found no answer \
+                 for: only such a one ends what they wait for"
+            )));
+        }
+        let claims_ended = if decision == Decision::EndClaims {
+            claim_ended::end_confirmed(&mut tx, message_id).await?
+        } else {
+            0
+        };
         let lifted = match decision {
-            Decision::Discard => 0,
+            Decision::Discard | Decision::EndClaims => 0,
             Decision::LiftSplits => {
                 let holders: Vec<Uuid> = sqlx::query_scalar(
                     "DELETE FROM pmir_suppression WHERE message_id = $1 RETURNING holder_id",
@@ -440,12 +467,17 @@ impl FerroEhrService {
             operator,
             decision = decision.code(),
             lifted,
+            claims_ended,
             "a refused ITI-93 message is settled"
         );
+        if claims_ended > 0 {
+            self.settle_doubt_after().await;
+        }
         Ok(Settled {
             message_id: message_id.to_owned(),
             decision,
             lifted,
+            claims_ended,
         })
     }
 }
@@ -513,7 +545,7 @@ mod tests {
 
     #[test]
     fn a_decision_reads_back_from_its_code() {
-        for decision in [Decision::Discard, Decision::LiftSplits] {
+        for decision in [Decision::Discard, Decision::LiftSplits, Decision::EndClaims] {
             assert_eq!(Decision::of(decision.code()), Some(decision));
         }
         assert_eq!(Decision::of("apply"), None);

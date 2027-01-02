@@ -16,6 +16,8 @@ use crate::pmir_refusals::apply;
 use crate::pmir_registry::registry;
 use crate::pmir_waiting::waiting;
 use ferroehr::service::FerroEhrService;
+use ferroehr::service::demographic::identity_feed::Refusal;
+use ferroehr::service::demographic::identity_feed::apply::Applied;
 use ferroehr::service::demographic::identity_feed::approval::Decided;
 
 /// Three looks of the applier at what persons answered, each with the messages it makes.
@@ -127,4 +129,26 @@ async fn an_answer_taken_back_waits_for_no_approval() {
     assert_eq!(to_do(&svc).await, "open");
     looks(&svc).await;
     assert_eq!(waiting(&db).await, 0, "and after the patient is read back");
+}
+
+/// An approval that was given and not worked in yet opens nothing once the answer is taken back.
+#[tokio::test]
+async fn an_approval_of_an_answer_taken_back_opens_nothing() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = answered_for_the_represented(&db, &svc).await;
+    looks(&svc).await;
+    let one = shown(&svc).await;
+    let decided = approve(&svc, &one).await.expect("the approval is stored");
+    assert!(matches!(decided, Decided::Approved(_)), "{decided:?}");
+    withdraws(&svc, two.ehr).await.expect("taken back");
+    let turn = apply(&svc).await;
+    assert!(
+        matches!(turn, Some(Applied::Refused(_, Refusal::ApprovalOutdated))),
+        "{turn:?}"
+    );
+    looks(&svc).await;
+    for reached in two.reached(&svc).await {
+        assert!(!reached.contains(&two.ehr), "at neither: {reached:?}");
+    }
 }

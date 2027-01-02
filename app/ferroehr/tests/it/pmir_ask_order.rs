@@ -5,6 +5,8 @@
 //! answered is told (#8879). PMIR 1.6.0 §2:3.93.4.1.3 leaves the Consumer's handling to its
 //! capabilities: our own design.
 
+use std::time::Duration;
+
 use ferroehr::service::demographic::identity_feed::ask::{Asked, Round};
 use wiremock::ResponseTemplate;
 
@@ -86,6 +88,58 @@ async fn a_new_number_brings_a_patient_of_the_upgrade_forward() {
     assert!(is_marked(&db, &two.first.0).await);
 }
 
+/// And they take that place in a round that is under way, behind whom it was asked about.
+#[tokio::test]
+async fn a_new_number_brings_a_patient_forward_in_the_round_under_way() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let two = Shared::new(&svc).await;
+    let third = unknown();
+    receive(&svc, "first", &two.first(&["NAT-A"])).await;
+    applied(&svc).await;
+    receive(&svc, "second", &two.second(&["NAT-B"])).await;
+    applied(&svc).await;
+    receive(&svc, "third", &[states(&third, &["NAT-C"], &[&unknown()])]).await;
+    applied(&svc).await;
+    upgraded(&db).await;
+    receive(&svc, "added", &two.first(&["NAT-A", "NAT-D"])).await;
+    applied(&svc).await;
+
+    let registry = registry().await;
+    let mut round = Round::default();
+    let step = Box::pin(svc.pmir_ask_next(&registry.subscription, &mut round)).await;
+    assert!(matches!(step, Ok(Asked::One)), "{step:?}");
+    assert!(!is_marked(&db, &two.first.0).await, "the feed's first");
+
+    sqlx::query(
+        "UPDATE party.pmir_identity SET numbers_to_ask_since = '2026-01-01T00:00:00Z' \
+          WHERE numbers_to_ask_behind",
+    )
+    .execute(&db.pool())
+    .await
+    .expect("the upgrade was long ago");
+    let pool = db.pool();
+    let pseudonym: String = sqlx::query_scalar(
+        "SELECT b.subject_id FROM party.binding_record_subject b \
+           JOIN party.pmir_identity i ON i.person_id = b.holder_id WHERE i.pix_id = $1",
+    )
+    .bind(&third)
+    .fetch_one(&pool)
+    .await
+    .expect("the third one's pseudonym");
+    receive(
+        &svc,
+        "more",
+        &[states(&third, &["NAT-C", "NAT-E"], &[&pseudonym])],
+    )
+    .await;
+    applied(&svc).await;
+    let step = Box::pin(svc.pmir_ask_next(&registry.subscription, &mut round)).await;
+    assert!(matches!(step, Ok(Asked::One)), "{step:?}");
+    assert!(!is_marked(&db, &third).await, "they have a new one");
+    assert!(is_marked(&db, &two.second.0).await, "the upgrade's waits");
+}
+
 /// A patient of the feed without an answer is asked about again while there are others the
 /// upgrade marked still to ask about.
 #[tokio::test]
@@ -120,9 +174,9 @@ async fn a_patient_of_the_feed_without_an_answer_does_not_wait_for_all_of_the_up
     assert_eq!(steps, 101, "after a hundred of the upgrade's");
 }
 
-/// The records in doubt are looked into once for all that one round heard.
-#[tokio::test]
-async fn a_round_looks_into_the_doubts_once() {
+/// How often a round with two answers that name somebody looks into the records in doubt, when
+/// a look is due `every` so long.
+async fn looks_of_a_round(every: Duration) -> i64 {
     let db = testkit::db().await.expect("testkit database");
     let svc = consumer(&db).await;
     let two = Shared::new(&svc).await;
@@ -142,16 +196,32 @@ async fn a_round_looks_into_the_doubts_once() {
     let evicted = testkit::statements::statement_window(&pool)
         .await
         .expect("the statement counts reset");
-    assert_eq!(asked(&svc, &mut Round::default()).await, Some(Asked::All));
+    let registry = registry().await;
+    let mut round = Round::default();
+    let asking = svc.pmir_ask_round(&registry.subscription, &mut round, every);
+    let ended = Box::pin(asking).await.expect("the Registry answers");
+    assert_eq!(ended, Asked::All);
     let looks = statements_like(&pool, "%FROM pmir_question q ORDER BY q.id%").await;
     testkit::statements::assert_statements_kept(&pool, evicted)
         .await
         .expect("no statement was evicted from the count");
-    assert_eq!(looks, 1, "one look for two answers that name somebody");
     assert_eq!(both(&svc).await.len(), 2);
     for ehr in [two.first.2, two.second.2] {
         assert!(told(&svc, ehr).await, "whoever reads either is told");
     }
+    looks
+}
+
+/// The records in doubt are looked into once for all that one round heard.
+#[tokio::test]
+async fn a_round_looks_into_the_doubts_once() {
+    assert_eq!(looks_of_a_round(Duration::MAX).await, 1);
+}
+
+/// A long round tells what it heard before it ends, each time a look is due.
+#[tokio::test]
+async fn a_long_round_looks_into_the_doubts_before_it_ends() {
+    assert_eq!(looks_of_a_round(Duration::ZERO).await, 2);
 }
 
 /// What a round heard is told too when the Registry stops answering before its end.
@@ -173,7 +243,7 @@ async fn a_round_that_fails_tells_what_it_heard() {
         answers_for(&registry, number, |_| ResponseTemplate::new(403)).await;
     }
     let ended = svc
-        .pmir_ask_round(&registry.subscription, &mut Round::default())
+        .pmir_ask_round(&registry.subscription, &mut Round::default(), Duration::MAX)
         .await;
     assert!(ended.is_err(), "{ended:?}");
     assert!(told(&svc, two.first.2).await, "the first one's answer");

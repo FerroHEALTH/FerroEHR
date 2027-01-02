@@ -150,8 +150,8 @@ impl FerroEhrService {
     }
 
     /// Asks `registry` about each marked patient of `round` until it ends, and meanwhile counts
-    /// who is still to ask about and looks into the records in doubt, each once a minute. One
-    /// without an answer is asked about in the next round.
+    /// who is still to ask about and looks into the records in doubt, each once `every` so long.
+    /// One without an answer is asked about in the next round.
     ///
     /// # Errors
     /// The last [`ReadBackError`] of three patients in a row; the next call goes on after them.
@@ -159,11 +159,12 @@ impl FerroEhrService {
         &self,
         registry: &Subscription,
         round: &mut Round,
+        every: Duration,
     ) -> Result<Asked, ReadBackError> {
         let mut counted: Option<Instant> = None;
         let mut failed = 0;
         loop {
-            if counted.is_none_or(|at| at.elapsed() >= COUNTED) {
+            if counted.is_none_or(|at| at.elapsed() >= every) {
                 self.settle_told(round).await;
                 self.pmir_to_ask_count().await?;
                 counted = Some(Instant::now());
@@ -387,7 +388,7 @@ pub(super) async fn asker(service: Arc<FerroEhrService>, registry: Subscription)
     let mut round = Round::default();
     loop {
         let seen = listened.notifications();
-        let asked = service.pmir_ask_round(&registry, &mut round).await;
+        let asked = service.pmir_ask_round(&registry, &mut round, COUNTED).await;
         if let Err(error) = service.pmir_to_ask_count().await {
             tracing::warn!(
                 error = %crate::error::ErrorChain::new(&error),
