@@ -15,6 +15,19 @@ use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
 use crate::withdrawals::access::MovedOn;
 
+/// What of a moved document stands in the record it was moved from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
+#[sqlx(type_name = "text", rename_all = "lowercase")]
+pub enum Stands {
+    /// It stands there with nothing later of another's, so all of it goes.
+    Whole,
+    /// Its move stopped before the deletion, so the change feed was told of no move, and a
+    /// later version stays.
+    Stopped,
+    /// It ended there.
+    Ended,
+}
+
 /// A document that was moved out of a record, or was to be, as it is there when the content
 /// it was moved for is erased.
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -23,11 +36,8 @@ pub struct Moved {
     pub ehr_id: EhrId,
     /// The document.
     pub vo_id: VoId,
-    /// Whether it stands there still with nothing later of another's, so all of it goes.
-    pub stands: bool,
-    /// Whether a version stands there and its move stopped before the deletion, so the change
-    /// feed was told of no move.
-    pub stopped: bool,
+    /// What of it stands there.
+    pub stands: Stands,
     /// Whether its processing or that of its EHR is restricted (GDPR Art. 18).
     pub restricted: bool,
     /// `EHR_STATUS.is_modifiable` of that EHR.
@@ -47,11 +57,11 @@ pub const MOVED_TO: &str = "Moved after an undone merge to ";
 macro_rules! moved {
     ($ours:literal, $from:literal) => {
         concat!(
-            "SELECT e.id AS ehr_id, h.vo_id, h.lifecycle_state <> '523' \
-                AND COALESCE(w.theirs <= w.ours, w.theirs IS NULL) AND NOT EXISTS ( \
+            "SELECT e.id AS ehr_id, h.vo_id, CASE WHEN h.lifecycle_state = '523' THEN 'ended' \
+                WHEN COALESCE(w.theirs <= w.ours, w.theirs IS NULL) AND NOT EXISTS ( \
                     SELECT 1 FROM version d WHERE d.tier = h.tier AND d.vo_id = h.vo_id \
-                       AND d.lifecycle_state = '523' AND d.sys_version > w.ours) AS stands, \
-                h.lifecycle_state <> '523' AND COALESCE(w.open, true) AS stopped, \
+                       AND d.lifecycle_state = '523' AND d.sys_version > w.ours) THEN 'whole' \
+                WHEN COALESCE(w.open, true) THEN 'stopped' ELSE 'ended' END AS stands, \
                 COALESCE(h.restricted_at, e.restricted_at) IS NOT NULL AS restricted, \
                 e.is_modifiable FROM ",
             $from,
@@ -339,7 +349,7 @@ pub async fn empty_document(tx: &mut PgConnection, moved: &Moved) -> Result<(), 
     .bind(moved.vo_id)
     .execute(&mut *tx)
     .await?;
-    if moved.stands {
+    if moved.stands == Stands::Whole {
         whole_documents(&mut *tx, &[moved.vo_id]).await?;
     }
     sqlx::query(

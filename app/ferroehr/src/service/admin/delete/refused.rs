@@ -8,7 +8,7 @@ use crate::error::ServiceError;
 use crate::error::refusal::{Clash, Refusal};
 use crate::ids::EhrId;
 use crate::storage::error::StorageError;
-use crate::storage::moved_documents::Moved;
+use crate::storage::moved_documents::{Moved, Stands};
 
 /// What an erasure the database cancelled answers. It is one transaction, so sent again it
 /// takes as long again.
@@ -102,7 +102,7 @@ pub(super) fn held_by_a_restriction(held: &Moved) -> ServiceError {
          {} too, {}, and its processing is restricted there. {LIFT}",
         held.vo_id,
         held.ehr_id,
-        if held.stands || held.stopped {
+        if held.stands != Stands::Ended {
             "where it still stands because its move into this EHR stopped half way"
         } else {
             "from which it was moved into this one"
