@@ -12,6 +12,7 @@
 //! while the copies are current. No openEHR spec governs this: our own
 //! design (#5513).
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use openehr_rm::draft::access_control::terminology::{AccessDefault, Refusal};
@@ -598,23 +599,23 @@ impl FerroEhrService {
         let settled: Vec<EhrId> = result
             .settled_ehrs
             .iter()
-            .map(|ehr| EhrId(*ehr))
+            .map(|(ehr, _)| EhrId(*ehr))
             .filter(|ehr_id| access.judgement(*ehr_id).is_none())
             .collect();
-        let carried: std::collections::HashSet<&uuid::Uuid> = result.settled_ehrs.iter().collect();
+        let carried: HashSet<uuid::Uuid> =
+            result.settled_ehrs.iter().map(|(ehr, _)| *ehr).collect();
         for (ehr, _) in &result.served_ehrs {
             let ehr_id = EhrId(*ehr);
             if !carried.contains(ehr) && access.judgement(ehr_id).is_none() {
                 access.judge_unsettled(ehr_id);
             }
         }
-        if settled.is_empty() {
-            return Ok(());
+        if !settled.is_empty() {
+            for (ehr_id, entry) in self.ehr_access_entries(&settled).await? {
+                access.judge_ehr(ehr_id, &entry).await?;
+            }
         }
-        for (ehr_id, entry) in self.ehr_access_entries(&settled).await? {
-            access.judge_ehr(ehr_id, &entry).await?;
-        }
-        Ok(())
+        self.judge_lifted_in_store(&access, result).await
     }
 }
 

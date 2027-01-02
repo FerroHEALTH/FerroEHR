@@ -300,7 +300,7 @@ pub struct Layout {
     /// executor then reports no per-EHR breakdown rather than a wrong one.
     pub access_ehr_cols: Vec<String>,
     /// The SQL aliases of the hidden columns that say, beside each access-EHR
-    /// column, whether its EHR carries `EHR_ACCESS` settings
+    /// column, which `EHR_ACCESS` settings its EHR carries
     /// ([`ACCESS_SETTLED_PREFIX`]).
     pub access_settled_cols: Vec<String>,
     /// Whether each access column holds, per row, the array of the EHRs an
@@ -375,12 +375,12 @@ pub const DEFINITION_REVISION_COL: &str = "definition_revision";
 /// grant, facts and binding revisions beside [`POLICY_REVISION_COL`] (#6320).
 pub const PARTY_REVISIONS_COL: &str = "party_revisions";
 
-/// The alias prefix of the hidden column of whether an EHR carries settings.
+/// The alias prefix of the hidden column of the settings an EHR carries.
 ///
-/// It sits beside each access-EHR column and says whether that EHR carries
+/// It sits beside each access-EHR column and holds the version of that EHR's
 /// `EHR_ACCESS` settings, so the access record of an EHR a query served reads
-/// its settings only when it has some (#5588). Same two excluded shapes. No
-/// openEHR spec governs this: our own design.
+/// its settings only when it has some, and those of its rows (#5588, #8936).
+/// Same two excluded shapes. No openEHR spec governs this: our own design.
 pub const ACCESS_SETTLED_PREFIX: &str = "access_set_";
 
 /// The alias prefix of the hidden per-root `vo_id` locator column.

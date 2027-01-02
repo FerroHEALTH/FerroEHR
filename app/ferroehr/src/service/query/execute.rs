@@ -264,7 +264,7 @@ impl FerroEhrService {
         };
         record_phase("execute", exec_start);
         bounds.refuse_past_ceiling(result.rows.len())?;
-        name_the_pinned(pinned.as_deref(), &mut result);
+        name_the_pinned(pinned.as_deref(), &ehr_access, &mut result);
         read_pinned(&ehr_access, &result);
         Box::pin(self.settle_served(ir, &mut result))
             .await
@@ -422,14 +422,20 @@ fn refuse_scoped_parties(ir: &QueryIr, request: &AqlQueryRequest) -> Result<(), 
 /// Names whose rows `result` holds where a `SELECT DISTINCT` does not: the one
 /// EHR it is `pinned` to. Several are the scope of the request, whose every EHR
 /// its access record names ([`FerroEhrService::add_named_ehrs`]).
-fn name_the_pinned(pinned: Option<&[EhrId]>, result: &mut aql::exec::QueryResult) {
+fn name_the_pinned(
+    pinned: Option<&[EhrId]>,
+    condition: &AccessCondition,
+    result: &mut aql::exec::QueryResult,
+) {
     let Some(pinned) = pinned.filter(|_| result.ehrs_unnamed) else {
         return;
     };
     if let [ehr] = pinned {
         let rows = u64::try_from(result.rows.len()).unwrap_or(u64::MAX);
         result.served_ehrs = vec![(ehr.0, rows)];
-        result.settled_ehrs = vec![ehr.0];
+        let judged = condition.pinned().filter(|pinned| pinned.ehr == ehr.0);
+        let version = judged.and_then(|pinned| pinned.revision.settings);
+        result.settled_ehrs = vec![(ehr.0, version)];
     }
     result.ehrs_unnamed = false;
 }

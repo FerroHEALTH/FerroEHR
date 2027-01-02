@@ -3,7 +3,10 @@
 
 //! The access record of an override of the EHDS Art. 10 opt-out.
 
-use crate::access_eval::condition::current;
+use std::collections::HashMap;
+
+use crate::access_eval::condition::{RequestAccess, current};
+use crate::aql::exec::QueryResult;
 use crate::error::ServiceError;
 use crate::ids::EhrId;
 use crate::service::FerroEhrService;
@@ -71,5 +74,54 @@ impl FerroEhrService {
             .collect::<Result<_, _>>()
             .map_err(|error| ServiceError::internal("read the id of a served EHR", error))?;
         self.record_access_opt_out_overrides(&served).await
+    }
+
+    /// Judges again, in an emergency that may lift an opt-out, each EHR
+    /// `result` served whose verdict rests on other access settings than its
+    /// rows do, so the record of the override states what the rows were
+    /// served over; no statement while this process holds the settings in
+    /// force.
+    ///
+    /// # Errors
+    /// `access_refreshing` (`503`) when the settings of one changed once more
+    /// since the rows were read, and as [`Self::ehr_access_entries`].
+    pub(super) async fn judge_lifted_in_store(
+        &self,
+        access: &RequestAccess,
+        result: &QueryResult,
+    ) -> Result<(), ServiceError> {
+        // NOTE: EHDS Art. 10(2), only an emergency lifts an opt-out.
+        if !access.states_an_emergency_over_opt_outs() {
+            return Ok(());
+        }
+        let carried: HashMap<uuid::Uuid, Option<i32>> =
+            result.settled_ehrs.iter().copied().collect();
+        // Whether the verdict rests on other settings than the rows, where they say which.
+        let differs = |ehr_id: &EhrId| {
+            let judged_on = access
+                .judgement(*ehr_id)
+                .and_then(|judged| judged.entry.revision.settings);
+            match carried.get(&ehr_id.0) {
+                Some(None) => false,
+                Some(version) => judged_on != *version,
+                None => judged_on.is_some(),
+            }
+        };
+        let other: Vec<EhrId> = result
+            .served_ehrs
+            .iter()
+            .map(|(ehr, _)| EhrId(*ehr))
+            .filter(|ehr_id| carried.get(&ehr_id.0) == Some(&None) || differs(ehr_id))
+            .collect();
+        for ehr_id in &other {
+            self.ehr_access.forget(*ehr_id).await;
+        }
+        for (ehr_id, entry) in self.ehr_access_entries(&other).await? {
+            access.judge_ehr(ehr_id, &entry).await?;
+        }
+        if other.iter().any(differs) {
+            return Err(ServiceError::access_refreshing());
+        }
+        Ok(())
     }
 }

@@ -76,6 +76,18 @@ pub(crate) async fn app_with(
     wired: impl FnOnce(FerroEhrService) -> FerroEhrService,
 ) -> (testkit::TestDb, PgPool, Router) {
     let (db, pool) = common::migrated_pool().await;
+    let (_, app) = process(&pool, declared, wired).await;
+    configured(&app).await;
+    (db, pool, app)
+}
+
+/// One server process over the store of `pool`, over the service `wired`
+/// makes of its own, with the callers these cases name; and its service.
+pub(crate) async fn process(
+    pool: &PgPool,
+    declared: bool,
+    wired: impl FnOnce(FerroEhrService) -> FerroEhrService,
+) -> (Arc<FerroEhrService>, Router) {
     let audit = AuditConfig {
         purpose_codes: vec!["TREAT".to_owned(), "ETREAT".to_owned()],
         ..common::local_audit()
@@ -89,7 +101,7 @@ pub(crate) async fn app_with(
         Vec::new()
     };
     let svc = Arc::new(wired(
-        common::binding_service(&pool)
+        common::binding_service(pool)
             .with_audit(sender)
             .with_audit_store(AuditStore::new(pool.clone()))
             .with_binding_mapping(crate::party_binding_http::mapping())
@@ -99,7 +111,7 @@ pub(crate) async fn app_with(
     common::with_basic_users(
         &mut config,
         &svc,
-        &pool,
+        pool,
         &[
             ("root", &["ADMIN"]),
             ("clinician", &["USER"]),
@@ -109,15 +121,20 @@ pub(crate) async fn app_with(
     )
     .await;
     if declared {
-        common::grant_to(&svc, &pool, "service", Operation::AccessService).await;
+        common::grant_to(&svc, pool, "service", Operation::AccessService).await;
     }
-    common::grant_to(&svc, &pool, "root", Operation::WriteAccessPolicy).await;
+    common::grant_to(&svc, pool, "root", Operation::WriteAccessPolicy).await;
     let mut authz = AuthzConfig::default();
     authz.rbac.enabled = true;
     let authz = AuthzHandle::build(&authz, &config.api.base_path).map(Arc::new);
-    let app = common::build_full(config, svc, authz, Observability::default()).await;
+    let app = common::build_full(config, Arc::clone(&svc), authz, Observability::default()).await;
+    (svc, app)
+}
+
+/// Uploads the template and the access policy of these cases through `app`.
+async fn configured(app: &Router) {
     let (status, body) = send(
-        &app,
+        app,
         "POST",
         &format!("{BASE}/definition/template/adl1.4"),
         "root",
@@ -150,7 +167,7 @@ pub(crate) async fn app_with(
                     "code_string": "access_service" } } }] }]
     });
     let (status, _, body) = common::send(
-        &app,
+        app,
         Request::put(format!("{EXT}/admin/access_policy"))
             .header(header::AUTHORIZATION, basic("root"))
             .header(header::CONTENT_TYPE, "application/json")
@@ -160,7 +177,6 @@ pub(crate) async fn app_with(
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "the policy: {body}");
-    (db, pool, app)
 }
 
 /// Sends `method uri` as `user`, with an optional declared purpose and body;
