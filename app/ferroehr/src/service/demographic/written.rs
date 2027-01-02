@@ -64,30 +64,37 @@ impl FerroEhrService {
     ) -> Result<CommittedContribution, ServiceError> {
         // The set's large media go to the blob store before a connection is held.
         self.externalize_set(None, &mut changes, &[]).await?;
-        let mut conn = self.recorded_conn(&self.demographic_pool).await?;
-        let mut tx = conn.begin().await?;
-        // NOTE: our own design (#6256), from here the set may land, so the request is
-        // never run again, whatever its copies held.
-        crate::policy_register::observed::wrote();
-        let committed = crate::versioning::change::commit_contribution(
-            &mut tx,
-            None,
-            None,
-            audit,
-            (changes, &crate::versioning::change::set::Listed::default()),
-            (Vec::new(), None),
-            &self.signing_ctx(),
-        )
-        .await?;
-        if let Some((vo_id, tags)) = tags {
-            for version in committed.versions.iter().filter(|v| v.vo_id == vo_id) {
-                self.store_header_tags(&mut tx, (None, version), tags)
-                    .await?;
+        let answer: Result<CommittedContribution, ServiceError> = async {
+            let mut conn = self.recorded_conn(&self.demographic_pool).await?;
+            let mut tx = conn.begin().await?;
+            // NOTE: our own design (#6256), from here the set may land, so the request is
+            // never run again, whatever its copies held.
+            crate::policy_register::observed::wrote();
+            let committed = crate::versioning::change::commit_contribution(
+                &mut tx,
+                None,
+                None,
+                audit,
+                (changes, &crate::versioning::change::set::Listed::default()),
+                (Vec::new(), None),
+                &self.signing_ctx(),
+            )
+            .await?;
+            if let Some((vo_id, tags)) = tags {
+                for version in committed.versions.iter().filter(|v| v.vo_id == vo_id) {
+                    self.store_header_tags(&mut tx, (None, version), tags)
+                        .await?;
+                }
             }
+            let facts = crate::system_log::recorder::WriteFacts::of_parties(&committed);
+            self.commit_recorded(tx, &facts, records).await?;
+            Ok(committed)
         }
-        let facts = crate::system_log::recorder::WriteFacts::of_parties(&committed);
-        self.commit_recorded(tx, &facts, records).await?;
-        Ok(committed)
+        .await;
+        if let Err(refused) = &answer {
+            crate::party_binding::joined::note_refused(&self.demographic_pool, refused).await;
+        }
+        answer
     }
 
     /// The version of the demographic object `vo_id` of `kind` a read

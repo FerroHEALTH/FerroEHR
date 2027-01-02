@@ -23,6 +23,7 @@ pub(crate) mod derive;
 pub mod fence;
 pub mod fill;
 pub mod grants;
+pub(crate) mod joined;
 pub mod key_space;
 pub mod live;
 pub mod lookup;
