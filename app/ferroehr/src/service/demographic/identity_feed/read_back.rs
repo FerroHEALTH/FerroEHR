@@ -10,7 +10,7 @@
 //! undoing or a moved identifier does. The place reached is kept after each
 //! patient, so a restart goes on there, and one replica reads at a time. Nothing
 //! is written at the Registry. A patient without a `PERSON` who has a claim on a number is
-//! read back as well ([`super::claim_ended`]).
+//! read back as well (`claim_ended`).
 //!
 //! No answer for a patient proves nothing: a Supplier may leave a merged patient
 //! out (§2:3.78.4.1.3, Case 6). It changes nothing here, and at the end one
