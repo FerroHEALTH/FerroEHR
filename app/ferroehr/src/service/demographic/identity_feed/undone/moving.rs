@@ -15,13 +15,14 @@
 //! audit names the other version, which also finds a copy already made. The rest
 //! is our own design.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use openehr_base::prelude::ObjectVersionId;
 use openehr_its::rest::generated::common::{UpdateAudit, UpdateAuditData};
 use serde::Serialize;
 use uuid::Uuid;
 
+use super::super::leaving::{gone, held_back, restricted_itself};
 use super::super::operator::operator;
 use super::super::plan;
 use super::elsewhere::MOVED_TO;
@@ -29,17 +30,21 @@ use super::{Document, REGISTER, Review, Side, reasoned};
 use crate::config::profile::SpecProfile;
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
-use crate::error::unread::UnreadBody;
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::service::ehr::scope::Unscoped;
 use crate::service::version_update::{WriteRequest, change_type_coded, plain_text};
 use crate::storage::error::StorageError;
-use crate::storage::undone_merge::{Move, begin_move, described_version, keep_move, release_move};
+use crate::storage::left_behind::stays_behind;
+use crate::storage::record_doubt::carry_retention_hold;
+use crate::storage::undone_merge::{
+    Move, begin_move, described_version, keep_move, release_move, take_back_move,
+};
 use crate::system_log::event::EventActionCode;
 use crate::versioning::Kind;
 use crate::versioning::audit::change_type;
-use crate::versioning::body::{Body, read_member};
+use crate::versioning::change::precondition::ensure_content_writable_tx;
+use crate::versioning::change::{Write, commit};
 use crate::versioning::committer::request_committer;
 use crate::versioning::lifecycle::state;
 use crate::versioning::object_version_id::{TreeId, object_version_id};
@@ -172,7 +177,6 @@ struct Checked {
     from: EhrId,
     object: VoId,
     version: String,
-    lifecycle_state: String,
     to: EhrId,
     despite: Option<String>,
     /// Whether a move of it stopped half way.
@@ -295,9 +299,14 @@ impl FerroEhrService {
                 document.object
             )));
         };
-        let carried = self.carry_out(merge, document, begun).await;
+        let carried = self.carry_out(merge, document, &begun).await;
         if carried.is_err() {
+            let made = described_version(&self.pool, begun.to_ehr_id, &description_of_copy(&begun))
+                .await?;
             let mut conn = acquire(&self.pool).await?;
+            if made.is_none() {
+                take_back_move(&mut conn, (merge, document.object)).await?;
+            }
             release_move(&mut conn, (merge, document.object)).await?;
         }
         carried
@@ -308,18 +317,12 @@ impl FerroEhrService {
         &self,
         merge: Uuid,
         document: &Checked,
-        begun: Move,
+        begun: &Move,
     ) -> Result<(), ServiceError> {
         let copied = match begun.to.clone() {
             Some(copied) => copied,
-            None => self.copy(document, &begun).await?,
+            None => self.copy(merge, document, begun).await?,
         };
-        {
-            let mut conn = acquire(&self.pool).await?;
-            if !keep_move(&mut conn, (merge, document.object), &copied, false).await? {
-                return Err(erased_meanwhile(document.object));
-            }
-        }
         let deleted = format!("{MOVED_TO}{copied}.");
         if described_version(&self.pool, document.from, &deleted)
             .await?
@@ -354,41 +357,76 @@ impl FerroEhrService {
         Ok(())
     }
 
-    /// The version `document` became in the EHR `begun` goes to: the one a move
-    /// that stopped made, or a new one with everything the latest version holds
-    /// but its uid.
-    async fn copy(&self, document: &Checked, begun: &Move) -> Result<String, ServiceError> {
-        let described = format!("Moved after an undone merge from {}.", begun.from);
-        if let Some((vo_id, (trunk, number, version), system)) =
-            described_version(&self.pool, begun.to_ehr_id, &described).await?
-        {
-            let tree = TreeId::from_columns(trunk, number, version);
-            return Ok(object_version_id(vo_id, &system, tree));
-        }
-        let mut held = self
-            .read_composition_raw(document.from, document.object, None)
-            .await?
-            .into_value_response()?
-            .body;
-        if let Some(held) = held.as_object_mut() {
-            held.remove("uid");
-        }
-        let incomplete = state::may_lack_values(&document.lifecycle_state);
-        let composition = if incomplete || only_released(&held, incomplete).is_some() {
-            Body::Canonical(held)
-        } else {
-            read_member(Kind::Composition, &held).map_err(|error| {
-                ServiceError::internal("read the document that is moved", UnreadBody::from(error))
-            })?
+    /// Has `document` stand in the EHR `begun` goes to, and keeps where: one transaction,
+    /// which holds the document, so whoever marks it is there first or is told of the copy
+    /// (#8907). It answers the version it became: the one a move that stopped made, or a new
+    /// one with everything the latest version holds but its uid.
+    ///
+    /// A retention hold goes along. A document that is restricted itself, or that a
+    /// professional holds back from the patient, stays.
+    async fn copy(
+        &self,
+        merge: Uuid,
+        document: &Checked,
+        begun: &Move,
+    ) -> Result<String, ServiceError> {
+        let (from, to, object) = (document.from, begun.to_ehr_id, document.object);
+        let described = description_of_copy(begun);
+        // A move that stopped may have deleted the document already.
+        let (made, leaving) = match described_version(&self.pool, to, &described).await? {
+            Some(made) => (Some(made), None),
+            None => (None, Some(self.leaving(from, object).await?)),
         };
-        let mut request = WriteRequest::new(composition);
-        request.lifecycle_state = Some(document.lifecycle_state.clone());
-        request.audit = Some(self.moving_audit(
+        if let Some(leaving) = &leaving
+            && leaving.version != begun.from
+        {
+            return Err(ServiceError::conflict(format!(
+                "{object} was changed to {} since its move began",
+                leaving.version
+            )));
+        }
+        let audit = self.moving_audit(
             change_type::CREATION,
             &format!("{described} {}", begun.reason),
-        ));
-        let copied = Box::pin(self.commit_new_composition(begun.to_ehr_id, request)).await?;
-        Ok(copied.version_uid())
+        );
+        let audit = self.commit_audit(Some(&audit), change_type::CREATION, "a move")?;
+        let mut conn = self.recorded_conn(&self.pool).await?;
+        let mut tx = conn.begin().await.map_err(StorageError::from)?;
+        for ehr_id in BTreeSet::from([from, to]) {
+            ensure_content_writable_tx(&mut tx, ehr_id, true).await?;
+        }
+        let stays = stays_behind(&mut tx, (from, object))
+            .await?
+            .ok_or_else(|| gone(object.0))?;
+        if stays.restricted {
+            return Err(restricted_itself(object.0));
+        }
+        if stays.held_back {
+            return Err(held_back(object.0));
+        }
+        let (copy, became, copied) = match (made, leaving) {
+            (Some((vo_id, (trunk, number, version), system)), _) => {
+                let tree = TreeId::from_columns(trunk, number, version);
+                (vo_id, object_version_id(vo_id, &system, tree), None)
+            }
+            (None, Some(leaving)) => {
+                let write = Write::new(Some(to), leaving.create, audit);
+                let copied = commit(&mut tx, write, &leaving.signing).await?;
+                (copied.vo_id, copied.version_uid(), Some(copied))
+            }
+            (None, None) => return Err(gone(object.0)),
+        };
+        carry_retention_hold(&mut tx, object, copy).await?;
+        if !keep_move(&mut tx, (merge, object), &became, false).await? {
+            return Err(erased_meanwhile(object));
+        }
+        let record = self.mark_record(EventActionCode::Create, to, Some(copy), REGISTER);
+        self.commit_act_recorded(tx, vec![record]).await?;
+        drop(conn);
+        if let Some(copied) = copied {
+            self.counted(Some(to), copied).await?;
+        }
+        Ok(became)
     }
 
     /// Notes on each of `documents` that waits and could be moved that another RM
@@ -458,6 +496,11 @@ impl FerroEhrService {
     }
 }
 
+/// What the commit audit of the copy `begun` makes begins with, which finds it again.
+fn description_of_copy(begun: &Move) -> String {
+    format!("Moved after an undone merge from {}.", begun.from)
+}
+
 /// The refusal of a move whose target was erased while it was under way (#8711).
 fn erased_meanwhile(object: VoId) -> ServiceError {
     ServiceError::conflict(format!(
@@ -520,7 +563,6 @@ fn check(review: &Review, object: Uuid, order: &Order<'_>) -> Result<Checked, Se
         from: EhrId(document.ehr_id),
         object: VoId(object),
         version: last.version_uid.clone(),
-        lifecycle_state: last.lifecycle_state.clone(),
         to: EhrId(to),
         despite,
         begun: unfinished.is_some(),

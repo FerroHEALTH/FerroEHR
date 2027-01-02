@@ -151,6 +151,7 @@ mod legal_marks_http;
 mod local_ehr_index_posture;
 mod management;
 mod management_flamegraph_signing;
+mod marks_after_move_http;
 mod message_extension_http;
 #[cfg(feature = "multimedia")]
 mod multimedia_lost_http;

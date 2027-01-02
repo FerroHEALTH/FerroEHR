@@ -29,6 +29,7 @@ use uuid::Uuid;
 use self::moving::Barrier;
 use self::source::{Source, Stated};
 use super::body::SubjectRef;
+use super::not_on_copy::{NotOnCopy, still_to_set};
 use super::operator::{REASON_LIMIT, operator};
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
@@ -37,6 +38,7 @@ use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::storage::access_projection::EhrSubject;
 use crate::storage::error::StorageError;
+use crate::storage::marked_after_move::open_on_copies;
 use crate::storage::subject_ehrs::ehrs_of_subjects;
 use crate::storage::undone_merge::{Decision, Wanted, WrittenVersion, leave, written};
 use crate::system_log::event::EventActionCode;
@@ -101,6 +103,8 @@ pub struct UndoneMerge {
     /// looked into.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub review: Option<String>,
+    /// How many moved documents have a mark that is still to set on their copy.
+    pub not_on_copies: i64,
 }
 
 /// The undone merges.
@@ -313,6 +317,9 @@ pub struct Review {
     pub documents: Vec<Document>,
     /// Whether there are more versions than an answer names.
     pub truncated: bool,
+    /// The moved documents with a mark their copies lack: set it there, or dismiss it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub not_on_copy: Vec<NotOnCopy>,
     /// The two records.
     pub records: Vec<ReviewedRecord>,
 }
@@ -370,7 +377,7 @@ macro_rules! review_sql {
 }
 
 impl Row {
-    fn merge(&self) -> UndoneMerge {
+    fn merge(&self, not_on_copies: i64) -> UndoneMerge {
         UndoneMerge {
             id: self.id,
             merged: self.merged_pix.clone(),
@@ -378,6 +385,7 @@ impl Row {
             from: self.stood_from.to_jiff(),
             until: self.stood_until.to_jiff(),
             review: self.review.clone(),
+            not_on_copies,
         }
     }
 }
@@ -391,16 +399,23 @@ impl FerroEhrService {
     /// # Errors
     /// [`ServiceError`] when the store does not answer.
     pub async fn undone_merges(&self) -> Result<UndoneMerges, ServiceError> {
+        let open = open_on_copies(&self.pool).await?;
+        let waiting: Vec<Uuid> = open.keys().copied().collect();
         let mut conn = acquire(&self.demographic_pool).await?;
         let rows: Vec<Row> = sqlx::query_as(review_sql!(
-            "ORDER BY m.review IS NOT DISTINCT FROM 'closed', stood_until DESC, m.id LIMIT $1"
+            "ORDER BY m.review IS NOT DISTINCT FROM 'closed' AND m.id <> ALL ($2), \
+                      stood_until DESC, m.id LIMIT $1"
         ))
         .bind(REVIEWS)
+        .bind(waiting)
         .fetch_all(&mut *conn)
         .await
         .map_err(StorageError::from)?;
         Ok(UndoneMerges {
-            undone_merges: rows.iter().map(Row::merge).collect(),
+            undone_merges: rows
+                .iter()
+                .map(|row| row.merge(open.get(&row.id).copied().unwrap_or_default()))
+                .collect(),
         })
     }
 
@@ -552,6 +567,7 @@ impl FerroEhrService {
         self.note_moves(&records, &mut documents).await?;
         self.bar(&row.survivor_pix, &row.merged_pix, &records, &mut documents)
             .await?;
+        let not_on_copy = self.not_on_copies(row.id).await?;
         let closed = row
             .review_closed_by
             .clone()
@@ -567,12 +583,13 @@ impl FerroEhrService {
             State::CannotTell
         };
         Ok(Review {
-            merge: row.merge(),
+            merge: row.merge(still_to_set(&not_on_copy)),
             state,
             cannot_tell,
             closed,
             documents,
             truncated,
+            not_on_copy,
             records: records
                 .into_iter()
                 .map(|(ehr_id, record_of)| ReviewedRecord {
@@ -691,34 +708,6 @@ impl FerroEhrService {
             "documents written while two patients were merged are left where they stand"
         );
         Ok(())
-    }
-
-    /// Records that `operator` closed the review of `id` for `reason`.
-    async fn close_review(
-        &self,
-        id: Uuid,
-        operator: &str,
-        reason: &str,
-    ) -> Result<(), ServiceError> {
-        let mut conn = self.recorded_conn(&self.demographic_pool).await?;
-        let mut tx = conn.begin().await.map_err(StorageError::from)?;
-        let closed = sqlx::query(
-            "UPDATE pmir_merge SET review = 'closed', review_closed_by = $2, review_reason = $3 \
-             WHERE id = $1 AND review_closed_by IS NULL",
-        )
-        .bind(id)
-        .bind(operator)
-        .bind(reason)
-        .execute(&mut *tx)
-        .await
-        .map_err(StorageError::from)?;
-        if closed.rows_affected() == 0 {
-            return Err(ServiceError::conflict(
-                "somebody has closed the review already".to_owned(),
-            ));
-        }
-        let record = self.party_record(EventActionCode::Update, format!("{REGISTER}:{id}"), None);
-        self.commit_act_recorded(tx, vec![record]).await
     }
 }
 
