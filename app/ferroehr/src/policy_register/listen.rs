@@ -313,6 +313,7 @@ impl fmt::Debug for Listeners {
             .collect();
         f.debug_struct("Listeners")
             .field("sessions", &channels)
+            .field("pace", &self.pace)
             .finish()
     }
 }
@@ -459,13 +460,13 @@ async fn listen(session: Session, pace: Arc<dyn Pace>) {
     }
 }
 
-/// Hands each notification of `listener` to the copies of `listened` it
+/// Hands each notification of `listener` to the `copies` it
 /// names, and checks between them that the session still holds its
 /// `channels` channels, until it does not; an answered check ends the row of
 /// `failures`.
 async fn hear(
     listener: &mut PgListener,
-    listened: &[Arc<Listened>],
+    copies: &[Arc<Listened>],
     channels: usize,
     pace: &dyn Pace,
     failures: &mut u32,
@@ -483,7 +484,7 @@ async fn hear(
             }
             received = listener.try_recv() => match received {
                 Ok(Some(notification)) => {
-                    let named = listened
+                    let named = copies
                         .iter()
                         .filter(|copy| copy.channel == notification.channel());
                     for copy in named {

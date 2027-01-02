@@ -109,8 +109,11 @@ async fn carry(
     loop {
         let read = tokio::select! {
             biased;
-            _ = line.wait_for(|line| line.cuts > cuts) => std::future::pending().await,
-            read = from.read(&mut bytes) => read.unwrap_or(0),
+            _ = line.wait_for(|line| line.cuts > cuts) => None,
+            read = from.read(&mut bytes) => Some(read.unwrap_or(0)),
+        };
+        let Some(read) = read else {
+            return std::future::pending().await;
         };
         if read == 0 || to.write_all(&bytes[..read]).await.is_err() {
             return;
