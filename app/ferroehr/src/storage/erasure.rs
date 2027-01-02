@@ -467,6 +467,9 @@ pub async fn referenced_blob_uris(
 /// Every `PARTY_RELATIONSHIP` versioned object whose `source` or `target`
 /// `PARTY_REF` names `party_id`, in any version.
 ///
+/// The root of the id names the party (`root` or `root::extension`), without regard to case,
+/// as `crate::party_binding::derive::container` reads it.
+///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn relationships_naming(
@@ -477,11 +480,11 @@ pub async fn relationships_naming(
     const SQL: &str = concat!(
         "SELECT DISTINCT n.vo_id FROM node n \
          JOIN version v ON v.vo_id = n.vo_id AND v.sys_version = n.sys_version \
-         WHERE v.kind = 'PARTY_RELATIONSHIP' AND ((",
+         WHERE v.kind = 'PARTY_RELATIONSHIP' AND (lower(split_part((",
         crate::storage::shared::member_data_text!(concat, "n", "'source'"),
-        ") #>> '{source,id,value}' = $1 OR (",
+        ") #>> '{source,id,value}', '::', 1)) = $1 OR lower(split_part((",
         crate::storage::shared::member_data_text!(concat, "n", "'target'"),
-        ") #>> '{target,id,value}' = $1)"
+        ") #>> '{target,id,value}', '::', 1)) = $1)"
     );
     Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(SQL))
         .bind(party_id.to_string())

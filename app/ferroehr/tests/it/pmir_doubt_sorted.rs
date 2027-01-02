@@ -388,7 +388,8 @@ async fn the_erasure_of_a_person_says_that_a_record_in_doubt_can_hold_more() {
     .fetch_one(&db.pool())
     .await
     .expect("the PERSON");
-    assert!(svc.physical_party_delete(person).await.expect("erased"));
+    let erased = svc.physical_party_delete(person).await.expect("erased");
+    assert!(erased.in_doubt);
 }
 
 /// The erasure of a patient no record is in doubt for says nothing.
