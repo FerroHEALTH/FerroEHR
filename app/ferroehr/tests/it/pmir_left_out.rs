@@ -50,7 +50,7 @@ pub(crate) struct Waits {
 }
 
 impl Waits {
-    async fn new() -> Self {
+    pub(crate) async fn new() -> Self {
         let db = testkit::db().await.expect("testkit database");
         let svc = consumer(&db).await;
         let pair = Pair::known(&db, &svc, (Held::Nothing, Held::SignIn)).await;
@@ -60,13 +60,13 @@ impl Waits {
     }
 
     /// Eva as the Registry states her with `nationals`, and both pseudonyms.
-    fn eva(&self, nationals: &[&str]) -> Notice {
+    pub(crate) fn eva(&self, nationals: &[&str]) -> Notice {
         let [_, eva] = self.pair.merge(nationals);
         eva
     }
 
     /// What `number` finds; `None` while nobody can say whose it is.
-    async fn finds(&self, number: &str) -> Option<Vec<EhrId>> {
+    pub(crate) async fn finds(&self, number: &str) -> Option<Vec<EhrId>> {
         self.svc.grants().refresh().await.expect("the copy reads");
         match self
             .svc
@@ -81,7 +81,7 @@ impl Waits {
 
     /// Asks the Registry once about the numbers that are due and works in what it said; how
     /// many it was asked about.
-    async fn asks(&self) -> usize {
+    pub(crate) async fn asks(&self) -> usize {
         let registry = registry().await;
         let asked = Box::pin(self.svc.pmir_ask_left_out_next(&registry.subscription))
             .await
@@ -156,7 +156,7 @@ impl Waits {
     }
 
     /// The time at which each number is asked about again.
-    async fn later(&self) {
+    pub(crate) async fn later(&self) {
         sqlx::query("UPDATE party.pmir_left_out_number SET ask_at = now()")
             .execute(&self.db.pool())
             .await

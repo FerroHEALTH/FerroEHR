@@ -19,6 +19,8 @@ impl Work<'_> {
     /// Whether the merge of the first of `pair` into the second, each with their `PERSON`,
     /// waits for an administrator: one of the two has a sign-in or a representation, and
     /// nobody approved it. Both are bound to their own `PERSON` then, and nothing moves.
+    /// One that waits already goes on waiting, approved or not, while either is a policy
+    /// party: into the survivor the Registry states by now, with the numbers kept back for it.
     ///
     /// # Errors
     /// [`Refusal::ApprovalOutdated`] when it was approved as it no longer is.
@@ -29,17 +31,21 @@ impl Work<'_> {
     ) -> Result<bool, ApplyError> {
         let [merged, survivor] = pair;
         let persons = [merged.1, survivor.1];
-        if self
+        // NOTE: our own design (#8970), a policy party in the way decides no merge.
+        let in_the_way = self.is_policy_party(tx, merged.1, merged.0).await?
+            || self.is_policy_party(tx, survivor.1, merged.0).await?;
+        if in_the_way {
+            if waiting::survivor_of(tx, merged.0).await?.is_none() {
+                return Ok(false);
+            }
+        } else if self
             .approved
             .as_ref()
             .is_some_and(|wait| wait.is_merge(merged, survivor))
             || !self.opens_to_somebody(tx, &persons).await?
-            || self.is_policy_party(tx, merged.1, merged.0).await?
-            || self.is_policy_party(tx, survivor.1, merged.0).await?
         {
             return Ok(false);
-        }
-        if self.outdated {
+        } else if self.outdated {
             return Err(ApplyError::Refused(Refusal::ApprovalOutdated));
         }
         for (pix, person) in pair {
@@ -47,8 +53,9 @@ impl Work<'_> {
         }
         waiting::keep_merge(tx, &self.message.message_id, merged, survivor).await?;
         tracing::warn!(
-            "a merge of the patient identity feed waits for an administrator, since a PERSON of it \
-             has a sign-in or a representation: see `ferroehr pmir list`"
+            in_the_way,
+            "a merge of the patient identity feed waits for an administrator, who decides on it or \
+             on the policy party in its way: see `ferroehr pmir list`"
         );
         Ok(true)
     }

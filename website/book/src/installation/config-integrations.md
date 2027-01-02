@@ -1271,7 +1271,7 @@ while the merge waits, FerroEHR closes each such number and asks the Registry wh
 | The Registry names | The number of the patient who waits |
 |---|---|
 | the patient or the survivor | finds their record again |
-| nobody, or a third patient | comes off their `PERSON`, without an administrator |
+| nobody, or a third patient | comes off their `PERSON`, without an administrator. From a [policy party](#a-policy-party-in-the-way-of-a-merge) it does not come off: it stays closed |
 | nobody, while it still states the number for the patient or the survivor, or does not know its domain | stays closed, and FerroEHR asks again |
 | no answer | stays closed; FerroEHR asks again after a minute, then each time twice as long, up to an hour, and at once when the Registry answers the check of the subscription or a question about another number |
 
@@ -1294,6 +1294,49 @@ When the patient somebody waits for is merged into a third one meanwhile, the nu
 who waits stay where they were, and `approve` refuses and names the third one. Have the Registry
 state the merge into that one, which then waits in its place, or have it undo the other merge.
 
+#### A policy party in the way of a merge
+
+The feed never writes a policy party. When one of the two `PERSON`s becomes one while their merge
+waits, the merge stays on the list, and so do the numbers kept back for it. `otherwise` in the
+list names that `PERSON`, or both when both are one, and `ferroehr pmir approve` refuses. A `PERSON` that was a policy party
+once stays one, so the merge waits until you do one of these:
+
+- **Have the Registry undo the merge.** It leaves the list.
+- **Have the Registry state the merge into another patient**, when only the survivor's `PERSON` is
+  a policy party and that other patient's is none. The merge into that patient is then made, or it
+  waits in its place when one of the two has a sign-in or a representation.
+- **Erase the `PERSON`** that is the policy party, when nobody needs it. The merge leaves the list.
+
+A number the Registry takes back while the merged patient's `PERSON` is the policy party cannot come
+off it. It stays closed, FerroEHR asks about it again only when the Registry states it again, and
+each message about the survivor is listed with `policy-party` while the rest of it is applied. Compare
+the number at the Registry first. When it is no longer theirs, take it off that `PERSON` over the
+Demographic API as an administrator.
+
+An approval given just before the `PERSON` became a policy party moves nothing: its message is
+refused with `policy-party`, and the merge waits on. Close that message with
+`ferroehr pmir settle <message> --decision discard`.
+
+**Up to v6.0.0-rc23 such a merge left the list undecided** when the Registry stated it again, and
+the survivor could get the number of the merged patient. This statement finds those merges, with
+the Registry's `Patient.id`s. It only reads:
+
+```sql
+SELECT m.message_id, e ->> 'id' AS merged, e ->> 'replaced_by' AS survivor
+  FROM party.pmir_message m, jsonb_array_elements(m.events::jsonb) e
+ WHERE m.state = 'refused' AND 'policy-party' = ANY (m.left_out) AND e ->> 'kind' = 'merge'
+   AND NOT EXISTS (SELECT FROM party.pmir_waiting w
+                    WHERE w.pix_id = e ->> 'id' AND w.survivor_pix IS NOT NULL)
+   AND NOT EXISTS (SELECT FROM party.pmir_identity i
+                    WHERE i.pix_id = e ->> 'id' AND i.merged_into IS NOT NULL);
+```
+
+It does not find all of them: a message that was settled keeps nothing of what it said. It also
+names merges that never waited: neither patient had a sign-in or a representation, or the `PERSON`
+was a policy party already when the Registry first stated the merge. A retry
+puts none of them back on the list. For each one, look which numbers the survivor's `PERSON`
+carries and whose they are at the Registry, and have a wrong merge undone there.
+
 The `pmir_waiting` gauge counts them, the alert `PatientMergeWaits` reads it, and
 `pmir_refused_messages` does not count them.
 
@@ -1302,7 +1345,7 @@ A refused message with the reason `protected-person` is applied but for what `le
 | `left_out` | What was left out, and what to do |
 |---|---|
 | `sign-in` | A number of a domain whose `[[pix.identifier_domain]]` type is that of a sign-in. The server warns of such a domain when it starts. Give one of the two another type, then retry |
-| `policy-party` | What the message says of a policy party. Correct the `PERSON` over the Demographic API, then retry |
+| `policy-party` | What the message says of a policy party, which the feed never writes. A `PERSON` that was a policy party once stays one, so a retry leaves the same out again. Write what is missing on the `PERSON` over the Demographic API as an administrator, or take off what the Registry took back, then close the message with `ferroehr pmir settle <message> --decision discard`. For a merge, see [a policy party in the way of a merge](#a-policy-party-in-the-way-of-a-merge) |
 | `pseudonym` | A pseudonym the Registry says is another patient's, on the `PERSON` of a patient with a sign-in or a representation. It stays closed there. Take it off over the Demographic API, then retry |
 
 #### A merge nobody confirmed

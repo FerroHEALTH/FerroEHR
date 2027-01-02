@@ -21,6 +21,7 @@ use crate::pmir_person::{consumer, states};
 use crate::pmir_refusals::{patient_with_ehr, receive};
 use crate::pmir_registry::{answers_for, apply_next, decided, reads_of, silent_about};
 use crate::pmir_signed_in::carries;
+use crate::pmir_waiting::waiting;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::identity_feed::Refusal;
 
@@ -273,11 +274,10 @@ async fn an_ordinary_message_asks_about_what_it_moves_alone() {
 
 /// Ben's number came off his `PERSON` while his merge into Eva waits, and that `PERSON` is a
 /// policy party since, which no merge of the feed takes along. The load states the number for
-/// Eva again and another number of his for a third patient. The first apply leaves both out and
-/// ends the merge that waited, so Eva is worked in again and has the number, and the third
-/// patient stays listed.
+/// Eva again and another number of his for a third patient. Both are left out and both stay
+/// listed: the merge waits on, so the number kept back for Ben is not hers (#8970).
 #[tokio::test]
-async fn a_number_kept_for_a_policy_party_is_worked_in_for_who_is_stated_with_it() {
+async fn a_number_kept_for_a_policy_party_is_listed_for_who_is_stated_with_it() {
     let held = Waits::withdrawn().await;
     let (db, svc, pair) = (&held.db, &held.svc, &held.pair);
     let [third, _] = two(svc).await;
@@ -299,11 +299,9 @@ async fn a_number_kept_for_a_policy_party_is_worked_in_for_who_is_stated_with_it
 
     turns(svc).await;
 
-    assert_refused(svc, &[&[&third.pix]]).await;
-    assert_eq!(
-        carries(db, pair.eva_person).await,
-        ["NI NAT-BEN", "NI NAT-EVA"]
-    );
+    assert_refused(svc, &[&[&pair.eva.pix], &[&third.pix]]).await;
+    assert_eq!(carries(db, pair.eva_person).await, ["NI NAT-EVA"]);
+    assert_eq!(waiting(db).await, 1, "the merge waits");
 }
 
 /// The load states two numbers of a `PERSON` nobody announced, each for a patient of its own.

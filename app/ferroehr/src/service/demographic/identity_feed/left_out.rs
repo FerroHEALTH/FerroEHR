@@ -53,7 +53,11 @@ pub(super) async fn put_in_question(
     conn: &mut PgConnection,
     events: &[FeedEvent],
 ) -> Result<(), StorageError> {
-    for event in events.iter().filter(|event| event.stands_alone()) {
+    for event in events {
+        ask_marked_anew(conn, event).await?;
+        if !event.stands_alone() {
+            continue;
+        }
         for (waiting, person) in waiting::waiting_into(conn, &event.id).await? {
             for row in plan::unannounced(conn, person, &event.identifiers).await? {
                 // The lock has an erasure or a decision under way go first: without the merge
@@ -72,6 +76,38 @@ pub(super) async fn put_in_question(
             }
         }
     }
+    Ok(())
+}
+
+/// Has the Registry asked anew about each number it took back that stays closed on a policy
+/// party and that `event` states again, for either patient of the merge.
+async fn ask_marked_anew(conn: &mut PgConnection, event: &FeedEvent) -> Result<(), StorageError> {
+    if event.identifiers.is_empty() {
+        return Ok(());
+    }
+    let into: Vec<Uuid> = waiting::waiting_into(conn, &event.id)
+        .await?
+        .into_iter()
+        .map(|(waiting, _)| waiting)
+        .collect();
+    let (issuers, values): (Vec<&str>, Vec<&str>) = event
+        .identifiers
+        .iter()
+        .map(|own| (own.system.as_str(), own.value.as_str()))
+        .unzip();
+    sqlx::query(
+        "UPDATE pmir_left_out_number n SET withdrawn = false, asked = 0, ask_at = now() \
+           FROM pmir_waiting w JOIN vo_head h ON h.vo_id = w.person_id \
+          WHERE w.id = n.waiting_id AND n.withdrawn AND h.policy_party_at IS NOT NULL \
+            AND (w.id = ANY ($1) OR w.pix_id = $2 AND w.survivor_pix IS NOT NULL) \
+            AND (n.issuer, n.value) IN (SELECT * FROM unnest($3::text[], $4::text[]))",
+    )
+    .bind(&into)
+    .bind(&event.id)
+    .bind(&issuers)
+    .bind(&values)
+    .execute(&mut *conn)
+    .await?;
     Ok(())
 }
 
@@ -98,7 +134,8 @@ pub(super) async fn leaves_out(
 }
 
 /// The withdrawn numbers of the patients who wait to be merged into the one `event` states:
-/// what is to come off each `PERSON`. Each keeps its row until the merge is decided.
+/// what is to come off each `PERSON`. Each keeps its row until the merge is decided. One on a
+/// policy party cannot come off, so it stays withdrawn, and nobody is asked about it again.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -110,12 +147,15 @@ pub(super) async fn take_withdrawn(
     for (waiting, person) in waiting::waiting_into(conn, &event.id).await? {
         for row in plan::unannounced(conn, person, &event.identifiers).await? {
             let withdrawn = sqlx::query(
-                "UPDATE pmir_left_out_number SET withdrawn = false, asked = 0, ask_at = now() \
+                "UPDATE pmir_left_out_number SET asked = 0, ask_at = now(), \
+                        withdrawn = EXISTS (SELECT FROM vo_head h WHERE h.vo_id = $4 \
+                                               AND h.policy_party_at IS NOT NULL) \
                  WHERE waiting_id = $1 AND issuer = $2 AND value = $3 AND withdrawn",
             )
             .bind(waiting)
             .bind(&row.issuer)
             .bind(&row.value)
+            .bind(person)
             .execute(&mut *conn)
             .await?
             .rows_affected();
@@ -300,6 +340,8 @@ impl FerroEhrService {
               WHERE n.ask_at <= now() AND EXISTS ( \
                 SELECT FROM binding_patient_identifier b WHERE b.holder_id = w.person_id \
                    AND b.issuer = n.issuer AND b.value = n.value AND b.sign_in IS NOT TRUE) \
+                AND NOT (n.withdrawn AND EXISTS (SELECT FROM vo_head h \
+                          WHERE h.vo_id = w.person_id AND h.policy_party_at IS NOT NULL)) \
               ORDER BY n.ask_at, n.waiting_id, n.issuer, n.value LIMIT $1",
         )
         .bind(AT_ONCE)
