@@ -93,7 +93,10 @@ async fn an_imported_result_of_a_held_category_is_withheld_until_it_is_released(
         StatusCode::NOT_FOUND,
         "nobody explained the result here"
     );
-    assert!(composition_uids(&target, &ehr, &person).await.is_empty());
+    assert_eq!(
+        composition_uids(&target, &ehr, &person).await,
+        [] as [String; 0]
+    );
 
     let released = json!({ "ehr_id": ehr, "vo_id": vo });
     let (status, body) = admin(&target, "access-delay/release", &released).await;
@@ -170,5 +173,5 @@ async fn an_import_where_the_delay_is_off_withholds_nothing() {
         read(&target, &ehr, &vo, &patient(&ehr)).await,
         StatusCode::OK
     );
-    assert!(holds(&target, &ehr).await.is_empty());
+    assert_eq!(holds(&target, &ehr).await, [] as [Value; 0]);
 }
