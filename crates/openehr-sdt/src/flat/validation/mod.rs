@@ -33,6 +33,7 @@ pub(crate) mod plan;
 mod presence;
 mod siblings;
 pub(crate) mod subtype;
+pub(crate) mod temporal;
 pub mod unchecked;
 mod unique;
 
