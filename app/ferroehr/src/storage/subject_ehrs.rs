@@ -9,12 +9,12 @@
 //! the subject's confidentiality (#6141). No openEHR spec governs it: our own
 //! design.
 
-use sqlx::PgPool;
 use sqlx::types::Json;
+use sqlx::{PgPool, Row as _};
 
 use crate::db::acquire::acquire;
 use crate::ids::EhrId;
-use crate::storage::access_projection::EhrSubject;
+use crate::storage::access_projection::{EhrSubject, Revision};
 use crate::storage::error::StorageError;
 
 /// The EHRs whose subject is one of `subjects`, each with the reference that
@@ -48,6 +48,42 @@ pub async fn ehrs_of_subjects(
         .into_iter()
         .map(|(namespace, id, ehr)| (EhrSubject::new(namespace, id), ehr))
         .collect())
+}
+
+/// The EHRs whose subject is one of `subjects`, in EHR order, each with the
+/// revision of its access settings, which names that subject.
+///
+/// One statement reads them on `uq_ehr_subject`, so a decision on each EHR
+/// rests on the settings the store holds; an empty `subjects` makes no round
+/// trip.
+///
+/// # Errors
+/// [`StorageError`] when no connection is free or the read fails.
+pub async fn revisions_of_subjects(
+    pool: &PgPool,
+    subjects: &[EhrSubject],
+) -> Result<Vec<(EhrId, Revision)>, StorageError> {
+    if subjects.is_empty() {
+        return Ok(Vec::new());
+    }
+    let (namespaces, ids): (Vec<&str>, Vec<&str>) = subjects
+        .iter()
+        .map(|subject| (subject.namespace.as_str(), subject.id.as_str()))
+        .unzip();
+    let rows = sqlx::query(
+        "SELECT e.id, (SELECT ar.revision FROM access_revision_of ar WHERE ar.ehr_id = e.id) \
+                AS access_revision \
+         FROM unnest($1::text[], $2::text[]) AS s(namespace, id) \
+         JOIN ehr e ON e.subject_id = s.id AND e.subject_namespace = s.namespace \
+         ORDER BY e.id",
+    )
+    .bind(&namespaces)
+    .bind(&ids)
+    .fetch_all(&mut *acquire(pool).await?)
+    .await?;
+    rows.iter()
+        .map(|row| Ok((row.try_get("id")?, Revision::read(row)?)))
+        .collect()
 }
 
 /// The `marking` of the settings of every EHR whose subject is one of

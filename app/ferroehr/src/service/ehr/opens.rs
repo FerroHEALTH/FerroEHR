@@ -45,7 +45,6 @@ impl FerroEhrService {
                 return Ok(false);
             }
         }
-        self.ehr_verdict(access, ehr_id).await?;
         let verdict = self.ehr_verdict_at(access, ehr_id, &held.revision).await?;
         Ok(verdict.answer(&held.item()).outcome == Outcome::Admit)
     }
