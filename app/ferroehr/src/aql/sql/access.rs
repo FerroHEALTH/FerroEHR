@@ -39,7 +39,7 @@ const CONFLICT: &str = "access_conflict_ehr";
 /// The alias of the `ehr` row a care probe reads.
 pub(super) const CARE: &str = "access_ehr";
 /// The alias of the projected settings row of the EHR.
-const SETTINGS: &str = "access_settings_row";
+pub(super) const SETTINGS: &str = "access_settings_row";
 
 /// What a predicate is read against: the caller's facts, which a class's
 /// facts are compared with, `None` outside a class; and the caller's care
@@ -448,7 +448,7 @@ pub(super) fn by_settings(
 }
 
 /// The settings row of the EHR `target`.
-fn settings_row(target: Expr) -> SelectStatement {
+pub(super) fn settings_row(target: Expr) -> SelectStatement {
     let mut row = Query::select();
     row.expr(Expr::val(1))
         .from_as(AccessSettings::Table, iden(SETTINGS))

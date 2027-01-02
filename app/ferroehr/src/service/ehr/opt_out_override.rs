@@ -3,7 +3,10 @@
 
 //! The access record of an override of the EHDS Art. 10 opt-out.
 
-use crate::access_eval::condition::current;
+use std::collections::HashMap;
+
+use crate::access_eval::condition::{RequestAccess, current};
+use crate::aql::exec::QueryResult;
 use crate::error::ServiceError;
 use crate::ids::EhrId;
 use crate::service::FerroEhrService;
@@ -71,5 +74,60 @@ impl FerroEhrService {
             .collect::<Result<_, _>>()
             .map_err(|error| ServiceError::internal("read the id of a served EHR", error))?;
         self.record_access_opt_out_overrides(&served).await
+    }
+
+    /// Judges again each EHR `result` served whose verdict rests on other
+    /// access settings than its rows do, and answers whether one still does:
+    /// its settings changed since the rows were read. No statement while this
+    /// process holds the settings in force.
+    ///
+    /// # Errors
+    /// As [`Self::ehr_access_entries`].
+    pub(in crate::service) async fn judged_on_other_settings(
+        &self,
+        access: &RequestAccess,
+        result: &QueryResult,
+    ) -> Result<bool, ServiceError> {
+        let carried: HashMap<uuid::Uuid, Option<i32>> =
+            result.settled_ehrs.iter().copied().collect();
+        // Whether the verdict rests on other settings than the rows, where they say which.
+        let differs = |ehr_id: &EhrId| {
+            let judged_on = access
+                .judgement(*ehr_id)
+                .and_then(|judged| judged.entry.revision.settings);
+            match carried.get(&ehr_id.0) {
+                Some(None) => false,
+                Some(version) => judged_on != *version,
+                None => judged_on.is_some(),
+            }
+        };
+        let other: Vec<EhrId> = result
+            .served_ehrs
+            .iter()
+            .map(|(ehr, _)| EhrId(*ehr))
+            .filter(|ehr_id| carried.get(&ehr_id.0) == Some(&None) || differs(ehr_id))
+            .collect();
+        self.judge_in_store(access, &other).await?;
+        Ok(other.iter().any(differs))
+    }
+
+    /// Judges each of `ehrs` by the access settings the store holds, read in
+    /// one statement, whatever this process held of them; no statement for
+    /// none.
+    ///
+    /// # Errors
+    /// As [`Self::ehr_access_entries`].
+    pub(super) async fn judge_in_store(
+        &self,
+        access: &RequestAccess,
+        ehrs: &[EhrId],
+    ) -> Result<(), ServiceError> {
+        for ehr_id in ehrs {
+            self.ehr_access.forget(*ehr_id).await;
+        }
+        for (ehr_id, entry) in self.ehr_access_entries(ehrs).await? {
+            access.judge_ehr(ehr_id, &entry).await?;
+        }
+        Ok(())
     }
 }

@@ -140,8 +140,16 @@ An AQL query is judged by this replica's copy of the access settings. When
 the store holds a newer revision than the copy, the server reads it again
 and asks once more. If the store keeps moving past each fresh read for a
 short bounded time, or the copy does not catch up, the server withholds the
-answer instead of serving rows, a count or a page judged on the old state. Retry after the `Retry-After` header's delay. The
-`aql_stale_access_total` counter counts these cases.
+answer instead of serving rows, a count or a page judged on the old state.
+
+A query of an access service that states an emergency and may reach a record
+over the opt-out of its person leaves a record of each override. When the
+settings of a record it serves change while it runs, the server runs it once
+more. If they change again under that second run, the server answers with this
+problem and records no override.
+
+Retry after the `Retry-After` header's delay. The `aql_stale_access_total`
+counter counts these cases.
 
 A read or a query that a care relationship admits is judged by this
 replica's copy of the care relationships. When the store holds a newer
