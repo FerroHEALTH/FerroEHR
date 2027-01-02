@@ -31,7 +31,6 @@ use wiremock::{Mock, MockGuard, ResponseTemplate};
 
 use crate::ehr_index_ihe::CLINICAL;
 use crate::patient_index::{NATIONAL, sorted};
-use crate::pmir_apart::unknown;
 use crate::pmir_doubt_sorted::DECIDER;
 use crate::pmir_no_holder::{Known, applied, known, receive_merge};
 use crate::pmir_operator::{operator, read_back, retry, settle};
@@ -612,8 +611,8 @@ async fn a_number_of_two_messages_nobody_can_retry_is_read_back() {
 #[tokio::test]
 async fn the_others_of_an_overtaken_message_are_worked_in_as_the_conflict_says() {
     let fed = fed().await;
-    let stranger = unknown();
-    let new = states(&stranger, &["NAT-C"], &[&unknown()]);
+    let stranger = known(&fed.svc, "C", "NAT-C").await.pix;
+    let new = Notice::Updated(Box::new(national(&stranger, &["NAT-C"])));
     let old = [
         Notice::Updated(Box::new(national(&fed.a.pix, &["NAT-A", "NAT-A2"]))),
         Notice::Updated(Box::new(national(&fed.b.pix, &["NAT-B", "NAT-B2"]))),
@@ -649,7 +648,7 @@ async fn the_others_of_an_overtaken_message_are_worked_in_as_the_conflict_says()
     ] {
         assert_eq!(trc(&fed.svc, NATIONAL, number).await, records, "{number}");
     }
-    let known: bool = sqlx::query_scalar(
+    let tied: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM party.pmir_identity \
          WHERE pix_id = $1 AND person_id IS NOT NULL)",
     )
@@ -657,7 +656,7 @@ async fn the_others_of_an_overtaken_message_are_worked_in_as_the_conflict_says()
     .fetch_one(&fed.db.pool())
     .await
     .expect("the identity reads");
-    assert!(known, "the announced patient has a PERSON");
+    assert!(tied, "the announced patient has a PERSON");
 }
 
 /// A merge is read back when the later message about the survivor waits for that merge and

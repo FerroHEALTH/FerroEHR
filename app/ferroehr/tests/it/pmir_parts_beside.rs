@@ -34,10 +34,13 @@ async fn what_a_contested_message_applied_is_not_worked_in_again() {
     let svc = consumer(&db).await;
     patient_with_ehr(&svc, "N", &["NAT-NOBODYS"]).await;
     let others = alone(4);
-    let contested = unknown();
+    let [contested, pseudonym] = [unknown(), unknown()];
+    let bind = [states(&contested, &["NAT-C"], &[&pseudonym])];
+    receive(&svc, "bind", &bind).await;
+    applied(&svc).await;
     let mut load = told(&others);
     let theirs = ["NAT-C", "NAT-NOBODYS"];
-    load.insert(1, states(&contested, &theirs, &[&unknown()]));
+    load.insert(1, states(&contested, &theirs, &[&pseudonym]));
     receive(&svc, "load", &load).await;
 
     let turns = turns(&svc).await;
