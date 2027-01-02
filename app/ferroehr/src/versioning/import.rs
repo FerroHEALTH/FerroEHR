@@ -167,26 +167,15 @@ impl ImportVersion {
     }
 
     /// When the source committed it, as its own audit states.
-    fn committed_at(&self) -> Option<jiff::Timestamp> {
+    pub(super) fn committed_at(&self) -> Option<jiff::Timestamp> {
         self.commit_audit
             .pointer("/time_committed/value")
             .and_then(Value::as_str)
             .and_then(|made| made.parse().ok())
     }
 
-    /// Whether the person the record is about, or who acts for them, committed it:
-    /// RM common `AUDIT_DETAILS.committer` as `PARTY_SELF` or `PARTY_RELATED`.
-    pub(crate) fn by_the_person(&self) -> bool {
-        matches!(
-            self.commit_audit
-                .pointer("/committer/_type")
-                .and_then(Value::as_str),
-            Some("PARTY_SELF" | "PARTY_RELATED")
-        )
-    }
-
     /// Its place in the tree and when it was made.
-    fn place(&self) -> Place {
+    pub(super) fn place(&self) -> Place {
         Place {
             tree: self.tree,
             system: self.creating_system_id.clone(),
@@ -219,19 +208,6 @@ impl ImportContainer {
             .zip(versions)
             .max_by_key(|(made, _)| *made)
             .map(|(_, version)| version)
-    }
-
-    /// The version with content that was made last, and when, no earlier than the
-    /// versions before it; no time when its audit states none. `None` when every
-    /// version is a deletion.
-    pub(crate) fn latest_content(&self) -> Option<(&ImportVersion, Option<jiff::Timestamp>)> {
-        let places: Vec<Place> = self.versions.iter().map(ImportVersion::place).collect();
-        made_in_order(&places)
-            .into_iter()
-            .zip(&self.versions)
-            .filter(|(_, version)| !version.data.is_null())
-            .max_by_key(|(made, _)| *made)
-            .map(|(made, version)| (version, version.committed_at().map(|_| made)))
     }
 }
 

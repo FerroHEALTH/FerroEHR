@@ -19,7 +19,8 @@ use crate::error::ServiceError;
 use crate::error::refusal::Missing;
 use crate::ids::{EhrId, VoId};
 use crate::versioning::change::Committed;
-use crate::versioning::import::ImportContainer;
+use crate::versioning::import::{ImportContainer, ImportVersion};
+use crate::versioning::latest::{Place, made_in_order};
 use crate::versioning::stated::named_by;
 use crate::versioning::{Kind, SigningCtx};
 
@@ -93,10 +94,10 @@ pub(crate) async fn hold_on_first_content(
     {
         return Ok(());
     }
-    let Some((version, made)) = container.latest_content() else {
+    let Some((version, made)) = latest_content(container) else {
         return Ok(());
     };
-    if version.by_the_person() {
+    if by_the_person(version) {
         return Ok(());
     }
     crate::storage::access_delay::hold_new_composition(
@@ -117,6 +118,36 @@ pub(crate) async fn hold_on_first_content(
     )
     .await?;
     Ok(())
+}
+
+/// The version with content that was made last, and when, no earlier than the versions
+/// before it; no time when its audit states none. `None` when every version is a deletion.
+fn latest_content(
+    container: &ImportContainer,
+) -> Option<(&ImportVersion, Option<jiff::Timestamp>)> {
+    let places: Vec<Place> = container
+        .versions
+        .iter()
+        .map(ImportVersion::place)
+        .collect();
+    made_in_order(&places)
+        .into_iter()
+        .zip(&container.versions)
+        .filter(|(_, version)| !version.data.is_null())
+        .max_by_key(|(made, _)| *made)
+        .map(|(made, version)| (version, version.committed_at().map(|_| made)))
+}
+
+/// Whether the person the record is about, or who acts for them, committed `version`:
+/// RM common `AUDIT_DETAILS.committer` as `PARTY_SELF` or `PARTY_RELATED`.
+fn by_the_person(version: &ImportVersion) -> bool {
+    matches!(
+        version
+            .commit_audit
+            .pointer("/committer/_type")
+            .and_then(Value::as_str),
+        Some("PARTY_SELF" | "PARTY_RELATED")
+    )
 }
 
 /// Refuse, as though the object did not exist, a patient-context write to an

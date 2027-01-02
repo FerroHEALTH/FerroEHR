@@ -787,8 +787,7 @@ pub async fn imported_container_state(
     .bind(vo_id)
     .fetch_one(&mut *tx)
     .await?;
-    let max_ordinal: Option<i32> = row.try_get("max_ordinal")?;
-    let Some(max_ordinal) = max_ordinal else {
+    let Some(max_ordinal) = row.try_get::<Option<i32>, _>("max_ordinal")? else {
         return Ok(ContainerStateRow::default());
     };
     Ok(ContainerStateRow {
