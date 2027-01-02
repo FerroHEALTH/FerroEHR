@@ -126,7 +126,7 @@ impl Pair {
 }
 
 /// The pseudonyms `person` declares.
-async fn of(db: &testkit::TestDb, person: Uuid) -> Vec<String> {
+pub(crate) async fn of(db: &testkit::TestDb, person: Uuid) -> Vec<String> {
     sqlx::query_scalar(
         "SELECT subject_id FROM party.binding_record_subject WHERE holder_id = $1 ORDER BY 1",
     )
@@ -231,7 +231,7 @@ async fn a_merge_of_two_without_a_sign_in_or_a_representation_is_made_at_once() 
 
 /// Ben, who signs in, is merged into Cara, whom FerroEHR has no `PERSON` of and whom the
 /// Registry states with `pseudonyms`; how much waits then.
-async fn merged_into_cara(
+pub(crate) async fn merged_into_cara(
     db: &testkit::TestDb,
     svc: &FerroEhrService,
     pair: &Pair,

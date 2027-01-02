@@ -18,6 +18,7 @@
 use ferroehr::config::binding::PartyBindingConfig;
 use ferroehr::config::binding::person::{PersonAttribute, PersonTemplate, Selector};
 use ferroehr::error::ServiceError;
+use ferroehr::error::refusal::Clash;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::mapped_write::mapped_value;
 use ferroehr::service::demographic::provision::ProvisionedUser;
@@ -589,6 +590,11 @@ fn text(value: Option<&Value>) -> Result<Option<String>, ScimError> {
 pub(crate) fn service_refusal(error: &ServiceError) -> ScimError {
     use http::StatusCode;
     match error {
+        // NOTE: RFC 7644 §3.3, `uniqueness` tells a client the User exists, and nothing of this
+        // refusal is a value in use.
+        ServiceError::Conflict(clash) if clash.kind == Clash::Unconfirmed => {
+            ScimError::conflict(error.to_string())
+        }
         ServiceError::Conflict(_) => ScimError::uniqueness(error.to_string()),
         // NOTE: RFC 7644 §3.12 `detail` is human-readable, so a refused
         // content names the rule it breaks.
@@ -614,5 +620,25 @@ pub(crate) fn service_refusal(error: &ServiceError) -> ScimError {
                 "The provider could not complete the request.",
             )
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ferroehr::error::ServiceError;
+    use ferroehr::error::refusal::{Clash, Refusal};
+    use http::StatusCode;
+
+    use super::service_refusal;
+
+    /// RFC 7644 §3.3: `uniqueness` tells an identity provider that the User exists.
+    #[test]
+    fn a_refusal_for_an_unconfirmed_merge_is_a_conflict_without_a_scim_type() {
+        let refused = Refusal::new(Clash::Unconfirmed, "it waits for an administrator");
+
+        let answer = service_refusal(&ServiceError::Conflict(refused));
+
+        assert_eq!(answer.status(), StatusCode::CONFLICT);
+        assert_eq!(answer.scim_type(), None);
     }
 }

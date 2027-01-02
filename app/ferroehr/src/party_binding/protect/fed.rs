@@ -41,6 +41,11 @@ pub(crate) fn feeding<F: Future>(fed: Fed, fut: F) -> impl Future<Output = F::Ou
     FED.scope(fed, fut)
 }
 
+/// Whether the running commit is the applier's, which has its own rule for what waits.
+pub(crate) fn feeds() -> bool {
+    FED.try_with(|_| ()).is_ok()
+}
+
 /// Whether the commit of the `PERSON` `vo_id`, whose versions `held` are the new head and
 /// the one before it, is the applier's ([`feeding`]) and changes only what it may: a
 /// version in the same lifecycle state, with the same sign-in.

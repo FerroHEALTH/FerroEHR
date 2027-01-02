@@ -123,6 +123,7 @@ impl FerroEhrService {
         if !matches!(refused, ServiceError::Conflict(_)) {
             return refused;
         }
+        crate::party_binding::joined::note_refused(&self.demographic_pool, &refused).await;
         match self.erased_parties_noted(parties).await {
             Ok(()) => refused,
             Err(error) => error,

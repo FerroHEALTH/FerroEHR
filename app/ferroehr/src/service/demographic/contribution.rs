@@ -56,8 +56,12 @@ impl FerroEhrService {
             versions,
             audit,
         } = envelope::read::<NewContribution<Box<RawValue>>, NewContribution<Value>>(body)?;
-        let (committed, audit) =
-            commit_version_set(self, None, uid.as_ref(), versions, &audit, true, &Unscoped).await?;
+        let answer =
+            commit_version_set(self, None, uid.as_ref(), versions, &audit, true, &Unscoped).await;
+        if let Err(refused) = &answer {
+            crate::party_binding::joined::note_refused(&self.demographic_pool, refused).await;
+        }
+        let (committed, audit) = answer?;
         let body = async {
             match served::written_contribution(None, &committed, &audit)? {
                 Some(written) => Ok(written),
