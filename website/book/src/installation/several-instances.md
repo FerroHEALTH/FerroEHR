@@ -114,6 +114,15 @@ notification carries at most an id, and only a policy or definition change,
 a new or moved EHR and a stored ITI-93 message raise one, so one connection carries them all. The session names itself
 `ferroehr policy listener` in `pg_stat_activity`.
 
+Every five seconds the instance asks each listener connection how many channels
+it holds. An answer that does not come within five seconds, or that names
+another number, makes the connection count as lost. So a connection that a
+firewall or a failed host drops without closing it goes unnoticed for at most
+ten seconds. An idle instance sends one such read every five seconds per
+listener connection, and it writes nothing. Each instance draws the moment of
+its first check at random, so instances that start together do not check
+together.
+
 The listeners take a connection of their own with `[database] listen_url` (or
 `listen_url_file`), for example the primary while the pools go through a
 pooler. Unset, they connect on `[database] url`. A domain in a database of its own

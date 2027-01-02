@@ -15,17 +15,18 @@ use openehr_its::opt14::types::{
     CObject, CSingleAttribute, Cardinality, Intervalofinteger,
 };
 use openehr_sdt::flat::convert::{composition_from_flat, composition_to_flat};
+use openehr_sdt::flat::example::{DetailLevel, example_composition};
 use openehr_sdt::flat::validation::{
     validate_archetype_conformance, validate_archetype_conformance_incomplete,
 };
 use openehr_sdt::flat::webtemplate::builder::build_web_template;
 use openehr_sdt::flat::webtemplate::model::WebTemplate;
-use openehr_sdt::rm_instance::ValidationKind;
+use openehr_sdt::rm_instance::{ValidationKind, ValidationMessage};
 use serde_json::{Value, json};
 
 use crate::common::{compositions, web_templates};
 
-use super::allowed_instances::{assert_rows, baseline, repeated, with_named_events};
+use super::allowed_instances::{REPEATED, assert_rows, baseline, repeated, with_named_events};
 use super::named_beside_slot::{content_changed, seat, with_named_entries};
 use super::renamed_nodes::{
     bounds, count_element, data, elements, elements_changed, found, items, kinds, name_of, naming,
@@ -67,13 +68,206 @@ fn the_refusal_names_the_allowed_names_and_holds_for_a_draft() {
     }
 }
 
-/// Without a sibling of its id, or with one under any name, the id alone says what a
-/// node is.
+/// A list of strings "constrains the runtime value" of its attribute (ADL 1.4
+/// `master05-cadl.adoc` §List of Strings), for a node alone under its id too. That it names
+/// every string it takes is what `list_open` says of the other kind (AOM 1.4 `c_string.adoc`).
 #[test]
-fn a_name_is_free_where_it_tells_nothing_apart() {
-    assert_eq!(found(&elements(&[(&["X"], once())]), &[("Z", 1)]), []);
-    let open = elements(&[(&["X"], once()), (&["X", "Y"], bounds(0, Some(2)))]);
-    assert_eq!(found(&open, &[("Z", 1)]), []);
+fn a_closed_list_holds_the_name_of_a_node_alone() {
+    let refused = [ValidationKind::Unexpected];
+    let one = elements(&[(&["X"], once())]);
+    assert_eq!(found(&one, &[("X", 1)]), []);
+    assert_eq!(found(&one, &[("Z", 1)]), refused);
+    let two = elements(&[(&["X", "Y"], bounds(0, Some(2)))]);
+    assert_eq!(found(&two, &[("X", 1), ("Y", 1)]), []);
+    assert_eq!(found(&two, &[("Y", 1), ("Z", 1)]), refused);
+}
+
+/// The name is judged beside the count and the content, each in a finding of its own.
+#[test]
+fn a_node_alone_under_another_name_is_still_counted_and_checked() {
+    let one = elements(&[(&["X"], once())]);
+    let mut kinds = found(&one, &[("X", 1), ("Z", 1)]);
+    kinds.sort_by_key(|kind| format!("{kind:?}"));
+    assert_eq!(
+        kinds,
+        [ValidationKind::Occurrences, ValidationKind::Unexpected]
+    );
+    assert_eq!(
+        found(&one, &[("Z", 99)]).len(),
+        1 + found(&one, &[("X", 99)]).len()
+    );
+}
+
+/// A list of several names need not hold the rubric of the archetype, by which a node is
+/// built, so the example takes the names of the list, the root included.
+#[test]
+fn the_example_takes_the_names_of_a_closed_list() {
+    let rows: [(&[&str], _); 2] = [(&["A", "B"], bounds(1, Some(1))), (&["C"], once())];
+    let (root, _) = named_root(&["Transfer report", "Letter"], false);
+    for wt in [elements(&rows), root] {
+        for level in [
+            DetailLevel::Required,
+            DetailLevel::Medium,
+            DetailLevel::Complete,
+        ] {
+            let record = example_composition(&wt, level)
+                .unwrap_or_else(|e| panic!("the example builds: {e}"));
+            assert_eq!(
+                validate_archetype_conformance(&record, &wt),
+                [],
+                "{level:?}"
+            );
+        }
+    }
+}
+
+/// No path tells two siblings of several names each apart, so a name of either is taken, and
+/// any other where one of them has a free name.
+#[test]
+fn siblings_of_one_path_take_the_names_of_each() {
+    let rows: [(&[&str], _); 2] = [(&["A", "B"], once()), (&["C", "D"], once())];
+    let closed = elements(&rows);
+    assert_eq!(found(&closed, &[("B", 1), ("D", 1)]), []);
+    assert_eq!(found(&closed, &[("Z", 1)]), [ValidationKind::Unexpected]);
+    for open in [0, 1] {
+        let wt = elements_changed(&rows, |elements| {
+            let Some(CObject::CComplexObject(element)) = elements.get_mut(open) else {
+                panic!("the element");
+            };
+            let name = element.attributes.first_mut();
+            text_of(name.unwrap_or_else(|| panic!("its name"))).list_open = Some(true);
+        });
+        assert_eq!(found(&wt, &[("Z", 1)]), [], "{open}");
+    }
+}
+
+#[test]
+fn a_closed_list_holds_a_node_beside_a_sibling_of_several_names() {
+    let wt = elements(&[(&["X"], once()), (&["X", "Y"], bounds(0, Some(2)))]);
+    assert_eq!(found(&wt, &[("X", 1), ("Y", 1)]), []);
+    assert_eq!(found(&wt, &[("Z", 1)]), [ValidationKind::Unexpected]);
+}
+
+/// A sibling whose name is free takes the nodes of every other name.
+#[test]
+fn a_name_is_free_beside_a_sibling_without_a_list() {
+    let wt = elements_changed(&[(&["X"], once()), (&["Y"], once())], |elements| {
+        let Some(CObject::CComplexObject(second)) = elements.last_mut() else {
+            panic!("the second element");
+        };
+        second.attributes.remove(0);
+    });
+    assert_eq!(found(&wt, &[("X", 1), ("Z", 1)]), []);
+}
+
+/// An open list "is not considered exhaustive" (AOM 1.4 `c_string.adoc`, `list_open`).
+#[test]
+fn an_open_list_leaves_the_name_of_a_node_alone_free() {
+    for texts in [&["X"][..], &["X", "Y"]] {
+        let wt = elements_changed(&[(texts, once())], |elements| {
+            let Some(CObject::CComplexObject(element)) = elements.first_mut() else {
+                panic!("the element");
+            };
+            let name = element.attributes.first_mut();
+            text_of(name.unwrap_or_else(|| panic!("its name"))).list_open = Some(true);
+        });
+        assert_eq!(found(&wt, &[("Z", 1)]), [], "{texts:?}");
+    }
+}
+
+/// The objects of `name` are alternatives (AOM 1.4 `c_attribute.adoc`, `children`), so a
+/// free text beside a closed list leaves the name free.
+#[test]
+fn a_free_text_beside_a_closed_list_leaves_the_name_free() {
+    let wt = elements_changed(&[(&["X"], once())], |elements| {
+        let Some(CObject::CComplexObject(element)) = elements.first_mut() else {
+            panic!("the element");
+        };
+        let Some(CAttribute::CSingleAttribute(name)) = element.attributes.first_mut() else {
+            panic!("its name");
+        };
+        let mut free = name.children[0].clone();
+        if let CObject::CComplexObject(text) = &mut free {
+            text.attributes.clear();
+        }
+        name.children.push(free);
+    });
+    assert_eq!(found(&wt, &[("Z", 1)]), []);
+}
+
+/// The fixture with the name of its root held to `texts`, and an example of it.
+fn named_root(texts: &[&str], open: bool) -> (WebTemplate, Value) {
+    let mut opt = opt14::from_xml(REPEATED).unwrap_or_else(|e| panic!("parse: {e}"));
+    let mut name = None;
+    repeated(|events| name = Some(name_of(&baseline(events).attributes)));
+    let mut name = naming(name.unwrap_or_else(|| panic!("a name")), texts);
+    text_of(&mut name).list_open = open.then_some(true);
+    opt.definition.attributes.push(name);
+    let wt = build_web_template(&opt).unwrap_or_else(|e| panic!("build: {e}"));
+    let record = with_named_events(&wt, &["Baseline"]);
+    (wt, record)
+}
+
+/// The name of the composition is judged by the same rule.
+#[test]
+fn a_closed_list_holds_the_name_of_the_root() {
+    for texts in [&["Heart report"][..], &["Lung report", "Heart report"]] {
+        let (wt, mut record) = named_root(texts, false);
+        record["name"] = json!({ "_type": "DV_TEXT", "value": "Heart report" });
+        assert_eq!(kinds(&record, &wt), [], "{texts:?}");
+        record["name"]["value"] = json!("Invented");
+        for messages in [
+            validate_archetype_conformance(&record, &wt),
+            validate_archetype_conformance_incomplete(&record, &wt),
+        ] {
+            let [message] = &*messages else {
+                panic!("one finding: {messages:?}");
+            };
+            assert_eq!(message.path, "/name");
+            assert!(message.message.contains("'Heart report'"), "{message:?}");
+            assert!(!message.message.contains("Invented"), "{message:?}");
+        }
+    }
+}
+
+#[test]
+fn an_open_list_leaves_the_name_of_the_root_free() {
+    let (wt, mut record) = named_root(&["Heart report"], true);
+    record["name"] = json!({ "_type": "DV_TEXT", "value": "Mine" });
+    assert_eq!(kinds(&record, &wt), []);
+}
+
+/// A draft may lack a mandatory attribute, as `name` is (RM common
+/// `master06-change_control_package.adoc` §Incomplete Content).
+#[test]
+fn a_draft_without_a_name_is_not_refused_for_it() {
+    let (wt, mut record) = named_root(&["Heart report"], false);
+    if let Some(root) = record.as_object_mut() {
+        root.remove("name");
+    }
+    assert_eq!(validate_archetype_conformance_incomplete(&record, &wt), []);
+}
+
+/// `ISM_TRANSITION` is no `LOCATABLE` and has no name (RM `ism_transition.adoc`), so a
+/// constraint on one asks nothing of it.
+#[test]
+fn a_transition_is_not_refused_for_a_name() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../corpus/templates/ckm/international-patient-summary.opt"
+    );
+    let xml = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("read: {e}"));
+    let opt = opt14::from_xml(&xml).unwrap_or_else(|e| panic!("parse: {e}"));
+    let wt = &build_web_template(&opt).unwrap_or_else(|e| panic!("build: {e}"));
+    let record = example_composition(wt, DetailLevel::Complete)
+        .unwrap_or_else(|e| panic!("the example builds: {e}"));
+    assert!(
+        record.to_string().contains("ISM_TRANSITION"),
+        "the example has one"
+    );
+    let found = validate_archetype_conformance(&record, wt);
+    let refused = |finding: &ValidationMessage| finding.kind == ValidationKind::Unexpected;
+    assert!(!found.iter().any(refused), "{found:?}");
 }
 
 /// A name that states the archetype's own term is judged by its code: its words may be
@@ -234,16 +428,15 @@ fn containers_under_one_path_give_each_name_once() {
             events.children.push(events.children[0].clone());
         })
     };
-    assert_eq!(found(&folded(["X", "X"]), &[("Z", 1)]), []);
-    let wt = folded(["X", "Y"]);
-    let mut record = with_named_events(&wt, &["Baseline"]);
-    set_elements(&mut record, &[("Z", 1)]);
-    let refused = validate_archetype_conformance(&record, &wt);
-    let [first, others @ ..] = &*refused else {
-        panic!("the element is refused");
-    };
-    for finding in others.iter().chain([first]) {
-        assert!(finding.message.ends_with(": 'X', 'Y'"), "{finding:?}");
+    for (names, listed) in [(["X", "X"], ": 'X'"), (["X", "Y"], ": 'X', 'Y'")] {
+        let wt = folded(names);
+        let mut record = with_named_events(&wt, &["Baseline"]);
+        set_elements(&mut record, &[("Z", 1)]);
+        let refused = validate_archetype_conformance(&record, &wt);
+        assert!(!refused.is_empty(), "the element is refused");
+        for finding in &refused {
+            assert!(finding.message.ends_with(listed), "{finding:?}");
+        }
     }
 }
 
@@ -383,10 +576,10 @@ fn a_container_sent_raw_is_held_to_the_names() {
     }
 }
 
-/// The virology example of the openEHR SDK beside its template names a result "Wert"; the
-/// template has "Nachweis", a text, and "Viruslast (ct-Wert)", a quantity.
+/// The virology example of the openEHR SDK names its analyte "Probe", the virus "Blut" and the
+/// result "Wert"; its template closes each of the three lists on other names.
 #[test]
-fn the_virology_example_is_refused_for_the_name_of_its_result() {
+fn the_virology_example_is_refused_for_three_names_of_its_result() {
     const EXAMPLE: &str = "virology_finding_with_specimen.json";
     let templates = web_templates();
     let examples = compositions();
@@ -395,12 +588,27 @@ fn the_virology_example_is_refused_for_the_name_of_its_result() {
     let wt = templates
         .get(id)
         .unwrap_or_else(|| panic!("no template {id}"));
-    let named: Vec<String> = validate_archetype_conformance(record, wt)
+    let mut named: Vec<String> = validate_archetype_conformance(record, wt)
         .into_iter()
         .map(|finding| finding.message)
         .filter(|message| message.contains("has a name the template gives none"))
         .collect();
-    assert_eq!(named.len(), 1, "{named:?}");
-    assert!(named[0].contains("'Nachweis'"), "{named:?}");
-    assert!(named[0].contains("'Viruslast (ct-Wert)'"), "{named:?}");
+    named.sort();
+    let refused = |node: &str, names: &str| {
+        format!(
+            "node '{node}' under 'items' has a name the template gives none of the nodes \
+             of that id: {names}"
+        )
+    };
+    assert_eq!(
+        named,
+        [
+            refused("at0001", "'Nachweis', 'Viruslast (ct-Wert)'"),
+            refused("at0024", "'Virus'"),
+            refused(
+                "openEHR-EHR-CLUSTER.laboratory_test_analyte.v1",
+                "'Pro Virus'"
+            ),
+        ]
+    );
 }

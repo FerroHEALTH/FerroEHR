@@ -24,6 +24,7 @@ pub(super) fn run<'i, I: Instance<'i>>(
     composition: I,
     wt: &'i WebTemplate,
 ) -> Validator {
+    v.check_root_name(composition, &wt.tree.root_names);
     match &wt.archetype_refs {
         Some(refs) => v.walk(Mapped::Node(composition, refs), &wt.tree),
         None => v.walk(composition, &wt.tree),

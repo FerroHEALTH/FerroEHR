@@ -25,15 +25,19 @@ impl Work<'_> {
     /// the place of a change, may name no pseudonym.
     ///
     /// # Errors
-    /// Those of [`Self::unmerge`], [`Self::event`] and [`Self::keep_claims`].
+    /// [`Refusal::ApprovalOutdated`] when what it approves waits no more, and those of
+    /// [`Self::unmerge`], [`Self::event`] and [`Self::keep_claims`].
     pub(in super::super) async fn work_in(
         &mut self,
         tx: &mut PgConnection,
         told: &[FeedEvent],
     ) -> Result<(), ApplyError> {
-        if let Some((id, digest)) = &self.message.approves
-            && let Some(wait) = waiting::by_id(tx, *id).await?
-        {
+        if let Some((id, digest)) = &self.message.approves {
+            // NOTE: our own design (#8879), what was approved waits no more, as when a person took their
+            // answer back: the approval is refused and nothing of it is written.
+            let Some(wait) = waiting::by_id(tx, *id).await? else {
+                return Err(ApplyError::Refused(Refusal::ApprovalOutdated));
+            };
             self.outdated = self.service.pmir_shown(tx, &wait).await?.digest != *digest;
             self.approved = (!self.outdated).then_some(wait);
         }

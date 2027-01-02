@@ -66,7 +66,7 @@ use super::model::{
     WebTemplate, WebTemplateCodedValue, WebTemplateInput, WebTemplateInputType, WebTemplateNode,
     WebTemplateValidation,
 };
-use super::path_v2_4::{Prohibited, build_path, name_constraint, object_path};
+use super::path_v2_4::{Prohibited, build_path, closed_names, name_constraint, object_path};
 use super::shape;
 use crate::flat::room::Room;
 use crate::flat::validation::is_locatable;
@@ -124,6 +124,7 @@ pub fn build_web_template_v2_4(
     tree.facts = WebTemplateNodeFacts::of_v2_4_root(&opt.terminology, &ctx.default_language);
     tree.min = Some(1);
     tree.max = 1;
+    tree.root_names = closed_names(&root_co, &ctx.room);
 
     let tree = shape::finish(tree, &ctx.room)?;
     constraint::check_evaluable(&tree)?;
@@ -500,7 +501,7 @@ fn build_children(
         let prohibited = ctx.prohibited.under(path).iter();
         node.prohibited_attributes = prohibited.map(|&name| name.to_owned()).collect();
         node.closed_attributes = closed_attributes(co, &node.aql_path, &ctx.overlay_parents);
-        node.shared_ids = shared_ids(co, node, &ctx.overlay_parents);
+        node.shared_ids = shared_ids(co, node, ctx);
         node.structural_stubs = structural_stubs(ctx, term, co, &node.aql_path);
     }
     node.children = children;
@@ -1347,13 +1348,9 @@ fn holds_one_of_several(attribute: &CAttribute, rm_type: &str) -> bool {
 /// "only one can be applied at runtime" (AOM2 `master04.5` §VSONCO), and a flat
 /// template no longer says which do. So the largest lower bound of one path is
 /// asked for and no sum; the added upper bounds let more through than the parent.
-fn shared_ids(
-    co: &CObject,
-    node: &WebTemplateNode,
-    overlay_parents: &BTreeMap<String, String>,
-) -> Vec<WebTemplateSharedId> {
+fn shared_ids(co: &CObject, node: &WebTemplateNode, ctx: &Ctx) -> Vec<WebTemplateSharedId> {
     let object = |attribute: &CAttribute, child: &CObject| {
-        let id = object_archetype_node_id(child, overlay_parents);
+        let id = object_archetype_node_id(child, &ctx.overlay_parents);
         let (least, most) = occurrences(child, Some(attribute), Some(&node.rm_type));
         let name = name_constraint(child);
         let path = build_path(
@@ -1375,6 +1372,7 @@ fn shared_ids(
                 Place::Single
             },
             name: name.map(|text| FixedName { text, code: None }),
+            names: closed_names(child, &ctx.room),
         }
     };
     co_attributes(co)

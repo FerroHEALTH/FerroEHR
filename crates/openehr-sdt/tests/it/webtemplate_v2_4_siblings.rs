@@ -282,6 +282,53 @@ fn a_composition_holding_both_named_siblings_validates() {
     );
 }
 
+/// The findings on the names of `composition`.
+fn name_errors(composition: &Value, wt: &WebTemplate) -> Vec<String> {
+    validate_archetype_conformance(composition, wt)
+        .into_iter()
+        .filter(|found| found.message.contains("has a name the template"))
+        .map(|found| found.message)
+        .collect()
+}
+
+/// A list of strings constrains a name in ADL 2 as in ADL 1.4 (`master04.5` §List of
+/// Strings): of the root, and of a section alone where no open slot takes it.
+#[test]
+fn a_closed_list_of_names_holds_the_root_and_a_node_alone() {
+    let named = "COMPOSITION[at0000.1] matches {
+        name matches {
+            DV_TEXT matches {
+                value matches {\"Templated summary\", \"Short summary\"}
+            }
+        }
+";
+    let alone = template()
+        .replacen("COMPOSITION[at0000.1] matches {\n", named, 1)
+        .replacen(
+            "            use_archetype SECTION[at0002.2, openEHR-EHR-SECTION.t_immunisations.v1] occurrences matches {0..1}\n",
+            "            allow_archetype SECTION[at0002] closed\n",
+            1,
+        );
+    let alone = alone.replace(&overlay("t_immunisations", "Immunisations"), "");
+    let wt = built(COMPOSITION, &alone);
+    let mut right = composition(&[section("Medication summary")]);
+    assert_eq!(name_errors(&right, &wt), Vec::<String>::new());
+    right["name"]["value"] = json!("Short summary");
+    assert_eq!(name_errors(&right, &wt), Vec::<String>::new());
+    right["name"]["value"] = json!("Mine");
+    let [root] = &*name_errors(&right, &wt) else {
+        panic!("the root is refused once");
+    };
+    assert!(
+        root.ends_with("'Templated summary', 'Short summary'"),
+        "{root}"
+    );
+    let [node] = &*name_errors(&composition(&[section("Mine")]), &wt) else {
+        panic!("the section is refused once");
+    };
+    assert!(node.ends_with(": 'Medication summary'"), "{node}");
+}
+
 /// Nodes that redefine a node of at most one are alternatives, of which "only one
 /// can be applied at runtime" (AOM2 `master04.5` §VSONCO), so either overlay fills
 /// a slot of one, though each is mandatory and no name tells them apart.

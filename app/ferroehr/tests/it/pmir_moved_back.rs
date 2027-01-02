@@ -471,7 +471,7 @@ async fn upgraded() -> (Answered, testkit::TestDb, FerroEhrService, JournalPlan)
 /// restore from that note: it leaves the withdrawal to a person and says so.
 #[tokio::test]
 async fn an_upgraded_backup_with_moves_leaves_the_act_by_hand_and_loses_nothing() {
-    let (one, copy, svc, plan) = upgraded().await;
+    let (one, copy, svc, plan) = Box::pin(upgraded()).await;
     assert_eq!(back(&plan), [(Standing::ByHand, vec![one.stays])]);
     assert!(stands(&copy, one.stays).await, "the replay moves nothing");
     assert!(!stands(&copy, one.theirs).await, "the first move holds");
@@ -537,7 +537,7 @@ async fn a_dismissal_in_the_backup_hides_no_later_move() {
 /// The line that told of it is read again while its act is owed, and says nothing new.
 #[tokio::test]
 async fn what_was_said_stands_when_an_owed_act_is_replayed_again() {
-    let (one, copy, svc, plan) = upgraded().await;
+    let (one, copy, svc, plan) = Box::pin(upgraded()).await;
     assert_eq!(back(&plan), [(Standing::ByHand, vec![one.stays])]);
     dismisses(&svc, one.ehr, &[one.stays]).await.expect("kept");
     let (svc, again) = one.replayed_on(&copy).await;
