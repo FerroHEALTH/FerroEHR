@@ -341,7 +341,7 @@ Exercised against a real PostgreSQL 19:
   (`docker/production-test.sh`), and the same move under the chart (probe
   P-K8S-PROD-LOGINS). Each serving login is refused a change of the schema and
   the other domain's data. The databases of each candidate from
-  6.0.0-rc17 to 6.0.0-rc22 move too, and a store made without the roles is refused,
+  6.0.0-rc17 to 6.0.0-rc23 move too, and a store made without the roles is refused,
   unchanged, until it has its rights.
 - The compose stack's grant boundary read back from the running database by
   `scripts/deploy-probe.sh`, which also records that the stack is
@@ -1093,9 +1093,28 @@ holds, also one the backup has under a restriction: that was decided when it was
 An EHR or a party that was made and erased after the backup is not in it, so the replay writes it
 in the register of erased records, with the time of its line. An extract and an older dump then do
 not bring it back, and the identity feed makes no person for that patient until somebody registers
-them. A single document has no place in that register yet: one that was made after the backup and
-erased with the record it was moved to can come back with an extract or a dump of the record it was
-written in ([#8829](https://github.com/FerroHEALTH/FerroEHR/issues/8829)).
+them. A document that was erased with the record it was moved to has a register of its own, also
+when the backup lacks it: an import refuses it, and a load brings its record without its content.
+
+That register holds the id of the document and when it was erased. It names no record, no patient
+and no reason. The id is still personal data, as your audit records and an extract elsewhere can
+name it too (GDPR Art. 4(5)). It stays so that the erasure can be kept to and shown (Art. 17(3)(b)
+and 5(2)), for as long as a dump, a backup or an extract with the document can exist
+(Art. 5(1)(e)). The server cannot know when the last of those is gone, so it ends no row by itself.
+
+**A line acts on its own kind of object.** When a caller gave one id to an EHR and to a document,
+the line of the one leaves the other alone. The plan says `other_kind` for such a line, and nothing
+is left to do for it.
+
+An id has one line. When you erased both the EHR and the document of one id, that line is the
+EHR's, and the replay does not erase the document (read in the code, not tried). When your
+own list of erasures names one id as an EHR and as a document, look for the document after the replay.
+
+**An EHR you brought back with `--bring-back` can lack a document after a restore.** When the backup
+is from before a document was moved into it, the document is in neither record after the replay: the
+line of the document says that it was erased. Keep the dump you brought the EHR back from for
+`keep_days`. After such a restore, load that dump into an empty server, export the EHR there, and
+import the document from the extract.
 
 **A document that belongs to another patient is not erased with the record.** After an undone merge
 a document can move on to the patient it belongs to. When the backup is from before that move, it
@@ -1170,7 +1189,8 @@ when it holds, or `by-hand-next` when the line of the journal does. No clock dec
 **What a test shows, and what only the code says.** A test of FerroEHR restores a backup and
 replays the journal for each of these: a backup from before a move, from the middle of one and from
 after it, also under a restriction; a document that moved on to another patient; a line of
-v6.0.0-rc21; an extract of what was made and erased after the backup; and the identity feed. No test
+v6.0.0-rc21; an extract of what was made and erased after the backup, and an extract and a dump with a document
+that was; and the identity feed. No test
 restores a backup for these, which follow from reading the code. Do this for each that is yours:
 
 - **A document that moved twice before its last record was erased.** Take your own list of what you
@@ -1304,7 +1324,7 @@ and its `standing`:
   the restored database holds for that patient, when it is older than the act. Look at
   it, and erase it when it is the one. A record without a patient is named by nothing
   there: only a list you kept yourself tells which it was.
-- **`already_done`, `not_in_store`, `closed`:** nothing is left. The first two are read
+- **`already_done`, `not_in_store`, `other_kind`, `closed`:** nothing is left. The first two are read
   from the restored databases each time, never from what an earlier run noted.
 
 Read these before you go on:

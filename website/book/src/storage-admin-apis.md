@@ -391,6 +391,12 @@ Repeat `--bring-back` for each id. An id that the archive does not hold, or that
 erased here, is named at the end and the command exits non-zero. A party and each of its relationships have an id of
 their own.
 
+A document whose content was erased with the EHR it had been moved to stays out as well. Its
+first EHR is loaded with the document as a deleted one, and the reports list it as a
+`document`. `--bring-back` with the id of that EHR does not reach the document, and its own id
+loads nothing: it was about another person. If the content cannot be left out, that one record is
+not loaded, its report names the EHR and the document, and the load goes on.
+
 > [!WARNING]
 > The server knows by its id what was erased **here**. It cannot know that a dump of
 > another repository holds a person who was erased here under another id, or one who
@@ -530,10 +536,24 @@ An extract does not bring back an EHR that was
 [physically deleted](operations-admin-apis.md) here. `POST {ext}/message/import`
 answers **409** for its id. `PUT /ehr/{ehr_id}` may use the id again, as ITS-REST
 has it, and `POST {ext}/message/import/{ehr_id}` then answers **409** for that new EHR.
-Under another `ehr_id` the extract is imported as a new EHR.
+Under another `ehr_id` the extract is refused too. The server reads whose it is from its manifest
+(`EXTRACT_ENTITY_MANIFEST.ehr_id`, which may be left out) and from the `owner_id` of each versioned
+object, which is mandatory. Where the two name different EHRs, the answer is **400** and says
+what each names. An extract of a system whose EHR ids are no UUIDs names no EHR of this server
+and is judged by the ids of its objects alone.
 
-The answer is the one for an id that is in use, because who was erased is for the
-controller alone. The server's log and an access record `erased-ehr-id` say it, and an
+**A person who was erased and comes back to care gets a new record under a new id.** Create the
+EHR as for any new patient and write in it what is recorded from then on. Nothing of the erased
+record is needed for that, and its extracts stay refused.
+
+A document is refused the same way when its content was erased with the EHR it had been
+[moved to](operations-admin-apis.md#physical-deletion). The answer is **409** and nothing of the extract is
+stored. Take that document out of the extract and send it again.
+
+The answer is the one an extract of an EHR that is here gets, text included, because who was
+erased is for the controller alone. A caller whose scope does not cover the change gets the same **403**
+for both. The server's log and an access record `erased-ehr-id` or
+`erased-document-id` say it, and an
 administrator can ask the [existence check](operations-admin-apis.md#the-ehr-existence-check).
 No openEHR specification governs an import after a physical deletion: this is our own
 design. It holds for a deleted test record as well, and for a record that moved to

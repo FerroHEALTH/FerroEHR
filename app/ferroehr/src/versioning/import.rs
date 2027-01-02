@@ -370,6 +370,13 @@ fn reject_duplicate_identities(container: &ImportContainer) -> Result<(), Servic
     Ok(())
 }
 
+/// The refusal of an import of the object `vo_id`, which another EHR holds.
+pub(crate) fn held_elsewhere(vo_id: VoId) -> ServiceError {
+    ServiceError::conflict(format!(
+        "versioned object {vo_id} already exists in another EHR"
+    ))
+}
+
 /// Prepares a container whose first receipt already happened (master06
 /// §Copying Case 3): the kind must match, every imported version must
 /// be strictly newer than the stored tip of its lineage, and a still-open stored
@@ -733,10 +740,7 @@ pub(super) async fn commit_import_scoped(
         // The owner first, so a refusal tells nothing of the versions another EHR holds.
         let state = container_state(tx, container.vo_id).await?;
         if state.kind.is_some() && state.owner != ehr_id {
-            return Err(ServiceError::conflict(format!(
-                "versioned object {} already exists in another EHR",
-                container.vo_id
-            )));
+            return Err(held_elsewhere(container.vo_id));
         }
         enforce_copy_closure(tx, &container).await?;
         // Version-tree order; a duplicated version identity within one import

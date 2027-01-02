@@ -65,6 +65,7 @@ mod structured;
 mod structured_text;
 mod template_navigation;
 mod template_size;
+mod temporal_patterns;
 mod third_name;
 mod typed_conformance_parity;
 mod typed_validation_parity;

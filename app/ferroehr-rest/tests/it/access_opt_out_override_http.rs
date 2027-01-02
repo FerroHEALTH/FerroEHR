@@ -38,7 +38,7 @@ pub(crate) async fn overrides(pool: &PgPool) -> Vec<(String, String, String)> {
 }
 
 /// The override record of each of `ehrs`.
-fn of_each(ehrs: &[&String]) -> Vec<(String, String, String)> {
+pub(crate) fn of_each(ehrs: &[&String]) -> Vec<(String, String, String)> {
     let mut records: Vec<_> = ehrs
         .iter()
         .map(|ehr| {
@@ -54,7 +54,7 @@ fn of_each(ehrs: &[&String]) -> Vec<(String, String, String)> {
 }
 
 /// The answer of the access service's query `aql` for `purpose`.
-async fn query(app: &Router, aql: &str, purpose: &str) -> (StatusCode, String) {
+pub(crate) async fn query(app: &Router, aql: &str, purpose: &str) -> (StatusCode, String) {
     let body = Some(("application/json", json!({ "q": aql }).to_string()));
     let uri = format!("{BASE}/query/aql");
     send(app, "POST", &uri, "service", Some(purpose), body).await

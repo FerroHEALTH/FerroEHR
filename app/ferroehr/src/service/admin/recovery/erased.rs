@@ -65,7 +65,7 @@ impl FerroEhrService {
             object_id: Some(format!("erased:{}", act.id)),
         };
         let registered = async {
-            let written = store.register_erased(act.sealed.object, act.at);
+            let written = store.register_erased(&act.sealed, act.at);
             written.await.map_err(failed(store))
         };
         self.operate(operator.clone(), recorded, registered).await

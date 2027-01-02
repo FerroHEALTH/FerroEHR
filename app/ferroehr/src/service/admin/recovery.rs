@@ -16,8 +16,7 @@
 //! and gives its digest to [`FerroEhrService::apply_recovery`], which does
 //! what that plan says and nothing else. An erasure is planned only on the
 //! very object the record names by its id, and only when that object is older
-//! than the erasure. No specification governs a restore: our own design
-//! (#8361).
+//! than the erasure. No specification governs a restore: our own design (#8361).
 
 mod compared;
 mod erased;
@@ -87,14 +86,15 @@ pub enum Standing {
     AlreadyDone,
     /// The store does not hold what it was about, so nothing came back.
     NotInStore,
+    /// The store has an object of another kind under the id of the line, which is left alone.
+    OtherKind,
     /// An operator closed it, with a reason.
     Closed,
     /// A person has to do it, or close it.
     ByHand,
 }
 
-/// Why an operator closes an act that is left by hand. A word of a fixed set:
-/// a free text could name a person in the audit trail.
+/// Why an operator closes an act left by hand: a fixed word, as free text could name a person.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reason {
     /// It was done again in a way the store does not show.

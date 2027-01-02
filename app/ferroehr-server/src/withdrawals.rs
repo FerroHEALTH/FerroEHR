@@ -131,6 +131,7 @@ pub async fn admitted(
         }
         held = held.saturating_add(store.still_held().await?);
         store.copy().await?;
+        store.register_documents().await?;
         let until = store.verify().await?;
         tracing::info!(
             store = store.name(),

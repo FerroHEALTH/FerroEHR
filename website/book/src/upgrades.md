@@ -291,6 +291,21 @@ How to move a running deployment to a new release, and how long a release is sup
   that it is damaged and do not start (read in the code, not tried). So stop every one of their
   servers before the upgrade and copy the journal directory with the backup. Go back with those
   two together, and never run `recovery accept-gap` because of such a line: it would give up a good journal.
+- **The register of erased documents starts with what the store and the journal still know.** The
+  upgrade takes each document that a record still names as erased, with the time of the upgrade.
+  With a journal of withdrawals, the first start takes the ones that only a line names, so start
+  the server once before you load an archive. Three kinds are in neither: a document
+  whose first record was erased as well on a store without a journal, one whose line is older
+  than `keep_days`, and one whose first record was gone when v6.0.0-rc22 or v6.0.0-rc23 wrote its
+  line. Such a line says `erased` and does not say that it was a document, so the server does not
+  register it as one. For these, go through your own list of erasures before you load an older dump.
+  In a rolling upgrade, import nothing and load nothing through a replica of v6.0.0-rc23 or
+  earlier: it does not ask the register.
+- **An import now reads whose an extract is.** An extract of an EHR that was erased here is refused
+  with a **409** under every `ehr_id`. Until now it went in under another one. An extract whose
+  manifest and `owner_id`s name different EHRs is refused with a **400** that names what was
+  read. An `owner_id` that is the UUID of anything else than the source EHR, such as the sending
+  system, gets that **400** too: ask the sender to write the id of the source EHR there.
 - **The upgrade itself erases content, and only the backup brings it back.** Where a document was
   moved twice after undone merges and the last record was erased, v6.0.0-rc21 left its content in the
   first one. The migration empties it there, also under a restriction of processing. When you offload
@@ -424,6 +439,14 @@ How to move a running deployment to a new release, and how long a release is sup
   Stored versions stay readable, and a new version of one is refused in the same words until
   the name is right. [Find them](#find-the-nodes-under-a-name-the-template-does-not-give)
   before the application does (#8757).
+- **The zone and the numbers of a date or time pattern are checked, from the release after
+  v6.0.0-rc23.** A pattern that ends in a zone requires that zone: `±hh` the hours only,
+  `±hh:mm` and `±hhmm` the hours and the minutes, `Z` the letter `Z`, which the first three
+  take too. A number in a pattern stands for itself, so `1995-??-XX` takes dates in 1995 only.
+  Neither had an effect before, and a value that breaks one is refused with `422` now, in a
+  draft too. A template with `timezone_validity` sees the zone of a compact time such as
+  `103000-0500`. Stored versions stay readable, and a new version of one has to meet the
+  template. [Find them](#find-the-patterns-with-a-zone-or-a-number) before the upgrade (#8787).
 - **A name outside a closed list is refused, from the release after v6.0.0-rc23.** A template
   can give a node a closed list of names, of one name or more. A node under another name is
   refused with `422`, and the answer names the node's place, its id and the allowed names, not
@@ -1292,6 +1315,36 @@ This one is AQL. For another type of value, select these in place of the last th
 
 A record that does not meet the template stays readable. Correct it with the next version of
 the composition.
+
+### Find the patterns with a zone or a number
+
+From the release after v6.0.0-rc23 the zone and the numbers of a date or time pattern are
+checked. Run these on the clinical database before the upgrade. They answer the ADL 1.4
+templates, and the ADL 2 templates and archetypes, with such a pattern, and the
+ADL 1.4 templates whose `timezone_validity` allows no zone. One that neither names changes
+nothing for you.
+
+<!-- upgrade-query: adl14-temporal-patterns -->
+```sql
+SELECT template_id
+FROM clinical.template_store
+WHERE content ~* 'pattern>(?=[^<]*([0-9]|Z|[-+±]hh))((yyyy?|[0-9]{4})-|(hh|[0-9]{2}):)'
+   OR content ~ 'timezone_validity>1003<'
+ORDER BY template_id;
+```
+
+<!-- upgrade-query: adl2-temporal-patterns -->
+```sql
+SELECT hrid
+FROM clinical.adl2_artefact
+WHERE adl ~* '\{\s*(?=[^{};]*([0-9]|Z|[-+±]hh))(?=[^{};]*(mm|dd|ss|xx|\?\?))((yyyy?|[0-9]{4})-|(hh|[0-9]{2}):)'
+ORDER BY hrid;
+```
+
+Compare the values under each of these patterns with it, as the section on
+[values a template no longer admits](#find-the-values-a-template-no-longer-admits) says. A value
+that does not meet its pattern stays readable. Correct it with the next version of the
+composition.
 
 ### Find the nodes under a name the template does not give
 

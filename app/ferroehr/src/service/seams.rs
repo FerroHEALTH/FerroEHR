@@ -21,6 +21,7 @@ pub(crate) struct Seams {
     after_admission: Option<Step>,
     after_gate: Option<Step>,
     before_objects_judged: Option<Step>,
+    around_served_judged: Option<Step>,
     after_fence_copy: Option<Step>,
     before_fence_copy: Option<Step>,
     before_fence_check: Option<Step>,
@@ -36,6 +37,7 @@ impl std::fmt::Debug for Seams {
                 "before_objects_judged",
                 &self.before_objects_judged.is_some(),
             )
+            .field("around_served_judged", &self.around_served_judged.is_some())
             .field("after_fence_copy", &self.after_fence_copy.is_some())
             .field("before_fence_copy", &self.before_fence_copy.is_some())
             .field("before_fence_check", &self.before_fence_check.is_some())
@@ -57,6 +59,14 @@ impl Seams {
     /// installed.
     pub(crate) async fn before_objects_judged(&self) {
         if let Some(step) = &self.before_objects_judged {
+            step().await;
+        }
+    }
+
+    /// Runs the seam before the EHRs an emergency query served are judged, and
+    /// again before its statement runs once more, when one is installed.
+    pub(crate) async fn around_served_judged(&self) {
+        if let Some(step) = &self.around_served_judged {
             step().await;
         }
     }
@@ -138,6 +148,19 @@ impl FerroEhrService {
         Fut: Future<Output = ()> + Send + 'static,
     {
         self.seams.before_objects_judged = Some(Arc::new(move || Box::pin(step())));
+        self
+    }
+
+    /// The same service, running `step` between the rows of an emergency query and
+    /// the judgement of their EHRs, and again before its statement runs once
+    /// more (#8936): a test changes the settings of an EHR there.
+    #[must_use]
+    pub fn with_around_served_judged_seam<F, Fut>(mut self, step: F) -> Self
+    where
+        F: Fn() -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = ()> + Send + 'static,
+    {
+        self.seams.around_served_judged = Some(Arc::new(move || Box::pin(step())));
         self
     }
 

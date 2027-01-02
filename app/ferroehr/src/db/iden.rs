@@ -176,6 +176,9 @@ pub enum AccessSettings {
     /// `settings` — the `ACCESS_DIRECTIVE_SETTINGS` in canonical JSON;
     /// `NULL` when held closed.
     Settings,
+    /// `sys_version` — the version of the `EHR_ACCESS` the row was projected
+    /// from.
+    SysVersion,
 }
 
 /// `party_relationship_target` — the party domain's target-side index of
