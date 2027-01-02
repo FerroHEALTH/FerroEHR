@@ -95,7 +95,7 @@ async fn an_imported_result_of_a_held_category_is_withheld_until_it_is_released(
     );
     assert_eq!(
         composition_uids(&target, &ehr, &person).await,
-        [] as [String; 0]
+        Vec::<String>::new()
     );
 
     let released = json!({ "ehr_id": ehr, "vo_id": vo });
@@ -173,5 +173,5 @@ async fn an_import_where_the_delay_is_off_withholds_nothing() {
         read(&target, &ehr, &vo, &patient(&ehr)).await,
         StatusCode::OK
     );
-    assert_eq!(holds(&target, &ehr).await, [] as [Value; 0]);
+    assert_eq!(holds(&target, &ehr).await, Vec::<Value>::new());
 }
