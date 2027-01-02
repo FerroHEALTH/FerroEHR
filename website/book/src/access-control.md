@@ -359,9 +359,16 @@ confidentiality of a datum is the highest of the three.
   refused-confidentiality`, which names neither the level nor the reason, so
   `R` and `V` answer alike. A level listed in the access policy's
   `concealed_confidentialities` answers `404`, as an unknown record. A
-  query, an export and `GET /ehr?subject_id=` always leave a refused record
-  out, inside the query's one SQL statement, so `COUNT`, `LIMIT` and paging
-  agree.
+  query, an export and `GET /ehr?subject_id=` always leave a record refused
+  for its confidentiality out, a query inside its one SQL statement, so `COUNT`,
+  `LIMIT` and paging agree.
+- **A look-up by subject is judged like a read of the record.** `GET
+  /ehr?subject_id=` answers a professional or a system what `GET /ehr/{ehr_id}`
+  answers them for that EHR: the EHR, or `403` with the same `refusal` code. The `403`
+  carries no id, date or notice of the record. A record that its marking, a restriction or
+  an opt-out hides answers `404`, as a subject that no EHR names. An emergency
+  look-up sends its purpose of use and its reason with the look-up itself. The refusal is in
+  the access log of the record.
 - **Who reads the marking.** The subject and the controller read the
   `EHR_ACCESS` settings whole. A representative, and any other gate-keeper
   who is not the subject, reads them without `marking`, since the marking

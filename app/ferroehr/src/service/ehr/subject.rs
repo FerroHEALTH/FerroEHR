@@ -49,7 +49,8 @@ impl FerroEhrService {
 
     /// The EHRs beside `found` that a subject reference of `person` names and
     /// the running request may read, in id order, each recorded as a subject
-    /// resolution on the access log.
+    /// resolution on the access log, and as an override where an emergency
+    /// lifted its opt-out.
     async fn other_ehrs(
         &self,
         person: Uuid,
@@ -65,6 +66,9 @@ impl FerroEhrService {
             if Some(ehr_id) != found && self.may_be_told(ehr_id).await? {
                 self.emit_resolution(&subject.namespace, Some(ehr_id), 1)
                     .await?;
+                // NOTE: EHDS Art. 10(2) (`docs/law/eu/ehds/text.html`), naming an EHR over the
+                // opt-out of its person is an override, which its own record states.
+                self.record_access_opt_out_overrides(&[ehr_id]).await?;
                 told.push(ehr_id);
             }
         }
