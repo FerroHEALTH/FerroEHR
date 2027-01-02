@@ -59,7 +59,7 @@ impl FerroEhrService {
     ///
     /// # Errors
     /// [`ServiceError::Storage`] when a statement fails.
-    pub(super) async fn leave_out(
+    pub(super) async fn empty_erased_documents(
         &self,
         tx: &mut PgConnection,
         ehr_id: EhrId,

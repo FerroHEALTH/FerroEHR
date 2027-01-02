@@ -1391,7 +1391,7 @@ impl FerroEhrService {
             crate::system_log::stamp_origin(&mut event);
             records.push(event);
         }
-        records.extend(self.leave_out(&mut tx, ehr_id, erased).await?);
+        records.extend(self.empty_erased_documents(&mut tx, ehr_id, erased).await?);
         if brought_back {
             let mut event = self.mark_record(EventActionCode::Create, ehr_id, None, BROUGHT_BACK);
             crate::system_log::stamp_origin(&mut event);

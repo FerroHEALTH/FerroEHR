@@ -392,16 +392,20 @@ fn with(
     Written::bound(after(ctes, statement).build_sqlx(PostgresQueryBuilder))
 }
 
-/// `statement` after `ctes`.
+/// `statement` after `ctes`, each moved into the query.
+///
+/// `SelectStatement::with` copies every CTE and the statement once more, and
+/// holds both trees until it returns.
 fn after(
     ctes: Vec<sea_query::CommonTableExpression>,
     statement: sea_query::SelectStatement,
 ) -> sea_query::WithQuery {
-    let mut with = sea_query::WithClause::new();
+    let mut query = sea_query::WithQuery::new();
     for cte in ctes {
-        with.cte(cte);
+        query.cte(cte);
     }
-    statement.with(with)
+    query.query(statement);
+    query
 }
 
 /// What a statement that selects its served facts names of its rows.
@@ -436,19 +440,15 @@ const HOISTED_TAIL: &str = " SELECT * FROM \"q\"";
 /// `WITH <ctes>, "q" AS MATERIALIZED (<statement>) SELECT * FROM "q"`, so the
 /// served versions [`wrap`] writes after `q` read the CTEs `q` reads.
 fn hoisted(
-    ctes: Vec<sea_query::CommonTableExpression>,
+    mut ctes: Vec<sea_query::CommonTableExpression>,
     statement: sea_query::SelectStatement,
 ) -> (String, SqlxValues) {
-    let mut with = sea_query::WithClause::new();
-    for cte in ctes {
-        with.cte(cte);
-    }
     let mut q = sea_query::CommonTableExpression::new();
     q.query(statement).table_name("q").materialized(true);
-    with.cte(q);
+    ctes.push(q);
     let mut main = Query::select();
     main.column(Asterisk).from("q");
-    main.with(with).build_sqlx(PostgresQueryBuilder)
+    after(ctes, main).build_sqlx(PostgresQueryBuilder)
 }
 
 /// The served versions of the locator `union` read from the version rows
