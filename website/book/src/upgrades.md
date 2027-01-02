@@ -439,6 +439,14 @@ How to move a running deployment to a new release, and how long a release is sup
   Stored versions stay readable, and a new version of one is refused in the same words until
   the name is right. [Find them](#find-the-nodes-under-a-name-the-template-does-not-give)
   before the application does (#8757).
+- **The zone and the numbers of a date or time pattern are checked, from the release after
+  v6.0.0-rc23.** A pattern that ends in a zone requires that zone: `±hh` the hours only,
+  `±hh:mm` and `±hhmm` the hours and the minutes, `Z` the letter `Z`, which the first three
+  take too. A number in a pattern stands for itself, so `1995-??-XX` takes dates in 1995 only.
+  Neither had an effect before, and a value that breaks one is refused with `422` now, in a
+  draft too. A template with `timezone_validity` sees the zone of a compact time such as
+  `103000-0500`. Stored versions stay readable, and a new version of one has to meet the
+  template. [Find them](#find-the-patterns-with-a-zone-or-a-number) before the upgrade (#8787).
 - **A name outside a closed list is refused, from the release after v6.0.0-rc23.** A template
   can give a node a closed list of names, of one name or more. A node under another name is
   refused with `422`, and the answer names the node's place, its id and the allowed names, not
@@ -1307,6 +1315,36 @@ This one is AQL. For another type of value, select these in place of the last th
 
 A record that does not meet the template stays readable. Correct it with the next version of
 the composition.
+
+### Find the patterns with a zone or a number
+
+From the release after v6.0.0-rc23 the zone and the numbers of a date or time pattern are
+checked. Run these on the clinical database before the upgrade. They answer the ADL 1.4
+templates, and the ADL 2 templates and archetypes, with such a pattern, and the
+ADL 1.4 templates whose `timezone_validity` allows no zone. One that neither names changes
+nothing for you.
+
+<!-- upgrade-query: adl14-temporal-patterns -->
+```sql
+SELECT template_id
+FROM clinical.template_store
+WHERE content ~* 'pattern>(?=[^<]*([0-9]|Z|[-+±]hh))((yyyy?|[0-9]{4})-|(hh|[0-9]{2}):)'
+   OR content ~ 'timezone_validity>1003<'
+ORDER BY template_id;
+```
+
+<!-- upgrade-query: adl2-temporal-patterns -->
+```sql
+SELECT hrid
+FROM clinical.adl2_artefact
+WHERE adl ~* '\{\s*(?=[^{};]*([0-9]|Z|[-+±]hh))(?=[^{};]*(mm|dd|ss|xx|\?\?))((yyyy?|[0-9]{4})-|(hh|[0-9]{2}):)'
+ORDER BY hrid;
+```
+
+Compare the values under each of these patterns with it, as the section on
+[values a template no longer admits](#find-the-values-a-template-no-longer-admits) says. A value
+that does not meet its pattern stays readable. Correct it with the next version of the
+composition.
 
 ### Find the nodes under a name the template does not give
 

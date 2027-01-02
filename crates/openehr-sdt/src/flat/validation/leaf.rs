@@ -18,7 +18,7 @@ use openehr_base::v1_3::base_types::definitions::definitions_impl::LOCAL_TERMINO
 use openehr_term::code_identity::same_code;
 use serde_json::Value;
 
-use super::order::{duration_fields, duration_in_range, in_range, temporal_in_range};
+use super::order::{duration_fields, duration_in_range, in_range};
 use super::unchecked::{Standing, same_terminology, standing};
 use super::{ValidationKind, Validator};
 use crate::flat::instance::Instance;
@@ -55,7 +55,7 @@ pub(super) fn check_inputs<'i, I: Instance<'i>>(
         }
         // NOTE: AOM 1.4 §`C_STRING`; master17.6 `CONT-DV_PARSABLE-validate_value_formalism`.
         "DV_PARSABLE" => check_string_parts(v, instance, wt, &["value", "formalism"]),
-        "DV_DATE" | "DV_TIME" | "DV_DATE_TIME" => check_temporal(v, instance, wt),
+        "DV_DATE" | "DV_TIME" | "DV_DATE_TIME" => super::temporal::check_temporal(v, instance, wt),
         "DV_DURATION" => check_duration(v, instance, wt),
         _ => {}
     }
@@ -86,7 +86,7 @@ fn check_numeric_ranges<'i, I: Instance<'i>>(v: &mut Validator, instance: I, wt:
 }
 
 /// Reports that `what` is in none of `ranges`, and names them.
-fn outside<'a>(
+pub(super) fn outside<'a>(
     v: &mut Validator,
     wt: &WebTemplateNode,
     what: &str,
@@ -627,42 +627,8 @@ fn check_string_parts<'i, I: Instance<'i>>(
     }
 }
 
-// ── temporal (C_DATE / C_TIME / C_DATE_TIME / C_DURATION, AOM 1.4) ────────────
-
-/// `DV_DATE`/`DV_TIME`/`DV_DATE_TIME` against the `C_*` pattern and ISO range
-/// (AOM 1.4 §"Constraints on dates and times").
-fn check_temporal<'i, I: Instance<'i>>(v: &mut Validator, instance: I, wt: &WebTemplateNode) {
-    let Some(value) = instance.str_at("value") else {
-        return;
-    };
-    if let Some(validation) = wt.inputs.first().and_then(|i| i.validation.as_ref()) {
-        if let Some(pattern) = &validation.pattern
-            && let Some(breach) = temporal_pattern_breach(pattern, value)
-        {
-            v.push(
-                &wt.aql_path,
-                format!(
-                    "temporal value '{value}' does not satisfy the pattern '{pattern}': {}. \
-                     {PATTERN_KEY}",
-                    breach.explain(pattern)
-                ),
-                ValidationKind::PatternError,
-            );
-        }
-        if let Some(range) = &validation.range
-            && !temporal_in_range(&wt.rm_type, value, range)
-        {
-            outside(v, wt, &format!("temporal value '{value}'"), [range]);
-        }
-    }
-    let meets = |pattern: &str| temporal_pattern_breach(pattern, value).is_none();
-    let in_range = |range: &WebTemplateRange| temporal_in_range(&wt.rm_type, value, range);
-    check_times(v, wt, &format!("temporal value '{value}'"), meets, in_range);
-    check_timezone_validity(v, wt, value);
-}
-
 /// Holds a value to [`WebTemplateNode::times`], of which it has to meet one whole.
-fn check_times(
+pub(super) fn check_times(
     v: &mut Validator,
     wt: &WebTemplateNode,
     what: &str,
@@ -692,38 +658,6 @@ fn check_times(
         ),
         ValidationKind::RangeError,
     );
-}
-
-/// `C_TIME`/`C_DATE_TIME` `timezone_validity`: `1001` requires a timezone
-/// designator, `1003` forbids one (`org.openehr.am.aom14.c_time.adoc`).
-fn check_timezone_validity(v: &mut Validator, wt: &WebTemplateNode, value: &str) {
-    let Some(tzv) = wt.tz_validity else { return };
-    let has_tz = has_timezone(value);
-    match tzv {
-        1001 if !has_tz => v.push(
-            &wt.aql_path,
-            format!("temporal value '{value}' is missing a mandatory timezone"),
-            ValidationKind::PatternError,
-        ),
-        1003 if has_tz => v.push(
-            &wt.aql_path,
-            format!("temporal value '{value}' carries a timezone the constraint disallows"),
-            ValidationKind::PatternError,
-        ),
-        _ => {}
-    }
-}
-
-/// Whether an ISO-8601 date-time / time value carries a timezone designator
-/// (`Z`, or a `+hh:mm` / `-hh:mm` offset on the time part — the date part's `-`
-/// separators are never a timezone).
-fn has_timezone(value: &str) -> bool {
-    let time = match value.split_once('T') {
-        Some((_, t)) => t,
-        None if value.contains(':') => value, // a bare DV_TIME
-        None => return false,
-    };
-    time.ends_with('Z') || time.ends_with('z') || time.rfind(['+', '-']).is_some()
 }
 
 /// `DV_DURATION`: the fields the `C_DURATION` pattern allows, and the ranges
@@ -776,161 +710,6 @@ pub(crate) fn allowed_duration_fields(wt: &WebTemplateNode) -> Vec<&str> {
         .first()
         .and_then(|input| input.validation.as_ref()?.pattern.as_deref());
     duration_allowed_fields(pattern)
-}
-
-/// The one-line key to the temporal pattern symbols a refusal quotes (ADL 1.4
-/// `master05-cadl.adoc` §"Date, Time and Date/Time" Patterns).
-const PATTERN_KEY: &str = "Pattern key: a letter field (yyyy, mm, dd, HH, MM, SS) is required, \
-                           ?? is optional, XX is not allowed.";
-
-/// The date and time fields of a temporal pattern, in pattern order.
-const DATE_FIELDS: [&str; 3] = ["year", "month", "day"];
-const TIME_FIELDS: [&str; 3] = ["hour", "minute", "second"];
-
-/// How a temporal value breaks its pattern: the fields it carries that the
-/// pattern marks `XX`, and the fields the pattern requires that it lacks.
-#[derive(Debug, Default, PartialEq, Eq)]
-struct PatternBreach {
-    not_allowed: Vec<&'static str>,
-    missing: Vec<&'static str>,
-}
-
-impl PatternBreach {
-    /// Explains the breach in plain words.
-    fn explain(&self, pattern: &str) -> String {
-        let mut parts = Vec::new();
-        let pattern = canonical_pattern(pattern);
-        let (pat_date, pat_time) = split_date_time(&pattern);
-        let time_disallowed = !pat_time.is_empty() && pat_time.split(':').all(|seg| seg == "XX");
-        if time_disallowed && self.not_allowed.iter().any(|f| TIME_FIELDS.contains(f)) {
-            if pat_date.is_empty() {
-                parts.push("the template allows no time here".to_owned());
-            } else {
-                parts
-                    .push("the template allows a date only; a time is not allowed here".to_owned());
-            }
-            let date_extra: Vec<&str> = self
-                .not_allowed
-                .iter()
-                .copied()
-                .filter(|f| DATE_FIELDS.contains(f))
-                .collect();
-            if !date_extra.is_empty() {
-                parts.push(format!("{} not allowed here", fields_phrase(&date_extra)));
-            }
-        } else if !self.not_allowed.is_empty() {
-            parts.push(format!(
-                "the value carries {}, which the template does not allow here",
-                fields_phrase(&self.not_allowed)
-            ));
-        }
-        if !self.missing.is_empty() {
-            parts.push(format!(
-                "the template requires {}, which the value lacks",
-                fields_phrase(&self.missing)
-            ));
-        }
-        parts.join("; ")
-    }
-}
-
-/// Joins field names as an English list: `hour`, `hour and minute`, `hour,
-/// minute and second`.
-fn fields_phrase(fields: &[&str]) -> String {
-    match fields {
-        [] => String::new(),
-        [one] => format!("the {one}"),
-        [init @ .., last] => format!("the {} and {last}", init.join(", ")),
-    }
-}
-
-/// How a temporal value breaks an AOM 1.4 pattern (`??` optional, `XX` not
-/// allowed), or `None`. Only field presence is judged.
-fn temporal_pattern_breach(pattern: &str, value: &str) -> Option<PatternBreach> {
-    let pattern = canonical_pattern(pattern);
-    let (pat_date, pat_time) = split_date_time(&pattern);
-    let (val_date, val_time) = split_date_time(value);
-    // An hour-only time ("10") against a pure-time pattern is a time (ADL 1.4
-    // `master05-cadl.adoc` §"Date, Time and Date/Time").
-    let (val_date, val_time) = if pat_date.is_empty()
-        && !pat_time.is_empty()
-        && !val_date.is_empty()
-        && val_time.is_empty()
-    {
-        ("", val_date)
-    } else {
-        (val_date, val_time)
-    };
-    let mut breach = PatternBreach::default();
-    // Date part: year is always required, so its segment is skipped;
-    // month/day are judged per the pattern segment. Time part: hours, minutes
-    // and seconds are all judged.
-    judge_segments(pat_date, val_date, '-', 1, &DATE_FIELDS, &mut breach);
-    judge_segments(pat_time, val_time, ':', 0, &TIME_FIELDS, &mut breach);
-    (breach != PatternBreach::default()).then_some(breach)
-}
-
-/// A temporal pattern in capitals with a `T` before its time; ADL 2 writes `xx` and
-/// `yyyy-mm-dd hh:mm:XX` too (AM `ADL2/master04.5-cadl_primitive_types.adoc`).
-pub(crate) fn canonical_pattern(pattern: &str) -> String {
-    pattern.to_ascii_uppercase().replacen(' ', "T", 1)
-}
-
-/// The number of fields one temporal half has; the compact form gives each two digits and the
-/// year four.
-fn field_count(half: &str, sep: char) -> usize {
-    if half.is_empty() || half.contains(sep) {
-        return half.split_terminator(sep).count();
-    }
-    let digits = half.chars().take_while(char::is_ascii_digit).count();
-    digits.div_ceil(2) - usize::from(sep == '-' && digits > 2)
-}
-
-/// Records which fields of one temporal half break its pattern half (ADL 1.4
-/// `master05-cadl.adoc` §"Date, Time and Date/Time"); `skip` drops the year.
-fn judge_segments(
-    pattern: &str,
-    value: &str,
-    sep: char,
-    skip: usize,
-    fields: &[&'static str; 3],
-    breach: &mut PatternBreach,
-) {
-    if pattern.is_empty() {
-        return;
-    }
-    let val_count = field_count(value, sep);
-    for (i, (seg, field)) in pattern
-        .splitn(3, sep)
-        .zip(fields.iter().copied())
-        .enumerate()
-        .skip(skip)
-    {
-        let present = val_count > i;
-        match (seg, present) {
-            ("XX", true) => breach.not_allowed.push(field),
-            ("??" | "XX", _) | (_, true) => {}
-            (_, false) => breach.missing.push(field),
-        }
-    }
-}
-
-/// Split a temporal string/pattern into its date and time parts. A value with
-/// no `T` that contains `:` is a pure time (`HH:MM:SS`); otherwise a pure date.
-pub(crate) fn split_date_time(s: &str) -> (&str, &str) {
-    if let Some((d, t)) = s.split_once('T') {
-        (d, trim_timezone(t))
-    } else if s.contains(':') {
-        ("", trim_timezone(s))
-    } else {
-        (s, "")
-    }
-}
-
-/// Strip the timezone from the time part of a value (`Z`, `+hh:mm`, `-hh:mm`) or of a pattern,
-/// which also writes `±hh` (AM `ADL2/master04.5-cadl_primitive_types.adoc`, the timezone table).
-fn trim_timezone(t: &str) -> &str {
-    t.split(['+', '-', '±', 'Z']).next().unwrap_or(t)
 }
 
 /// A string datum against an enumerated value list and/or a regex pattern.

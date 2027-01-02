@@ -128,7 +128,7 @@ fn a_date_or_a_time_outside_its_range_is_refused() {
 }
 
 /// Each of `accepted` and `refused` as a value of `rm_type`.
-fn holds_texts(rm_type: &str, constraint: &str, accepted: &[&str], refused: &[&str]) {
+pub(crate) fn holds_texts(rm_type: &str, constraint: &str, accepted: &[&str], refused: &[&str]) {
     let values =
         |texts: &[&str]| -> Vec<Value> { texts.iter().map(|text| value(rm_type, text)).collect() };
     holds(

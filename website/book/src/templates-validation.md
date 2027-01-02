@@ -790,23 +790,29 @@ no sibling has.
 
 A template can constrain which parts of a date, time or date-time value must be
 present. The pattern takes the form `yyyy-mm-ddTHH:MM:SS`, and each part is
-written one of three ways:
+written one of four ways:
 
 | In the pattern | Meaning |
 |---|---|
 | a letter field (`yyyy`, `mm`, `dd`, `HH`, `MM`, `SS`) | the part is required |
 | `??` | the part is optional |
 | `XX` | the part is not allowed |
+| a number, as in `1995-??-XX` | the part is required and has that number |
 
 So `yyyy-mm-ddTXX:XX:XX` accepts `2022-02-03` and refuses
 `2022-02-03T04:05:06`, and `HH:MM:??` accepts both `10:30` and `10:30:15`.
+A time in a pattern can end in the zone it requires: `±hh` for the hours only, `±hh:mm` or
+`±hhmm` for the hours and the minutes, `Z` for UTC written as `Z`. The first three take a `Z`
+too. Without a zone in the pattern, a time is accepted with and without one. The same holds
+for the compact form, such as `103000-0500`.
+
 A refusal names the parts in words and repeats the pattern with this key:
 
 ```text
-temporal value '2022-02-03T04:05:06' does not satisfy the pattern
-'yyyy-mm-ddTXX:XX:XX': the template allows a date only; a time is not allowed
-here. Pattern key: a letter field (yyyy, mm, dd, HH, MM, SS) is required, ?? is
-optional, XX is not allowed.
+the temporal value does not satisfy the pattern 'yyyy-mm-ddTXX:XX:XX': the
+template allows a date only; a time is not allowed here. Pattern key: a letter
+field (yyyy, mm, dd, HH, MM, SS) is required, ?? is optional, XX is not allowed,
+a number is that number only.
 ```
 
 If a composition is well-formed but breaks its template, the commit fails with
