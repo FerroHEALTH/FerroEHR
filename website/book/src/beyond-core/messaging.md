@@ -100,16 +100,18 @@ the person at once, explained or not. A professional can still hold it by hand.
 **A professional's hold goes with the extract.** With the register on, an extract lists the
 compositions in it that a professional holds from the person, each with the end of its hold.
 The list is an `ITEM_TREE` of the archetype
-`openEHR-EHR-ITEM_TREE.ferroehr_person_access_holds.v1` in
-`specification.other_details`. It has no note and does not say who placed the hold. A hold
+`openEHR-EHR-ITEM_TREE.person_access_holds.v1` in
+`specification.other_details`. Each `CLUSTER` (`id11`) has the id of the
+object in the `ELEMENT` `id12`, a `DV_TEXT`, and the end of the hold in the `ELEMENT` `id13`,
+a `DV_DATE_TIME`. The list has no note and does not say who placed the hold. A hold
 that a category placed is not listed, because the receiver's own register decides which
 categories are delayed there. A list that an `EXTRACT_SPEC` request brings is never passed on.
 
-An import stores a listed hold when it brings the version that is then the latest of the
-composition. The hold ends when it ends at the sender, and no later than this server's
-`max_delay` after the import. Three things stay readable: a composition whose latest version
-was written here, one a professional here has released, and what the person or a
-representative wrote. An import by the person stores no hold either.
+An import stores a listed hold when it brings a version with content, which is then the
+latest of the composition, also when somebody here wrote one before. The hold ends when it
+ends at the sender, and no later than this server's `max_delay` after the import. A
+composition that a professional here has released stays readable, and so does what the
+person or a representative wrote. An import by the person stores no hold either.
 
 With the register off, the hold is stored and withholds nothing. The answer then counts it
 (`ferroehr-notices: holds-not-in-force=1`), and `GET

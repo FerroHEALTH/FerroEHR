@@ -259,7 +259,7 @@ fn coded(code: &str) -> DvCodedText {
 }
 
 /// An `ELEMENT` at `node`, named `name`, holding `value`.
-fn element(node: &str, name: DvText, value: DataValue) -> Item {
+pub(crate) fn element(node: &str, name: DvText, value: DataValue) -> Item {
     Item::Element(Box::new(Element {
         name,
         archetype_node_id: node.to_owned(),

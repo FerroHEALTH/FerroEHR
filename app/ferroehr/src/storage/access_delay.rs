@@ -225,12 +225,12 @@ pub async fn hold_alike(
     Ok(until)
 }
 
-/// Holds the COMPOSITION `vo_id` until `until`, when a professional holds it where the import
-/// of the CONTRIBUTION `contribution_id` came from, and answers whether it did.
+/// Holds the COMPOSITION `vo_id` until `until`, as a professional holds it where an import came
+/// from, and answers whether it did.
 ///
 /// The hold ends no later than `hours` after the first hold of its latest version, which is
-/// the import. Nothing is held when that version came otherwise, when a professional ever
-/// released the object here, when one holds it that long already, or when the end has passed.
+/// the import. Nothing is held when a professional ever released the object here, when one
+/// holds it that long already, or when the end has passed.
 /// No openEHR spec governs it: our own design (#8837).
 ///
 /// # Errors
@@ -238,7 +238,6 @@ pub async fn hold_alike(
 pub async fn hold_as_told(
     tx: &mut PgConnection,
     (ehr_id, vo_id): (EhrId, VoId),
-    contribution_id: Uuid,
     until: jiff::Timestamp,
     hours: i32,
 ) -> Result<bool, StorageError> {
@@ -249,11 +248,7 @@ pub async fn hold_as_told(
            FROM ",
         own_limit!(),
         " own \
-           JOIN vo_head l ON l.vo_id = $2 \
-           JOIN version b ON b.tier = l.tier AND b.vo_id = l.vo_id \
-            AND b.sys_version = l.trunk_head_sys_version \
-          WHERE b.contribution_id = $5 \
-            AND least($3::timestamptz, own.ends) > now() \
+          WHERE least($3::timestamptz, own.ends) > now() \
             AND NOT EXISTS (SELECT FROM access_delay o \
                   WHERE o.vo_id = $2 AND (o.released_at IS NOT NULL \
                      OR (o.basis = 'professional' \
@@ -263,7 +258,6 @@ pub async fn hold_as_told(
     .bind(vo_id)
     .bind(jiff_sqlx::Timestamp::from(until))
     .bind(hours)
-    .bind(contribution_id)
     .execute(&mut *tx)
     .await?
     .rows_affected()

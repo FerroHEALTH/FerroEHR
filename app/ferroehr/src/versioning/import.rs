@@ -503,8 +503,7 @@ async fn settle_container(
     // The head row is a pure function of the version rows, so a whole
     // container recomputes it once at the end rather than per version.
     crate::storage::version_repo::import::sync_heads(tx, &[container.vo_id]).await?;
-    let held = (act.ehr_id, act.contribution_id);
-    let waiting = hold_from_the_person(tx, act.ctx, held, container, new).await?;
+    let waiting = hold_from_the_person(tx, act.ctx, act.ehr_id, container, new).await?;
     crate::party_binding::store::reindex_imported(
         tx,
         act.ctx.binding,

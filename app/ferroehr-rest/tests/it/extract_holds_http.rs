@@ -16,6 +16,8 @@ use ferroehr::policy_register::Register;
 use ferroehr::service::FerroEhrService;
 use http::{Request, StatusCode, header};
 use jiff::Timestamp;
+use openehr_its::xml::runtime::{Namespace, to_xml};
+use openehr_rm::prelude::Extract;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
@@ -28,7 +30,7 @@ use crate::import_holds_http::{LIMIT, ago, compositions_of, exported, holds, own
 use crate::smart_extract_http::{extract, item, unheld};
 
 /// The archetype of the list.
-const ARCHETYPE: &str = "openEHR-EHR-ITEM_TREE.ferroehr_person_access_holds.v1";
+const ARCHETYPE: &str = "openEHR-EHR-ITEM_TREE.person_access_holds.v1";
 
 /// A note that must not leave the server it was written on.
 const NOTE: &str = "told by telephone first";
@@ -157,9 +159,9 @@ fn list(held: &[(&str, &str)]) -> Value {
         .iter()
         .map(|(object, until)| {
             json!({ "_type": "CLUSTER", "name": { "_type": "DV_TEXT", "value": "held" },
-                "archetype_node_id": "at0001", "items": [
-                    element("at0002", json!({ "_type": "DV_TEXT", "value": object })),
-                    element("at0003", json!({ "_type": "DV_DATE_TIME", "value": until })),
+                "archetype_node_id": "id11", "items": [
+                    element("id12", json!({ "_type": "DV_TEXT", "value": object })),
+                    element("id13", json!({ "_type": "DV_DATE_TIME", "value": until })),
                 ] })
         })
         .collect();
@@ -259,13 +261,10 @@ async fn a_cloned_record_keeps_a_professionals_hold() {
 async fn the_hold_goes_with_an_extract_in_xml() {
     let source = Server::on(72).await;
     let vo = source.held(ahead(24)).await;
-    let request = Request::get(format!("{EXT}/message/export/{}", source.ehr))
-        .header(header::AUTHORIZATION, professional())
-        .header(header::ACCEPT, "application/xml")
-        .body(Body::empty())
-        .expect("a request");
-    let (status, document) = common::send_body(&source.app, request).await;
-    assert_eq!(status, StatusCode::OK, "export: {document}");
+    let document: Extract =
+        openehr_its::json::from_canonical_value(&exported(&source.app, &source.ehr).await)
+            .expect("an EXTRACT");
+    let document = to_xml(&document, "extract", Namespace::V2).expect("XML");
 
     let (_db, _pool, _svc, target) = app(false).await;
     let uri = format!("{EXT}/message/import");
@@ -450,7 +449,7 @@ async fn a_list_that_cannot_be_followed_refuses_the_import() {
         ),
         (
             "another node",
-            changed("/items/0/archetype_node_id", json!("at0009")),
+            changed("/items/0/archetype_node_id", json!("id19")),
         ),
         ("one item more", changed("/items/0/items", more)),
     ] {
@@ -485,11 +484,12 @@ async fn what_was_released_here_stays_released() {
     assert_eq!(holds(&receiver.app, &receiver.ehr).await.len(), 1);
 }
 
-/// The hold is of the version the import brings. Where one written here is the latest, the
-/// extract holds nothing, and its answer names no hold.
+/// The version an import adds is the latest one (RM common `VERSIONED_OBJECT.latest_version`,
+/// "the most recently added version"), so its hold applies after a version written here too;
+/// a deletion brings nothing to hold.
 #[tokio::test]
-async fn a_latest_version_from_here_stays_readable() {
-    let receiver = Server::off().await;
+async fn the_version_an_import_adds_is_held_after_one_from_here() {
+    let receiver = Server::on(72).await;
     let first = unheld();
     let plain = extract(&[item(
         "X_VERSIONED_COMPOSITION",
@@ -502,12 +502,17 @@ async fn a_latest_version_from_here_stays_readable() {
         &[version(&first, 2, ago(2), true)],
         &list(&[(object(&first), &ahead(24).to_string())]),
     );
-    let notices = receiver.receives(&second).await;
-    assert!(!notices.contains("holds-not-in-force"), "{notices:?}");
-    assert_eq!(
-        holds(&receiver.app, &receiver.ehr).await,
-        Vec::<Value>::new()
+    receiver.receives(&second).await;
+    assert_eq!(holds(&receiver.app, &receiver.ehr).await.len(), 1);
+    assert_eq!(receiver.person_reads(&first).await, StatusCode::NOT_FOUND);
+
+    let gone = unheld();
+    let deletion = stating(
+        &[version(&gone, 1, ago(1), false)],
+        &list(&[(object(&gone), &ahead(24).to_string())]),
     );
+    receiver.receives(&deletion).await;
+    assert_eq!(holds(&receiver.app, &receiver.ehr).await.len(), 1);
 }
 
 /// What the person or a representative committed at the source, and what the person imports

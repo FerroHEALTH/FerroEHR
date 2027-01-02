@@ -14,7 +14,6 @@
 
 use serde_json::Value;
 use sqlx::PgConnection;
-use uuid::Uuid;
 
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
@@ -80,14 +79,14 @@ pub(crate) async fn hold_on_creation(
 pub(crate) async fn hold_from_the_person(
     tx: &mut PgConnection,
     ctx: &SigningCtx<'_>,
-    (ehr_id, contribution_id): (Option<EhrId>, Uuid),
+    ehr_id: Option<EhrId>,
     container: &ImportContainer,
     new: bool,
 ) -> Result<usize, ServiceError> {
     if new {
         hold_on_first_content(tx, ctx, ehr_id, container).await?;
     }
-    let told = hold_as_told(tx, ctx, (ehr_id, contribution_id), container).await?;
+    let told = hold_as_told(tx, ctx, ehr_id, container).await?;
     Ok(usize::from(told && ctx.access_delay.is_none()))
 }
 
@@ -145,7 +144,8 @@ async fn hold_on_first_content(
 }
 
 /// Hold a COMPOSITION as the extract says a professional holds it at the source, when the
-/// import of the CONTRIBUTION brought its latest version and nobody released it here.
+/// import brought content of it and nobody ever released it here. The version an import adds
+/// is the latest one ([`crate::versioning::latest`]), also after a version written here.
 ///
 /// The hold ends when the source ends it, and no later than this server's limit after the
 /// import; with the register off, no later than the longest limit it can state. What the
@@ -157,7 +157,7 @@ async fn hold_on_first_content(
 async fn hold_as_told(
     tx: &mut PgConnection,
     ctx: &SigningCtx<'_>,
-    (ehr_id, contribution_id): (Option<EhrId>, Uuid),
+    ehr_id: Option<EhrId>,
     container: &ImportContainer,
 ) -> Result<bool, ServiceError> {
     let (Some(ehr_id), Some(until)) = (ehr_id, container.told_until) else {
@@ -176,7 +176,6 @@ async fn hold_as_told(
     let held = crate::storage::access_delay::hold_as_told(
         tx,
         (ehr_id, container.vo_id),
-        contribution_id,
         // An instant the store cannot hold is long past, as the epoch is.
         until.max(jiff::Timestamp::UNIX_EPOCH),
         hours,

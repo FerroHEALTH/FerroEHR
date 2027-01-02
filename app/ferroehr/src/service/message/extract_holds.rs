@@ -7,8 +7,8 @@
 //!
 //! The list is an `ITEM_TREE` of an archetype of our own in the
 //! `other_details` of the extract's `specification` (RM `ehr_extract`,
-//! `EXTRACT_SPEC.other_details`, "other specification items"). It names the object and the end of its
-//! hold, and neither the note nor who placed it. No openEHR spec governs it:
+//! `EXTRACT_SPEC.other_details`, "Other specification items. Archetypable."). It
+//! names the object and the end of its hold, and neither the note nor who placed it. No openEHR spec governs it:
 //! our own design/extension (#8837).
 
 #![expect(
@@ -20,29 +20,33 @@
 use std::collections::BTreeMap;
 
 use jiff::Timestamp;
-use serde_json::{Value, json};
+use openehr_base::containers::NonEmptyVec;
+use openehr_rm::prelude::{Cluster, DataValue, Item, ItemStructure, ItemTree};
+use serde_json::Value;
 use uuid::Uuid;
 
 use crate::error::ServiceError;
 use crate::ids::VoId;
+use crate::party_binding::grants::bootstrap::element;
 use crate::service::FerroEhrService;
 use crate::service::ehr::service::archetyped;
 use crate::service::message::received::Received;
 use crate::storage::access_delay::held_until;
 use crate::versioning::Kind;
+use crate::versioning::audit::{dv_date_time, dv_text};
 use crate::versioning::import::ImportContainer;
 
 /// The archetype of the list.
-const ARCHETYPE: &str = "openEHR-EHR-ITEM_TREE.ferroehr_person_access_holds.v1";
+const ARCHETYPE: &str = "openEHR-EHR-ITEM_TREE.person_access_holds.v1";
 
 /// The `CLUSTER` of one held object.
-const HELD: &str = "at0001";
+const HELD: &str = "id11";
 
 /// The `ELEMENT` with the id of the object, a `DV_TEXT`.
-const OBJECT: &str = "at0002";
+const OBJECT: &str = "id12";
 
 /// The `ELEMENT` with the end of its hold, a `DV_DATE_TIME`.
-const UNTIL: &str = "at0003";
+const UNTIL: &str = "id13";
 
 impl FerroEhrService {
     /// `specification` with the list of the holds professionals placed on the COMPOSITIONs
@@ -64,8 +68,8 @@ impl FerroEhrService {
             BTreeMap::new()
         };
         if let Value::Object(stated) = &mut specification {
-            if !holds.is_empty() {
-                stated.insert("other_details".to_owned(), self.list(&holds));
+            if let Some(list) = self.list(&holds) {
+                stated.insert("other_details".to_owned(), list);
             } else if stated.get("other_details").is_some_and(is_list) {
                 stated.remove("other_details");
             }
@@ -73,42 +77,36 @@ impl FerroEhrService {
         Ok(specification)
     }
 
-    /// The list of `holds`.
-    fn list(&self, holds: &BTreeMap<Uuid, Timestamp>) -> Value {
-        let text = |value: &str| json!({ "_type": "DV_TEXT", "value": value });
-        let held: Vec<Value> = holds
+    /// The list of `holds`; `None` when there is none.
+    fn list(&self, holds: &BTreeMap<Uuid, Timestamp>) -> Option<Value> {
+        let held: Vec<Item> = holds
             .iter()
             .map(|(object, until)| {
-                json!({
-                    "_type": "CLUSTER",
-                    "name": text("held composition"),
-                    "archetype_node_id": HELD,
-                    "items": [
-                        {
-                            "_type": "ELEMENT",
-                            "name": text("object"),
-                            "archetype_node_id": OBJECT,
-                            "value": text(&object.to_string()),
-                        },
-                        {
-                            "_type": "ELEMENT",
-                            "name": text("held until"),
-                            "archetype_node_id": UNTIL,
-                            "value": { "_type": "DV_DATE_TIME", "value": until.to_string() },
-                        },
-                    ],
-                })
+                let object = DataValue::DvText(dv_text(&object.to_string()));
+                let until = DataValue::DvDateTime(dv_date_time(until));
+                let mut items = NonEmptyVec::of(element(OBJECT, dv_text("object"), object));
+                items.push(element(UNTIL, dv_text("held until"), until));
+                Item::Cluster(Box::new(Cluster {
+                    name: dv_text("held composition"),
+                    archetype_node_id: HELD.to_owned(),
+                    uid: None,
+                    links: None,
+                    archetype_details: None,
+                    feeder_audit: None,
+                    items,
+                }))
             })
             .collect();
-        json!({
-            "_type": "ITEM_TREE",
-            "name": text("compositions a professional holds from the person"),
-            "archetype_node_id": ARCHETYPE,
-            "archetype_details": openehr_its::json::to_canonical_value(&archetyped(
-                ARCHETYPE,
-                self.spec_profile.rm(),
-            )),
-            "items": held,
+        (!held.is_empty()).then(|| {
+            openehr_its::json::to_canonical_value(&ItemStructure::ItemTree(Box::new(ItemTree {
+                name: dv_text("compositions a professional holds from the person"),
+                archetype_node_id: ARCHETYPE.to_owned(),
+                uid: None,
+                links: None,
+                archetype_details: Some(Box::new(archetyped(ARCHETYPE, self.spec_profile.rm()))),
+                feeder_audit: None,
+                items: Some(held),
+            })))
         })
     }
 }
