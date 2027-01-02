@@ -262,7 +262,23 @@ first, so they are in sight when the record opens:
 - **Allergies and intolerances:**
   `openEHR-EHR-EVALUATION.adverse_reaction_risk` in version 1 or 2, the
   substance (`at0002`), the manifestation of a reaction and the status
-  (`at0063`, and `at0130` of version 2).
+  (`at0063`, and `at0130` of version 2), each with the date of its composition.
+
+A record can also state that something is not there or not known. The summary shows
+such a statement in the words of its author, with its date, and does not judge it:
+
+- A statement that excludes adverse reactions
+  (`openEHR-EHR-EVALUATION.exclusion_global.v1`, `at0002` named by `at0007`) stands in
+  the card of the allergies, under those the record holds. Read its words: "No known
+  environmental allergies" says nothing of a medicine. An exclusion of one substance
+  (`EVALUATION.exclusion_specific.v1`) is not shown there; the composition's page shows it.
+- A statement that information is not available (`openEHR-EHR-EVALUATION.absence`)
+  has no code for what it is about, so the card **Stated as not available** lists every
+  one of them, with its reason.
+
+A card of the allergies without an allergy and without a statement says that the CDR
+returned neither. That is no statement that the patient has none: nobody may have asked,
+and the CDR does not tell that it left out what you may not read.
 
 An entry is read in these major versions of its archetype. Each keeps the values the
 page shows under the same node ids, but for the allergies as told above:
@@ -272,6 +288,8 @@ page shows under the same node ids, but for the allergies as told above:
 | `INSTRUCTION.medication_order` | 0, 1, 2 and 3 |
 | `ACTION.medication` | 0 and 1 |
 | `EVALUATION.adverse_reaction_risk` | 1 and 2 |
+| `EVALUATION.exclusion_global` | 1 |
+| `EVALUATION.absence` | 1 and 2 |
 | `EVALUATION.problem_diagnosis` | 1 |
 | `OBSERVATION.blood_pressure`, `body_temperature`, `respiration` | 1 and 2 |
 | `OBSERVATION.pulse` | 0, 1 and 2 |

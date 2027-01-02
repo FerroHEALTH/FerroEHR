@@ -115,8 +115,9 @@ listed!(
     /// `at0002`, `at0011` and `at0063`), since a refuted one is no allergy.
     /// Version 2 of the archetype keeps the manifestation in
     /// `openEHR-EHR-CLUSTER.adverse_reaction_event.v1` (`at0006`) and says in an
-    /// element of its own whether the allergy is active (`at0130`), so both close
-    /// the row, around the id that says which version it is.
+    /// element of its own whether the allergy is active (`at0130`), so both follow,
+    /// around the id that says which version it is. The start of the composition's
+    /// context and its commit close the row.
     ALLERGIES,
     ALLERGY_SECTIONS,
     "a",
@@ -129,6 +130,34 @@ listed!(
         "a/data[at0001]/items[openEHR-EHR-CLUSTER.adverse_reaction_event.v1]/items[at0006]/value/value",
         "a/archetype_node_id",
         "a/data[at0001]/items[at0130]/value/defining_code/code_string",
+        "c/context/start_time/value",
+        "v/commit_audit/time_committed/value",
+    ]
+);
+
+listed!(
+    /// The record's statements that something is not there or not known, newest
+    /// first.
+    ///
+    /// Each comes with the id of its archetype, the code of what it excludes
+    /// (`openEHR-EHR-EVALUATION.exclusion_global.v1`, the name of `at0002`), its
+    /// words (`at0002`), and the comment of an exclusion (`at0011`) or a reason
+    /// for the absence (`openEHR-EHR-EVALUATION.absence`, `at0005`). The start of
+    /// the composition's context and its commit close the row. Both versions of
+    /// the absence keep each of them in the same place, and neither has a code for
+    /// what it is about.
+    STATED,
+    STATED_SECTIONS,
+    "n",
+    "EVALUATION n[openEHR-EHR-EVALUATION.exclusion_global.v1 or openEHR-EHR-EVALUATION.absence.v1 or openEHR-EHR-EVALUATION.absence.v2]",
+    [
+        "n/archetype_node_id",
+        "n/data[at0001]/items[at0002]/name/defining_code/code_string",
+        "n/data[at0001]/items[at0002]/value/value",
+        "n/data[at0001]/items[at0011]/value/value",
+        "n/data[at0001]/items[at0005]/value/value",
+        "c/context/start_time/value",
+        "v/commit_audit/time_committed/value",
     ]
 );
 
@@ -324,6 +353,8 @@ mod tests {
             MEDICATION_SECTIONS,
             ALLERGIES,
             ALLERGY_SECTIONS,
+            STATED,
+            STATED_SECTIONS,
         ] {
             assert!(parse_str(aql).is_ok(), "{aql}");
         }

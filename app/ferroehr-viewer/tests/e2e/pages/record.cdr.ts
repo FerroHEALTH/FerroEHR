@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import { aql, done, fixture, get, json, read, remove, type Answer, type Asked, type Reply } from '../answer.ts';
-import { TWIN_EHRS } from '../apart.ts';
+import { BESIDE_EHR, SILENT_EHR, STATED_EHR, TWIN_EHRS } from '../apart.ts';
 import { isArchived } from '../archived.ts';
 import { DRAFTS_EHR, draftedRows } from '../drafts.ts';
 
@@ -195,6 +195,56 @@ function steps(): Rows {
     };
 }
 
+/** A statement of a record: its archetype, what it excludes, its words, its comment, its reason and its two times. */
+function statement(place: number, archetype: string, cells: (string | null)[], start: string | null): unknown[] {
+    const uid = `6b1d8e2f-0000-4a5b-8c6d-${String(place).padStart(12, '0')}::example.cdr::1`;
+    return [
+        uid,
+        '532',
+        { _type: 'PARTY_SELF' },
+        `openEHR-EHR-EVALUATION.${archetype}`,
+        ...cells,
+        start,
+        '2025-06-03T08:10:00Z',
+    ];
+}
+
+/** The statements of the records that hold some: short and long ones, older than the allergies beside them. */
+function statements(ehrId: string | undefined): unknown[][] {
+    const exclusion = statement(
+        1,
+        'exclusion_global.v1',
+        [
+            'at0007',
+            'No known allergy to medication, to food or to latex; not asked about insect venom, pollen or other substances in the environment',
+            'Told by the daughter of the patient at the intake for the day surgery',
+            null,
+        ],
+        '2024-02-01T09:00:00+01:00',
+    );
+    const other = statement(1, 'exclusion_global.v1', ['at0005', 'No known medications', null, null], null);
+    if (ehrId === BESIDE_EHR) return [exclusion, other];
+    if (ehrId !== STATED_EHR) return [];
+    const unconscious =
+        'The patient was brought in unconscious after an accident and no relative or general practitioner could be reached';
+    const absences = [
+        'allergies',
+        'current medication',
+        'past procedures',
+        'immunisations',
+        'implants',
+        'pregnancy',
+    ].map((kind, index) =>
+        statement(
+            2 + index,
+            'absence.v2',
+            [null, `No information about ${kind}`, null, index === 0 ? unconscious : null],
+            index % 2 === 0 ? '2023-07-14T22:40:00+02:00' : null,
+        ),
+    );
+    return [exclusion, other, ...absences];
+}
+
 /** The allergies: the fixture's, and one of a foetus. */
 function allergies(): Rows {
     const list = read<Rows>('record-allergies.json');
@@ -258,7 +308,16 @@ export const answers: Answer[] = [
     aql(
         'of the allergies',
         (q) => ofRecord(q) && q.includes('[openEHR-EHR-EVALUATION.adverse_reaction_risk.'),
-        listed(() => json(allergies())),
+        listed(({ aql }) =>
+            [STATED_EHR, SILENT_EHR].includes(aql?.parameters.ehr_id ?? '')
+                ? json({ columns: [], rows: [] })
+                : json(allergies()),
+        ),
+    ),
+    aql(
+        'of the statements that something is not there or not known',
+        (q) => ofRecord(q) && q.includes('[openEHR-EHR-EVALUATION.exclusion_global.'),
+        listed(({ aql }) => json({ columns: [], rows: statements(aql?.parameters.ehr_id) })),
     ),
     ...LISTS.map(([archetype, name]) =>
         aql(

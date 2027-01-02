@@ -11,7 +11,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use app::cdr::filed::{ALLERGIES, MEDICATION, PROBLEMS};
+use app::cdr::filed::{ALLERGIES, MEDICATION, PROBLEMS, STATED};
 use app::cdr::record::{RESULTS, STEPS, VITALS};
 
 /// The drafts a template of the corpus uses and no list reads, as the book says.
@@ -52,7 +52,7 @@ fn concept(id: &str) -> &str {
 
 #[test]
 fn every_version_a_published_template_uses_is_read_or_named_as_unread() {
-    let read: BTreeSet<String> = [PROBLEMS, MEDICATION, ALLERGIES, RESULTS, STEPS]
+    let read: BTreeSet<String> = [PROBLEMS, MEDICATION, ALLERGIES, STATED, RESULTS, STEPS]
         .into_iter()
         .chain(VITALS.iter().map(|(_, aql)| aql.as_str()))
         .flat_map(entries)
