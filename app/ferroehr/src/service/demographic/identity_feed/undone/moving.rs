@@ -25,7 +25,6 @@ use uuid::Uuid;
 use super::super::leaving::{gone, restricted_itself};
 use super::super::operator::operator;
 use super::super::plan;
-use super::elsewhere::MOVED_TO;
 use super::{Document, REGISTER, Review, Side, reasoned};
 use crate::config::profile::SpecProfile;
 use crate::db::acquire::acquire;
@@ -38,6 +37,7 @@ use crate::storage::access_delay::held_until;
 use crate::storage::error::StorageError;
 use crate::storage::left_behind::stays_behind;
 use crate::storage::marked_after_move::hold_goes_along;
+use crate::storage::moved_documents::MOVED_TO;
 use crate::storage::record_doubt::carry_retention_hold;
 use crate::storage::undone_merge::{
     Move, begin_move, described_version, keep_move, release_move, take_back_move,

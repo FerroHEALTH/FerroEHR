@@ -202,6 +202,40 @@ async fn a_document_that_moved_on_after_the_backup_goes_to_whose_it_is() {
     assert_eq!(left(&copy, &[moving.document, became]).await, (0, 0));
 }
 
+/// The document of `b` went to `a` and on to a third person after the backup, and then `a`
+/// was erased. The backup has the document where it was first, and the erasure never reached
+/// it: the replay leaves it alone, and no register names it.
+#[tokio::test]
+async fn a_document_that_was_moved_twice_after_the_backup_is_not_emptied() {
+    let mut db = testkit::db().await.expect("testkit database");
+    let place = Place::new();
+    let svc = consumer(&db, true).await;
+    begun(&pool_of(&db, "clinical"), &place, "clinical").await;
+    let moving = Moving::undone(&svc).await;
+    let [a, b] = &moving.both;
+    let last = known(&svc, "C", "NAT-C").await;
+    journalled(&db, &place, "clinical").await;
+    drop(svc);
+    let copy = db.backup().await.expect("a backup");
+    let svc = consumer(&db, false).await;
+    moving.ends(&svc).await;
+    moved_on(&db, &svc, a.ehr, last.ehr).await;
+    svc.admin_ehr_delete(a.ehr).await.expect("erased");
+    journalled(&db, &place, "clinical").await;
+
+    let (plan, stands) = replayed_on(&copy, &place, "clinical").await;
+    assert_eq!(stands, store::Standing::Even, "the server starts");
+    let acts = of_each(&plan);
+    assert_eq!(acts.get(&a.ehr.0), Some(&Standing::Done), "{acts:?}");
+    let now = stands_in(&copy, moving.document).await;
+    assert_eq!(now, Some((b.ehr.0, true)), "{acts:?}");
+    let registered: i64 = sqlx::query_scalar("SELECT count(*) FROM clinical.document_deletion")
+        .fetch_one(&copy.pool())
+        .await
+        .expect("the register reads");
+    assert_eq!(registered, 0);
+}
+
 /// The document was written in the erased record itself and moved out of it after the backup,
 /// into a record that is closed and under a restriction as a whole.
 #[tokio::test]
