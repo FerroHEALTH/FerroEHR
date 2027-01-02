@@ -2588,7 +2588,8 @@ mapping adds (`binding_patient_mapping`), closes every `PERSON` with one in a st
 A number of a patient whose merge waits that the Registry states the survivor without finds
 nobody either (`pmir_left_out_number`), until `identity_feed::left_out` has asked whose it is
 (#8878): one the merge left out stays, and one that is nobody's or a third patient's comes off
-the `PERSON`. Stated again before the merge is decided, it goes back there and never to the survivor. Then the `PERSON`'s references
+the `PERSON`. Stated again before the merge is decided, it goes back there and never to the survivor.
+A merge that waits stays so, with those numbers, when one of its `PERSON`s becomes a policy party (#8970). Then the `PERSON`'s references
 name its EHRs. Under `local` the identifier also names the EHR whose
 `EHR_STATUS` carries it. An identifier no `PERSON`, or more than one,
 carries finds nothing, and the request is refused with `trc-patient-mismatch`. So does one

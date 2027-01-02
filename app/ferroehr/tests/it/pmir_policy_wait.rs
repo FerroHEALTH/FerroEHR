@@ -4,16 +4,25 @@
 //! A merge of the identity feed that waits for an administrator while one of its `PERSON`s is a
 //! policy party, which the feed never writes (#8970).
 
+use std::path::Path;
+
+use ferroehr::error::ServiceError;
+use ferroehr::ids::VoId;
+use ferroehr::service::demographic::identity_feed::approval::Waiting;
+use ferroehr::service::demographic::identity_feed::operator::Decision;
+use ferroehr::versioning::committer::with_committer;
+use sqlx::AssertSqlSafe;
 use uuid::Uuid;
 
 use crate::patient_index::NATIONAL;
 use crate::pmir_apart::merges;
 use crate::pmir_approval::approved;
 use crate::pmir_left_out::Waits;
-use crate::pmir_person::{Patient, states};
+use crate::pmir_operator::{list, operator, retry};
+use crate::pmir_person::{Patient, consumer, states};
 use crate::pmir_refusals::apply;
 use crate::pmir_signed_in::{carries, person, worked_in};
-use crate::pmir_waiting::waiting;
+use crate::pmir_waiting::{Held, Pair, waiting};
 
 /// Marks `person` as a policy party, as the commit of a policy version of it does.
 async fn policy_party(held: &Waits, person: Uuid) {
@@ -61,8 +70,11 @@ async fn a_merge_waits_on_when_the_merged_patient_became_a_policy_party() {
     let held = Waits::withdrawn().await;
     policy_party(&held, held.pair.ben_person).await;
 
-    let again = held.pair.merge(&["NAT-EVA", "NAT-BEN"]);
-    let listed = worked_in(&held.svc, "again", &again).await;
+    let other = Patient::registered(&held.svc).await;
+    let other_person = person(&held.svc, &other, &[]).await;
+    let [ben, eva] = held.pair.merge(&["NAT-EVA", "NAT-BEN"]);
+    let beside = states(&other.pix, &["NAT-OTHER"], &[&other.pseudonym]);
+    let listed = worked_in(&held.svc, "again", &[ben, eva, beside]).await;
 
     assert_waits(
         &held,
@@ -71,6 +83,29 @@ async fn a_merge_waits_on_when_the_merged_patient_became_a_policy_party() {
     )
     .await;
     assert!(!listed.is_empty(), "what was left out is listed");
+    assert_eq!(
+        carries(&held.db, other_person).await,
+        ["NI NAT-OTHER"],
+        "the other patient of the message is worked in"
+    );
+}
+
+/// Nobody decided the merge, so the number the Registry states for both finds no record of Eva.
+#[tokio::test]
+async fn the_survivor_gets_no_number_of_a_merge_a_policy_party_stands_in_the_way_of() {
+    let held = Waits::withdrawn().await;
+    policy_party(&held, held.pair.ben_person).await;
+
+    let again = held.pair.merge(&["NAT-EVA", "NAT-BEN"]);
+    worked_in(&held.svc, "again", &again).await;
+
+    let hers = carries(&held.db, held.pair.eva_person).await;
+    assert_eq!(
+        hers,
+        ["NI NAT-EVA"],
+        "the number kept back for Ben is not hers"
+    );
+    assert_eq!(waiting(&held.db).await, 1, "and the merge waits");
 }
 
 #[tokio::test]
@@ -136,4 +171,131 @@ async fn a_merge_the_registry_undid_leaves_the_list_with_a_policy_party_in_it() 
 
     assert_eq!(waiting(&held.db).await, 0);
     assert_eq!(kept_back(&held).await, Vec::<String>::new());
+}
+
+/// The one merge that waits, as the administrator reads it.
+async fn told(held: &Waits) -> Waiting {
+    let mut told = with_committer(Some(operator()), held.svc.pmir_refused())
+        .await
+        .expect("the list reads")
+        .waiting;
+    assert_eq!(told.len(), 1, "one thing waits");
+    told.remove(0)
+}
+
+#[tokio::test]
+async fn the_list_and_the_refused_approval_name_the_policy_party_and_the_ways_out() {
+    let held = Waits::withdrawn().await;
+    let without = told(&held).await;
+    policy_party(&held, held.pair.ben_person).await;
+
+    let one = told(&held).await;
+    let refused =
+        with_committer(Some(operator()), held.svc.pmir_approve(one.id, &one.digest)).await;
+
+    let Err(ServiceError::Conflict(said)) = refused else {
+        panic!("the approval is refused: {refused:?}");
+    };
+    let named = format!("PERSON {} is a policy party", held.pair.ben_person);
+    let said = said.to_string();
+    for words in [
+        named.as_str(),
+        "undone at the Registry",
+        "erase that PERSON",
+    ] {
+        assert!(said.contains(words), "{said}");
+        assert!(one.otherwise.contains(words), "{}", one.otherwise);
+    }
+    assert!(!without.otherwise.contains("policy party"), "not before");
+    assert_eq!(apply(&held.svc).await, None, "nothing is stored to apply");
+    assert_eq!(survivors(&held).await, [held.pair.eva.pix.as_str()]);
+}
+
+#[tokio::test]
+async fn a_merge_leaves_the_list_when_the_policy_party_in_it_is_erased() {
+    let held = Waits::withdrawn().await;
+    policy_party(&held, held.pair.ben_person).await;
+
+    held.svc
+        .physical_party_delete(VoId(held.pair.ben_person))
+        .await
+        .expect("erased");
+
+    assert_eq!(waiting(&held.db).await, 0);
+}
+
+/// The merges a policy party stands in the way of, by the statement of the book as it is
+/// printed there.
+async fn by_the_book(db: &testkit::TestDb) -> Vec<(String, String, String)> {
+    let page = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../website/book/src/installation/config-integrations.md");
+    let page = std::fs::read_to_string(page).expect("the page reads");
+    let statements: Vec<&str> = page
+        .split("```sql\n")
+        .skip(1)
+        .filter_map(|rest| rest.split("```").next())
+        .filter(|statement| statement.contains("'policy-party' = ANY"))
+        .collect();
+    let [statement] = statements.as_slice() else {
+        panic!("the page prints the statement once");
+    };
+    let statement = statement.trim_end().trim_end_matches(';').to_owned();
+    sqlx::query_as(AssertSqlSafe(statement))
+        .fetch_all(&db.pool())
+        .await
+        .expect("the statement of the book runs")
+}
+
+/// An earlier candidate took the merge off the list, as the deleted row does here.
+#[tokio::test]
+async fn the_statement_of_the_book_finds_a_merge_that_left_the_list_undecided() {
+    let held = Waits::withdrawn().await;
+    policy_party(&held, held.pair.ben_person).await;
+    let again = held.pair.merge(&["NAT-EVA", "NAT-BEN"]);
+    worked_in(&held.svc, "again", &again).await;
+    assert_eq!(by_the_book(&held.db).await, [], "while it waits");
+
+    sqlx::query("DELETE FROM party.pmir_waiting")
+        .execute(&held.db.pool())
+        .await
+        .expect("the wait goes");
+
+    let found = by_the_book(&held.db).await;
+    let [(message, merged, survivor)] = found.as_slice() else {
+        panic!("one merge is found: {found:?}");
+    };
+    assert_eq!((merged, survivor), (&held.pair.ben.pix, &held.pair.eva.pix));
+    retry(&held.svc, message).await.expect("it is retried");
+    while apply(&held.svc).await.is_some() {}
+    assert_eq!(waiting(&held.db).await, 0, "a retry lists it no more");
+    assert_eq!(by_the_book(&held.db).await, found, "and it is found again");
+
+    let discarded = held
+        .svc
+        .pmir_settle(message, Decision::Discard, "looked at");
+    with_committer(Some(operator()), discarded)
+        .await
+        .expect("it is settled");
+    assert_eq!(by_the_book(&held.db).await, [], "a settled one is gone");
+}
+
+/// The limit the book names: a merge nobody had to decide on is found as well.
+#[tokio::test]
+async fn the_statement_of_the_book_finds_a_merge_that_never_waited_too() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let pair = Pair::known(&db, &svc, (Held::Nothing, Held::Nothing)).await;
+    sqlx::query("UPDATE party.vo_head SET policy_party_at = now() WHERE vo_id = $1")
+        .bind(pair.ben_person)
+        .execute(&db.pool())
+        .await
+        .expect("the mark is written");
+
+    worked_in(&svc, "merge", &pair.merge(&["NAT-EVA", "NAT-BEN"])).await;
+
+    assert_eq!(waiting(&db).await, 0, "it never waited");
+    let found: Vec<_> = by_the_book(&db).await;
+    let pairs: Vec<_> = found.iter().map(|(_, from, to)| (from, to)).collect();
+    assert_eq!(pairs, [(&pair.ben.pix, &pair.eva.pix)]);
+    assert!(!list(&svc).await.is_empty(), "its message is listed");
 }

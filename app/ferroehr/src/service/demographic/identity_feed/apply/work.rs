@@ -450,7 +450,6 @@ impl Work<'_> {
                 return self.come_back(tx, (from, event)).await;
             }
             let Some(moved) = self.bring(tx, from, to).await? else {
-                waiting::end_merge(tx, &event.id).await?;
                 return Ok(());
             };
             subjects = moved;

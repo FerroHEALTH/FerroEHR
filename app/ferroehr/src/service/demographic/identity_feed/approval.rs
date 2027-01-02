@@ -25,7 +25,8 @@ use super::{ChangeKind, FeedEvent, Identifier, Refusal, plan};
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
-use crate::ids::EhrId;
+use crate::ids::{EhrId, VoId};
+use crate::party_binding::policy_mark;
 use crate::service::FerroEhrService;
 use crate::storage::error::StorageError;
 use crate::system_log::event::EventActionCode;
@@ -61,7 +62,7 @@ pub struct Waiting {
     /// What holds until then.
     pub until_then: String,
     /// The way out without an approval.
-    pub otherwise: &'static str,
+    pub otherwise: String,
     /// The digest of the records, the numbers and whoever reaches the records, which the
     /// approval gives back.
     pub digest: String,
@@ -112,6 +113,30 @@ const WAITING: &str = "SELECT id, pix_id, person_id, survivor_pix, survivor_pers
             AND b.holder_id = pmir_waiting.person_id AND b.sign_in IS NOT TRUE \
          WHERE n.waiting_id = pmir_waiting.id) AS number_unsure_since \
      FROM pmir_waiting WHERE $1::uuid IS NULL OR id = $1 ORDER BY since, id";
+
+/// The policy party among the two `PERSON`s of the merge `wait`, which the feed never
+/// writes: no approval makes that merge. `None` without one, and for a pseudonym.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+async fn policy_party(conn: &mut PgConnection, wait: &Wait) -> Result<Option<Uuid>, StorageError> {
+    let Some(survivor) = wait.survivor_person else {
+        return Ok(None);
+    };
+    let marked = policy_mark::marked_among(conn, &[VoId(wait.person_id), VoId(survivor)]).await?;
+    Ok(marked.first().map(|party| party.0))
+}
+
+/// What an administrator does about a merge the policy party `person` stands in the way of.
+fn past_policy_party(person: Uuid) -> String {
+    format!(
+        "PERSON {person} is a policy party, which the feed never writes, so this merge cannot be \
+         approved, and a PERSON that was a policy party once stays one. Have the merge undone at \
+         the Registry, or erase that PERSON: it leaves this list by itself. When it is the \
+         survivor's, the Registry can also state the merge into another patient, which waits in \
+         its place. Until then the two stay apart."
+    )
+}
 
 /// Refuses the approval of a merge whose survivor is merged into another patient by now: the
 /// administrator was told of a `PERSON` that has no records any more.
@@ -230,6 +255,7 @@ impl FerroEhrService {
                 Some(READ),
             )
             .await?;
+            let in_the_way = policy_party(&mut conn, &row.wait).await?;
             let after_approval = shown.after_approval();
             let (patient, survivor) = (shown.patient, shown.survivor);
             waiting.push(Waiting {
@@ -258,14 +284,17 @@ impl FerroEhrService {
                         patient.person
                     ),
                 },
-                otherwise: match survivor {
-                    Some(_) => {
-                        "When the merge is wrong, have it undone at the Registry: it leaves this \
-                         list by itself."
+                otherwise: match (in_the_way, &survivor) {
+                    (Some(person), _) => past_policy_party(person),
+                    (None, Some(_)) => {
+                        "When the merge is wrong, have it undone at the Registry: it \
+                                        leaves this list by itself."
+                            .to_owned()
                     }
-                    None => {
-                        "When the pseudonym is another patient's, have it corrected at the \
-                         Registry: it leaves this list by itself."
+                    (None, None) => {
+                        "When the pseudonym is another patient's, have it corrected at \
+                                     the Registry: it leaves this list by itself."
+                            .to_owned()
                     }
                 },
                 patient,
@@ -306,8 +335,8 @@ impl FerroEhrService {
     ///
     /// # Errors
     /// [`ServiceError::NotFound`] when nothing waits as `id`, [`ServiceError::Conflict`]
-    /// when an approval of it is still to be applied, retried or settled, or when its
-    /// survivor is merged into another patient by now,
+    /// when an approval of it is still to be applied, retried or settled, when its
+    /// survivor is merged into another patient by now, or when a policy party is one of the two,
     /// [`ServiceError::BadRequest`] outside a request naming its operator, and
     /// [`ServiceError`] when a store or the audit trail refuses.
     pub async fn pmir_approve(&self, id: Uuid, digest: &str) -> Result<Decided, ServiceError> {
@@ -341,6 +370,9 @@ impl FerroEhrService {
                 "{id} is approved already by the message {message}, which is {state}: a received \
                  one is applied next, and a refused one is retried or settled"
             )));
+        }
+        if let Some(person) = policy_party(&mut tx, &wait).await? {
+            return Err(ServiceError::conflict(past_policy_party(person)));
         }
         survivor_stands(&mut tx, &wait).await?;
         if self.pmir_shown(&mut tx, &wait).await?.digest != digest {
