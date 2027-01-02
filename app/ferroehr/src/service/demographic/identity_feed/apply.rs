@@ -156,7 +156,8 @@ pub(super) struct Claimed {
     sequence: i64,
     /// How many attempts ended before this one.
     attempts: i32,
-    /// Why an earlier release refused it, when the upgrade put it back.
+    /// Why it is to be refused, when an apply left something of it out and ended before that was
+    /// written, or why an earlier release refused it, when the upgrade put it back.
     before: Option<String>,
     /// Whether it is a part of a message that was taken apart.
     is_part: bool,
@@ -210,7 +211,7 @@ impl Claimed {
     /// an apply before may have written what it told of them and left out what the Registry
     /// stated beside that.
     fn asks_of_each(&self) -> bool {
-        self.is_part || self.is_retried()
+        self.is_part || self.is_retried() || self.before.is_some()
     }
 
     /// Whether an operator retries the patients the Registry had no answer for.
@@ -595,10 +596,15 @@ impl FerroEhrService {
         // NOTE: our own design (#8857), a number on a PERSON the feed did not make is for an
         // operator, so the message stays with them and what else it says holds already.
         let whole = untouched.is_empty() && left_out.is_empty();
+        let refusal = if left_out.is_empty() {
+            Refusal::Contested
+        } else {
+            Refusal::ProtectedPerson
+        };
         if whole {
             Self::done(&mut tx, &message.message_id).await?;
         } else {
-            Self::leave_out(&mut tx, message, &left_out).await?;
+            Self::leave_out(&mut tx, message, &left_out, refusal).await?;
         }
         let record = self.party_record(
             EventActionCode::Update,
@@ -619,11 +625,6 @@ impl FerroEhrService {
         if whole {
             return Ok(());
         }
-        let refusal = if left_out.is_empty() {
-            Refusal::Contested
-        } else {
-            Refusal::ProtectedPerson
-        };
         Err(ApplyError::LeftOut(refusal, of_left_out))
     }
 
@@ -662,15 +663,18 @@ impl FerroEhrService {
     }
 
     /// Notes on `message`, which stays with an operator, the kinds `left_out` of what it
-    /// says.
+    /// says and the `refusal` it is due: a server that stops before it writes that leaves a
+    /// message whose next apply asks the Registry about each patient.
     async fn leave_out(
         tx: &mut sqlx::PgConnection,
         message: &Claimed,
         left_out: &[&str],
+        refusal: Refusal,
     ) -> Result<(), ApplyError> {
-        sqlx::query("UPDATE pmir_message SET left_out = $2 WHERE message_id = $1")
+        sqlx::query("UPDATE pmir_message SET left_out = $2, reason = $3 WHERE message_id = $1")
             .bind(&message.message_id)
             .bind(left_out)
+            .bind(refusal.code())
             .execute(&mut *tx)
             .await?;
         Ok(())

@@ -649,6 +649,18 @@ row: `23505`, `40001` or `40P01` for another commit at the same moment, which a 
 past, and otherwise class 22 or 23 for a value it does not take. Without an `sqlstate` the commit checks refused it, a
 missing grant of the feed's client for example, and the server's log says which.
 
+FerroEHR asks the Registry about each patient of a message it takes apart. A Registry that is
+down at that moment, or that leaves out a patient merged since, can therefore leave up to one
+part per patient refused as `unanswered`. `ferroehr pmir retry` takes one id. Once the Registry
+answers again, this retries every message refused as `unanswered`, the one that names the
+patients a reading back had no answer for included:
+
+```shell
+ferroehr pmir list --operator <name> \
+  | jq -r '.messages[] | select(.reason == "unanswered") | .message_id' \
+  | while read -r id; do ferroehr pmir retry "$id" --operator <name> </dev/null; done
+```
+
 `ferroehr pmir list` shows refused messages alone. This statement shows every message about
 the patients of the older one, in the order they came in:
 

@@ -2709,7 +2709,9 @@ patient and `PERSON` so noted is of some part. Otherwise, and whenever the Regis
 the message otherwise than it was told, every part is worked in again. For a part, and for a
 message an operator retries, the Registry is asked about each patient, also one it moves
 nothing of: an earlier apply may have written what was told and left out what the Registry
-stated beside it. An operator then acts on it (#5725,
+stated beside it. The apply that leaves something out writes the refusal's code in the same
+transaction, so after a stop before the parting or the refusal the Registry is asked about
+each patient too. An operator then acts on it (#5725,
 `identity_feed::operator`, `ferroehr pmir`): a retry puts it back to `received`
 at its own `sequence`, so it applies next, under the
 transaction-level advisory lock every apply holds, and is refused when a

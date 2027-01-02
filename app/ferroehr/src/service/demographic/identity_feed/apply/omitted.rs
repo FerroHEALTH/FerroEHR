@@ -34,6 +34,8 @@ pub(super) struct Omitted {
     /// The protected `PERSON`s that keep a pseudonym the Registry says is another's, with the
     /// patients of the message it says that of.
     astray: BTreeMap<Uuid, BTreeSet<String>>,
+    /// Whether one of those pseudonyms is said of no patient of the message.
+    astray_untold: bool,
 }
 
 impl Omitted {
@@ -57,12 +59,15 @@ impl Omitted {
 
     /// Notes a pseudonym `person` keeps, which the message says of `patients` is another's.
     pub(super) fn astray(&mut self, person: Uuid, patients: impl IntoIterator<Item = String>) {
+        let patients: BTreeSet<String> = patients.into_iter().collect();
+        self.astray_untold |= patients.is_empty();
         self.astray.entry(person).or_default().extend(patients);
     }
 
     /// Forgets the pseudonyms noted, which are judged anew.
     pub(super) fn judge_astray_anew(&mut self) {
         self.astray.clear();
+        self.astray_untold = false;
     }
 
     /// Whether `person` keeps a pseudonym noted here.
@@ -86,7 +91,7 @@ impl Omitted {
 
     /// Whose it all is; untold when one thing is of no patient of the message.
     pub(super) fn of_whom(&self) -> OfWhom {
-        if self.astray.values().any(BTreeSet::is_empty) {
+        if self.astray_untold {
             return OfWhom::Untold;
         }
         let astray = self.astray.values().flatten();
@@ -108,6 +113,21 @@ mod tests {
         let named = [Tie::Patient("a".to_owned()), Tie::Person(person)];
         assert_eq!(omitted.of_whom(), OfWhom::These(named.into()));
         omitted.astray(Uuid::from_u128(2), []);
+        assert_eq!(omitted.of_whom(), OfWhom::Untold);
+    }
+
+    #[test]
+    fn a_second_pseudonym_of_the_same_person_hides_no_untold_one() {
+        let (person, told) = (Uuid::from_u128(1), ["a".to_owned()]);
+        let mut omitted = Omitted::default();
+        omitted.astray(person, []);
+        omitted.astray(person, told.clone());
+        assert_eq!(omitted.of_whom(), OfWhom::Untold);
+        omitted.judge_astray_anew();
+        omitted.astray(person, told);
+        let named = [Tie::Patient("a".to_owned()), Tie::Person(person)];
+        assert_eq!(omitted.of_whom(), OfWhom::These(named.into()));
+        omitted.astray(person, []);
         assert_eq!(omitted.of_whom(), OfWhom::Untold);
     }
 }

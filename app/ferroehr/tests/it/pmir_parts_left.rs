@@ -19,7 +19,7 @@ use crate::pmir_parts::{
 };
 use crate::pmir_person::{consumer, states};
 use crate::pmir_refusals::{patient_with_ehr, receive};
-use crate::pmir_registry::{answers_for, decided, reads_of, silent_about};
+use crate::pmir_registry::{answers_for, apply_next, decided, reads_of, silent_about};
 use crate::pmir_signed_in::carries;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::identity_feed::Refusal;
@@ -80,6 +80,38 @@ async fn merged(db: &testkit::TestDb) -> Vec<(String, String)> {
         .fetch_all(&db.pool())
         .await
         .expect("the merges read")
+}
+
+/// Applies `message` but for what it leaves out, and has the store refuse every write after
+/// that of its state and its changes, as when the server stops there. Then the store takes
+/// them again and the lease of the stopped server is over.
+async fn stops_after_the_apply(db: &testkit::TestDb, svc: &FerroEhrService, message: &str) {
+    for statement in [
+        "CREATE FUNCTION party.stops() RETURNS trigger LANGUAGE plpgsql \
+         AS $$ BEGIN RAISE EXCEPTION 'no'; END $$",
+        "CREATE TRIGGER stops BEFORE UPDATE OF state, events ON party.pmir_message \
+         FOR EACH ROW EXECUTE FUNCTION party.stops()",
+    ] {
+        sqlx::query(AssertSqlSafe(statement.to_owned()))
+            .execute(&db.pool())
+            .await
+            .expect("the store stops what follows the apply");
+    }
+    let stopped = apply_next(svc).await;
+    assert!(stopped.is_err(), "nothing follows the apply: {stopped:?}");
+    sqlx::query("DROP TRIGGER stops ON party.pmir_message")
+        .execute(&db.pool())
+        .await
+        .expect("the store takes it again");
+    let left = sqlx::query(
+        "UPDATE party.pmir_message SET leased_until = now() - interval '1 second' \
+         WHERE message_id = $1 AND state = 'received' AND attempts = 0",
+    )
+    .bind(message)
+    .execute(&db.pool())
+    .await
+    .expect("the lease runs out");
+    assert_eq!(left.rows_affected(), 1, "the message is still to apply");
 }
 
 /// The load tells two patients apart whom the Registry merges by now, into a policy party. The
@@ -145,6 +177,52 @@ async fn a_retry_asks_the_registry_though_what_was_told_moves_nothing() {
 
     assert_refused(&svc, &[&[&one.pix]]).await;
     assert_eq!(list(&svc).await.remove(0).reason, Refusal::Contested.code());
+}
+
+/// One patient, told with a new number and by now stated with one on a `PERSON` nobody
+/// announced too. The server writes the new number and stops before it refuses the message:
+/// the next one asks the Registry again, though what was told moves nothing any more.
+#[tokio::test]
+async fn a_stop_before_the_refusal_loses_nothing_that_was_left_out() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    patient_with_ehr(&svc, "N", &["NAT-NOBODYS"]).await;
+    let [one, _] = two(&svc).await;
+    receive(&svc, "one", &[one.states(&["NAT-NEW"])]).await;
+    decided(&[one.states(&["NAT-NEW", "NAT-NOBODYS"])]);
+    stops_after_the_apply(&db, &svc, "one").await;
+    let person = person_of(&db, &one.pix).await;
+    assert_eq!(carries(&db, person).await, ["NI NAT-NEW", "NI NAT-ONE"]);
+
+    turns(&svc).await;
+
+    assert_refused(&svc, &[&[&one.pix]]).await;
+    assert_eq!(list(&svc).await.remove(0).reason, Refusal::Contested.code());
+}
+
+/// The same of a load of two patients, whose server stops before it takes the load apart: the
+/// patient something was left out of stays listed, and the other is applied.
+#[tokio::test]
+async fn a_stop_before_the_parting_loses_nothing_that_was_left_out() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    patient_with_ehr(&svc, "N", &["NAT-NOBODYS"]).await;
+    let [one, other] = two(&svc).await;
+    let load = [one.states(&["NAT-NEW"]), other.states(&["NAT-BESIDE"])];
+    receive(&svc, "load", &load).await;
+    decided(&[
+        one.states(&["NAT-NEW", "NAT-NOBODYS"]),
+        other.states(&["NAT-BESIDE"]),
+    ]);
+    stops_after_the_apply(&db, &svc, "load").await;
+
+    turns(&svc).await;
+
+    assert_refused(&svc, &[&[&one.pix]]).await;
+    assert_eq!(
+        carries(&db, person_of(&db, &other.pix).await).await,
+        ["NI NAT-BESIDE", "NI NAT-OTHER"]
+    );
 }
 
 /// The Registry fails on one patient of a load that is taken apart, whose news moves nothing
