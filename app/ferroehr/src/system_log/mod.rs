@@ -320,6 +320,19 @@ impl FerroEhrService {
         self.record_events(vec![event]).await
     }
 
+    /// Record `events`, the accesses of one act, in one write, each stamped as
+    /// [`Self::record_access`] stamps one.
+    ///
+    /// # Errors
+    /// As [`Self::record_events`].
+    pub(crate) async fn record_accesses(
+        &self,
+        mut events: Vec<AuditEvent>,
+    ) -> Result<(), ServiceError> {
+        events.iter_mut().for_each(stamp_caller);
+        self.record_events(events).await
+    }
+
     /// Whether ATNA auditing is on (a sender is wired and its master switch set).
     pub fn audit_enabled(&self) -> bool {
         self.audit.as_ref().is_some_and(AuditSender::enabled)

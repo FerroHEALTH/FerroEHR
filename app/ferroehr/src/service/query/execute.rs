@@ -193,7 +193,7 @@ impl FerroEhrService {
         // `ehr_id_does_not_exist`.
         let notices = self.check_request_ehrs(request).await?;
         let pinned = pinned_ehrs(ir, params, request);
-        let mut ehr_access = Box::pin(self.domain_condition(ir.domain, request, pinned.as_deref()))
+        let mut ehr_access = Box::pin(self.domain_condition(ir, request, pinned.as_deref()))
             .await
             .map_err(Failure::analysis)?;
         // The stored specialisation graph an archetype predicate widens a
@@ -274,7 +274,7 @@ impl FerroEhrService {
         // the original query as submitted.
         let executed = substitute_params(aql, params);
         let served_rows = u64::try_from(result.rows.len()).unwrap_or(u64::MAX);
-        let served_ehrs = Box::pin(self.served_ehr_list(&result, request)).await?;
+        let served_ehrs = Box::pin(self.ehrs_served(&result, request, pinned.as_deref())).await?;
         let ehrs_unnamed = result.ehrs_unnamed;
         let rows_name_no_record =
             ir.selects_constants() || (ir.aggregates() && result.served_ehrs.is_empty());
@@ -311,27 +311,6 @@ impl FerroEhrService {
         Box::pin(self.judge_served(care, served))
             .await
             .map_err(Failure::analysis)
-    }
-
-    /// The EHRs `result` served, each with its served-row count, and each
-    /// EHR the named scope of `request` names that its rows did not
-    /// ([`Self::add_named_ehrs`]).
-    async fn served_ehr_list(
-        &self,
-        result: &aql::exec::QueryResult,
-        request: &AqlQueryRequest,
-    ) -> Result<Vec<(String, u64)>, Failure> {
-        let mut served_ehrs = result
-            .served_ehrs
-            .iter()
-            .map(|(ehr, count)| (ehr.to_string(), *count))
-            .collect();
-        if request.ehr_scope_kind == aql::sql::EhrScopeKind::Named {
-            Box::pin(self.add_named_ehrs(&request.ehr_ids, &mut served_ehrs))
-                .await
-                .map_err(Failure::analysis)?;
-        }
-        Ok(served_ehrs)
     }
 
     /// Parse, terminology-expand, and lower `aql` into a typed [`QueryIr`],

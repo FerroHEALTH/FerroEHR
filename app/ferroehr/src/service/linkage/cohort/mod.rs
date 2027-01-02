@@ -344,6 +344,11 @@ impl FerroEhrService {
             .execute_aql(&request.aql, None, &inner)
             .await
             .map_err(CohortError::Query)?;
+        // NOTE: our own design (#8920), what the query read over an opt-out is recorded before a
+        // small cohort is withheld, and the answer says nothing of it.
+        Box::pin(self.record_served_overrides(&query.served_ehrs))
+            .await
+            .map_err(CohortError::Query)?;
         let served_ehrs = u64::try_from(query.served_ehrs.len()).unwrap_or(u64::MAX);
         Ok(self.suppress(
             CohortOutcome {
