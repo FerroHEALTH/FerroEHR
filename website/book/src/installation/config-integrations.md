@@ -622,7 +622,7 @@ in the container the server runs in:
 
 | Step | Command |
 |---|---|
-| List the refused messages, and since when the feed is not whole. A message that names several patients is refused only for the ones FerroEHR cannot work in, with those a merge, a question, a number or a pseudonym ties to them; everybody else in it is applied. A further refused part has the id of its message with a number behind it, such as `<id>:2`. Each is listed with its refusal code, receipt and refusal time, apply attempts, the Registry's `Patient.id`s it names and the `PERSON`s it keeps split, as counts; no identifier value | `ferroehr pmir list --operator <name>` |
+| List the refused messages, and since when the feed is not whole. A message that names several patients is refused only for the ones FerroEHR cannot work in, with those a merge, a question, a number or a pseudonym ties to them; everybody else in it is applied. A further refused part has the id of its message with a number behind it, such as `<id>:2`. Each is listed with its refusal code, receipt and refusal time, apply attempts, `stopped` (how many commits of it the database refused since it was received or retried), the Registry's `Patient.id`s it names and the `PERSON`s it keeps split, as counts; no identifier value | `ferroehr pmir list --operator <name>` |
 | Retry a message once its cause is fixed, such as a `[[pix.identifier_domain]]` entry or a grant added: it goes back to its arrival position and a running instance applies it next | `ferroehr pmir retry <id> --operator <name>` |
 | Settle it without applying it: `discard` keeps its splits, `lift-splits` removes them so its identifiers and record subjects resolve as before the message; the reason is recorded | `ferroehr pmir settle <id> --decision <decision> --reason <text> --operator <name>` |
 | Open the numbers of a `PERSON` that [stay closed after a refill](#numbers-closed-after-a-refill), once you checked them at the Registry | `ferroehr pmir open-numbers <person> --reason <text> --operator <name>` |
@@ -631,13 +631,20 @@ in the container the server runs in:
 
 A retry is refused once a message received after it that names one of the same patients
 was applied, refused or settled: the older announcement could put back what changed
-since. The conflict names the later message, and its state says what to do:
+since. The conflict names each patient a later message names, that message and its state, and for
+everybody else in the older one whether the reading back reaches them or the Registry has to
+announce them. The state says what to do:
 
 | The later message | What to do |
 |---|---|
-| applied | Its patients stand as it says. When the older message names somebody else too, have the Registry announce them again. Then settle the older one |
+| applied | Its patients stand as it says. When the older message names somebody else too, their news is not applied: `ferroehr pmir read-back --operator <name>` reads who is tied here, and the Registry has to announce the others again. The conflict says which is which. Then settle the older one |
 | refused | Retry the later one first. Applied: the row above. Refused again: the row below |
 | settled, or refused again | Have the patients worked in anew: `ferroehr pmir read-back --operator <name>` reads every patient who is tied here, and finds a merge too. It does not read one who is not tied: have the Registry announce them again. Look for the sign that they were: a message `read-back-…`, or the new announcement, that names the patient and is `applied` (the statement below). Settle the older message only after that, because it is the last copy of what was said |
+
+A message refused as `commit` has an `sqlstate` when the database refused it five times in a
+row: `23505`, `40001` or `40P01` for another commit at the same moment, which a retry may get
+past, and otherwise class 22 or 23 for a value it does not take. Without an `sqlstate` the commit checks refused it, a
+missing grant of the feed's client for example, and the server's log says which.
 
 `ferroehr pmir list` shows refused messages alone. This statement shows every message about
 the patients of the older one, in the order they came in:

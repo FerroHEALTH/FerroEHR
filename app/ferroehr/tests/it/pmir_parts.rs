@@ -17,9 +17,9 @@ use crate::pmir_apart::{merges, unknown};
 use crate::pmir_doubt::{ASKED, in_question};
 use crate::pmir_no_holder::applied;
 use crate::pmir_operator::{list, retry};
-use crate::pmir_person::{Patient, consumer, declared, states, versions};
+use crate::pmir_person::{Patient, consumer, declared, reopened, states, versions};
 use crate::pmir_refusals::{apply, receive, refused, trc};
-use crate::pmir_registry::apply_next;
+use crate::pmir_registry::{apply_next, held_at};
 use crate::policy_fixtures::create;
 use ferroehr::db::acquire::acquire;
 use ferroehr::service::FerroEhrService;
@@ -518,4 +518,131 @@ async fn a_pseudonym_left_out_without_a_word_ties_nobody_else_of_the_load() {
         [record],
         "the refused patient does not keep it closed"
     );
+}
+
+/// Whether the message `load` is taken apart.
+async fn parted(db: &testkit::TestDb) -> bool {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM party.pmir_message WHERE message_id LIKE 'load:%')",
+    )
+    .fetch_one(&db.pool())
+    .await
+    .expect("the parts read")
+}
+
+/// A server still asks the Registry when its lease runs out. Another one takes the message,
+/// takes it apart and asks about the first part, and only then the slow one has its answer:
+/// what it refuses is the whole message, which is no longer there (#8872).
+#[tokio::test]
+async fn a_server_that_lost_its_lease_refuses_nothing() {
+    let db = testkit::db().await.expect("testkit database");
+    let slow = consumer(&db).await;
+    let other = reopened(&db).await;
+    let of = holder(&slow).await;
+    let one = Patient::registered(&slow).await;
+    let known = states(&one.pix, &["NAT-ONE"], &[&one.pseudonym]);
+    receive(&slow, "known", &[known]).await;
+    applied(&slow).await;
+    let ([a, b], [first, second]) = refused_pair(&of);
+    let news = states(&one.pix, &["NAT-ONE", "NAT-NEWS"], &[&one.pseudonym]);
+    receive(&slow, "load", &[news, first, second]).await;
+
+    let mut asks_slow = held_at(&one.pix).await;
+    let mut asks_other = held_at(&one.pix).await;
+    let (over, is_over) = tokio::sync::oneshot::channel();
+    let slow_turn = async {
+        let turn =
+            Box::pin(slow.pmir_apply_next(Uuid::now_v7(), &asks_slow.registry.subscription)).await;
+        over.send(()).expect("the case waits");
+        turn
+    };
+    let other_turns = async {
+        asks_slow.asked.recv().await.expect("the slow one asks");
+        sqlx::query(
+            "UPDATE party.pmir_message SET leased_until = now() - interval '1 second' \
+             WHERE message_id = 'load'",
+        )
+        .execute(&db.pool())
+        .await
+        .expect("the lease runs out");
+        let turn =
+            Box::pin(other.pmir_apply_next(Uuid::now_v7(), &asks_other.registry.subscription));
+        let between = async {
+            loop {
+                asks_other.asked.recv().await.expect("the other asks");
+                if parted(&db).await {
+                    break;
+                }
+                asks_other.answer.send(()).expect("it is answered");
+            }
+            // More answers than either asks for from here on.
+            for _ in 0..10 {
+                asks_slow.answer.send(()).expect("the slow one is answered");
+            }
+            is_over.await.expect("the slow turn ends");
+            for _ in 0..10 {
+                asks_other.answer.send(()).expect("the other is answered");
+            }
+        };
+        tokio::join!(turn, between).0
+    };
+    let (slow_turn, other_turn) = tokio::join!(slow_turn, other_turns);
+
+    assert_eq!(slow_turn.expect("its turn runs"), None, "it did nothing");
+    let applied = Applied::Applied("load".to_owned());
+    assert_eq!(other_turn.expect("its turn runs"), Some(applied));
+    turns(&other).await;
+    assert_refused(&other, &[&[&a, &b]]).await;
+    assert_eq!(
+        trc(&other, NATIONAL, "NAT-NEWS").await,
+        [one.ehr],
+        "the news of the patient nothing ties is applied"
+    );
+}
+
+/// The list tells a commit the database refused from one the feed refused, and has no value
+/// of a patient (#8872).
+#[tokio::test]
+async fn the_list_shows_the_class_of_a_stopped_commit_and_its_tries() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    let of = holder(&svc).await;
+    sqlx::query(
+        "ALTER TABLE party.binding_patient_identifier \
+         ADD CONSTRAINT never CHECK (value <> 'NAT-CHECK')",
+    )
+    .execute(&db.pool())
+    .await
+    .expect("the store refuses");
+    let [stopped, held] = [unknown(), unknown()];
+    receive(
+        &svc,
+        "stopped",
+        &[states(&stopped, &["NAT-CHECK"], &[&unknown()])],
+    )
+    .await;
+    for _ in 0..5 {
+        println!("a try: {:?}", apply_next(&svc).await);
+    }
+    receive(
+        &svc,
+        "held",
+        &[states(&held, &["NAT-HELD"], &[&of.pseudonym])],
+    )
+    .await;
+    turns(&svc).await;
+
+    let listed = list(&svc).await;
+    let shown: Vec<_> = listed
+        .iter()
+        .map(|one| (one.reason.as_str(), one.stopped, one.sqlstate.as_deref()))
+        .collect();
+    assert_eq!(
+        shown,
+        [("commit", 5, Some("23514")), ("pseudonym-held", 0, None)]
+    );
+    let text = serde_json::to_string(&listed).expect("the list writes");
+    for value in ["NAT-", of.pseudonym.as_str()] {
+        assert!(!text.contains(value), "{text}");
+    }
 }

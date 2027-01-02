@@ -10,12 +10,13 @@
 //! goes on. The class of the error stays in the row. No specification governs this: our
 //! own design.
 
+use super::Claimed;
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
 use crate::storage::error::StorageError;
 
 /// How many commits the database refuses before the message is refused.
-pub(super) const LIMIT: i32 = 5;
+pub(in super::super) const LIMIT: i32 = 5;
 
 /// The SQLSTATE of `error` when the database refused the commit for what it writes or for a
 /// concurrent one: a data exception (class 22), an integrity violation (class 23), a
@@ -37,23 +38,28 @@ pub(super) fn sqlstate(error: &ServiceError) -> Option<String> {
 }
 
 impl FerroEhrService {
-    /// Counts that the database refused the commit of `message_id` with `sqlstate`,
-    /// gives up its lease, and returns whether it was the last try.
+    /// Counts that the database refused the commit of `message` with `sqlstate` and returns
+    /// whether it was the last try; before that one, gives up the lease.
     ///
     /// # Errors
     /// [`ServiceError`] when the store does not answer.
     pub(super) async fn count_stopped(
         &self,
-        message_id: &str,
+        message: &Claimed,
         sqlstate: &str,
     ) -> Result<bool, ServiceError> {
+        let message_id = message.message_id.as_str();
         let mut conn = crate::db::acquire::acquire(&self.demographic_pool).await?;
         let stopped: Option<i32> = sqlx::query_scalar(
-            "UPDATE pmir_message SET stopped = stopped + 1, sqlstate = $2, leased_by = NULL, \
-             leased_until = NULL WHERE message_id = $1 AND state = 'received' RETURNING stopped",
+            "UPDATE pmir_message SET stopped = stopped + 1, sqlstate = $2, \
+               leased_by = CASE WHEN stopped + 1 >= $4 THEN leased_by END, \
+               leased_until = CASE WHEN stopped + 1 >= $4 THEN leased_until END \
+             WHERE message_id = $1 AND state = 'received' AND leased_by = $3 RETURNING stopped",
         )
         .bind(message_id)
         .bind(sqlstate)
+        .bind(message.replica)
+        .bind(LIMIT)
         .fetch_optional(&mut *conn)
         .await
         .map_err(StorageError::from)?;

@@ -7,12 +7,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{Sender, channel};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use fhir_types::r4::patient::Patient;
 use ihe_iti::pmir::server::notification::Notice;
 use serde_json::{Value, json};
 use stub_server::MockServer;
+use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use url::form_urlencoded;
 use uuid::Uuid;
 use wiremock::matchers::{method, path, path_regex};
@@ -159,7 +161,10 @@ pub(crate) struct Registry {
 
 /// The Registry with the patients as they stand whenever it is asked.
 pub(crate) async fn registry() -> Registry {
-    let server = MockServer::start().await;
+    on(MockServer::start().await).await
+}
+
+async fn on(server: MockServer) -> Registry {
     Mock::given(method("GET"))
         .and(path_regex("^/fhir/Patient/[^/]+$"))
         .respond_with(read)
@@ -177,6 +182,39 @@ pub(crate) async fn registry() -> Registry {
     Registry {
         subscription: crate::pmir_subscription::subscription(&server),
         server,
+    }
+}
+
+/// A Registry that answers about one patient only when it is told to.
+pub(crate) struct Holding {
+    pub(crate) registry: Registry,
+    /// That the patient was asked about, once each time.
+    pub(crate) asked: UnboundedReceiver<()>,
+    /// Lets one answer go.
+    pub(crate) answer: Sender<()>,
+}
+
+/// The Registry, which holds each answer about the patient `pix` until `answer` lets it go.
+pub(crate) async fn held_at(pix: &str) -> Holding {
+    let server = MockServer::start().await;
+    let (tell, asked) = unbounded_channel();
+    let (answer, go) = channel();
+    let go = Mutex::new(go);
+    Mock::given(method("GET"))
+        .and(path(format!("/fhir/Patient/{pix}")))
+        .respond_with(move |request: &Request| {
+            tell.send(()).expect("the case listens");
+            let go = go.lock().unwrap_or_else(PoisonError::into_inner);
+            go.recv().expect("the case lets it go");
+            read(request)
+        })
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    Holding {
+        registry: on(server).await,
+        asked,
+        answer,
     }
 }
 

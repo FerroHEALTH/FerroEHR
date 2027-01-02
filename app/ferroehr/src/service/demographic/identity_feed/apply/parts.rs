@@ -113,27 +113,27 @@ fn parted(tied: Vec<BTreeSet<Tie>>) -> Vec<Vec<usize>> {
     places
 }
 
-/// The oldest message after the place `sequence` that names one of `patients`, with its
-/// state: it was applied, refused or settled, so what an older one says may hold no more.
+/// Whether a message after the place `sequence` names one of `patients` and was applied,
+/// refused or settled, so what an older one says may hold no more.
+///
 /// One still to apply follows in order. The row FerroEHR makes itself of two patients with
 /// one `PERSON` says nothing new of either.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
-pub(in super::super) async fn overtaking(
+async fn overtaking(
     conn: &mut PgConnection,
     sequence: i64,
     patients: &[String],
-) -> Result<Option<(String, String)>, StorageError> {
-    Ok(sqlx::query_as(
-        "SELECT message_id, state FROM pmir_message \
+) -> Result<bool, StorageError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM pmir_message \
          WHERE state <> 'received' AND sequence > $1 AND identities && $2 \
-           AND message_id NOT LIKE 'shared-person-%' \
-         ORDER BY sequence, part LIMIT 1",
+           AND message_id NOT LIKE 'shared-person-%')",
     )
     .bind(sequence)
     .bind(patients)
-    .fetch_optional(&mut *conn)
+    .fetch_one(&mut *conn)
     .await?)
 }
 
@@ -190,9 +190,11 @@ impl FerroEhrService {
         // NOTE: our own design, an erasure takes a patient out of the stored changes, so they are
         // read again under the lock.
         let stored: Option<sqlx::types::Json<Vec<FeedEvent>>> = sqlx::query_scalar(
-            "SELECT events FROM pmir_message WHERE message_id = $1 AND state = 'received' FOR UPDATE",
+            "SELECT events FROM pmir_message \
+             WHERE message_id = $1 AND state = 'received' AND leased_by = $2 FOR UPDATE",
         )
         .bind(&message.message_id)
+        .bind(message.replica)
         .fetch_optional(&mut *tx)
         .await
         .map_err(StorageError::from)?;
@@ -227,9 +229,7 @@ impl FerroEhrService {
             // NOTE: our own design (#8865), what an overtaken part says is no news: it keeps the
             // splits its message had, and closes nothing a later message stated.
             let overtaken = message.is_retried()
-                && overtaking(&mut tx, message.sequence, &identities(part))
-                    .await?
-                    .is_some();
+                && overtaking(&mut tx, message.sequence, &identities(part)).await?;
             if !overtaken {
                 Self::withhold_splits(&mut tx, &id, part).await?;
             }
@@ -317,8 +317,7 @@ impl FerroEhrService {
     /// [`ServiceError`] when the store does not answer.
     pub(super) async fn is_overtaken(&self, message: &Claimed) -> Result<bool, ServiceError> {
         let mut conn = crate::db::acquire::acquire(&self.demographic_pool).await?;
-        let later = overtaking(&mut conn, message.sequence, &identities(&message.events)).await?;
-        Ok(later.is_some())
+        Ok(overtaking(&mut conn, message.sequence, &identities(&message.events)).await?)
     }
 }
 
