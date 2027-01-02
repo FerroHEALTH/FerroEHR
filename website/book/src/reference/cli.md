@@ -1141,7 +1141,7 @@ The demographic parties: physically delete one
 Usage: ferroehr party [OPTIONS] <COMMAND>
 
 Commands:
-  delete  Physically delete one party with every version of it and of each relationship that names it. It cannot be undone. The access records that name the party stay
+  delete  Physically delete one party with every version of it and of each relationship that names it. It cannot be undone. The access records that name the party stay. Of a party that was deleted here before, it deletes the relationships that still name it
   help    Print this message or the help of the given subcommand(s)
 
 Options:
