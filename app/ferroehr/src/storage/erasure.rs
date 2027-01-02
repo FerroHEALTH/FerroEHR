@@ -84,6 +84,9 @@ macro_rules! delete_ehrs {
               l AS (DELETE FROM version_without_template l USING vo_head h, e \
                  WHERE h.ehr_id = e.id AND l.vo_id = h.vo_id), \
               w AS (DELETE FROM event_outbox_withheld w USING e WHERE w.ehr_id = e.id), \
+              b AS (DELETE FROM moved_document_back b USING e WHERE b.ehr_id = e.id), \
+              c AS (UPDATE moved_document_back c SET to_ehr_id = NULL, became = NULL \
+                 WHERE c.to_ehr_id = ANY($1) AND c.ehr_id <> ALL($1) RETURNING c.ehr_id), \
               i AS MATERIALIZED (SELECT i.merge_id, i.vo_id, i.ehr_id FROM moved_into($1) i), \
               m AS MATERIALIZED (SELECT m.merge_id, m.vo_id, m.to_ehr_id, m.moved_to \
                  FROM moved_through($1) m WHERE NOT EXISTS (SELECT 1 FROM i \
@@ -107,7 +110,8 @@ macro_rules! delete_ehrs {
               j AS (INSERT INTO withdrawal_note (object_id) \
                  SELECT s.vo_id FROM s CROSS JOIN withdrawal_head h WHERE h.kept UNION \
                  SELECT g.ehr_id FROM g CROSS JOIN withdrawal_head h WHERE h.kept \
-                 AND NOT EXISTS (SELECT 1 FROM ehr s WHERE s.id = g.ehr_id)), \
+                 AND g.ehr_id <> ALL($1) UNION \
+                 SELECT c.ehr_id FROM c CROSS JOIN withdrawal_head h WHERE h.kept), \
               x AS (DELETE FROM ehr x USING e WHERE x.id = e.id RETURNING x.id), \
               r AS (UPDATE ehr_deletion r SET deleted_at = now(), \
                  request_id = $2::text, journaled = NOT h.kept, moves_named = true \
