@@ -157,6 +157,7 @@ impl Row {
             known: None,
             erased: false,
             emptied_at: None,
+            waits: false,
         }
     }
 
