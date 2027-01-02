@@ -345,7 +345,9 @@ impl Work<'_> {
             left_out::given_back(tx, *holder, (issuer, value)).await?;
         }
         sqlx::query(
-            "UPDATE pmir_identity SET numbers_to_ask_since = COALESCE(numbers_to_ask_since, now()) \
+            "UPDATE pmir_identity SET numbers_to_ask_since = COALESCE( \
+                      CASE WHEN NOT numbers_to_ask_behind THEN numbers_to_ask_since END, now()), \
+                    numbers_to_ask_behind = false \
               WHERE person_id = ANY ($1) AND merged_into IS NULL",
         )
         .bind(&holders)

@@ -512,15 +512,16 @@ async fn a_lost_listener_reads_the_settings_on_every_request() {
     cutter.abort();
 }
 
-/// Terminates every listener session on the projection's channel, again and
+/// Terminates every listener session, again and
 /// again, so no replica's listener stays connected while the task runs.
 async fn cut_listeners(pool: PgPool) {
     loop {
         // NOTE: PostgreSQL 19 pg_terminate_backend, a listener that reconnects is cut again.
         let cut = sqlx::query(
             "SELECT pg_terminate_backend(pid) FROM pg_stat_activity \
-             WHERE datname = current_database() AND query LIKE 'LISTEN %ferroehr_ehr_access%'",
+             WHERE datname = current_database() AND application_name = $1",
         )
+        .bind(ferroehr::policy_register::listen::SESSION_NAME)
         .execute(&pool)
         .await;
         assert!(cut.is_ok(), "the listener sessions are cut: {cut:?}");

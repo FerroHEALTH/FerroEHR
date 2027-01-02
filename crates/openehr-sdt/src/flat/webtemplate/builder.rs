@@ -308,6 +308,7 @@ pub fn build_web_template_within(
         None,
         shape::Identity::Archetyped,
     );
+    tree.root_names = in_scope_of(&root_co, outer, |scope| closed_names(&root_co, &ctx, scope));
     tree = shape::finish(tree, &ctx.room)?;
     constraint::check_evaluable(&tree)?;
 
@@ -885,12 +886,7 @@ fn shared_ids(
         let name = name_constraint(child).filter(|_| fixes_name(child));
         let attribute_name = inputs::attribute_name(attribute);
         let path = build_path(node_path, Some(attribute_name), &id, name.as_deref());
-        let coded = in_scope_of(child, scope, |scope| {
-            coded_name_constraint(child, ctx, scope, name.as_deref())
-        });
-        let coded = coded.map(|(_, coded)| coded);
-        let coded =
-            coded.filter(|coded| coded.terminology == constraint::OWN_TERMS && !coded.incoherent);
+        let named = |text: &String| in_scope_of(child, scope, |own| named(child, ctx, own, text));
         ContainedObject {
             id,
             path,
@@ -902,10 +898,8 @@ fn shared_ids(
             } else {
                 Place::Single
             },
-            name: name.map(|text| FixedName {
-                text,
-                code: coded.map(|coded| coded.code),
-            }),
+            name: name.as_ref().map(named),
+            names: in_scope_of(child, scope, |own| closed_names(child, ctx, own)),
         }
     };
     inputs::attributes(co)
@@ -1460,6 +1454,34 @@ fn coded_name_constraint(
             incoherent,
         },
     ))
+}
+
+/// The name `text` that `co` admits, with the archetype's own term that says it.
+fn named(co: &CObject, ctx: &Ctx, scope: Scope<'_>, text: &str) -> FixedName {
+    let coded = coded_name_constraint(co, ctx, scope, Some(text)).map(|(_, coded)| coded);
+    let own = coded.filter(|own| own.terminology == constraint::OWN_TERMS && !own.incoherent);
+    FixedName {
+        text: text.to_owned(),
+        code: own.map(|own| own.code),
+    }
+}
+
+/// Every name `co` admits, or none where one of the alternatives of its `name` has no list
+/// of texts or leaves it open (AOM 1.4 `c_string.adoc`, `list_open`).
+fn closed_names(co: &CObject, ctx: &Ctx, scope: Scope<'_>) -> Vec<FixedName> {
+    let lists = inputs::attr_children(co, "name").map(|name| {
+        match inputs::primitive_under(name, "value") {
+            Some(CPrimitive::CString(text)) if text.list_open != Some(true) => &*text.list,
+            _ => &[],
+        }
+    });
+    let lists: Vec<&[String]> = lists.collect();
+    let texts = lists.concat();
+    if lists.iter().any(|list| list.is_empty()) || !ctx.room.names(&texts) {
+        return Vec::new();
+    }
+    let names = texts.iter().map(|text| named(co, ctx, scope, text));
+    names.collect()
 }
 
 /// Whether `attribute` holds one value, so that its objects are alternatives (AOM 1.4

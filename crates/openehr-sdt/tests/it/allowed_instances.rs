@@ -197,7 +197,9 @@ fn two_events_of_one_path_are_each_allowed() {
 
 /// `LOCATABLE.name` is the runtime name of a node and `archetype_node_id` says
 /// which archetype node it is (RM common `locatable.adoc`), so an event keeps
-/// its bounds under another name when no sibling shares its id.
+/// its bounds under another name when no sibling shares its id. The template closes the
+/// name on "Baseline", so the other one is refused beside them (ADL 1.4
+/// `master05-cadl.adoc` §List of Strings).
 #[test]
 fn a_renamed_single_event_is_still_that_event() {
     let wt = repeated(|events| events.children.truncate(1));
@@ -206,9 +208,19 @@ fn a_renamed_single_event_is_still_that_event() {
         &wt,
         &[
             (&["Baseline"], &[]),
-            (&["At rest"], &[]),
-            (&["Baseline", "At rest"], &[ValidationKind::Occurrences]),
-            (&["At rest", "Standing"], &[ValidationKind::Occurrences]),
+            (&["At rest"], &[ValidationKind::Unexpected]),
+            (
+                &["Baseline", "At rest"],
+                &[ValidationKind::Occurrences, ValidationKind::Unexpected],
+            ),
+            (
+                &["At rest", "Standing"],
+                &[
+                    ValidationKind::Occurrences,
+                    ValidationKind::Unexpected,
+                    ValidationKind::Unexpected,
+                ],
+            ),
         ],
     );
 }
