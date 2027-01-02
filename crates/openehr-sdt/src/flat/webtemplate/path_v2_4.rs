@@ -58,11 +58,12 @@ pub(super) fn closed_names(co: &CObject, room: &Room) -> Vec<FixedName> {
     let lists = attr_children(co, "name").map(|name| {
         let value = cstring_under(name, "value");
         value
-            .and_then(|value| value.constraint.as_deref())
+            .and_then(|value| value.into_owned().constraint)
             .unwrap_or_default()
     });
-    let lists: Vec<&[String]> = lists.collect();
-    let free = |list: &&[String]| list.is_empty() || list.iter().any(|text| text.starts_with('/'));
+    let lists: Vec<Vec<String>> = lists.collect();
+    let free =
+        |list: &Vec<String>| list.is_empty() || list.iter().any(|text| text.starts_with('/'));
     let texts = lists.concat();
     if lists.iter().any(free) || !room.names(&texts) {
         return Vec::new();
