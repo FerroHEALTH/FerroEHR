@@ -7,6 +7,7 @@
 //! capabilities: our own design.
 
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use wiremock::matchers::{body_string_contains, method, path};
 use wiremock::{Mock, Request, ResponseTemplate};
