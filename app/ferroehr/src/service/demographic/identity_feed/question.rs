@@ -203,6 +203,16 @@ impl Placed {
         }
     }
 
+    /// Whether `event` names it, or is of who has it or of one whose own word says that
+    /// they do not.
+    pub(super) fn concerns(&self, event: &FeedEvent) -> bool {
+        let names = |one: &Identifier| named(&[reference(one)], &self.subject);
+        self.holder.as_ref() == Some(&event.id)
+            || self.without.contains(&event.id)
+            || event.pseudonyms.iter().any(names)
+            || event.questions.iter().any(|said| names(&said.pseudonym))
+    }
+
     /// Whether the patient `pix` can have it by what is held.
     fn can_be_of(&self, pix: &str) -> bool {
         match &self.holder {

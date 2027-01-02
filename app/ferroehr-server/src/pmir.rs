@@ -61,9 +61,9 @@ pub enum PmirCmd {
 #[derive(Debug, Subcommand)]
 pub enum FeedCmd {
     /// Print the refused messages still to retry or settle, oldest first, as
-    /// JSON: each with its refusal code, receipt and refusal time, attempts,
-    /// the Registry's identities it names and the `PERSON`s it keeps split,
-    /// as counts, and what of it was left out. `waiting` lists the merges and
+    /// JSON: each with its refusal code, receipt and refusal time, attempts, how many
+    /// commits the database refused and the SQLSTATE when it is refused for that, the
+    /// Registry's identities it names and the `PERSON`s it keeps split, as counts, and what of it was left out. `waiting` lists the merges and
     /// pseudonyms that wait for `approve`, and `standing_merges` those that stand
     /// where a `PERSON` has a sign-in or a representation, with who approved each.
     /// `several_pseudonyms` lists every such `PERSON` that declares more than one
@@ -78,7 +78,8 @@ pub enum FeedCmd {
     /// Put a refused message back at its arrival position once its cause is
     /// fixed, such as a `[[pix.identifier_domain]]` entry or a grant added; a
     /// running replica applies it next. Refused when a message received after
-    /// it that names one of its identities has applied.
+    /// it that names one of its identities was applied, refused or settled: the answer
+    /// says how each patient of it is worked in.
     Retry {
         /// The message's `MessageHeader.id`.
         message_id: String,

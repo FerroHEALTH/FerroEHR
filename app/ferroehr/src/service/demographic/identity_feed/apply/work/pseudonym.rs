@@ -298,7 +298,7 @@ impl Work<'_> {
     /// # Errors
     /// A failure of the reads.
     pub(super) async fn give_up(&mut self, tx: &mut PgConnection) -> Result<(), ApplyError> {
-        self.astray.clear();
+        self.omitted.judge_astray_anew();
         for one in self.held.clone() {
             let subject = std::slice::from_ref(&one.subject);
             let declarers: Vec<Uuid> = self
@@ -308,7 +308,10 @@ impl Work<'_> {
                 .collect();
             for declarer in plan::declared_astray(tx, &one, &declarers).await? {
                 if waiting::is_protected(tx, &[declarer]).await? {
-                    self.astray.insert(declarer);
+                    let events = self.message.events.iter();
+                    let of = events.filter(|event| one.concerns(event));
+                    self.omitted
+                        .astray(declarer, of.map(|event| event.id.clone()));
                     continue;
                 }
                 self.take_off(declarer, subject).await?;
@@ -467,7 +470,7 @@ impl Work<'_> {
                     .await
             }
             // NOTE: our own design (#8867), whoever has a sign-in keeps it split, for an administrator.
-            Whose::Anothers if self.astray.contains(&declarer) => Ok(()),
+            Whose::Anothers if self.omitted.is_astray(declarer) => Ok(()),
             Whose::Nobodys | Whose::Own | Whose::Anothers => Err(held_at("declared-elsewhere")),
         }
     }

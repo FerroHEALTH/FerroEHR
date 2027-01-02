@@ -447,6 +447,12 @@ How to move a running deployment to a new release, and how long a release is sup
   draft too. A template with `timezone_validity` sees the zone of a compact time such as
   `103000-0500`. Stored versions stay readable, and a new version of one has to meet the
   template. [Find them](#find-the-patterns-with-a-zone-or-a-number) before the upgrade (#8787).
+- **With the identity feed on: read the patients back once, from the release after
+  v6.0.0-rc23.** An earlier version that stopped while it worked in a message could leave out
+  what the patient index stated beside that message, and list nothing. Once every server runs
+  the new version, run `ferroehr pmir read-back --operator <name>`. It reads every patient the
+  feed ties to a `PERSON` from the index again and brings a number that is missing (#8872).
+
 - **A name outside a closed list is refused, from the release after v6.0.0-rc23.** A template
   can give a node a closed list of names, of one name or more. A node under another name is
   refused with `422`, and the answer names the node's place, its id and the allowed names, not

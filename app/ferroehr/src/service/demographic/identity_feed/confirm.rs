@@ -111,7 +111,8 @@ impl Present {
 impl FerroEhrService {
     /// The changes to work in for a message that states `told` (`pmir_present`), with
     /// whose the other identifiers are of a `PERSON` they would tie somebody to; `None`
-    /// when the Registry has no answer that settles one.
+    /// when the Registry has no answer that settles one. With `each` it is asked about
+    /// every patient `told` names.
     ///
     /// # Errors
     /// A [`ReadBackError`] when the Registry or the store does not answer.
@@ -119,11 +120,12 @@ impl FerroEhrService {
         &self,
         registry: &Subscription,
         told: &[FeedEvent],
+        each: bool,
     ) -> Result<Option<(Vec<FeedEvent>, Holders)>, ReadBackError> {
         let mut conn = acquire(&self.demographic_pool)
             .await
             .map_err(ServiceError::from)?;
-        let Some(events) = self.pmir_present(&mut conn, registry, told).await? else {
+        let Some(events) = self.pmir_present(&mut conn, registry, told, each).await? else {
             return Ok(None);
         };
         let holders = self.pmir_holders(&mut conn, registry, &events).await?;
@@ -132,7 +134,7 @@ impl FerroEhrService {
 
     /// The changes of `told` that move nothing or still hold at `registry`, and the
     /// present state in place of every other; `None` when the Registry has no answer
-    /// that settles one.
+    /// that settles one. With `each` a change that moves nothing is asked about too.
     ///
     /// # Errors
     /// A [`ReadBackError`] when the Registry or the store does not answer.
@@ -141,6 +143,7 @@ impl FerroEhrService {
         conn: &mut PgConnection,
         registry: &Subscription,
         told: &[FeedEvent],
+        each: bool,
     ) -> Result<Option<Vec<FeedEvent>>, ReadBackError> {
         let mut present = Present::default();
         for event in told {
@@ -151,31 +154,24 @@ impl FerroEhrService {
                 continue;
             }
             let known = plan::identity(conn, &event.id).await?.unwrap_or_default();
-            if !plan::moves(conn, &known, event).await? {
+            let moves = plan::moves(conn, &known, event).await?;
+            if !moves && !each {
                 continue;
             }
-            let now = match self.read_patient(registry, &event.id).await? {
-                Answer::Stands(now) => now,
-                Answer::NotInUse if self.out_of_use(registry, event).await? => continue,
-                Answer::NotInUse | Answer::Unreadable => return Ok(None),
-            };
-            if !overtakes(&now, event) {
-                if event.kind != ChangeKind::Merge {
-                    let stated = self.unnamed(conn, registry, &known, event, told).await?;
-                    present.take(stated);
-                }
-                continue;
-            }
-            if event.kind == ChangeKind::Merge {
-                present.survivors.extend(event.replaced_by.clone());
-            }
-            if plan::moves(conn, &known, &now).await? {
-                let Some(states) = self.concerned(conn, registry, &known, now).await? else {
+            let concerns = (&known, event, told);
+            match self.now_of(conn, registry, concerns, &mut present).await {
+                Ok(true) => {}
+                Ok(false) => return Ok(None),
+                // NOTE: our own design (#8872), what moves nothing was never waited for, so a Registry
+                // that fails on it leaves this part to an operator and holds up no other.
+                Err(ReadBackError::Registry(error)) if !moves => {
+                    tracing::warn!(
+                        error = %crate::error::ErrorChain::new(&error),
+                        "the Registry did not answer about a patient of a message worked in again"
+                    );
                     return Ok(None);
-                };
-                present.take(states);
-            } else {
-                present.take(vec![now]);
+                }
+                Err(error) => return Err(error),
             }
         }
         if present.states.is_empty() {
@@ -187,6 +183,45 @@ impl FerroEhrService {
              tells otherwise or leaves out"
         );
         Ok(Some(present.in_place_of(told)))
+    }
+
+    /// Adds to `present` what the Registry states now in place of `event`, a change of `told`
+    /// about a patient the store holds as `known`; `false` when it has no answer that
+    /// settles it.
+    ///
+    /// # Errors
+    /// A [`ReadBackError`] when the Registry or the store does not answer.
+    async fn now_of(
+        &self,
+        conn: &mut PgConnection,
+        registry: &Subscription,
+        (known, event, told): (&Identity, &FeedEvent, &[FeedEvent]),
+        present: &mut Present,
+    ) -> Result<bool, ReadBackError> {
+        let now = match self.read_patient(registry, &event.id).await? {
+            Answer::Stands(now) => now,
+            Answer::NotInUse => return self.out_of_use(registry, event).await,
+            Answer::Unreadable => return Ok(false),
+        };
+        if !overtakes(&now, event) {
+            if event.kind != ChangeKind::Merge {
+                let stated = self.unnamed(conn, registry, known, event, told).await?;
+                present.take(stated);
+            }
+            return Ok(true);
+        }
+        if event.kind == ChangeKind::Merge {
+            present.survivors.extend(event.replaced_by.clone());
+        }
+        if plan::moves(conn, known, &now).await? {
+            let Some(states) = self.concerned(conn, registry, known, now).await? else {
+                return Ok(false);
+            };
+            present.take(states);
+        } else {
+            present.take(vec![now]);
+        }
+        Ok(true)
     }
 
     /// What the Registry states of each patient the message `told` leaves out whose
