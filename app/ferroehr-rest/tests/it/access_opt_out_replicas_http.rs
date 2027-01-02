@@ -211,6 +211,17 @@ async fn change(armed: Armed) {
     .expect("the change of the settings");
 }
 
+/// The EHRs the access trail records an override of, whoever asked.
+async fn overridden(pool: &PgPool) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT ehr_id::text FROM audit.access_trail \
+         WHERE resource_id = 'access-opt-out-override:ehr-wide' AND action = 'E' ORDER BY 1",
+    )
+    .fetch_all(pool)
+    .await
+    .expect("read the trail")
+}
+
 /// An emergency query over several EHRs, `changes` changes of the settings of
 /// one meeting it, which is opted out before it when `opted`: the answer, its
 /// `Retry-After`, that record, the overrides recorded and the steps reached.
@@ -251,7 +262,7 @@ async fn changed_while_it_runs(
     let (status, headers, body) = common::send(&second, request).await;
     let retry = headers.get(header::RETRY_AFTER);
     let retry = retry.map(|value| value.to_str().expect("a delay").to_owned());
-    let recorded = overrides(&pool).await.into_iter().map(|of| of.0).collect();
+    let recorded = overridden(&pool).await;
     let steps = armed
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -343,11 +354,7 @@ async fn recorded_of_two_named(on: &Deployment) -> Vec<String> {
     let mut expected = vec![(on.ehr.clone(), 0), (on.open.clone(), 1)];
     expected.sort();
     assert_eq!(served, expected, "one record has no row");
-    overrides(&on.pool)
-        .await
-        .into_iter()
-        .map(|of| of.0)
-        .collect()
+    overridden(&on.pool).await
 }
 
 /// That nothing was found in a record is told of it too, so its override is

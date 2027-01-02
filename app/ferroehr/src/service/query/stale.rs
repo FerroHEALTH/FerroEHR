@@ -31,11 +31,12 @@ use std::time::{Duration, Instant};
 
 use crate::access_eval::condition::{AccessCondition, current};
 use crate::access_eval::stale::{STALE_POLL, STALE_WAIT};
-use crate::aql::error::StaleCopy;
+use crate::aql::error::{AqlError, StaleCopy};
 use crate::aql::exec::QueryResult;
 use crate::error::ServiceError;
 use crate::ids::EhrId;
 use crate::service::FerroEhrService;
+use crate::service::query::execute::Failure;
 use crate::service::query::request::QueryAccess;
 
 /// The metric label of settings that changed under the rows they filtered.
@@ -77,6 +78,30 @@ impl Rejudge {
 }
 
 impl FerroEhrService {
+    /// The condition of a query whose statement failed with `error`: judged
+    /// again ([`Self::judged_again`]) when the statement found an access copy
+    /// older than the store.
+    ///
+    /// # Errors
+    /// `error` itself when it is any other, and as [`Self::judged_again`].
+    pub(super) async fn judged_after(
+        &self,
+        error: AqlError,
+        base: &QueryAccess,
+        pinned: Option<&[EhrId]>,
+        stale: &AccessCondition,
+        rejudge: &mut Rejudge,
+    ) -> Result<AccessCondition, Failure> {
+        // NOTE: our own design (#5794), a verdict judged on a stale copy is judged again, or the
+        // query is refused; it never answers fewer rows.
+        let Some(copy) = error.stale_copy() else {
+            return Err(Failure::exec(error));
+        };
+        self.judged_again(copy, base, pinned, stale, rejudge)
+            .await
+            .map_err(Failure::exec_refused)
+    }
+
     /// The condition of a query whose statement found `copy` stale, judged
     /// again from a fresh read: the running request's condition, or the one
     /// `base` gives outside a request, with its care resolved and its EHR decided for
@@ -89,7 +114,7 @@ impl FerroEhrService {
     /// # Errors
     /// [`ServiceError::AccessRefreshing`] (`503`) when the store kept moving
     /// or the copy did not catch up, and the errors of the reads.
-    pub(super) async fn judged_again(
+    async fn judged_again(
         &self,
         copy: StaleCopy,
         base: &QueryAccess,

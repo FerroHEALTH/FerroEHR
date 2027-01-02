@@ -254,22 +254,11 @@ impl FerroEhrService {
                         break served;
                     }
                 }
-                // NOTE: our own design (#5794), a verdict judged on a stale copy is judged again,
-                // or the query is refused; it never answers fewer rows.
-                Err(e) => match e.stale_copy() {
-                    Some(copy) => {
-                        ehr_access = Box::pin(self.judged_again(
-                            copy,
-                            &request.ehr_access,
-                            pinned.as_deref(),
-                            &ehr_access,
-                            &mut rejudge,
-                        ))
-                        .await
-                        .map_err(Failure::exec_refused)?;
-                    }
-                    None => return Err(Failure::exec(e)),
-                },
+                Err(error) => {
+                    let (base, pinned) = (&request.ehr_access, pinned.as_deref());
+                    let again = self.judged_after(error, base, pinned, &ehr_access, &mut rejudge);
+                    ehr_access = Box::pin(again).await?;
+                }
             }
         };
         record_phase("execute", exec_start);
