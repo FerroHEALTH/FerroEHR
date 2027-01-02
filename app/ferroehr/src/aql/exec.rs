@@ -599,14 +599,18 @@ fn settled_ehrs(
                 continue;
             }
             let ehr: Option<Uuid> = row.try_get(name.as_str()).map_err(ExecError::from)?;
-            let version: Option<i32> = if ctx.ehr_access.pinned().is_some() {
-                let held: Option<bool> = row.try_get(held.as_str()).map_err(ExecError::from)?;
-                ehr.filter(|_| held == Some(true))
-                    .and_then(|ehr| pinned_version(ctx, ehr))
-            } else {
-                row.try_get(held.as_str()).map_err(ExecError::from)?
+            let Some(ehr) = ehr else {
+                continue;
             };
-            if let (Some(ehr), Some(_)) = (ehr, version) {
+            if ctx.ehr_access.pinned().is_some() {
+                let held: Option<bool> = row.try_get(held.as_str()).map_err(ExecError::from)?;
+                if held == Some(true) {
+                    settled.insert(ehr, pinned_version(ctx, ehr));
+                }
+                continue;
+            }
+            let version: Option<i32> = row.try_get(held.as_str()).map_err(ExecError::from)?;
+            if version.is_some() {
                 settled.insert(ehr, version);
             }
         }

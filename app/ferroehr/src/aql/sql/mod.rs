@@ -378,7 +378,8 @@ pub const PARTY_REVISIONS_COL: &str = "party_revisions";
 /// The alias prefix of the hidden column of the settings an EHR carries.
 ///
 /// It sits beside each access-EHR column and holds the version of that EHR's
-/// `EHR_ACCESS` settings, so the access record of an EHR a query served reads
+/// `EHR_ACCESS` settings, or for an aggregate and a pinned query whether it
+/// has some, so the access record of an EHR a query served reads
 /// its settings only when it has some, and those of its rows (#5588, #8936).
 /// Same two excluded shapes. No openEHR spec governs this: our own design.
 pub const ACCESS_SETTLED_PREFIX: &str = "access_set_";

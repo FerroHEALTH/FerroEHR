@@ -249,11 +249,11 @@ impl FerroEhrService {
     pub(crate) async fn visible_ehr_ids(
         &self,
         ids: &[EhrId],
-    ) -> Result<std::collections::HashSet<uuid::Uuid>, ServiceError> {
+    ) -> Result<HashSet<uuid::Uuid>, ServiceError> {
         let existing = crate::storage::ehr_repo::existing_ehr_ids(&self.pool, ids)
             .await
             .map_err(unresolved)?;
-        let mut present = std::collections::HashSet::with_capacity(existing.len());
+        let mut present = HashSet::with_capacity(existing.len());
         for id in existing {
             if !matches!(self.answer_on(id).await?, Outcome::Absent(_)) {
                 present.insert(id.0);

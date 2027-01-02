@@ -64,10 +64,8 @@ impl Builder<'_> {
     /// that contributed is named (#5639).
     /// The contract is on [`super::ACCESS_EHR_PREFIX`].
     ///
-    /// Beside each, for a query a request judges, it appends the version of
-    /// the `EHR_ACCESS` settings that EHR carries, or for an aggregate and a
-    /// pinned query whether it carries some ([`super::ACCESS_SETTLED_PREFIX`]),
-    /// returned second.
+    /// Beside each, for a query a request judges, it appends which settings
+    /// that EHR carries ([`super::ACCESS_SETTLED_PREFIX`]), returned second.
     pub(super) fn build_access_ehr_columns(&mut self, ir: &QueryIr) -> (Vec<String>, Vec<String>) {
         let aggregates = ir.aggregates();
         let served = self.served_ehr_ids();
@@ -333,7 +331,6 @@ fn settings_version(target: Expr) -> Expr {
 
 #[cfg(test)]
 mod tests {
-
     use sea_query::ExprTrait as _;
 
     use super::*;
