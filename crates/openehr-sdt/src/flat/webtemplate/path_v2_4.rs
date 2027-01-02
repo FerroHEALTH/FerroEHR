@@ -9,8 +9,10 @@ use std::collections::HashMap;
 use openehr_am::v2_4::aom2::constraint_model::c_object::CObject;
 
 use super::builder_v2_4::attr_children;
+use super::constraint::FixedName;
 use super::interval_v2_4::cstring_under;
 use super::model::WebTemplateNode;
+use crate::flat::room::Room;
 use crate::flat::validation::is_locatable;
 
 /// The data path of a node below `parent`. Only a `LOCATABLE` records an
@@ -48,6 +50,25 @@ pub(super) fn name_constraint(co: &CObject) -> Option<String> {
             _ => None,
         }
     })
+}
+
+/// Every name `co` admits, or none where one of the alternatives of its `name` has no list
+/// of literals (AOM2 `c_string.adoc`).
+pub(super) fn closed_names(co: &CObject, room: &Room) -> Vec<FixedName> {
+    let lists = attr_children(co, "name").map(|name| {
+        let value = cstring_under(name, "value");
+        value
+            .and_then(|value| value.constraint.as_deref())
+            .unwrap_or_default()
+    });
+    let lists: Vec<&[String]> = lists.collect();
+    let free = |list: &&[String]| list.is_empty() || list.iter().any(|text| text.starts_with('/'));
+    let texts = lists.concat();
+    if lists.iter().any(free) || !room.names(&texts) {
+        return Vec::new();
+    }
+    let names = texts.into_iter().map(|text| FixedName { text, code: None });
+    names.collect()
 }
 
 /// The OPT path of an object with `node_id` under `attr_path` (ADL2

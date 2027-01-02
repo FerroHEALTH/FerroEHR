@@ -4,7 +4,7 @@
 //! The template constraints a Web Template node captures beside its document,
 //! read by the validation walk and the composition builder; none is serialized.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use indexmap::IndexMap;
 use openehr_its::adl14_slot::{self, AssertionMatch};
@@ -157,6 +157,8 @@ pub(crate) struct WebTemplateSharedId {
     beside: bool,
     /// The name the template fixes for them.
     pub(crate) name: Option<FixedName>,
+    /// Every name the template admits for them, none where the name is free.
+    names: Vec<FixedName>,
 }
 
 /// How an object stands in its attribute.
@@ -185,7 +187,7 @@ pub(super) fn alternatives(slots: &mut [WebTemplateArchetypeSlot]) {
 /// `master05-cadl.adoc`).
 pub(crate) const OWN_TERMS: &str = "local";
 
-/// The one name a template fixes for an object.
+/// A name a template admits for an object.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct FixedName {
     pub(crate) text: String,
@@ -201,6 +203,8 @@ pub(super) struct ContainedObject {
     pub(super) occurrences: (i32, i32),
     pub(super) place: Place,
     pub(super) name: Option<FixedName>,
+    /// Every name the template admits, none where the name is free.
+    pub(super) names: Vec<FixedName>,
 }
 
 /// The objects of one attribute by their path, of `objects`. `least` joins the lower
@@ -221,6 +225,7 @@ pub(super) fn shared_ids(
             occurrences,
             place,
             name,
+            names,
         } = object;
         if let Some(held) = out.get_mut(&path) {
             let (own, other) = (held.occurrences, occurrences);
@@ -241,6 +246,7 @@ pub(super) fn shared_ids(
                 place,
                 beside,
                 name,
+                names,
             };
             out.insert(path, shared);
         }
@@ -274,37 +280,79 @@ impl WebTemplateSharedId {
     }
 }
 
-impl WebTemplateClosedAttribute {
-    /// The names of the objects of each id the attribute tells apart by name alone:
-    /// several names, no object of the id without one, and no open slot that takes it. Two
-    /// containers folded under one path give each name once.
-    pub(crate) fn told_by_name(
-        &self,
-        shared: &[WebTemplateSharedId],
-    ) -> Vec<(String, Vec<FixedName>)> {
-        let here = |object: &&WebTemplateSharedId| {
-            let below = object.path.strip_prefix(self.path.as_str());
-            below.is_some_and(|step| step.starts_with('['))
-        };
-        let mut told: Vec<(String, Vec<Option<FixedName>>)> = Vec::new();
-        for object in shared.iter().filter(here) {
-            let name = object.name.clone();
-            match told.iter_mut().find(|(id, _)| *id == object.id) {
-                Some((_, names)) if names.contains(&name) => {}
-                Some((_, names)) => names.push(name),
-                None => told.push((object.id.clone(), vec![name])),
+/// The objects of one id under one attribute whose names are all of a closed list.
+#[derive(Debug, Clone)]
+pub(crate) struct ClosedNames {
+    /// The absolute path of the attribute.
+    pub(crate) attribute: String,
+    pub(crate) id: String,
+    pub(crate) names: Vec<FixedName>,
+}
+
+/// The names of the objects of each id under the attributes `closed`, where no object of the
+/// id has a free name and no open slot takes it. Two containers folded under one path give
+/// each name once.
+pub(super) fn closed_names(
+    objects: &[WebTemplateSharedId],
+    closed: &[WebTemplateClosedAttribute],
+) -> Vec<ClosedNames> {
+    let mut of_an_id: IndexMap<(&str, &str), Vec<&WebTemplateSharedId>> = IndexMap::new();
+    for object in objects {
+        let attribute = closed
+            .iter()
+            .map(|closed| closed.path.as_str())
+            .find(|path| {
+                let below = object.path.strip_prefix(path);
+                below.is_some_and(|step| step.starts_with('['))
+            });
+        if let Some(attribute) = attribute {
+            let key = (attribute, object.id.as_str());
+            of_an_id.entry(key).or_default().push(object);
+        }
+    }
+    let slot_takes = |attribute: &str, id: &str| {
+        let mut here = closed.iter().filter(|closed| closed.path == attribute);
+        here.any(|closed| closed.slot_takes(id))
+    };
+    of_an_id
+        .into_iter()
+        .filter(|((attribute, id), objects)| {
+            objects.iter().all(|object| !object.names.is_empty()) && !slot_takes(attribute, id)
+        })
+        .map(|((attribute, id), objects)| {
+            let names = objects.into_iter().flat_map(|object| &object.names);
+            ClosedNames {
+                attribute: attribute.to_owned(),
+                id: id.to_owned(),
+                names: each_once(names),
+            }
+        })
+        .collect()
+}
+
+/// `names` with each text once. A term that several texts share tells none of them, so none
+/// of them keeps it.
+fn each_once<'a>(names: impl Iterator<Item = &'a FixedName>) -> Vec<FixedName> {
+    let mut once: IndexMap<&str, Option<&str>> = IndexMap::new();
+    let mut terms: BTreeMap<&str, usize> = BTreeMap::new();
+    for name in names {
+        if let indexmap::map::Entry::Vacant(new) = once.entry(name.text.as_str()) {
+            new.insert(name.code.as_deref());
+            if let Some(code) = &name.code {
+                *terms.entry(code).or_default() += 1;
             }
         }
-        told.into_iter()
-            .filter_map(|(id, names)| Some((id, names.into_iter().collect::<Option<Vec<_>>>()?)))
-            .filter(|(id, names)| {
-                let mut texts = names.iter().map(|name| &name.text);
-                let first = texts.next();
-                texts.any(|text| Some(text) != first) && !self.slot_takes(id)
-            })
-            .collect()
     }
+    let own = |code: &&str| terms.get(code) == Some(&1);
+    once.into_iter()
+        .map(|(text, code)| FixedName {
+            text: text.to_owned(),
+            code: code.filter(own).map(str::to_owned),
+        })
+        .collect()
+}
 
+impl WebTemplateClosedAttribute {
     /// How many instances of the archetype `id` stand for its objects here,
     /// whatever they are named: every one without an open slot that takes `id`
     /// too, and beside one as many as the template demands of them in `shared`. One

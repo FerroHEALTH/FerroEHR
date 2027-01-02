@@ -16,7 +16,7 @@ use super::{group_occurrences, is_locatable};
 use crate::flat::instance::{Instance, matches};
 use crate::flat::rmpath::{NameFallback, fallback_most};
 use crate::flat::webtemplate::constraint::{
-    SlotShare, WebTemplateClosedAttribute, WebTemplateExistence, WebTemplateSharedId,
+    SlotShare, WebTemplateClosedAttribute, WebTemplateExistence,
 };
 use crate::flat::webtemplate::model::WebTemplateNode;
 
@@ -492,14 +492,14 @@ impl<'a> Compiler<'a> {
         &mut self,
         ca: &WebTemplateClosedAttribute,
         segs: &'a [PathSegment],
-        shared: &[WebTemplateSharedId],
+        node: &WebTemplateNode,
     ) {
         let plan = self.constraint(segs).map(|(prefix, last)| ClosedPlan {
             prefix,
             attribute: last.attribute.as_str().into(),
             allowed: ca.allowed_ids.iter().map(|id| Id::new(id)).collect(),
-            shares: ca.slot_shares(shared),
-            told: Told::of(ca, shared),
+            shares: ca.slot_shares(&node.shared_ids),
+            told: Told::of(ca, &node.closed_names),
         });
         self.out.closed.push(plan);
     }
