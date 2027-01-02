@@ -421,3 +421,49 @@ async fn the_access_record_names_the_relationship_the_rule_admitted() {
         "the policy that named the relationship is an agent.policy: {rendered}"
     );
 }
+
+/// What the store says of the carer the care relationships cover for: the versions, the
+/// nodes and the caller facts that name `carer`.
+async fn names_of(pool: &sqlx::PgPool, carer: VoId) -> (i64, i64, i64) {
+    sqlx::query_as(
+        "SELECT (SELECT count(*) FROM party.version WHERE strpos(lower(body), $1) > 0), \
+                (SELECT count(*) FROM party.node WHERE strpos(lower(data::text), $1) > 0), \
+                (SELECT count(*) FROM party.binding_caller_fact WHERE covers_id = $1)",
+    )
+    .bind(carer.to_string())
+    .fetch_one(pool)
+    .await
+    .expect("the party store reads")
+}
+
+/// The erasure of the carer a relationship covers for takes the name of that carer out of
+/// it (#8963), and every read and query is decided as before: nobody gains or loses access.
+#[tokio::test]
+async fn the_erasure_of_a_covered_carer_changes_no_access_decision() {
+    let ward = Box::pin(Ward::build(true)).await;
+    let covered = ward.covered.expect("the relationship covers for Dr B");
+    let pool = ward._db.pool();
+    let named = names_of(&pool, covered).await;
+    assert!(named.0 > 0 && named.1 > 0 && named.2 == 1, "{named:?}");
+    let before = ward.reads(ward.request()).await;
+    assert_eq!(before.0[0], (Outcome::Admit, true));
+
+    ward.svc
+        .physical_party_delete(covered)
+        .await
+        .expect("Dr B is erased");
+
+    let access = ward.request();
+    assert_eq!(ward.reads(Arc::clone(&access)).await, before);
+    let decision = access.decision(Some(ward.records[0].0));
+    let care = decision
+        .grounds
+        .iter()
+        .find_map(|ground| ground.care.as_ref())
+        .expect("the relationship still admits");
+    let AccessCareGround::AccessStoredCareGround(care) = care.as_ref() else {
+        panic!("a stored relationship is named in the stored form: {care:?}");
+    };
+    assert_eq!(care.covers_for, None, "the ground names nobody erased");
+    assert_eq!(names_of(&pool, covered).await, (0, 0, 0));
+}

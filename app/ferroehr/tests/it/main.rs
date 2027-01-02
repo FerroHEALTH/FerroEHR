@@ -170,6 +170,7 @@ mod ehr_index_ihe;
 mod episode_placement;
 mod erased_documents;
 mod erasure_beside_commit;
+mod erased_party_in_others;
 mod erasure_of_an_archive;
 mod erasure_of_relationships;
 mod erasure_reach;
