@@ -96,19 +96,31 @@ async fn waits_for(pool: &PgPool, kind: &str) -> bool {
 /// Runs the clinical set once over a connection of its own, opened with
 /// `options`, and answers the `lock_timeout` the session has afterwards too.
 async fn once(options: PgConnectOptions, attempt: Duration) -> (Result<(), DbError>, String) {
+    once_in(Domain::Clinical, options, attempt).await
+}
+
+/// As [`once`], over the set of `domain`.
+async fn once_in(
+    domain: Domain,
+    options: PgConnectOptions,
+    attempt: Duration,
+) -> (Result<(), DbError>, String) {
+    let (schema, migrator) = domain_migrator(domain);
     let mut conn = PgConnection::connect_with(&options)
         .await
         .expect("a connection");
-    sqlx::query("SET search_path TO clinical, ext")
-        .execute(&mut conn)
-        .await
-        .expect("the search path");
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "SET search_path TO {schema}, ext"
+    )))
+    .execute(&mut conn)
+    .await
+    .expect("the search path");
     let waits = LockWaits {
         attempt,
         patience: Duration::ZERO,
         ..LockWaits::default()
     };
-    let outcome = run_set(&mut conn, &options, "clinical", &CLINICAL_MIGRATOR, waits).await;
+    let outcome = run_set(&mut conn, &options, schema, migrator, waits).await;
     let setting = sqlx::query_scalar("SHOW lock_timeout")
         .fetch_one(&mut conn)
         .await
@@ -321,27 +333,39 @@ fn every_migration_is_one_transaction_or_one_concurrent_build() {
 async fn before_the_build() -> (testkit::TestDb, PgPool, PgConnection) {
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
-    for statement in [
-        "DROP INDEX clinical.idx_node_hot_value_time",
-        "DELETE FROM clinical._sqlx_migrations WHERE version = 43",
-    ] {
-        sqlx::query(statement)
-            .execute(&pool)
-            .await
-            .expect("the store goes back");
-    }
-    let commit = commit_under_way(&pool).await;
+    let commit = without(&pool, "clinical", 43, "idx_node_hot_value_time", "node_hot").await;
     (db, pool, commit)
 }
 
-/// A transaction that wrote node rows and has not ended.
-async fn commit_under_way(pool: &PgPool) -> PgConnection {
+/// Takes the file `version` of `schema` back, which builds `index` on `table`, and begins
+/// a commit that wrote the table.
+async fn without(
+    pool: &PgPool,
+    schema: &str,
+    version: i64,
+    index: &str,
+    table: &str,
+) -> PgConnection {
+    for statement in [
+        format!("DROP INDEX {schema}.{index}"),
+        format!("DELETE FROM {schema}._sqlx_migrations WHERE version = {version}"),
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(statement))
+            .execute(pool)
+            .await
+            .expect("the store goes back");
+    }
+    commit_under_way(pool, &format!("{schema}.{table}")).await
+}
+
+/// A transaction that wrote `table` and has not ended.
+async fn commit_under_way(pool: &PgPool, table: &str) -> PgConnection {
     let mut commit = session(pool).await;
     for statement in [
-        "BEGIN",
-        "LOCK TABLE clinical.node_hot IN ROW EXCLUSIVE MODE",
+        "BEGIN".to_owned(),
+        format!("LOCK TABLE {table} IN ROW EXCLUSIVE MODE"),
     ] {
-        sqlx::query(statement)
+        sqlx::query(sqlx::AssertSqlSafe(statement))
             .execute(&mut commit)
             .await
             .expect("the commit begins");
@@ -383,6 +407,39 @@ async fn a_build_that_was_cut_off_is_built_again() {
         .await
         .expect("the next start builds it");
     assert_eq!(built(&pool).await, Some(true));
+}
+
+/// So are the indexes the erasure of a party reads by, the two over a function among them
+/// (#8785).
+#[tokio::test]
+async fn each_build_for_the_erasure_of_a_party_is_built_again() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    for (version, index, table) in [
+        (58, "idx_version_cold_contribution", "version_cold"),
+        (59, "idx_version_cold_commit_audit", "version_cold"),
+        (
+            60,
+            "idx_vo_attestation_cold_contribution",
+            "vo_attestation_cold",
+        ),
+        (62, "idx_version_hot_ids_named", "version_hot"),
+        (63, "idx_version_cold_ids_named", "version_cold"),
+    ] {
+        let name = format!("party.{index}");
+        let commit = without(&pool, "party", version, index, table).await;
+        let options = PgConnectOptions::clone(&pool.connect_options());
+        let bounded = options.options([("lock_timeout", "40ms")]);
+        let (outcome, _) = once_in(Domain::Party, bounded, Duration::from_hours(1)).await;
+        outcome.expect_err("a commit is under way");
+        assert_eq!(valid(&pool, &name).await, Some(false), "{name}");
+
+        ends(commit).await;
+        run_migrations(&pool)
+            .await
+            .expect("the next start builds it");
+        assert_eq!(valid(&pool, &name).await, Some(true), "{name}");
+    }
 }
 
 /// Two replicas start together: the one that waits for its turn does not stand
@@ -447,7 +504,7 @@ async fn an_index_the_comment_names_is_left_alone() {
         .execute(&mut operator)
         .await
         .expect("the index goes");
-    let commit = commit_under_way(&pool).await;
+    let commit = commit_under_way(&pool, "clinical.node_hot").await;
     sqlx::query("SET lock_timeout = '40ms'")
         .execute(&mut operator)
         .await

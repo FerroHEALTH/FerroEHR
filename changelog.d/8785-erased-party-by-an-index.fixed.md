@@ -1,0 +1,1 @@
+- The erasure of a party no longer reads the versions, nodes and attestations of all other parties: it finds what names the party, its archived versions and their attestations by indexes. Five indexes are built on the party store at the upgrade, each beside the commits that go on.

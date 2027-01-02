@@ -188,6 +188,16 @@ async fn commits_go_on_beside_the_build_of_an_index() {
             "idx_vo_attestation_cold_contribution",
             "vo_attestation_cold",
         ),
+        ("party", 58, "idx_version_cold_contribution", "version_cold"),
+        ("party", 59, "idx_version_cold_commit_audit", "version_cold"),
+        (
+            "party",
+            60,
+            "idx_vo_attestation_cold_contribution",
+            "vo_attestation_cold",
+        ),
+        ("party", 62, "idx_version_hot_ids_named", "version_hot"),
+        ("party", 63, "idx_version_cold_ids_named", "version_cold"),
     ] {
         for statement in [
             format!("DROP INDEX {schema}.{index}"),
