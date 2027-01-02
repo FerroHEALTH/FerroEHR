@@ -1,0 +1,750 @@
+diff --git a/app/ferroehr-rest/src/api/message/extract.rs b/app/ferroehr-rest/src/api/message/extract.rs
+index e5662f07b0..e4f30d99d0 100644
+--- a/app/ferroehr-rest/src/api/message/extract.rs
++++ b/app/ferroehr-rest/src/api/message/extract.rs
+@@ -229,20 +229,15 @@ guarded_handler! {
+                                  lists its own at \
+                                  `/ehr/{ehr_id}/composition/{version_uid}/notices`. A \
+                                  kind with none is left out; absent when there is \
+-                                 none at all. \
+-                                 `holds-not-in-force=<count>` counts the holds of a \
+-                                 professional that the extract told of and that \
+-                                 withhold nothing, because the access-delay \
+-                                 register is off.")
++                                 none at all.")
+              ),
+              body = serde_json::Value,
+              example = json!({ "uid": "7d44b88c-4199-4bad-97dc-d78268e01398" })),
+             (status = 400, description = "The body is not a well-formed `EXTRACT`, \
+                                           it carries no `EHR_STATUS` versioned \
+                                           object, it names no source EHR id while \
+-                                          `ehr_id` is absent, or a content item, an \
+-                                          `ORIGINAL_VERSION` or the list of holds in \
+-                                          the `specification` is malformed.",
++                                          `ehr_id` is absent, or a content item / \
++                                          `ORIGINAL_VERSION` is malformed.",
+              body = serde_json::Value),
+             NoCredential,
+             (status = 403, description = "The authenticated principal carries the \
+@@ -309,10 +304,6 @@ guarded_handler! {
+                                  got a new latest version, on every such import \
+                                  where this server decides what a caller may read: \
+                                  whether another reference went is not told. \
+-                                 `holds-not-in-force=<count>` counts the holds of a \
+-                                 professional that the extract told of and that \
+-                                 withhold nothing, because the access-delay \
+-                                 register is off. \
+                                  `record-in-doubt=<date>`: nobody knows yet which of \
+                                  two patients the EHR is of."),
+                  ("Link" = String,
+@@ -324,8 +315,7 @@ guarded_handler! {
+              )),
+             (status = 400, description = "The body is not a well-formed `EXTRACT`, \
+                                           `ehr_id` is not a well-formed UUID, or a \
+-                                          content item, an `ORIGINAL_VERSION` or the \
+-                                          list of holds in the `specification` is \
++                                          content item / `ORIGINAL_VERSION` is \
+                                           malformed.",
+              body = serde_json::Value),
+             NoCredential,
+diff --git a/app/ferroehr-rest/src/overview/negotiate/notices.rs b/app/ferroehr-rest/src/overview/negotiate/notices.rs
+index f09e76ea84..7e7c31fee8 100644
+--- a/app/ferroehr-rest/src/overview/negotiate/notices.rs
++++ b/app/ferroehr-rest/src/overview/negotiate/notices.rs
+@@ -63,7 +63,6 @@ pub(crate) fn set_import_notices(resp: &mut Response, notices: &ImportNotices) {
+         ("image-missing", notices.image_missing),
+         ("references-dropped", notices.references_dropped),
+         ("references-not-judged", notices.references_not_judged),
+-        ("holds-not-in-force", notices.holds_not_in_force),
+     ]);
+     told.extend(in_doubt(notices.in_doubt_since));
+     tell(resp, told);
+diff --git a/app/ferroehr/src/party_binding/grants/bootstrap.rs b/app/ferroehr/src/party_binding/grants/bootstrap.rs
+index d9e25d2f83..4d90302696 100644
+--- a/app/ferroehr/src/party_binding/grants/bootstrap.rs
++++ b/app/ferroehr/src/party_binding/grants/bootstrap.rs
+@@ -259,7 +259,7 @@ fn coded(code: &str) -> DvCodedText {
+ }
+ 
+ /// An `ELEMENT` at `node`, named `name`, holding `value`.
+-pub(crate) fn element(node: &str, name: DvText, value: DataValue) -> Item {
++fn element(node: &str, name: DvText, value: DataValue) -> Item {
+     Item::Element(Box::new(Element {
+         name,
+         archetype_node_id: node.to_owned(),
+diff --git a/app/ferroehr/src/service/demographic/identity_feed/undone/moving.rs b/app/ferroehr/src/service/demographic/identity_feed/undone/moving.rs
+index 9d5fdce636..31d84bd9a9 100644
+--- a/app/ferroehr/src/service/demographic/identity_feed/undone/moving.rs
++++ b/app/ferroehr/src/service/demographic/identity_feed/undone/moving.rs
+@@ -241,7 +241,7 @@ impl FerroEhrService {
+         if objects.is_empty() {
+             return Ok(());
+         }
+-        let holds = held_until(&self.pool, &objects, &["category", "professional"]).await?;
++        let holds = held_until(&self.pool, &objects).await?;
+         for document in documents {
+             document.held_from_patient_until = holds.get(&document.object_id).copied();
+         }
+diff --git a/app/ferroehr/src/service/message/export.rs b/app/ferroehr/src/service/message/export.rs
+index 409216d1a0..ca1b10fa12 100644
+--- a/app/ferroehr/src/service/message/export.rs
++++ b/app/ferroehr/src/service/message/export.rs
+@@ -711,7 +711,7 @@ impl FerroEhrService {
+             },
+             "system_id": { "_type": "HIER_OBJECT_ID", "value": self.effective_system_id() },
+             "sequence_nr": 1,
+-            "specification": self.with_holds(specification, &referenced).await?,
++            "specification": specification,
+         }))
+     }
+ 
+diff --git a/app/ferroehr/src/service/message/extract_holds.rs b/app/ferroehr/src/service/message/extract_holds.rs
+deleted file mode 100644
+index 77e3a55433..0000000000
+--- a/app/ferroehr/src/service/message/extract_holds.rs
++++ /dev/null
+@@ -1,222 +0,0 @@
+-// SPDX-FileCopyrightText: Cadasto B.V.
+-// SPDX-License-Identifier: BUSL-1.1
+-
+-//! The holds an EHR Extract tells of: which of its COMPOSITIONs a professional
+-//! withholds from the person, and until when (Regulation (EU) 2025/327
+-//! Art. 3(3), `docs/law/eu/ehds/text.html`).
+-//!
+-//! The list is an `ITEM_TREE` of an archetype of our own in the
+-//! `other_details` of the extract's `specification` (RM `ehr_extract`,
+-//! `EXTRACT_SPEC.other_details`, "Other specification items. Archetypable."). It
+-//! names the object and the end of its hold, and neither the note nor who placed it. No openEHR spec governs it:
+-//! our own design/extension (#8837).
+-
+-#![expect(
+-    clippy::disallowed_types,
+-    reason = "owner-approved 2026-08-03 (#1694 family 3): EHR-Extract/dump-load compose over \
+-              verbatim stored content (RM common master06 §Copying)"
+-)]
+-
+-use std::collections::BTreeMap;
+-
+-use jiff::Timestamp;
+-use openehr_base::containers::NonEmptyVec;
+-use openehr_rm::prelude::{Cluster, DataValue, Item, ItemStructure, ItemTree};
+-use serde_json::Value;
+-use uuid::Uuid;
+-
+-use crate::error::ServiceError;
+-use crate::ids::VoId;
+-use crate::party_binding::grants::bootstrap::element;
+-use crate::service::FerroEhrService;
+-use crate::service::ehr::service::archetyped;
+-use crate::service::message::received::Received;
+-use crate::storage::access_delay::held_until;
+-use crate::versioning::Kind;
+-use crate::versioning::audit::{dv_date_time, dv_text};
+-use crate::versioning::import::ImportContainer;
+-
+-/// The archetype of the list.
+-const ARCHETYPE: &str = "openEHR-EHR-ITEM_TREE.person_access_holds.v1";
+-
+-/// The `CLUSTER` of one held object.
+-const HELD: &str = "id11";
+-
+-/// The `ELEMENT` with the id of the object, a `DV_TEXT`.
+-const OBJECT: &str = "id12";
+-
+-/// The `ELEMENT` with the end of its hold, a `DV_DATE_TIME`.
+-const UNTIL: &str = "id13";
+-
+-impl FerroEhrService {
+-    /// `specification` with the list of the holds professionals placed on the COMPOSITIONs
+-    /// of `items`, in the place of the `other_details` a request stated.
+-    ///
+-    /// Without such a hold, or with the access-delay register off, it has no list: one that
+-    /// a request brought is taken out, since the extract would state it as its own.
+-    ///
+-    /// # Errors
+-    /// [`ServiceError::Storage`] when the holds cannot be read.
+-    pub(super) async fn with_holds(
+-        &self,
+-        mut specification: Value,
+-        items: &[Value],
+-    ) -> Result<Value, ServiceError> {
+-        let holds = if self.access_delay_hours().is_some() {
+-            held_until(&self.pool, &compositions(items), &["professional"]).await?
+-        } else {
+-            BTreeMap::new()
+-        };
+-        if let Value::Object(stated) = &mut specification {
+-            if let Some(list) = self.list(&holds) {
+-                stated.insert("other_details".to_owned(), list);
+-            } else if stated.get("other_details").is_some_and(is_list) {
+-                stated.remove("other_details");
+-            }
+-        }
+-        Ok(specification)
+-    }
+-
+-    /// The list of `holds`; `None` when there is none.
+-    fn list(&self, holds: &BTreeMap<Uuid, Timestamp>) -> Option<Value> {
+-        let held: Vec<Item> = holds
+-            .iter()
+-            .map(|(object, until)| {
+-                let object = DataValue::DvText(dv_text(&object.to_string()));
+-                let until = DataValue::DvDateTime(dv_date_time(until));
+-                let mut items = NonEmptyVec::of(element(OBJECT, dv_text("object"), object));
+-                items.push(element(UNTIL, dv_text("held until"), until));
+-                Item::Cluster(Box::new(Cluster {
+-                    name: dv_text("held composition"),
+-                    archetype_node_id: HELD.to_owned(),
+-                    uid: None,
+-                    links: None,
+-                    archetype_details: None,
+-                    feeder_audit: None,
+-                    items,
+-                }))
+-            })
+-            .collect();
+-        (!held.is_empty()).then(|| {
+-            openehr_its::json::to_canonical_value(&ItemStructure::ItemTree(Box::new(ItemTree {
+-                name: dv_text("compositions a professional holds from the person"),
+-                archetype_node_id: ARCHETYPE.to_owned(),
+-                uid: None,
+-                links: None,
+-                archetype_details: Some(Box::new(archetyped(ARCHETYPE, self.spec_profile.rm()))),
+-                feeder_audit: None,
+-                items: Some(held),
+-            })))
+-        })
+-    }
+-}
+-
+-/// The COMPOSITIONs of which `items` carry a version.
+-fn compositions(items: &[Value]) -> Vec<Uuid> {
+-    items
+-        .iter()
+-        .filter_map(|item| item.get("item"))
+-        .filter(|object| {
+-            object.get("_type").and_then(Value::as_str) == Some("X_VERSIONED_COMPOSITION")
+-                && object
+-                    .get("versions")
+-                    .and_then(Value::as_array)
+-                    .is_some_and(|versions| !versions.is_empty())
+-        })
+-        .filter_map(|object| object.pointer("/uid/value")?.as_str()?.parse().ok())
+-        .collect()
+-}
+-
+-/// Whether `details` are a list of holds.
+-fn is_list(details: &Value) -> bool {
+-    node(details) == Some(ARCHETYPE)
+-}
+-
+-/// The `archetype_node_id` of `locatable`.
+-fn node(locatable: &Value) -> Option<&str> {
+-    locatable.get("archetype_node_id").and_then(Value::as_str)
+-}
+-
+-/// Notes on each of `containers` until when `received` says a professional holds it from
+-/// the person. An extract without the list says nothing of holds.
+-///
+-/// A list that cannot be followed is refused: the person could read at once what it meant
+-/// to hold, and nobody would know.
+-///
+-/// # Errors
+-/// [`ServiceError::precondition`] when the list is malformed, names an object twice, or
+-/// names one of which the extract carries no COMPOSITION version.
+-pub(super) fn note_told(
+-    received: &Received,
+-    containers: &mut [ImportContainer],
+-) -> Result<(), ServiceError> {
+-    let Some(list) = received
+-        .canonical()
+-        .pointer("/specification/other_details")
+-        .filter(|details| is_list(details))
+-    else {
+-        return Ok(());
+-    };
+-    let told = members(list, "ITEM_TREE")
+-        .filter(|told| !told.is_empty())
+-        .ok_or_else(|| refused("is no ITEM_TREE with at least one item"))?;
+-    for (index, held) in told.iter().enumerate() {
+-        let (object, until) = hold(held).ok_or_else(|| {
+-            refused(&format!(
+-                "has an items[{index}] that is no CLUSTER {HELD} of the ELEMENT {OBJECT} with \
+-                 the id of an object and the ELEMENT {UNTIL} with a date and time in a time zone"
+-            ))
+-        })?;
+-        let container = containers
+-            .iter_mut()
+-            .find(|container| container.vo_id == object && container.kind == Kind::Composition)
+-            .ok_or_else(|| {
+-                refused(&format!(
+-                    "names {object}, of which the extract carries no COMPOSITION version"
+-                ))
+-            })?;
+-        if container.told_until.replace(until).is_some() {
+-            return Err(refused(&format!("names {object} twice")));
+-        }
+-    }
+-    Ok(())
+-}
+-
+-/// The refusal of a list for what it `does` wrong.
+-fn refused(does: &str) -> ServiceError {
+-    ServiceError::precondition(format!(
+-        "the list of holds in specification.other_details ({ARCHETYPE}) {does}"
+-    ))
+-}
+-
+-/// The `items` of `structure`, when it is of the RM type `class`.
+-fn members<'a>(structure: &'a Value, class: &str) -> Option<&'a Vec<Value>> {
+-    structure
+-        .get("items")
+-        .and_then(Value::as_array)
+-        .filter(|_| structure.get("_type").and_then(Value::as_str) == Some(class))
+-}
+-
+-/// The object and the end of the hold that `held` tells of; `None` when it has another form
+-/// than [`FerroEhrService::list`] writes.
+-fn hold(held: &Value) -> Option<(VoId, Timestamp)> {
+-    let [object, until] = members(held, "CLUSTER")?.as_slice() else {
+-        return None;
+-    };
+-    if node(held) != Some(HELD) {
+-        return None;
+-    }
+-    let id = stated(object, OBJECT, "DV_TEXT")?;
+-    let object: VoId = id.parse().ok()?;
+-    let until = stated(until, UNTIL, "DV_DATE_TIME")?.parse().ok()?;
+-    (object.to_string() == id).then_some((object, until))
+-}
+-
+-/// The value of the `ELEMENT` at `at`, a data value of the RM type `class`.
+-fn stated<'a>(element: &'a Value, at: &str, class: &str) -> Option<&'a str> {
+-    let value = element.get("value")?;
+-    (element.get("_type").and_then(Value::as_str) == Some("ELEMENT")
+-        && node(element) == Some(at)
+-        && value.get("_type").and_then(Value::as_str) == Some(class))
+-    .then(|| value.get("value")?.as_str())?
+-}
+diff --git a/app/ferroehr/src/service/message/import.rs b/app/ferroehr/src/service/message/import.rs
+index 67942eb945..ecb43d856e 100644
+--- a/app/ferroehr/src/service/message/import.rs
++++ b/app/ferroehr/src/service/message/import.rs
+@@ -188,7 +188,7 @@ impl FerroEhrService {
+         brought.never_erased(&mut tx, ehr_id, false).await?;
+         let touches_ehr_access = containers.iter().any(|c| c.kind == Kind::EhrAccess);
+         let landed: Vec<VoId> = containers.iter().map(|c| c.vo_id).collect();
+-        let waiting = commit_import(&mut tx, &signing, &self.privacy, ehr_id, &audit, containers)
++        commit_import(&mut tx, &signing, &self.privacy, ehr_id, &audit, containers)
+             .await
+             .map_err(ServiceError::flattened)?;
+         // An EHR is created as "a root EHR object, an EHR Status object, and an
+@@ -211,7 +211,7 @@ impl FerroEhrService {
+         if touches_ehr_access {
+             crate::service::ehr::access_projection::project_current(&mut tx, ehr_id).await?;
+         }
+-        let (named, notices) = checking.recorded(&mut tx, waiting).await?;
++        let (named, notices) = checking.recorded(&mut tx).await?;
+         let records = self.import_record(&mut tx, ehr_id, &landed, named).await;
+         self.commit_act_recorded(tx, records).await?;
+         // NOTE: our own design (#5879), the connection goes back before the next read, which
+@@ -316,7 +316,7 @@ impl FerroEhrService {
+             None
+         };
+         let folders = self.folders_before(&mut tx, an_ehr_id, &containers).await?;
+-        let waiting = commit_import(
++        commit_import(
+             &mut tx,
+             &signing,
+             &self.privacy,
+@@ -345,7 +345,7 @@ impl FerroEhrService {
+                 kept.unchanged_by(current.as_ref())?;
+             }
+         }
+-        let (named, mut notices) = checking.recorded(&mut tx, waiting).await?;
++        let (named, mut notices) = checking.recorded(&mut tx).await?;
+         notices.in_doubt_since = still_in_doubt(&mut tx, an_ehr_id).await?;
+         let mut records = self.import_record(&mut tx, an_ehr_id, &landed, named).await;
+         self.tell_dropped(&mut tx, an_ehr_id, folders, &mut notices, &mut records)
+diff --git a/app/ferroehr/src/service/message/import_beside.rs b/app/ferroehr/src/service/message/import_beside.rs
+index 31ca418d01..14878ef7ea 100644
+--- a/app/ferroehr/src/service/message/import_beside.rs
++++ b/app/ferroehr/src/service/message/import_beside.rs
+@@ -164,8 +164,7 @@ impl Checking {
+ 
+     /// Writes the notices of every version on `tx`, the transaction that holds
+     /// those versions, once the last check has ended: how many images the import names
+-    /// without bringing their bytes, and the count over all, with the `waiting`
+-    /// holds that are not in force.
++    /// without bringing their bytes, and the count over all.
+     ///
+     /// # Errors
+     /// [`ServiceError::Internal`] when the runtime shuts down first, and a
+@@ -173,14 +172,12 @@ impl Checking {
+     pub(super) async fn recorded(
+         self,
+         tx: &mut PgConnection,
+-        waiting: usize,
+     ) -> Result<(usize, ImportNotices), ServiceError> {
+         let (party_images, named_images) = (self.party_images, self.named_images);
+         let found = self.found().await?;
+         crate::storage::version_notice::record_imported(tx, &found).await?;
+         let mut counted = ImportNotices::of(&found);
+         counted.image_missing += party_images;
+-        counted.holds_not_in_force = waiting;
+         Ok((named_images, counted))
+     }
+ 
+diff --git a/app/ferroehr/src/service/message/import_containers.rs b/app/ferroehr/src/service/message/import_containers.rs
+index de78c371a7..8b27565bfe 100644
+--- a/app/ferroehr/src/service/message/import_containers.rs
++++ b/app/ferroehr/src/service/message/import_containers.rs
+@@ -31,7 +31,6 @@ pub(super) fn push_version(
+         vo_id,
+         kind,
+         versions: Vec::new(),
+-        told_until: None,
+     });
+     if container.kind != kind {
+         return Err(ServiceError::precondition(format!(
+diff --git a/app/ferroehr/src/service/message/import_policy.rs b/app/ferroehr/src/service/message/import_policy.rs
+index 371e2dffe5..850b5336af 100644
+--- a/app/ferroehr/src/service/message/import_policy.rs
++++ b/app/ferroehr/src/service/message/import_policy.rs
+@@ -93,8 +93,7 @@ impl FerroEhrService {
+         operation: Operation,
+         scope: &dyn ScopeJudge,
+     ) -> Result<(Vec<ImportContainer>, Vec<ImportContainer>), ServiceError> {
+-        let (mut containers, parties) = super::import::parse_import_containers(extract)?;
+-        super::extract_holds::note_told(extract, &mut containers)?;
++        let (containers, parties) = super::import::parse_import_containers(extract)?;
+         super::import_scope::check_parties(&parties, scope)?;
+         self.admit_import(&containers, &parties, operation).await?;
+         self.check_imported_directive_parties(&containers, &parties)
+diff --git a/app/ferroehr/src/service/message/mod.rs b/app/ferroehr/src/service/message/mod.rs
+index 498bc95d9d..e0fc355237 100644
+--- a/app/ferroehr/src/service/message/mod.rs
++++ b/app/ferroehr/src/service/message/mod.rs
+@@ -26,7 +26,6 @@ mod export;
+ mod export_objects;
+ mod export_parties;
+ mod export_versions;
+-mod extract_holds;
+ mod extract_type;
+ mod import;
+ mod import_beside;
+diff --git a/app/ferroehr/src/storage/access_delay.rs b/app/ferroehr/src/storage/access_delay.rs
+index 472fe9d2e5..fac6b487a9 100644
+--- a/app/ferroehr/src/storage/access_delay.rs
++++ b/app/ferroehr/src/storage/access_delay.rs
+@@ -225,49 +225,6 @@ pub async fn hold_alike(
+     Ok(until)
+ }
+ 
+-/// Holds the COMPOSITION `vo_id` until `until`, as a professional holds it where an import came
+-/// from, and answers whether it did.
+-///
+-/// The hold ends no later than `hours` after the first hold of its latest version, which is
+-/// the import. Nothing is held when a professional ever released the object here, when one
+-/// holds it that long already, or when the end has passed.
+-/// No openEHR spec governs it: our own design (#8837).
+-///
+-/// # Errors
+-/// [`StorageError::Database`] on a driver failure.
+-pub async fn hold_as_told(
+-    tx: &mut PgConnection,
+-    (ehr_id, vo_id): (EhrId, VoId),
+-    until: jiff::Timestamp,
+-    hours: i32,
+-) -> Result<bool, StorageError> {
+-    let held = sqlx::query(concat!(
+-        "INSERT INTO access_delay (ehr_id, vo_id, basis, withheld_until, note) \
+-         SELECT $1, $2, 'professional', least($3::timestamptz, own.ends), \
+-                'placed with the hold an EHR Extract told of' \
+-           FROM ",
+-        own_limit!(),
+-        " own \
+-          WHERE least($3::timestamptz, own.ends) > now() \
+-            AND NOT EXISTS (SELECT FROM access_delay o \
+-                  WHERE o.vo_id = $2 AND (o.released_at IS NOT NULL \
+-                     OR (o.basis = 'professional' \
+-                         AND o.withheld_until >= least($3::timestamptz, own.ends))))"
+-    ))
+-    .bind(ehr_id)
+-    .bind(vo_id)
+-    .bind(jiff_sqlx::Timestamp::from(until))
+-    .bind(hours)
+-    .execute(&mut *tx)
+-    .await?
+-    .rows_affected()
+-        > 0;
+-    if held {
+-        refresh_marks(tx, &[vo_id]).await?;
+-    }
+-    Ok(held)
+-}
+-
+ /// Writes `row`, a hold a professional placed, into the register under its own id, or its
+ /// release when the register holds it, and refreshes the mark: how a restored store gets
+ /// back a hold it lost (#8361).
+@@ -347,23 +304,21 @@ pub async fn is_withheld(conn: &mut PgConnection, vo_id: VoId) -> Result<bool, S
+     Ok(withheld.unwrap_or(false))
+ }
+ 
+-/// Until when each of `objects` is held from the person on one of the `bases` of a hold; one
+-/// that is not held so now is not among them.
++/// Until when each of `objects` is held from the person; one that is not held now is not
++/// among them.
+ ///
+ /// # Errors
+ /// [`StorageError`] when no connection is free or the read fails.
+ pub async fn held_until(
+     pool: &PgPool,
+     objects: &[Uuid],
+-    bases: &[&str],
+ ) -> Result<BTreeMap<Uuid, jiff::Timestamp>, StorageError> {
+     let holds: Vec<(Uuid, jiff_sqlx::Timestamp)> = sqlx::query_as(
+         "SELECT vo_id, max(withheld_until) FROM access_delay \
+-          WHERE vo_id = ANY ($1) AND basis = ANY ($2) AND released_at IS NULL AND withheld_until > now() \
++          WHERE vo_id = ANY ($1) AND released_at IS NULL AND withheld_until > now() \
+           GROUP BY vo_id",
+     )
+     .bind(objects)
+-    .bind(bases)
+     .fetch_all(&mut *acquire(pool).await?)
+     .await?;
+     Ok(holds
+diff --git a/app/ferroehr/src/versioning/access_delay.rs b/app/ferroehr/src/versioning/access_delay.rs
+index 4d739f48e1..5a52a3e10f 100644
+--- a/app/ferroehr/src/versioning/access_delay.rs
++++ b/app/ferroehr/src/versioning/access_delay.rs
+@@ -18,7 +18,6 @@ use sqlx::PgConnection;
+ use crate::error::ServiceError;
+ use crate::error::refusal::Missing;
+ use crate::ids::{EhrId, VoId};
+-use crate::policy_register::access_delay::MAX_HOURS;
+ use crate::versioning::change::Committed;
+ use crate::versioning::import::{ImportContainer, ImportVersion};
+ use crate::versioning::latest::{Place, made_in_order};
+@@ -68,28 +67,6 @@ pub(crate) async fn hold_on_creation(
+     Ok(())
+ }
+ 
+-/// Hold what an import landed in `container`, whose content may be `new` here, inside the
+-/// import's transaction: by category ([`hold_on_first_content`]), and as the extract tells of a
+-/// professional's hold ([`hold_as_told`]).
+-///
+-/// It answers how many holds are stored that withhold nothing while the register is off.
+-///
+-/// # Errors
+-/// [`ServiceError::Storage`] when a hold cannot be written.
+-pub(crate) async fn hold_from_the_person(
+-    tx: &mut PgConnection,
+-    ctx: &SigningCtx<'_>,
+-    ehr_id: Option<EhrId>,
+-    container: &ImportContainer,
+-    new: bool,
+-) -> Result<usize, ServiceError> {
+-    if new {
+-        hold_on_first_content(tx, ctx, ehr_id, container).await?;
+-    }
+-    let told = hold_as_told(tx, ctx, ehr_id, container).await?;
+-    Ok(usize::from(told && ctx.access_delay.is_none()))
+-}
+-
+ /// Hold a COMPOSITION whose content this store first receives in an import, inside
+ /// the import's transaction, when the configured categories cover it.
+ ///
+@@ -102,7 +79,7 @@ pub(crate) async fn hold_from_the_person(
+ ///
+ /// # Errors
+ /// [`ServiceError::Storage`] when the hold cannot be written.
+-async fn hold_on_first_content(
++pub(crate) async fn hold_on_first_content(
+     tx: &mut PgConnection,
+     ctx: &SigningCtx<'_>,
+     ehr_id: Option<EhrId>,
+@@ -143,47 +120,6 @@ async fn hold_on_first_content(
+     Ok(())
+ }
+ 
+-/// Hold a COMPOSITION as the extract says a professional holds it at the source, when the
+-/// import brought content of it and nobody ever released it here. The version an import adds
+-/// is the latest one ([`crate::versioning::latest`]), also after a version written here.
+-///
+-/// The hold ends when the source ends it, and no later than this server's limit after the
+-/// import; with the register off, no later than the longest limit it can state. What the
+-/// person or who acts for them wrote or imports is not held, as in
+-/// [`hold_on_first_content`].
+-///
+-/// # Errors
+-/// [`ServiceError::Storage`] when the hold cannot be written.
+-async fn hold_as_told(
+-    tx: &mut PgConnection,
+-    ctx: &SigningCtx<'_>,
+-    ehr_id: Option<EhrId>,
+-    container: &ImportContainer,
+-) -> Result<bool, ServiceError> {
+-    let (Some(ehr_id), Some(until)) = (ehr_id, container.told_until) else {
+-        return Ok(false);
+-    };
+-    let content = latest_content(container);
+-    if content.is_none_or(|(version, _)| by_the_person(version))
+-        || crate::system_log::access_context::access_delay_enforced_on(ehr_id)
+-    {
+-        return Ok(false);
+-    }
+-    let hours = match ctx.access_delay.as_deref() {
+-        Some(policy) => policy.hours(),
+-        None => i32::try_from(MAX_HOURS).unwrap_or(i32::MAX),
+-    };
+-    let held = crate::storage::access_delay::hold_as_told(
+-        tx,
+-        (ehr_id, container.vo_id),
+-        // An instant the store cannot hold is long past, as the epoch is.
+-        until.max(jiff::Timestamp::UNIX_EPOCH),
+-        hours,
+-    )
+-    .await?;
+-    Ok(held)
+-}
+-
+ /// The version with content that was made last, and when, no earlier than the versions
+ /// before it; no time when its audit states none. `None` when every version is a deletion.
+ fn latest_content(
+diff --git a/app/ferroehr/src/versioning/import.rs b/app/ferroehr/src/versioning/import.rs
+index ab18010d01..47dfe48b57 100644
+--- a/app/ferroehr/src/versioning/import.rs
++++ b/app/ferroehr/src/versioning/import.rs
+@@ -50,7 +50,7 @@ use crate::storage::compact::RootIdentity;
+ use crate::storage::node_write::write_nodes;
+ use crate::storage::render::Decomposed;
+ use crate::storage::version_repo::stated::Stated;
+-use crate::versioning::access_delay::hold_from_the_person;
++use crate::versioning::access_delay::hold_on_first_content;
+ use crate::versioning::audit::AuditInput;
+ use crate::versioning::import_parties::judge_party;
+ use crate::versioning::latest::{Place, made_in_order};
+@@ -194,8 +194,6 @@ pub(crate) struct ImportContainer {
+     pub(crate) vo_id: VoId,
+     pub(crate) kind: Kind,
+     pub(crate) versions: Vec<ImportVersion>,
+-    /// Until when the extract says a professional holds the object from the person.
+-    pub(crate) told_until: Option<jiff::Timestamp>,
+ }
+ 
+ impl ImportContainer {
+@@ -216,8 +214,8 @@ impl ImportContainer {
+ /// Replay a set of received `ORIGINAL_VERSION`s into an EHR as
+ /// `IMPORTED_VERSION`s under **one** local import CONTRIBUTION (master06
+ /// §Copying, §Committal and Audits). The `import_audit` records the local act
+-/// of committal (`249|creation|`, master06 §Contributions "import of item"). Answers how
+-/// many of the holds the extract tells of wait for the access-delay register, which is off.
++/// of committal (`249|creation|`, master06 §Contributions "import of item"). Returns the
++/// local import contribution id.
+ ///
+ /// # Errors
+ /// The [`commit_import_scoped`] conflicts: a duplicated version identity within
+@@ -231,7 +229,7 @@ pub(crate) async fn commit_import(
+     ehr_id: EhrId,
+     import_audit: &AuditInput,
+     containers: Vec<ImportContainer>,
+-) -> Result<usize, ServiceError> {
++) -> Result<Uuid, ServiceError> {
+     commit_import_scoped(
+         tx,
+         ctx,
+@@ -489,8 +487,8 @@ async fn land_first_receipt(
+ }
+ 
+ /// Derives from the landed versions of `container` what the store keeps beside them:
+-/// its head row, the person's hold of a composition, whose content may be `new` here,
+-/// and the index of a party. Answers how many holds the register, being off, leaves waiting.
++/// its head row, the person's hold of a composition whose content is `new` here, and
++/// the index of a party.
+ ///
+ /// # Errors
+ /// Storage errors from the derived rows.
+@@ -499,11 +497,13 @@ async fn settle_container(
+     act: &ImportAct<'_>,
+     container: &ImportContainer,
+     new: bool,
+-) -> Result<usize, ServiceError> {
++) -> Result<(), ServiceError> {
+     // The head row is a pure function of the version rows, so a whole
+     // container recomputes it once at the end rather than per version.
+     crate::storage::version_repo::import::sync_heads(tx, &[container.vo_id]).await?;
+-    let waiting = hold_from_the_person(tx, act.ctx, act.ehr_id, container, new).await?;
++    if new {
++        hold_on_first_content(tx, act.ctx, act.ehr_id, container).await?;
++    }
+     crate::party_binding::store::reindex_imported(
+         tx,
+         act.ctx.binding,
+@@ -512,7 +512,7 @@ async fn settle_container(
+         container.vo_id,
+     )
+     .await?;
+-    Ok(waiting)
++    Ok(())
+ }
+ 
+ /// Replays one received original as an `IMPORTED_VERSION` row (plus its nodes
+@@ -671,8 +671,8 @@ fn order_as_made(versions: &mut Vec<ImportVersion>) {
+     versions.extend(made.into_iter().map(|(_, version)| version));
+ }
+ 
+-/// Replays the containers under one local import CONTRIBUTION, answering
+-/// what [`commit_import`] does.
++/// Replays the containers under one local import CONTRIBUTION, returning its
++/// id.
+ ///
+ /// Each container's lock is taken before its state is read, so a concurrent
+ /// writer numbers its versions after these, and a re-import is refused
+@@ -694,7 +694,7 @@ pub(super) async fn commit_import_scoped(
+     import_audit: &AuditInput,
+     containers: Vec<ImportContainer>,
+     skip_existing: bool,
+-) -> Result<usize, ServiceError> {
++) -> Result<Uuid, ServiceError> {
+     crate::storage::version_repo::import::lock_containers(
+         tx,
+         containers.iter().map(|container| container.vo_id),
+@@ -738,7 +738,6 @@ pub(super) async fn commit_import_scoped(
+         change_type: &import_audit.change_type,
+     };
+     let mut outbox_versions: Vec<Value> = Vec::new();
+-    let mut waiting = 0;
+ 
+     for mut container in containers {
+         if container.versions.is_empty() {
+@@ -781,7 +780,7 @@ pub(super) async fn commit_import_scoped(
+             ordinal += 1;
+             outbox_versions.push(import_one_version(tx, &act, &cursor, index, ordinal).await?);
+         }
+-        waiting += settle_container(tx, &act, &container, !state.has_content).await?;
++        settle_container(tx, &act, &container, !state.has_content).await?;
+     }
+     if ctx.outbox_enabled && !outbox_versions.is_empty() {
+         crate::storage::version_repo::commit::write_outbox(
+@@ -793,5 +792,5 @@ pub(super) async fn commit_import_scoped(
+         )
+         .await?;
+     }
+-    Ok(waiting)
++    Ok(contribution_id)
+ }
+diff --git a/app/ferroehr/src/versioning/notice.rs b/app/ferroehr/src/versioning/notice.rs
+index 1c32745af7..e7b76c131e 100644
+--- a/app/ferroehr/src/versioning/notice.rs
++++ b/app/ferroehr/src/versioning/notice.rs
+@@ -294,9 +294,6 @@ pub struct ImportNotices {
+     pub references_not_judged: usize,
+     /// The version before the import of each `FOLDER` of `references_dropped`.
+     pub former_folders: Vec<String>,
+-    /// The holds of a professional the extract told of that are stored and withhold nothing,
+-    /// because the access-delay register is off (#8837).
+-    pub holds_not_in_force: usize,
+     /// Since when nobody knows which of two patients the EHR is of, for a caller who is
+     /// told it (#8847).
+     pub in_doubt_since: Option<jiff::Timestamp>,

@@ -28,33 +28,173 @@ concurrency:
 
 jobs:
   clippy:
-    name: compile check
+    name: clippy
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     permissions:
       contents: read # the checkout
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The cache that ci.yml's clippy job saves on main: its key holds the id of
-      # the job, so this job has the same one.
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
+        with:
+          components: clippy, rustfmt
+          cache-save-if: false
+      - name: fmt
+        run: cargo fmt --all --check
+      - name: clippy
+        if: ${{ !cancelled() }}
+        env:
+          CARGO_BUILD_WARNINGS: deny
+        run: cargo clippy --locked -p ferroehr -p ferroehr-rest -p ferroehr-server --all-targets --all-features --keep-going
+  cases19:
+    name: 19 (${{ matrix.shard }}/2)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    timeout-minutes: 120
+    permissions:
+      contents: read # the checkout
+      packages: read # the CI PostgreSQL image on GHCR
+    services:
+      postgres:
+        image: ghcr.io/ferrohealth/ferroehr-ci-postgres@sha256:03a42a39511c4dbd7136be9f68f423ca91eec17e534684144ec3c444542d1ac3
+        credentials:
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+        env:
+          POSTGRES_USER: openehr
+          POSTGRES_PASSWORD: openehr
+          POSTGRES_DB: openehr_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U openehr"
+          --health-interval 10s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           components: clippy
           cache-save-if: false
-      # `CARGO_BUILD_WARNINGS=deny` denies the warnings at the end, so one run
-      # names every finding (https://doc.rust-lang.org/cargo/reference/config.html#buildwarnings).
-      - name: clippy over the named packages
-        env:
-          CARGO_BUILD_WARNINGS: deny
-          PACKAGES: ${{ inputs.packages }}
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c
+        with:
+          tool: cargo-nextest
+      - name: PostgreSQL 18
         run: |
-          set -euo pipefail
-          read -ra names <<<"$PACKAGES"
-          args=()
-          for name in "${names[@]}"; do
-            [[ "$name" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || { echo "::error::'$name' is no package name"; exit 1; }
-            args+=(-p "$name")
+          docker run -d --name pg18 -p 5433:5432 -e POSTGRES_USER=openehr -e POSTGRES_PASSWORD=openehr -e POSTGRES_DB=openehr_test \
+            postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 postgres \
+            -c shared_preload_libraries=pg_stat_statements,pg_prewarm -c pg_stat_statements.track=all -c pg_stat_statements.max=100000 -c wal_keep_size=1GB -c max_connections=400 -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+          timeout 120 bash -c "until docker exec pg18 pg_isready -h 127.0.0.1 -U openehr; do sleep 2; done"
+      - name: the cases on 19
+        if: ${{ !cancelled() }}
+        env:
+          DATABASE_URL: postgres://openehr:openehr@localhost:5432/openehr_test
+          FERROEHR_TEST_PG_URL: postgres://openehr:openehr@localhost:5432/postgres
+        run: cargo nextest run --locked --no-fail-fast --profile ci -p ferroehr -p ferroehr-rest -p ferroehr-server --all-features --partition "hash:${{ matrix.shard }}/2"
+      - name: the figures of the statement budget
+        if: ${{ !cancelled() && matrix.shard == 1 }}
+        env:
+          DATABASE_URL: postgres://openehr:openehr@localhost:5432/openehr_test
+          FERROEHR_TEST_PG_URL: postgres://openehr:openehr@localhost:5432/postgres
+        run: cargo nextest run --locked --profile ci -p ferroehr-rest --all-features --success-output final -E 'test(/an_aql_request_stays|every_hot_path/)'
+      - name: red on 19
+        if: ${{ !cancelled() && matrix.shard == 1 }}
+        env:
+          DATABASE_URL: postgres://openehr:openehr@localhost:5432/openehr_test
+          FERROEHR_TEST_PG_URL: postgres://openehr:openehr@localhost:5432/postgres
+        run: |
+          git apply red.patch
+          cargo nextest run --locked --no-run --profile ci -p ferroehr-rest --all-features
+          cargo nextest run --locked --no-fail-fast --profile ci -p ferroehr-rest --all-features --success-output never -E 'test(/extract_holds_http/)' && exit 1 || echo red as it must be
+  cases18:
+    name: 18 (${{ matrix.shard }}/2)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    timeout-minutes: 120
+    permissions:
+      contents: read # the checkout
+      packages: read # the CI PostgreSQL image on GHCR
+    services:
+      postgres:
+        image: ghcr.io/ferrohealth/ferroehr-ci-postgres@sha256:03a42a39511c4dbd7136be9f68f423ca91eec17e534684144ec3c444542d1ac3
+        credentials:
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+        env:
+          POSTGRES_USER: openehr
+          POSTGRES_PASSWORD: openehr
+          POSTGRES_DB: openehr_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U openehr"
+          --health-interval 10s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
+        with:
+          components: clippy
+          cache-save-if: false
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c
+        with:
+          tool: cargo-nextest
+      - name: PostgreSQL 18
+        run: |
+          docker run -d --name pg18 -p 5433:5432 -e POSTGRES_USER=openehr -e POSTGRES_PASSWORD=openehr -e POSTGRES_DB=openehr_test \
+            postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 postgres \
+            -c shared_preload_libraries=pg_stat_statements,pg_prewarm -c pg_stat_statements.track=all -c pg_stat_statements.max=100000 -c wal_keep_size=1GB -c max_connections=400 -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+          timeout 120 bash -c "until docker exec pg18 pg_isready -h 127.0.0.1 -U openehr; do sleep 2; done"
+      - name: the cases on 18
+        if: ${{ !cancelled() }}
+        env:
+          DATABASE_URL: postgres://openehr:openehr@localhost:5433/openehr_test
+          FERROEHR_TEST_PG_URL: postgres://openehr:openehr@localhost:5433/postgres
+        run: cargo nextest run --locked --no-fail-fast --profile ci -p ferroehr -p ferroehr-rest -p ferroehr-server --all-features --partition "hash:${{ matrix.shard }}/2"
+      - name: the figures of the statement budget
+        if: ${{ !cancelled() && matrix.shard == 1 }}
+        env:
+          DATABASE_URL: postgres://openehr:openehr@localhost:5433/openehr_test
+          FERROEHR_TEST_PG_URL: postgres://openehr:openehr@localhost:5433/postgres
+        run: cargo nextest run --locked --profile ci -p ferroehr-rest --all-features --success-output final -E 'test(/an_aql_request_stays|every_hot_path/)'
+      - name: red on 18
+        if: ${{ !cancelled() && matrix.shard == 1 }}
+        env:
+          DATABASE_URL: postgres://openehr:openehr@localhost:5433/openehr_test
+          FERROEHR_TEST_PG_URL: postgres://openehr:openehr@localhost:5433/postgres
+        run: |
+          git apply red.patch
+          cargo nextest run --locked --no-run --profile ci -p ferroehr-rest --all-features
+          cargo nextest run --locked --no-fail-fast --profile ci -p ferroehr-rest --all-features --success-output never -E 'test(/extract_holds_http/)' && exit 1 || echo red as it must be
+  guards:
+    name: guards
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read # the checkout
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
+        with:
+          cache-save-if: false
+      - name: guards
+        run: |
+          set +e
+          bad=0
+          bash scripts/checks/duplication.sh --install >/dev/null 2>&1
+          for g in migration-numbering migration-citations comment-style error-hygiene error-source-chain file-size sql-string-building server-holds-no-sql spec-citations docs-claims changelog-structure test-modules default-style typed-status neutral-identifiers privacy-boundary dashboard-drift use-renames pipe-early-exit duplication forwarders extension-operations statement-version config-reference; do
+            o=$(timeout 600 bash scripts/checks/$g.sh 2>&1); c=$?
+            [ $c = 0 ] || { bad=1; echo "== $g exit $c"; echo "$o" | tail -25; }
           done
-          cargo clippy --locked "${args[@]}" --all-targets --all-features --keep-going
+          exit $bad
