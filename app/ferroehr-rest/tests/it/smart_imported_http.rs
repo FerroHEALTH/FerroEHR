@@ -14,7 +14,10 @@ use ferroehr::ids::EhrId;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::version_update::WriteRequest;
 
+use crate::commit_set_rules_http::{FIRST, event, next};
 use crate::common;
+use crate::smart_contribution_http::{CREATE, World};
+use crate::smart_extract_http::{imported, item, received};
 use crate::smart_http::{config, issuer, token};
 
 const BASE: &str = "/ferroehr/rest/openehr/v1";
@@ -130,4 +133,26 @@ async fn assert_a_write_needs(stated: Option<&str>, short: &str, enough: &str) {
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     let (status, _, body) = common::send(&app, write(Method::PUT, object, enough, ips())).await;
     assert!(status.is_success(), "{status} {body}");
+}
+
+/// Under a grant to create alone, an extract of an EHR that was erased here gets the
+/// refusal an extract of an EHR that is here gets, text included.
+#[tokio::test]
+async fn a_grant_to_create_gets_one_refusal_for_an_erased_source_and_one_in_use() {
+    let world = World::new().await;
+    let source = world.made("ehr", None).await;
+    let held = world
+        .made(&format!("ehr/{source}/composition"), Some(event(FIRST)))
+        .await;
+    let changed = received(&next(&held), 9, Some(&event(FIRST)));
+    let mut of_source = item("X_VERSIONED_COMPOSITION", &[changed]);
+    of_source["item"]["owner_id"]["id"]["value"] = json!(source);
+    let items = [of_source];
+
+    let in_use = imported(&world, CREATE, &items).await;
+    assert_eq!(in_use.0, StatusCode::FORBIDDEN, "{}", in_use.2);
+    let erased = EhrId(source.parse().expect("an EHR id"));
+    let deleted = service(&world.db).admin_ehr_delete(erased).await;
+    deleted.expect("erased");
+    assert_eq!(imported(&world, CREATE, &items).await, in_use);
 }

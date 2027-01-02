@@ -63,7 +63,7 @@ pub(super) fn made_of(received: &Received) -> Result<Option<EhrId>, ServiceError
     // NOTE: RM ehr_extract, EXTRACT_ENTITY_MANIFEST.ehr_id is 0..1, and the mandatory
     // X_VERSIONED_OBJECT.owner_id "identifies source EHR"; that of a party is a SYSTEM. One that
     // is no UUID names no EHR of this server.
-    let named: BTreeSet<EhrId> = received
+    let owners: BTreeSet<EhrId> = received
         .canonical()
         .get("chapters")
         .and_then(Value::as_array)
@@ -78,15 +78,19 @@ pub(super) fn made_of(received: &Received) -> Result<Option<EhrId>, ServiceError
                 .is_some_and(|of| of != "X_VERSIONED_PARTY")
         })
         .filter_map(|object| object.pointer("/owner_id/id/value")?.as_str()?.parse().ok())
-        .chain(source_ehr_id(received.extract()).ok())
         .collect();
-    if named.len() > 1 {
-        return Err(ServiceError::precondition(
-            "the manifest of the extract and the owner_id of its versioned objects name \
-             different EHRs",
-        ));
+    let manifest = source_ehr_id(received.extract()).ok();
+    let source = manifest.or_else(|| owners.first().copied());
+    if owners.iter().all(|owner| Some(*owner) == source) {
+        return Ok(source);
     }
-    Ok(named.into_iter().next())
+    let owners: Vec<String> = owners.iter().map(ToString::to_string).collect();
+    Err(ServiceError::precondition(format!(
+        "the extract names different EHRs: its manifest names {}, and the owner_id of its \
+         versioned objects, read as the id of the source EHR, names {}",
+        manifest.map_or_else(|| "none".to_owned(), |ehr| ehr.to_string()),
+        owners.join(" and "),
+    )))
 }
 
 /// The source EHR id an `import_ehr` clone reuses when no fixed id is given:

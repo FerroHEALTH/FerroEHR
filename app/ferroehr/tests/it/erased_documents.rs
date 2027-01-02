@@ -67,6 +67,8 @@ struct Since {
     place: Place,
     svc: FerroEhrService,
     moving: Moving,
+    /// A record of the dump that nothing was erased of.
+    beside: EhrId,
     extract: Value,
     dump: String,
 }
@@ -85,6 +87,7 @@ impl Since {
         let moving = Moving::undone(&svc).await;
         let first = moving.both[1].ehr;
         let extract = svc.export_ehr(first, &Unscoped).await.expect("exported");
+        let beside = create_ehr(&svc).await;
         let dump = archive_dir();
         let dumped = svc.export_ehrs(dump.clone(), ExportSpec::canonical_json(1));
         dumped.await.expect("dumped");
@@ -96,6 +99,7 @@ impl Since {
             place,
             svc,
             moving,
+            beside,
             extract,
             dump,
         }
@@ -210,6 +214,48 @@ async fn a_load_leaves_the_content_of_an_erased_document_out() {
     let told: BTreeSet<&str> = loaded.erased.iter().map(|r| &*r.entity_id).collect();
     let (moved, erased) = (moved.to_string(), since.moving.both[0].ehr.to_string());
     assert_eq!(told, BTreeSet::from([&*moved, &*erased]));
+    std::fs::remove_dir_all(&since.dump).expect("the archive is removed");
+}
+
+/// Where the content cannot be left out, that one record is refused and named with its
+/// document, and the rest of the archive loads.
+#[tokio::test]
+async fn a_record_whose_erased_document_stays_full_is_refused_alone() {
+    let since = Since::erased().await;
+    restored(&since.copy, &since.place, "clinical").await;
+    let pool = since.copy.pool();
+    // Without it a decision to leave a document empties nothing.
+    sqlx::query("DROP TRIGGER moved_document_erased ON clinical.undone_merge_decision")
+        .execute(&pool)
+        .await
+        .expect("the trigger is dropped");
+    let svc = plain(&since.copy);
+    let loaded = svc.load_bringing_back(&since.dump, &[]).await;
+    let loaded = loaded.expect("the load goes on");
+    let (first, moved) = (since.moving.both[1].ehr, since.moving.document);
+    let held: Vec<EhrId> = sqlx::query_scalar("SELECT id FROM clinical.ehr WHERE id = ANY($1)")
+        .bind([first, since.beside])
+        .fetch_all(&pool)
+        .await
+        .expect("the records");
+    assert_eq!(held, [since.beside], "{:?}", loaded.reports);
+    assert_eq!(left(&since.copy, &[moved]).await, (0, 0));
+    let refused = loaded
+        .reports
+        .iter()
+        .find(|one| one.entity_id == first.to_string());
+    let why = refused
+        .and_then(|one| one.error.as_deref())
+        .expect("its report");
+    assert!(
+        why.contains(&moved.to_string()) && why.contains(&first.to_string()),
+        "{why}"
+    );
+    let told = loaded
+        .erased
+        .iter()
+        .any(|one| one.entity_id == moved.to_string());
+    assert!(!told, "nothing was left out: {:?}", loaded.erased);
     std::fs::remove_dir_all(&since.dump).expect("the archive is removed");
 }
 
@@ -386,18 +432,21 @@ async fn an_extract_that_names_two_ehrs_is_refused() {
     let (source, _) = seed_extract_ehr(&svc).await;
     let mut extract = svc.export_ehr(source, &Unscoped).await.expect("exported");
     svc.admin_ehr_delete(source).await.expect("erased");
+    let named = Uuid::now_v7().to_string();
     *extract
         .pointer_mut("/specification/manifest/entities/0/ehr_id")
-        .expect("its manifest names it") = Value::from(Uuid::now_v7().to_string());
+        .expect("its manifest names it") = Value::from(named.clone());
     let other = EhrId(Uuid::now_v7());
     let imported = svc
         .import_ehr(Some(other), received(&extract), &Unscoped)
         .await;
     let refused = imported.expect_err("two words for one EHR");
-    assert!(
-        matches!(&refused, ServiceError::BadRequest(why) if why.message.contains("different EHRs")),
-        "{refused:?}"
-    );
+    let ServiceError::BadRequest(why) = &refused else {
+        panic!("{refused:?}");
+    };
+    for read in ["different EHRs", "owner_id", &*named, &*source.to_string()] {
+        assert!(why.message.contains(read), "{read}: {}", why.message);
+    }
 }
 
 /// An extract of a system whose EHR ids are no UUIDs names no EHR of this server.

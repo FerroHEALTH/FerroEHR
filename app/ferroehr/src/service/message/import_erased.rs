@@ -55,6 +55,10 @@ pub(super) struct Brought {
     documents: Vec<VoId>,
     source_erased: bool,
     erased: Vec<Uuid>,
+    /// Its objects that an EHR other than the target holds.
+    held: Vec<Uuid>,
+    /// Whether the id of the target was an erased EHR's, or is not free for a clone.
+    target_taken: bool,
 }
 
 impl Brought {
@@ -82,19 +86,13 @@ impl Brought {
         Ok(())
     }
 
-    /// Refuses an import into the EHR `target` when the EHR of that id was erased, also by a
-    /// deletion the transaction of `conn` waited for, when the extract was made of an erased
-    /// EHR, or when it brings the content of an erased document. Where `vacant`, `target` is
-    /// for a clone to take, so the store may not hold it either.
-    ///
-    /// Each answer is the one for an id that is in use. What another EHR holds is refused here
-    /// too, so an extract of an erased EHR and one of an EHR that is here get one answer at
-    /// one place: that of the first object another EHR holds or held.
+    /// Reads what of it was erased here, also by a deletion the transaction of `conn` waited
+    /// for, and what an EHR other than `target` holds. Where `vacant`, `target` is for a clone
+    /// to take, so the store may not hold it either.
     ///
     /// # Errors
-    /// `ehr_create_fail_duplicate_id` (`409`), `conflict` (`409`) for an object, and a
-    /// failure of the store.
-    pub(super) async fn never_erased(
+    /// A failure of the store.
+    pub(super) async fn looked_up(
         &mut self,
         conn: &mut PgConnection,
         target: EhrId,
@@ -102,15 +100,52 @@ impl Brought {
     ) -> Result<(), ServiceError> {
         let brought = (&*self.objects, &*self.documents);
         let found = erasure::erased_among(conn, target, self.source, brought).await?;
-        if found.target_erased || (vacant && found.target_held) {
-            return Err(id_taken(target));
-        }
+        self.target_taken = found.target_erased || (vacant && found.target_held);
         self.source_erased = found.source_erased;
         self.erased = found.documents;
-        let refused = self.objects.iter().find(|object| {
-            self.source_erased || self.erased.contains(&object.0) || found.held.contains(&object.0)
-        });
+        self.held = found.held;
+        Ok(())
+    }
+
+    /// Whether an EHR other than the target holds the object `id`, or held it until it was
+    /// erased, as [`Self::looked_up`] read it.
+    pub(super) fn is_elsewhere(&self, id: VoId) -> bool {
+        self.source_erased || self.erased.contains(&id.0) || self.held.contains(&id.0)
+    }
+
+    /// Refuses an import into the EHR `target` when [`Self::looked_up`] found that the EHR of
+    /// that id was erased, that the extract was made of an erased EHR, or that it brings the
+    /// content of an erased document.
+    ///
+    /// Each answer is the one for an id that is in use. What another EHR holds is refused here
+    /// too, so an extract of an erased EHR and one of an EHR that is here get one answer at
+    /// one place: that of the first object another EHR holds or held.
+    ///
+    /// # Errors
+    /// `ehr_create_fail_duplicate_id` (`409`), and `conflict` (`409`) for an object.
+    pub(super) fn nothing_erased(&self, target: EhrId) -> Result<(), ServiceError> {
+        if self.target_taken {
+            return Err(id_taken(target));
+        }
+        let refused = self
+            .objects
+            .iter()
+            .find(|object| self.is_elsewhere(**object));
         refused.map_or(Ok(()), |object| Err(held_elsewhere(*object)))
+    }
+
+    /// Looks up what it brings and refuses the import as [`Self::nothing_erased`] does.
+    ///
+    /// # Errors
+    /// Those of [`Self::looked_up`] and [`Self::nothing_erased`].
+    pub(super) async fn never_erased(
+        &mut self,
+        conn: &mut PgConnection,
+        target: EhrId,
+        vacant: bool,
+    ) -> Result<(), ServiceError> {
+        self.looked_up(conn, target, vacant).await?;
+        self.nothing_erased(target)
     }
 }
 

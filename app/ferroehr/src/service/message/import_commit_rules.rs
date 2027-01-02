@@ -50,7 +50,7 @@ use crate::versioning::stated::named_by;
 ///
 /// # Errors
 /// `404` for no such EHR, and the refusals of `import_scope::check_containers`,
-/// `check_writes`, `Brought::never_erased` and
+/// `check_writes`, `Brought::nothing_erased` and
 /// `import_singletons::reject_second_singleton`.
 pub(super) async fn judge_into(
     tx: &mut PgConnection,
@@ -69,9 +69,11 @@ pub(super) async fn judge_into(
             format!("EHR {ehr_id}"),
         ));
     };
-    super::import_scope::check_containers(tx, ehr_id, containers, scope).await?;
+    // Before the scope, which judges an erased object as one another EHR holds.
+    brought.looked_up(tx, ehr_id, false).await?;
+    super::import_scope::check_containers(tx, ehr_id, (containers, &*brought), scope).await?;
     check_writes(tx, ehr_id, modifiable, containers).await?;
-    brought.never_erased(tx, ehr_id, false).await?;
+    brought.nothing_erased(ehr_id)?;
     super::import_singletons::reject_second_singleton(tx, ehr_id, containers).await
 }
 
