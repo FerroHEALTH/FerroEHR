@@ -34,21 +34,18 @@ use super::execute::Failure;
 /// request and the shape of the query decide, so the refusal is the same
 /// whether or not a person opted out. No openEHR spec governs this: our own
 /// design (#8920).
-pub(super) fn refuse_unnamed_override(
-    ir: &QueryIr,
-    pinned: Option<&[EhrId]>,
-) -> Result<(), Failure> {
+fn refuse_unnamed_override(ir: &QueryIr, pinned: Option<&[EhrId]>) -> Result<(), ServiceError> {
     if ir.domain == QueryDomain::Clinical
         && pinned.is_none()
         && !names_its_ehrs(ir)
         && current().is_some_and(|access| access.states_an_emergency_over_opt_outs())
     {
-        return Err(Failure::analysis(ServiceError::precondition(
+        return Err(ServiceError::precondition(
             "the result of this SELECT DISTINCT does not say which EHRs it was served from, \
              which an emergency access must; name the EHR with `ehr_id` or the \
              `openehr-ehr-id` header, or select `e/ehr_id/value` without DISTINCT"
                 .to_owned(),
-        )));
+        ));
     }
     Ok(())
 }
@@ -59,7 +56,7 @@ impl FerroEhrService {
     /// ([`Self::add_named_ehrs`]), or that the text of the query names when
     /// the request reached it over the opt-out of its person: that nothing
     /// was found there is told too.
-    pub(super) async fn served_ehr_list(
+    pub(super) async fn ehrs_served(
         &self,
         result: &QueryResult,
         request: &AqlQueryRequest,
@@ -90,19 +87,21 @@ impl FerroEhrService {
         Ok(served_ehrs)
     }
 
-    /// The access evaluator's condition a query of `domain` applies: the
+    /// The access evaluator's condition the query `ir` applies: the
     /// request's, resolved for the EHRs `pinned` names, on a clinical query;
     /// none on a demographic one, which never judges the request's (#6110).
     ///
     /// # Errors
-    /// As [`Self::unresolved_condition`] and [`Self::query_access_condition`].
+    /// As [`refuse_unnamed_override`], [`Self::unresolved_condition`] and
+    /// [`Self::query_access_condition`].
     pub(super) async fn domain_condition(
         &self,
-        domain: QueryDomain,
+        ir: &QueryIr,
         request: &AqlQueryRequest,
         pinned: Option<&[EhrId]>,
     ) -> Result<AccessCondition, ServiceError> {
-        match domain {
+        refuse_unnamed_override(ir, pinned)?;
+        match ir.domain {
             QueryDomain::Clinical => {
                 let unresolved = Box::pin(self.unresolved_condition(&request.ehr_access)).await?;
                 Box::pin(self.query_access_condition(&unresolved, pinned)).await

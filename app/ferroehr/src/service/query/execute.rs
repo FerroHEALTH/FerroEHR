@@ -43,7 +43,6 @@ use crate::system_log::categories::{AccessedContent, ContentIds};
 use openehr_its::rest::stored_query::{QualifiedQueryName, VersionPattern};
 
 use super::budget::{apply_result_ceiling, compose_paging};
-use super::domain::refuse_unnamed_override;
 use super::plan_cache::Plan;
 use super::result_set::{build_params, result_set_json, substitute_params};
 
@@ -194,8 +193,7 @@ impl FerroEhrService {
         // `ehr_id_does_not_exist`.
         self.check_ehr_ids(&request.ehr_ids).await?;
         let pinned = pinned_ehrs(ir, params, request);
-        refuse_unnamed_override(ir, pinned.as_deref())?;
-        let mut ehr_access = Box::pin(self.domain_condition(ir.domain, request, pinned.as_deref()))
+        let mut ehr_access = Box::pin(self.domain_condition(ir, request, pinned.as_deref()))
             .await
             .map_err(Failure::analysis)?;
         // The stored specialisation graph an archetype predicate widens a
@@ -276,8 +274,7 @@ impl FerroEhrService {
         // the original query as submitted.
         let executed = substitute_params(aql, params);
         let served_rows = u64::try_from(result.rows.len()).unwrap_or(u64::MAX);
-        let served_ehrs =
-            Box::pin(self.served_ehr_list(&result, request, pinned.as_deref())).await?;
+        let served_ehrs = Box::pin(self.ehrs_served(&result, request, pinned.as_deref())).await?;
         let ehrs_unnamed = result.ehrs_unnamed;
         let rows_name_no_record =
             ir.selects_constants() || (ir.aggregates() && result.served_ehrs.is_empty());
