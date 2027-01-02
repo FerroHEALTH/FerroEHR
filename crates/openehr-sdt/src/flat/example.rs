@@ -43,6 +43,7 @@ use crate::flat::webtemplate::model::{
 
 pub(in crate::flat) mod draft;
 mod interval;
+mod names;
 mod party;
 pub mod sections;
 mod temporal;
@@ -158,6 +159,7 @@ pub fn example_composition_tree(
     let room = Room::of(sections::MAX_EMPTY_SECTIONS);
     sections::fill_content_less_sections(&mut *tree, &wt.tree, options.rm_version, (&room, &names))
         .map_err(|error| too_large_for(wt, error))?;
+    names::keep_to_lists(&mut *tree, &wt.tree, &names).map_err(|error| too_large_for(wt, error))?;
     Ok(ExampleComposition(tree))
 }
 

@@ -426,7 +426,9 @@ How to move a running deployment to a new release, and how long a release is sup
   and for the composition itself, and for a draft too. Such a node was taken before unless the
   name was needed to tell siblings apart. A list that the template leaves open (`list_open`)
   refuses nothing. Where the list goes with a term of the archetype, a coded name with that
-  code is accepted in any words. Look in what your applications write for three things: a
+  code is accepted in any words. FLAT and STRUCTURED have no key for the name of a node: where a
+  list of several names lacks the name the archetype gives, write that record as canonical JSON
+  or XML (#8947). Look in what your applications write for three things: a
   translated name, a number behind a name as in "X #2", and a composition with a title of its
   own. Stored versions stay readable and are asked for the right name only when a new version
   is written. [Find them](#find-the-nodes-and-compositions-outside-a-closed-list-of-names)

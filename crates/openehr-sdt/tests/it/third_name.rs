@@ -17,14 +17,14 @@ use openehr_its::opt14::types::{
 use openehr_sdt::flat::convert::{composition_from_flat, composition_to_flat};
 use openehr_sdt::flat::example::{DetailLevel, example_composition};
 use openehr_sdt::flat::validation::{
-    validate_archetype_conformance, validate_archetype_conformance_incomplete,
+    validate_archetype_conformance, validate_archetype_conformance_incomplete, validate_composition,
 };
 use openehr_sdt::flat::webtemplate::builder::build_web_template;
 use openehr_sdt::flat::webtemplate::model::WebTemplate;
 use openehr_sdt::rm_instance::{ValidationKind, ValidationMessage};
 use serde_json::{Value, json};
 
-use crate::common::{compositions, web_templates};
+use crate::common::{compositions, opt_files, web_templates};
 
 use super::allowed_instances::{REPEATED, assert_rows, baseline, repeated, with_named_events};
 use super::named_beside_slot::{content_changed, seat, with_named_entries};
@@ -96,6 +96,56 @@ fn a_node_alone_under_another_name_is_still_counted_and_checked() {
         found(&one, &[("Z", 99)]).len(),
         1 + found(&one, &[("X", 99)]).len()
     );
+}
+
+/// A list of several names need not hold the rubric of the archetype, by which a node is
+/// built, so the example takes the names of the list, the root included.
+#[test]
+fn the_example_takes_the_names_of_a_closed_list() {
+    let rows: [(&[&str], _); 2] = [(&["A", "B"], bounds(1, Some(1))), (&["C"], once())];
+    let (root, _) = named_root(&["Transfer report", "Letter"], false);
+    for wt in [elements(&rows), root] {
+        for level in [
+            DetailLevel::Required,
+            DetailLevel::Medium,
+            DetailLevel::Complete,
+        ] {
+            let record = example_composition(&wt, level)
+                .unwrap_or_else(|e| panic!("the example builds: {e}"));
+            assert_eq!(
+                validate_archetype_conformance(&record, &wt),
+                [],
+                "{level:?}"
+            );
+        }
+    }
+}
+
+/// What the example hands out of each template of the seed, a commit takes.
+#[test]
+fn no_example_of_a_shipped_template_is_refused() {
+    let pack = concat!(env!("CARGO_MANIFEST_DIR"), "/../../corpus/templates/ckm");
+    let mut files = opt_files(std::path::Path::new(pack));
+    files.retain(|path| path.parent() == Some(std::path::Path::new(pack)));
+    assert!(files.len() >= 15, "only {} templates", files.len());
+    let mut refused = Vec::new();
+    for path in files {
+        let file = path.display();
+        let xml = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{file}: {e}"));
+        let opt = opt14::from_xml(&xml).unwrap_or_else(|e| panic!("{file}: {e}"));
+        let wt = build_web_template(&opt).unwrap_or_else(|e| panic!("{file}: {e}"));
+        for level in [
+            DetailLevel::Required,
+            DetailLevel::Medium,
+            DetailLevel::Complete,
+        ] {
+            let record = example_composition(&wt, level).unwrap_or_else(|e| panic!("{file}: {e}"));
+            for finding in validate_composition(&record, &wt) {
+                refused.push(format!("{file} {level:?}: {finding:?}"));
+            }
+        }
+    }
+    assert!(refused.is_empty(), "{}", refused.join("\n"));
 }
 
 /// No path tells two siblings of several names each apart, so a name of either is taken, and

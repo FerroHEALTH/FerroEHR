@@ -40,7 +40,7 @@ impl Told {
 }
 
 /// Whether `node` has one of `names`, by its text or by the archetype's own term.
-fn is_named<'i, I: Instance<'i>>(names: &[FixedName], node: I) -> bool {
+pub(crate) fn is_named<'i, I: Instance<'i>>(names: &[FixedName], node: I) -> bool {
     let text = node.attr("name").and_then(|name| name.str_at("value"));
     let code = own_term(node);
     names.iter().any(|name| {
