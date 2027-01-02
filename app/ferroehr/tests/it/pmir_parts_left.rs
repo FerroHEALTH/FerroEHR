@@ -9,7 +9,6 @@ use ihe_iti::pmir::server::notification::Notice;
 use sqlx::AssertSqlSafe;
 use uuid::Uuid;
 
-use crate::ehr_index_ihe::CLINICAL;
 use crate::patient_index::NATIONAL;
 use crate::pmir_apart::{merges, unknown};
 use crate::pmir_left_out::Waits;
@@ -17,9 +16,9 @@ use crate::pmir_no_holder::applied;
 use crate::pmir_operator::{list, retry};
 use crate::pmir_parts::{assert_refused, turns};
 use crate::pmir_person::{consumer, states};
-use crate::pmir_refusals::{fhir_patient, patient_with_ehr, receive};
+use crate::pmir_refusals::{patient_with_ehr, receive};
 use crate::pmir_registry::decided;
-use crate::pmir_signed_in::{LOGIN, carries};
+use crate::pmir_signed_in::carries;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::identity_feed::Refusal;
 
@@ -130,22 +129,26 @@ async fn a_number_that_went_to_another_patient_since_is_listed_for_them() {
 async fn a_number_kept_for_a_policy_party_is_listed_for_who_is_stated_with_it() {
     let held = Waits::withdrawn().await;
     let (db, svc, pair) = (&held.db, &held.svc, &held.pair);
+    let [third, _] = two(svc).await;
+    sqlx::query(
+        "INSERT INTO party.binding_patient_identifier (holder_id, ordinal, issuer, \
+           identifier_type, value, lifecycle_state) VALUES ($1, 9, $2, 'NI', 'NAT-HIS', '532')",
+    )
+    .bind(pair.ben_person)
+    .bind(NATIONAL)
+    .execute(&db.pool())
+    .await
+    .expect("his PERSON carries another number");
     policy_party(db, &pair.ben.pix, true).await;
-    let (third, pseudonym) = (unknown(), unknown());
-    let numbers = [
-        (NATIONAL, "NAT-THIRD"),
-        (LOGIN, "NAT-BEN"),
-        (CLINICAL, pseudonym.as_str()),
-    ];
     let load = [
         states(&pair.eva.pix, &["NAT-EVA", "NAT-BEN"], &[]),
-        Notice::Updated(Box::new(fhir_patient(&third, &numbers))),
+        third.states(&["NAT-HIS"]),
     ];
     receive(svc, "load", &load).await;
 
     turns(svc).await;
 
-    assert_refused(svc, &[&[&pair.eva.pix], &[&third]]).await;
+    assert_refused(svc, &[&[&pair.eva.pix], &[&third.pix]]).await;
 }
 
 /// The load states two numbers of a `PERSON` nobody announced, each for a patient of its own.
