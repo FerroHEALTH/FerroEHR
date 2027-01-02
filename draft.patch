@@ -1,0 +1,71 @@
+diff --git b/app/ferroehr/migrations/party/0062_live_body_by_the_ids_it_names.sql a/app/ferroehr/migrations/party/0062_live_body_by_the_ids_it_names.sql
+index 62a98a26c2..e775ec4538 100644
+--- b/app/ferroehr/migrations/party/0062_live_body_by_the_ids_it_names.sql
++++ a/app/ferroehr/migrations/party/0062_live_body_by_the_ids_it_names.sql
+@@ -6,14 +6,13 @@
+ --
+ -- The erasure of a party (GDPR Art. 17) deletes each PARTY_RELATIONSHIP that names it.
+ -- Without the index it reads every node of every party. ids_named (0061) gives the ids.
+--- The index holds each relationship, each ROLE, and each other body with a PARTY_REF or
+--- with relationships. A PARTY_REF has a namespace (BASE base_types, OBJECT_REF), which a
+--- draft may lack (RM common master06, Incomplete Content), so "namespace" alone would
+--- miss a draft. A query names a part of the condition too, or it cannot use the index.
++-- The index holds the bodies with a PARTY_REF alone: OBJECT_REF.namespace is mandatory
++-- (BASE base_types, OBJECT_REF). A query names that condition too, or it cannot use
++-- the index.
+ --
+--- A commit writes one entry for each id a body names, and none for a body the
+--- condition leaves out. Each is written where it belongs (fastupdate = off), so no
+--- commit and no read pays for a list of entries that wait.
++-- A commit writes one entry for each id a body names, and none for a body without a
++-- PARTY_REF. Each is written where it belongs (fastupdate = off), so no commit and no
++-- read pays for a list of entries that wait.
+ --
+ -- The build holds back no commit, no archiving and no erasure (PostgreSQL 18,
+ -- "Building Indexes Concurrently"). It runs in no transaction, so this file is that
+@@ -26,5 +25,4 @@
+ 
+ CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_version_hot_ids_named
+     ON version_hot USING gin (ids_named(body)) WITH (fastupdate = off)
+-    WHERE kind = 'PARTY_RELATIONSHIP' OR kind = 'ROLE'
+-       OR strpos(body, '"namespace"') > 0 OR strpos(body, '"relationships"') > 0;
++    WHERE strpos(body, '"namespace"') > 0;
+diff --git b/app/ferroehr/migrations/party/0063_archived_body_by_the_ids_it_names.sql a/app/ferroehr/migrations/party/0063_archived_body_by_the_ids_it_names.sql
+index 92df577c64..aec05bdc70 100644
+--- b/app/ferroehr/migrations/party/0063_archived_body_by_the_ids_it_names.sql
++++ a/app/ferroehr/migrations/party/0063_archived_body_by_the_ids_it_names.sql
+@@ -6,10 +6,9 @@
+ --
+ -- The erasure of a party (GDPR Art. 17) deletes each PARTY_RELATIONSHIP that names it.
+ -- Without the index it reads every node of every party. ids_named (0061) gives the ids.
+--- The index holds each relationship, each ROLE, and each other body with a PARTY_REF or
+--- with relationships. A PARTY_REF has a namespace (BASE base_types, OBJECT_REF), which a
+--- draft may lack (RM common master06, Incomplete Content), so "namespace" alone would
+--- miss a draft. A query names a part of the condition too, or it cannot use the index.
++-- The index holds the bodies with a PARTY_REF alone: OBJECT_REF.namespace is mandatory
++-- (BASE base_types, OBJECT_REF). A query names that condition too, or it cannot use
++-- the index.
+ --
+ -- A commit writes no entry: it writes the hot tier. The move of a party to the archive
+ -- writes one for each id a body names.
+@@ -25,5 +24,4 @@
+ 
+ CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_version_cold_ids_named
+     ON version_cold USING gin (ids_named(body)) WITH (fastupdate = off)
+-    WHERE kind = 'PARTY_RELATIONSHIP' OR kind = 'ROLE'
+-       OR strpos(body, '"namespace"') > 0 OR strpos(body, '"relationships"') > 0;
++    WHERE strpos(body, '"namespace"') > 0;
+diff --git b/app/ferroehr/src/storage/erasure.rs a/app/ferroehr/src/storage/erasure.rs
+index 16063a4057..e52c10030c 100644
+--- b/app/ferroehr/src/storage/erasure.rs
++++ a/app/ferroehr/src/storage/erasure.rs
+@@ -479,7 +479,8 @@ pub async fn relationships_naming(
+     // The index finds each body that names the id anywhere (`ids_named`); the two ends say
+     // whether the relationship is one of the party.
+     const SQL: &str = "SELECT DISTINCT v.vo_id FROM version v \
+-         WHERE v.kind = 'PARTY_RELATIONSHIP' AND ids_named(v.body) @> ARRAY[$1] \
++         WHERE strpos(v.body, '\"namespace\"') > 0 AND ids_named(v.body) @> ARRAY[$1] \
++           AND v.kind = 'PARTY_RELATIONSHIP' \
+            AND $1::text IN (lower(split_part(v.body::jsonb #>> '{source,id,value}', '::', 1)), \
+                             lower(split_part(v.body::jsonb #>> '{target,id,value}', '::', 1)))";
+     Ok(sqlx::query_scalar(SQL).bind(party_id).fetch_all(tx).await?)
