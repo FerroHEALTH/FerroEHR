@@ -19,7 +19,7 @@ use sqlx::{Connection as _, PgPool};
 use uuid::Uuid;
 
 use crate::admin_fixture::{party_relationship, person, repository};
-use crate::fixtures::{create_party, if_match, uv};
+use crate::fixtures::{create_party, create_relationship, if_match, uv};
 use crate::stated_commit_texts::in_schema;
 
 /// Which version of a relationship names the party.
@@ -61,15 +61,16 @@ async fn related(svc: &FerroEhrService, ends: &[(&str, &str)]) -> VoId {
     container.expect("a relationship")
 }
 
-/// The relationships one of whose ends is `party` letter for letter.
-async fn by_the_whole_text(pool: &PgPool, party: VoId) -> Vec<Uuid> {
+/// The relationships of `party` by the nodes of their versions, as `read` takes an id from
+/// the text of an end.
+async fn by_the_nodes(pool: &PgPool, party: VoId, read: fn(&str) -> String) -> Vec<Uuid> {
     let end = |key: &str| {
-        format!(
+        read(&format!(
             "(CASE WHEN (n.shared ->> '{key}') IS NOT NULL \
                    THEN jsonb_build_object('{key}', party.node_shared_member('{key}', \
                         (n.shared ->> '{key}')::integer, n.tier, n.vo_id, n.sys_version)) \
-                   ELSE n.data END) #>> '{{{key},id,value}}' = $1"
-        )
+                   ELSE n.data END) #>> '{{{key},id,value}}'"
+        )) + " = $1"
     };
     let sql = format!(
         "SELECT DISTINCT n.vo_id FROM party.node n \
@@ -83,6 +84,72 @@ async fn by_the_whole_text(pool: &PgPool, party: VoId) -> Vec<Uuid> {
         .fetch_all(pool)
         .await
         .expect("the relationships read")
+}
+
+/// A relationship of two others whose details name `covered`, as a `covers_for` does.
+async fn covering(svc: &FerroEhrService, ends: (&str, &str), covered: &str) -> VoId {
+    let mut body = party_relationship("contact", ends.0, ends.1);
+    body["details"] = json!({
+        "_type": "ITEM_TREE", "archetype_node_id": "at0001",
+        "name": { "_type": "DV_TEXT", "value": "details" },
+        "items": [{
+            "_type": "ELEMENT", "archetype_node_id": "at0002",
+            "name": { "_type": "DV_TEXT", "value": "covers for" },
+            "value": { "_type": "DV_IDENTIFIER", "issuer": "demographic",
+                       "id": covered, "type": "PERSON" }
+        }]
+    });
+    create_relationship(svc, uv(&body, "249", None))
+        .await
+        .expect("a relationship")
+}
+
+/// The ids `ids_named` gives of each body: the root of an id, once, in lower case, for a
+/// source, a target, a relationship inside a party and a `covers_for`, and none for an id
+/// that only contains one.
+#[tokio::test]
+async fn the_index_reads_each_id_by_its_root() {
+    const ONE: &str = "0a1b2c3d-0000-4000-8000-00000000000a";
+    const TWO: &str = "0a1b2c3d-0000-4000-8000-00000000000b";
+    let (_db, pool, _svc) = repository().await;
+    let (loud, extended) = (ONE.to_uppercase(), format!("{ONE}::ward"));
+    let inside = |target: &str| {
+        let mut body = person("Jane Doe", &json!([]));
+        body["relationships"] = json!([party_relationship("contact", TWO, target)]);
+        body
+    };
+    let covers = |id: &str| json!({ "value": { "_type": "DV_IDENTIFIER", "id": id } });
+    for (body, expected) in [
+        (party_relationship("contact", ONE, TWO), vec![ONE, TWO]),
+        (party_relationship("contact", TWO, ONE), vec![ONE, TWO]),
+        (party_relationship("contact", &loud, &extended), vec![ONE]),
+        (inside(ONE), vec![ONE, TWO]),
+        (inside(&loud), vec![ONE, TWO]),
+        (inside(&extended), vec![ONE, TWO]),
+        (covers(ONE), vec![ONE]),
+        (covers(&loud), vec![ONE]),
+        (covers(&extended), vec![ONE]),
+        (inside(&format!("example.a{ONE}")), vec![TWO]),
+        (inside(&format!("{ONE}0")), vec![TWO]),
+        (inside(&format!("{TWO}::{ONE}")), vec![TWO]),
+        (covers(&format!("{ONE} and more")), vec![]),
+        (
+            json!({ "uid": { "value": ONE }, "id": 7, "name": { "value": ONE } }),
+            vec![],
+        ),
+        (person("Jane Doe", &json!([])), vec![]),
+    ] {
+        let found: Vec<Uuid> = sqlx::query_scalar("SELECT unnest(party.ids_named($1))")
+            .bind(body.to_string())
+            .fetch_all(&pool)
+            .await
+            .expect("the ids read");
+        let expected: Vec<Uuid> = expected
+            .iter()
+            .map(|id| id.parse().expect("a uuid"))
+            .collect();
+        assert_eq!(found, expected, "{body}");
+    }
 }
 
 /// What `found` leaves out of `expected`, and how many it has beside it.
@@ -148,12 +215,18 @@ async fn an_erased_party_takes_each_relationship_that_names_it() {
     for ends in [(extended.as_str(), two.as_str()), (&two, &extended)] {
         kept.push(related(&svc, &[ends]).await.0);
     }
+    let covering_live = covering(&svc, (&one, &two), &lower).await;
+    let covering_archived = covering(&svc, (&one, &two), &lower).await;
+    kept.extend([covering_live.0, covering_archived.0]);
+    cold.push(covering_archived);
     let mut parts = String::new();
     for holding in [format!("example.a{lower}"), format!("{lower}0")] {
         for ends in [(part.as_str(), two.as_str()), (&two, &part)] {
             let vo = related(&svc, &[ends]).await.0;
             parts = format!(
                 "{parts} UPDATE node SET data = replace(data::text, '{part}', '{holding}')::jsonb \
+                 WHERE vo_id = '{vo}'; \
+                 UPDATE version SET body = replace(body, '{part}', '{holding}') \
                  WHERE vo_id = '{vo}';"
             );
             kept.push(vo);
@@ -180,10 +253,35 @@ async fn an_erased_party_takes_each_relationship_that_names_it() {
         .fetch_one(&pool)
         .await
         .expect("the archive reads");
-    assert_eq!(archived, 24, "half of them lie in the archive");
+    assert_eq!(
+        archived, 25,
+        "half of them lie in the archive, and one that covers for the party"
+    );
 
-    let before = by_the_whole_text(&pool, gone).await;
+    let before = by_the_nodes(&pool, gone, str::to_owned).await;
     assert_eq!(against(&whole, &before), (Vec::new(), 0), "the whole text");
+    let today = by_the_nodes(&pool, gone, |end| {
+        format!("lower(split_part({end}, '::', 1))")
+    })
+    .await;
+    assert_eq!(against(&named, &today), (Vec::new(), 0), "by the root");
+    for (tier, covering) in [
+        ("version_hot", covering_live),
+        ("version_cold", covering_archived),
+    ] {
+        let hit =
+            format!("SELECT party.ids_named(body) @> ARRAY[$1] FROM party.{tier} WHERE vo_id = $2");
+        let hit: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(hit))
+            .bind(gone)
+            .bind(covering)
+            .fetch_one(&pool)
+            .await
+            .expect("the body reads");
+        assert!(
+            hit,
+            "the index of {tier} holds it under the party: the two ends leave it out"
+        );
+    }
 
     let mut tx = conn.begin().await.expect("a transaction");
     sqlx::query("SET LOCAL search_path = party, ext, public")
@@ -219,7 +317,7 @@ async fn an_erased_party_takes_each_relationship_that_names_it() {
             .fetch_one(&pool)
             .await
             .expect("the rows read");
-    assert_eq!(stand, 7, "a relationship of others stays");
+    assert_eq!(stand, 9, "a relationship of others stays");
 }
 
 /// The statement the book gives an operator to find such relationships.

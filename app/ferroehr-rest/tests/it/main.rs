@@ -200,6 +200,7 @@ mod query_ehr_id_header;
 mod query_notices_http;
 mod query_refusals_http;
 mod rbac_e2e;
+mod readable_versions_http;
 mod reference_pages;
 mod relayed_persons_http;
 mod release_before_render;

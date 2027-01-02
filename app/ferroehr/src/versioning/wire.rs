@@ -32,7 +32,7 @@ use uuid::Uuid;
 use crate::error::refusal::Missing;
 use crate::error::{ServiceError, Violation};
 use crate::ids::{EhrId, VoId};
-use crate::storage::version_repo::meta::VersionMeta;
+use crate::storage::version_repo::meta::{VersionMeta, commit_bounds};
 use crate::storage::version_repo::stated::Stated;
 use crate::versioning::audit::AuditInput;
 use crate::versioning::coded::LIFECYCLE_STATE;
@@ -113,14 +113,8 @@ pub(crate) async fn revision_history(
 
     // NOTE: our own design, a revision of a template the caller may not read is left
     // out; one version is judged before this read, and an EHR's own rule names no item.
-    let judged_each =
-        rows.len() > 1 && crate::storage::access_facts::judges_each_version(Some(ehr_id));
-    let refused = if judged_each {
-        let mut conn = crate::db::acquire::acquire(pool).await?;
-        crate::storage::access_facts::refused_versions(&mut conn, &[vo_id]).await?
-    } else {
-        crate::storage::access_facts::RefusedVersions::default()
-    };
+    let refused =
+        crate::storage::access_facts::refused_of_object(pool, ehr_id, vo_id, rows.len()).await?;
     let items = rows
         .iter()
         .filter(|row| !refused.at(vo_id, row.sys_version))
@@ -180,10 +174,10 @@ fn stored_attestation(stored: &Value) -> Result<AuditDetails, ServiceError> {
 
 /// A versioned-object wire body for `vo_id`, of `kind`, owned by `ehr_id`,
 /// carrying the concrete RM `_type` (RM ehr master04) and `time_created`, the commit time
-/// of the earliest held version (RM common master06 §Versioned Objects); a
-/// latest-only clone may hold no version 1 (master06 §Copying).
+/// of the earliest held version the running request may read (RM common master06
+/// §Versioned Objects); a latest-only clone may hold no version 1 (master06 §Copying).
 ///
-/// Returns the body and the newest held version's commit instant, the
+/// Returns the body and the commit instant of the newest of those versions, the
 /// `Last-Modified` value (ITS-REST overview `Requests_and_responses.md`
 /// §"`ETag` and Last-Modified"), or `None` when `vo_id` is no object of `kind`
 /// owned by `ehr_id`.
@@ -197,17 +191,27 @@ pub(crate) async fn versioned_object(
     ehr_id: EhrId,
     kind: &str,
 ) -> Result<Option<(VersionedObject, jiff::Timestamp)>, ServiceError> {
-    let Some((time_created, last_modified, restricted)) =
-        crate::storage::version_repo::meta::commit_bounds(pool, vo_id, ehr_id, kind).await?
-    else {
+    let Some(mut bounds) = commit_bounds(pool, vo_id, ehr_id, kind, &[]).await? else {
         return Ok(None);
     };
     // Art. 18(2) admits no read of the container either, as of its history
     // and its versions (`docs/law/eu/gdpr/text.html`). Our own design/extension.
-    if restricted {
+    if bounds.restricted {
         return Err(ServiceError::restricted(&format!(
             "versioned object {vo_id}"
         )));
+    }
+    // NOTE: Regulation (EU) 2025/327 Art. 8 goes before RM common `versioned_object.adoc`,
+    // so the container is as old as the earliest version its reader may read.
+    let refused =
+        crate::storage::access_facts::refused_of_object(pool, ehr_id, vo_id, bounds.versions)
+            .await?
+            .ordinals_of(vo_id);
+    if !refused.is_empty() {
+        let Some(readable) = commit_bounds(pool, vo_id, ehr_id, kind, &refused).await? else {
+            return Ok(None);
+        };
+        bounds = readable;
     }
     // Both keys are UUIDs by type, so the conversions are total (BASE
     // `master05-identification_package.adoc` §Syntaxes:
@@ -218,7 +222,7 @@ pub(crate) async fn versioned_object(
         r#type: "EHR".to_owned(),
         id: ObjectId::HierObjectId(HierObjectId::from(ehr_id.0)),
     });
-    let time_created = crate::versioning::audit::dv_date_time(&time_created);
+    let time_created = crate::versioning::audit::dv_date_time(&bounds.created);
     let container = match kind {
         "COMPOSITION" => VersionedObject::VersionedComposition(VersionedComposition {
             uid,
@@ -252,7 +256,7 @@ pub(crate) async fn versioned_object(
             time_created,
         }),
     };
-    Ok(Some((container, last_modified)))
+    Ok(Some((container, bounds.modified)))
 }
 
 /// The VERSION resource's wire form for a loaded version: an `ORIGINAL_VERSION`

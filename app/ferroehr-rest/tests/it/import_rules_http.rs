@@ -31,7 +31,7 @@ fn composition(template: &str) -> Value {
 
 /// The item of one new COMPOSITION in the versions `templates`, each of the
 /// template it names, the last one the latest.
-fn new_object(templates: &[&str]) -> Value {
+pub(crate) fn new_object(templates: &[&str]) -> Value {
     let first = unheld();
     let versions: Vec<Value> = (1..)
         .zip(templates)
@@ -44,7 +44,12 @@ fn new_object(templates: &[&str]) -> Value {
 }
 
 /// Posts the EXTRACT of `items` to the import route `path` as `user`.
-async fn import(app: &Router, path: &str, user: &str, items: &[Value]) -> (StatusCode, String) {
+pub(crate) async fn import(
+    app: &Router,
+    path: &str,
+    user: &str,
+    items: &[Value],
+) -> (StatusCode, String) {
     let uri = format!("{EXT}/message/import{path}");
     let body = ("application/json", extract(items).to_string());
     send(app, "POST", &uri, user, None, Some(body)).await
