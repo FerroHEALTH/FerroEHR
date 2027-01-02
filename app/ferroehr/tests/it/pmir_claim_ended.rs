@@ -189,9 +189,9 @@ impl Claimed {
         self.reads_back().await;
         self.assert_claimed(reason).await;
         let why = [(self.other.clone(), reason.to_owned(), 1)];
-        assert_eq!(self.not_settled().await, why);
+        assert_eq!(self.not_settled().await, why, "the reason it keeps");
         let (message, named) = self.unanswered().await;
-        assert_eq!(named, [self.other.as_str()]);
+        assert_eq!(named, [self.other.as_str()], "they alone are named");
         message
     }
 

@@ -156,7 +156,7 @@ async fn approved_and_taken_back(
     );
     assert_eq!(versions(db).await, written, "no PERSON is written");
     assert_eq!(waiting(db).await, 0, "nothing is left to approve");
-    assert_eq!(to_do(svc).await, "open");
+    assert_eq!(to_do(svc).await, "open", "the record is to be answered");
     two
 }
 
