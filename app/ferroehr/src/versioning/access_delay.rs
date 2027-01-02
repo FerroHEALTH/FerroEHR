@@ -12,12 +12,15 @@
 //! openEHR spec governs a delay of the person's access: our own
 //! design/extension.
 
+use serde_json::Value;
 use sqlx::PgConnection;
 
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
 use crate::ids::{EhrId, VoId};
 use crate::versioning::change::Committed;
+use crate::versioning::import::ImportContainer;
+use crate::versioning::stated::named_by;
 use crate::versioning::{Kind, SigningCtx};
 
 /// Hold the first version of a COMPOSITION the configured categories cover,
@@ -40,8 +43,8 @@ pub(crate) async fn hold_on_creation(
     };
     // NOTE: EHDS Art. 3(3), the delay withholds data from the person until a professional
     // explains it, so data the person registers themself is not held from them.
-    if committed.kind != Kind::Composition
-        || committed.sys_version != 1
+    if committed.sys_version != 1
+        || committed.kind != Kind::Composition
         || policy.categories().is_empty()
         || crate::system_log::access_context::access_delay_enforced_on(ehr_id)
     {
@@ -54,6 +57,52 @@ pub(crate) async fn hold_on_creation(
         (
             committed.template_id.as_deref(),
             committed.root_archetype.as_deref(),
+        ),
+        policy.categories(),
+        policy.hours(),
+    )
+    .await?;
+    Ok(())
+}
+
+/// Hold a COMPOSITION this store first receives in an import, inside the import's
+/// transaction, when the configured categories cover it.
+///
+/// The person has not seen here what another system registered, so the limit counts
+/// from the import. The latest version with content names the category. A later
+/// receipt leaves the object as it is, and an import the person makes holds nothing
+/// from them, as in [`hold_on_creation`].
+///
+/// # Errors
+/// [`ServiceError::Storage`] when the hold cannot be written.
+pub(crate) async fn hold_on_first_receipt(
+    tx: &mut PgConnection,
+    ctx: &SigningCtx<'_>,
+    ehr_id: Option<EhrId>,
+    container: &ImportContainer,
+) -> Result<(), ServiceError> {
+    let (Some(policy), Some(ehr_id)) = (ctx.access_delay.as_deref(), ehr_id) else {
+        return Ok(());
+    };
+    if container.kind != Kind::Composition
+        || policy.categories().is_empty()
+        || crate::system_log::access_context::access_delay_enforced_on(ehr_id)
+    {
+        return Ok(());
+    }
+    let Some(version) = container.versions.iter().rfind(|v| !v.data.is_null()) else {
+        return Ok(());
+    };
+    crate::storage::access_delay::hold_new_composition(
+        tx,
+        ehr_id,
+        container.vo_id,
+        (
+            named_by(container.kind, &version.data),
+            version
+                .data
+                .get("archetype_node_id")
+                .and_then(Value::as_str),
         ),
         policy.categories(),
         policy.hours(),

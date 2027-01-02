@@ -1,0 +1,1 @@
+- An EHR Extract import holds a composition from the person when the access-delay register lists its category and this CDR did not have it yet, as a new composition is held (Regulation (EU) 2025/327 Art. 3(3)). Before, the person could read an imported result at once. The hold counts from the import, lasts `max_delay` at most, and ends when a professional releases it.

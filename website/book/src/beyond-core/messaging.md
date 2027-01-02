@@ -86,6 +86,13 @@ Upload the templates first: compare the `template_id`s the extract names with `G
 says whether the CDR holds the EHR already, and `GET /ehr` with `subject_id` and
 `subject_namespace` whether it holds one of the subject.
 
+**What an import holds from the person.** With the [access-delay
+register](../installation/config-auth.md#the-access-delay-register) on, a composition of a
+listed category that this CDR did not have is held from the person from the import on, as a
+new one is ([delayed access by the
+person](../access-control.md#delayed-access-by-the-person-ehds-art-33)). That counts also
+for a result a professional already explained at the source, so release it here.
+
 **What an import says of them.** The import checks each composition against its
 template and refuses nothing for it. Its answer counts what it found, and leaves the header out when
 there is nothing:

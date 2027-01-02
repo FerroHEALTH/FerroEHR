@@ -50,6 +50,7 @@ use crate::storage::compact::RootIdentity;
 use crate::storage::node_write::write_nodes;
 use crate::storage::render::Decomposed;
 use crate::storage::version_repo::stated::Stated;
+use crate::versioning::access_delay::hold_on_first_receipt;
 use crate::versioning::audit::AuditInput;
 use crate::versioning::import_parties::judge_party;
 use crate::versioning::latest::{Place, made_in_order};
@@ -743,6 +744,9 @@ pub(super) async fn commit_import_scoped(
         // The head row is a pure function of the version rows, so a whole
         // container recomputes it once at the end rather than per version.
         crate::storage::version_repo::import::sync_heads(tx, &[container.vo_id]).await?;
+        if state.kind.is_none() {
+            hold_on_first_receipt(tx, ctx, ehr_id, &container).await?;
+        }
         crate::party_binding::store::reindex_imported(
             tx,
             ctx.binding,

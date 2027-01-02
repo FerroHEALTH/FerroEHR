@@ -37,17 +37,17 @@ use crate::common::{BASE, EXT};
 
 const ISSUER: &str = "https://issuer.example";
 /// The issuer of the person's own tokens, an issuer of its own.
-const PATIENTS: &str = "https://patients.example";
+pub(crate) const PATIENTS: &str = "https://patients.example";
 const AUDIENCE: &str = "ferroehr";
 /// The professional's subject.
 const PROFESSIONAL: &str = "dr-jansen";
 /// The person's portal login.
-const PATIENT: &str = "patient-7";
+pub(crate) const PATIENT: &str = "patient-7";
 
 /// A deployment with the delay on for patient summaries (72 hours) when
 /// `delayed`, the professional's and the patient's issuer bound, auditing to
 /// the local store, and the IPS template uploaded.
-async fn app(delayed: bool) -> (testkit::TestDb, PgPool, Arc<FerroEhrService>, Router) {
+pub(crate) async fn app(delayed: bool) -> (testkit::TestDb, PgPool, Arc<FerroEhrService>, Router) {
     app_with(delayed, &[]).await
 }
 
@@ -115,7 +115,7 @@ pub(crate) async fn audited_service(pool: &PgPool, delayed: bool) -> Arc<FerroEh
 }
 
 /// The professional's token: every `user/` grant and the product scope.
-fn professional() -> String {
+pub(crate) fn professional() -> String {
     common::bearer(
         &json!({ "sub": PROFESSIONAL, "iss": ISSUER, "aud": AUDIENCE,
         "exp": jiff::Timestamp::now().as_second() + 3600 }),
@@ -130,14 +130,14 @@ fn staff(sub: &str, roles: &[&str]) -> String {
 
 /// The person's token: `patient/` read and query grants in the launch context
 /// of `ehr`.
-fn patient(ehr: &str) -> String {
+pub(crate) fn patient(ehr: &str) -> String {
     common::bearer(&json!({ "sub": PATIENT, "iss": PATIENTS, "aud": AUDIENCE,
         "exp": jiff::Timestamp::now().as_second() + 3600,
         "scope": "patient/composition-*.r patient/aql-*.s", "ehrId": ehr }))
 }
 
 /// Sends `method uri` with `credential` and an optional body.
-async fn send(
+pub(crate) async fn send(
     app: &Router,
     method: &str,
     uri: &str,
@@ -163,7 +163,7 @@ async fn send(
 /// Creates the person's EHR, whose subject is the `PERSON` their portal
 /// login is a key of, and commits the IPS composition into it as the
 /// professional; returns the EHR id and the composition's object id.
-async fn record(app: &Router, pool: &PgPool) -> (String, String) {
+pub(crate) async fn record(app: &Router, pool: &PgPool) -> (String, String) {
     let person = common::patient_person(pool, PATIENTS, PATIENT).await;
     let ehr = ehr_as(app, &professional(), Some(&common::person_status(person))).await;
     let vo = commit(app, &ehr).await;
@@ -172,7 +172,7 @@ async fn record(app: &Router, pool: &PgPool) -> (String, String) {
 
 /// Creates an EHR as `credential`, with the `EHR_STATUS` `status` when one is
 /// given; returns its id.
-async fn ehr_as(app: &Router, credential: &str, status: Option<&Value>) -> String {
+pub(crate) async fn ehr_as(app: &Router, credential: &str, status: Option<&Value>) -> String {
     let body = status.map(|status| ("application/json", status.to_string()));
     let (code, body) = send(app, "POST", &format!("{BASE}/ehr"), credential, body).await;
     assert_eq!(code, StatusCode::CREATED, "EHR create: {body}");
@@ -205,7 +205,7 @@ async fn own_ehr(app: &Router, pool: &PgPool, sub: &str, credential: &str) -> St
 
 /// Commits the IPS composition into `ehr` as the professional; returns its
 /// object id.
-async fn commit(app: &Router, ehr: &str) -> String {
+pub(crate) async fn commit(app: &Router, ehr: &str) -> String {
     commit_as(app, ehr, &professional()).await
 }
 
@@ -239,7 +239,7 @@ async fn commit_as(app: &Router, ehr: &str, credential: &str) -> String {
 }
 
 /// The status of a read of the composition `vo` with `credential`.
-async fn read(app: &Router, ehr: &str, vo: &str, credential: &str) -> StatusCode {
+pub(crate) async fn read(app: &Router, ehr: &str, vo: &str, credential: &str) -> StatusCode {
     send(
         app,
         "GET",
@@ -252,7 +252,7 @@ async fn read(app: &Router, ehr: &str, vo: &str, credential: &str) -> StatusCode
 }
 
 /// The composition uids a query scoped to `ehr` returns to `credential`.
-async fn composition_uids(app: &Router, ehr: &str, credential: &str) -> Vec<String> {
+pub(crate) async fn composition_uids(app: &Router, ehr: &str, credential: &str) -> Vec<String> {
     uids_of(app, &format!("&ehr_id={ehr}"), credential).await
 }
 
@@ -284,7 +284,7 @@ async fn uids_of(app: &Router, scope: &str, credential: &str) -> Vec<String> {
 }
 
 /// The professional posts `body` to the admin route `path`.
-async fn admin(app: &Router, path: &str, body: &Value) -> (StatusCode, String) {
+pub(crate) async fn admin(app: &Router, path: &str, body: &Value) -> (StatusCode, String) {
     send(
         app,
         "POST",
@@ -568,7 +568,7 @@ async fn a_repeated_hold_ends_with_the_first() {
 }
 
 /// Commits an amendment of the first version of `vo` as the professional.
-async fn amend(app: &Router, pool: &PgPool, ehr: &str, vo: &str) {
+pub(crate) async fn amend(app: &Router, pool: &PgPool, ehr: &str, vo: &str) {
     let latest: String = sqlx::query_scalar(
         "SELECT vo_id::text || '::' || creating_system_id || '::1' FROM clinical.version \
          WHERE vo_id = $1::uuid",

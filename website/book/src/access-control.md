@@ -733,6 +733,9 @@ default, so the person's access stays immediate.
   is held: a composition the person has already seen stays visible when it is
   amended, and a professional holds an amendment by hand if it needs
   explaining. A composition the person commits is never held from them.
+  An EHR Extract import counts as a first version here: a composition that another
+  system sent and this CDR did not have is held from the import on, for `max_delay`,
+  and a later receipt of it is not. An import the person makes holds nothing.
 - **Who it is held from.** A request that may be the person's own: a bearer
   token the party binding binds as the person or a representative. Such a
   token is treated as the
