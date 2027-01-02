@@ -20,7 +20,7 @@
               round-trip drops forward-compatible keys (the openEHR release strategy: minors are compatible supersets)"
 )]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 use sqlx::postgres::PgRow;
@@ -31,7 +31,8 @@ use uuid::Uuid;
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
-use crate::ids::EhrId;
+use crate::ids::{EhrId, VoId};
+use crate::storage::access_facts::refused_versions;
 use crate::storage::access_projection::EhrSubject;
 use crate::storage::error::StorageError;
 use crate::storage::version_repo::meta::{CurrentMeta, current_meta_row};
@@ -376,6 +377,52 @@ pub async fn ehr_summary_read(
         notices: RecordNotices::read(&row)?,
         access_revision: crate::storage::access_projection::Revision::read(&row)?,
     }))
+}
+
+/// The latest commit that changed the folder hierarchies of `ehr_id`, as
+/// [`EhrSummaryRead::folders_changed_at`] has it, of the versions the running
+/// request may read: a hierarchy begins with the first of them.
+///
+/// # Errors
+/// Returns [`StorageError::Database`] on a driver failure.
+pub async fn readable_folders_changed_at(
+    pool: &PgPool,
+    ehr_id: EhrId,
+) -> Result<Option<jiff::Timestamp>, StorageError> {
+    let mut conn = acquire(pool).await?;
+    let rows = sqlx::query(
+        "SELECT v.vo_id, v.sys_version, v.committed_at, \
+                v.lifecycle_state = '523' AND v.sys_version = h.trunk_head_sys_version AS deletes \
+         FROM ehr_folder f \
+         JOIN version v ON v.vo_id = f.vo_id \
+         JOIN vo_head h ON h.vo_id = v.vo_id \
+         WHERE f.ehr_id = $1",
+    )
+    .bind(ehr_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut versions = Vec::with_capacity(rows.len());
+    for row in &rows {
+        let vo_id: VoId = row.try_get("vo_id")?;
+        let ordinal: i32 = row.try_get("sys_version")?;
+        let committed: jiff_sqlx::Timestamp = row.try_get("committed_at")?;
+        let deletes: bool = row.try_get("deletes")?;
+        versions.push((vo_id, ordinal, committed.to_jiff(), deletes));
+    }
+    let hierarchies: BTreeSet<VoId> = versions.iter().map(|(vo_id, ..)| *vo_id).collect();
+    let hierarchies: Vec<VoId> = hierarchies.into_iter().collect();
+    let refused = refused_versions(&mut conn, &hierarchies).await?;
+    versions.retain(|(vo_id, ordinal, ..)| !refused.at(*vo_id, *ordinal));
+    let mut begins: BTreeMap<VoId, jiff::Timestamp> = BTreeMap::new();
+    for (vo_id, _, committed, _) in &versions {
+        let first = begins.entry(*vo_id).or_insert(*committed);
+        *first = (*first).min(*committed);
+    }
+    let ends = versions
+        .iter()
+        .filter(|(.., deletes)| *deletes)
+        .map(|(_, _, committed, _)| *committed);
+    Ok(begins.into_values().chain(ends).max())
 }
 
 /// The merged `GET /ehr/{ehr_id}` read ([`ehr_summary_read`]).

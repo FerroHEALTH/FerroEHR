@@ -28,6 +28,8 @@ use crate::service::ehr::create_commit::Creating;
 use crate::service::ehr::doubt::told;
 use crate::service::ehr::read_ahead::EhrAhead;
 use crate::service::write::Materials;
+use crate::storage::access_facts::judges_each_version;
+use crate::storage::ehr_repo::readable_folders_changed_at;
 use crate::storage::version_repo::ehr_create::NewEhr;
 use crate::versioning::Kind;
 use crate::versioning::audit::change_type;
@@ -274,7 +276,7 @@ impl FerroEhrService {
     /// [`ServiceError`] when the EHR or its current `EHR_STATUS` does not exist, or
     /// a read fails.
     pub async fn ehr_read(&self, ehr_id: EhrId) -> Result<ServiceResponse<Ehr>, ServiceError> {
-        self.ehr_read_ahead(ehr_id).await.served(ehr_id)
+        self.ehr_read_ahead(ehr_id).await.served(self, ehr_id).await
     }
 
     /// The one statement of [`Self::ehr_read`], made before the request's
@@ -302,7 +304,11 @@ impl EhrAhead {
     ///
     /// # Errors
     /// As [`FerroEhrService::ehr_read`].
-    pub fn served(self, ehr_id: EhrId) -> Result<ServiceResponse<Ehr>, ServiceError> {
+    pub async fn served(
+        self,
+        service: &FerroEhrService,
+        ehr_id: EhrId,
+    ) -> Result<ServiceResponse<Ehr>, ServiceError> {
         // NOTE: arch master06 §System Identity, EHR.system_id is immutable after creation, so the
         // stored per-EHR value is served, never the live configuration.
         let read = self
@@ -335,9 +341,16 @@ impl EhrAhead {
         )?;
         // NOTE: `Requests_and_responses.md` §ETag and Last-Modified: the served EHR changes
         // when its creation or its `folders` membership does, so the later of the two dates it.
-        let last_modified = read
-            .folders_changed_at
-            .map_or(time_created, |changed| changed.max(time_created));
+        // NOTE: our own design under Regulation (EU) 2025/327 Art. 8, a hierarchy begins with the
+        // first version its reader may read; where no rule reads an object, the read above says it.
+        let folders_changed_at = match read.folders_changed_at {
+            Some(_) if judges_each_version(Some(ehr_id)) => {
+                readable_folders_changed_at(&service.pool, ehr_id).await?
+            }
+            changed => changed,
+        };
+        let last_modified =
+            folders_changed_at.map_or(time_created, |changed| changed.max(time_created));
         let meta = ResourceMeta::new(ehr_id.to_string(), ehr_id.to_string())
             .with_last_modified(last_modified)
             .with_notices(told(ehr_id, read.notices));

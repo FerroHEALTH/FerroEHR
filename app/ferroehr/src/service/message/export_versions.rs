@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! Which stored versions of an object an Extract carries when it asks for the
-//! latest one.
+//! Which stored versions of an object an Extract counts, and which it carries
+//! when it asks for the latest one.
 //!
 //! The latest version is the one added last, on the trunk or a branch (RM
 //! common `VERSIONED_OBJECT.latest_version`). A branch version "cannot be copied
@@ -13,7 +13,28 @@
 
 use openehr_base::v1_3::base_types::identification::lexical::composite_ids_equal;
 
-use crate::storage::extract_repo::StoredPlace;
+use crate::error::ServiceError;
+use crate::ids::{EhrId, VoId};
+use crate::storage::access_facts::refused_of_object;
+use crate::storage::extract_repo::{StoredPlace, version_places};
+
+/// The stored versions of `vo_id`, an object of `ehr_id`, the requestor may read,
+/// in their order.
+///
+/// # Errors
+/// [`ServiceError`] when the store does not answer.
+pub(super) async fn readable_versions(
+    pool: &sqlx::PgPool,
+    ehr_id: EhrId,
+    vo_id: VoId,
+) -> Result<Vec<StoredPlace>, ServiceError> {
+    let mut versions = version_places(pool, vo_id).await?;
+    // NOTE: Regulation (EU) 2025/327 Art. 8 goes before RM ehr_extract 5.3.2, so an
+    // extract counts the versions its requestor may read.
+    let refused = refused_of_object(pool, ehr_id, vo_id, versions.len()).await?;
+    versions.retain(|version| !refused.at(vo_id, version.sys_version));
+    Ok(versions)
+}
 
 /// The ordinals of the latest version of the object `versions` are all of, and
 /// of what a copy of it carries with it, in their order.
