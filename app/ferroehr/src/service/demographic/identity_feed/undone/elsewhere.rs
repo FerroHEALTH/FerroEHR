@@ -18,12 +18,9 @@ use super::{Decided, Document, Side, source};
 use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
+use crate::storage::moved_documents::MOVED_TO;
 use crate::storage::undone_merge::{deletions_described, holders};
 use crate::versioning::object_version_id::parse_object_version_id;
-
-/// How the audit of a deletion that ends a move begins; the version the document
-/// became follows, then a full stop and the reason.
-pub(super) const MOVED_TO: &str = "Moved after an undone merge to ";
 
 /// The version and the reason `description`, the audit of a deletion that ends a
 /// move, names.
