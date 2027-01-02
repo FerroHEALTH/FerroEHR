@@ -536,7 +536,7 @@ patient. While reading back, no answer proves neither a merge nor a removal, so
 FerroEHR changes nothing for such a patient, and one message refused as
 `unanswered` names them all. Look them up at the Registry; a retry of that message
 has every tied patient read back again, `discard` closes it, and `end-claims` closes it and
-ends what its patients wait for, as
+ends what those of its patients wait for whom the Registry has not in use, as
 [a number of two patients](#a-number-of-two-patients) says.
 
 Reading back also asks about each patient who waits for
@@ -1059,10 +1059,11 @@ names the domain, the patient, since when they wait, how often the Registry was 
 
 | `reason` | What it means | What to do |
 |---|---|---|
-| `registry-silent` | The Registry did not answer, or its answer does not read or is not whole. | Nothing once it answers again. |
-| `patient-unknown` | The Registry states nothing of the patient, or of one they lead to. | Look the patient up at the Registry. |
+| `registry-silent` | The Registry did not answer, or its answer to the search by the number does not read or is not whole. | Nothing once it answers again. |
+| `patient-unknown` | The Registry has the patient not in use. | Look the patient up at the Registry. |
+| `answer-unreadable` | What the Registry answers about the patient does not read. | Have their record corrected at the Registry. |
+| `related-unanswered` | The Registry has the patient, and states nothing that reads of somebody they lead to: their survivor, or who has one of their numbers here. | Look under `messages` whom it names beside them, and look those up at the Registry. |
 | `read-back-refused` | FerroEHR refused what the Registry states of the patient. | Look under `messages` for the reason, then retry or settle it. |
-
 | `domain-unknown` | The Registry does not know the domain of the number. | Have the domain added there, or look up why it is gone. |
 
 While somebody else has the number, a patient who waits for it can have such a reason too. Then
@@ -1073,10 +1074,17 @@ lost, as a rule, and the Registry does not say that they have the number no more
 - When the patient is in use again at the Registry, or merged into the right one, FerroEHR finds
   it by itself at the next question.
 - When the Registry has them no more, find the message with the reason `unanswered` that names
-  them under `messages`, and run `ferroehr pmir settle <message> --decision end-claims`. It
-  closes the message and ends what its patients wait for, and with it the notice on the other
-  one's record. It does so only for whom the Registry itself answered that it has them not in
-  use. Without such a message, run `ferroehr pmir read-back` first.
+  them under `messages`, and run `ferroehr pmir settle <message> --decision end-claims` with
+  `--reason` and `--operator`. It asks the Registry about each patient the message names and
+  prints under `claims` what `ends` and why (`because`), with a `digest`; it writes nothing. Run
+  it again with `--yes <digest>`: it asks once more, closes the message and ends what was printed,
+  and with it the notice on the other one's record. When the Registry answers otherwise by then,
+  nothing is ended and the new state is printed. Without such a message, run `ferroehr pmir
+  read-back` first.
+
+`because` is `not-in-use` for what ends. What stays has `in-use`, `merged`, `answer-unreadable`,
+`registry-silent`, or `stated-since` when a message about the patient came in since. A patient who
+stays waits on, and the Registry is asked about them again.
 
 The first question after an unsettled one comes after a minute, each next one after twice as
 long, up to an hour. The other patients are asked about meanwhile.
@@ -1195,7 +1203,9 @@ care has ended counts for as long as the `relationship_grace` of the access poli
 A running instance then asks the Registry once more, compares the digest again as it works the
 merge in, and works in what the Registry states by then. When the digest differs by then, nothing
 moves: the approval is refused as `approval-outdated`, and the merge or the pseudonym waits on.
-Look at it again and approve it with its new digest, which closes the refused approval. The
+Look at it again and approve it with its new digest, which closes the refused approval. An approval
+of an answer that was taken back meanwhile is refused so too, and nothing waits any more: close it
+with `ferroehr pmir settle <message> --decision discard`. The
 approval keeps who gave it and when. A sign-in or a representative written at the same moment
 as the merge comes before it, and then the merge waits, or after it, and then it is refused until
 somebody confirms the merge. A care relationship written in that very moment is not compared: it

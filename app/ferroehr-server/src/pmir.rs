@@ -26,6 +26,7 @@ use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::identity_feed::approval::Decided;
 use ferroehr::service::demographic::identity_feed::config::FEED_PATH;
 use ferroehr::service::demographic::identity_feed::confirmed::{Outcome, Which};
+use ferroehr::service::demographic::identity_feed::end_claims::Ended;
 use ferroehr::service::demographic::identity_feed::health::{FeedHealth, RefusedMessagesHealth};
 use ferroehr::service::demographic::identity_feed::operator::Decision;
 use ferroehr::service::demographic::identity_feed::read_back::ReadBack;
@@ -143,14 +144,20 @@ pub enum FeedCmd {
     /// splits, `lift-splits` removes them so its identifiers and record
     /// subjects resolve as before the message. A discarded message may still
     /// have its splits lifted. `end-claims` is for the message that names the
-    /// patients reading back found no answer for: once a steward confirmed that
-    /// the Registry has them no more, they wait for no number of another one.
+    /// patients reading back found no answer for. It asks the Registry about each
+    /// of them, prints which would wait for no number of another one any more, why
+    /// the others wait on, and a `digest` of it all, and writes nothing. With
+    /// `--yes` and that digest it asks once more and ends what was printed, only
+    /// for whom the Registry answers that it has them not in use.
     Settle {
         /// The message's `MessageHeader.id`.
         message_id: String,
         /// `discard`, `lift-splits` or `end-claims`.
         #[arg(long, value_name = "DECISION")]
         decision: String,
+        /// For `end-claims`: end what was printed with this `digest`.
+        #[arg(long, value_name = "DIGEST")]
+        yes: Option<String>,
         /// Why, 1 to 1000 characters naming no identifier.
         #[arg(long, value_name = "TEXT")]
         reason: String,
@@ -255,7 +262,9 @@ pub async fn run(
     let config = ferroehr::config::load(file, sets)?;
     config.validate()?;
     let registry = match (&config.pix, cmd) {
-        (Some(pix), FeedCmd::OpenNumbers { .. }) => Some(registry(pix, &config)?),
+        (Some(pix), FeedCmd::OpenNumbers { .. } | FeedCmd::Settle { .. }) => {
+            Some(registry(pix, &config)?)
+        }
         _ => None,
     };
     let pools = crate::pools::connect(&config, crate::pools::Opening::OneShot).await?;
@@ -336,6 +345,7 @@ async fn act(
                 FeedCmd::Settle {
                     message_id,
                     decision,
+                    yes,
                     reason,
                     ..
                 } => {
@@ -344,6 +354,11 @@ async fn act(
                             "--decision {decision:?} is none of discard, lift-splits and end-claims"
                         )
                     })?;
+                    if decision == Decision::EndClaims {
+                        return end_claims(service, message_id, yes.as_deref(), reason, registry)
+                            .await;
+                    }
+                    anyhow::ensure!(yes.is_none(), "--yes is for --decision end-claims");
                     let settled = service
                         .pmir_settle(message_id, decision, reason)
                         .await
@@ -354,6 +369,38 @@ async fn act(
         },
     )
     .await
+}
+
+/// Prints which claims `end-claims` would end for the message `message_id`, as `registry`
+/// answers, or ends them as they were printed with the digest `yes`; the JSON answer.
+async fn end_claims(
+    service: &FerroEhrService,
+    message_id: &str,
+    yes: Option<&str>,
+    reason: &str,
+    registry: Option<&Subscription>,
+) -> anyhow::Result<String> {
+    let registry = registry
+        .context("end-claims asks the Registry about each patient, and no [pix] is configured")?;
+    let Some(digest) = yes else {
+        let to_end = service
+            .pmir_to_end(message_id, registry)
+            .await
+            .context("asking the Registry")?;
+        return Ok(serde_json::to_string_pretty(&to_end)?);
+    };
+    match service
+        .pmir_end_claims(message_id, digest, reason, registry)
+        .await
+        .context("settling")?
+    {
+        Ended::Settled(settled) => Ok(serde_json::to_string_pretty(&settled)?),
+        Ended::Changed(to_end) => anyhow::bail!(
+            "nothing is ended: this is not what was printed with that digest. It stands so by \
+             now:\n{}",
+            serde_json::to_string_pretty(&to_end)?
+        ),
+    }
 }
 
 /// Prints what waits as the id, or the merges that stand, or approves them as they were printed

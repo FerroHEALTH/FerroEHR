@@ -26,11 +26,11 @@ CREATE INDEX ix_pmir_identity_to_ask
 ALTER TABLE pmir_number_claim
     DROP CONSTRAINT ck_pmir_number_claim_reason,
     ADD CONSTRAINT ck_pmir_number_claim_reason
-        CHECK (reason IN ('registry-silent', 'patient-unknown', 'read-back-refused',
-                          'domain-unknown'));
-COMMENT ON COLUMN pmir_number_claim.reason IS 'Why the Registry did not settle whether the patient has the number: it did not answer, it has the patient or one they lead to not in use, what it stated was refused here, or it does not know the domain. NULL before it was asked and once it answered. Our own design (#8863, #8879).';
+        CHECK (reason IN ('registry-silent', 'patient-unknown', 'answer-unreadable',
+                          'related-unanswered', 'read-back-refused', 'domain-unknown'));
+COMMENT ON COLUMN pmir_number_claim.reason IS 'Why the Registry did not settle whether the patient has the number: it did not answer, it has the patient not in use, what it answered about them does not read, it stated nothing that reads of one they lead to, what it stated was refused here, or it does not know the domain. NULL before it was asked and once it answered. Our own design (#8863, #8879).';
 
--- An operator can confirm that the Registry has a patient no more, which ends what they wait for.
+-- An operator can end what a patient waits for whom the Registry answers that it has not in use.
 ALTER TABLE pmir_message
     DROP CONSTRAINT ck_pmir_message_decision,
     ADD CONSTRAINT ck_pmir_message_decision

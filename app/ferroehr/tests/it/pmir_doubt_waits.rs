@@ -11,12 +11,15 @@ use crate::pmir_approval_shown::{approve, is_represented, shown};
 use crate::pmir_doubt::Two;
 use crate::pmir_doubt_answer::answers;
 use crate::pmir_doubt_taken::{apart_in_silence, withdraws};
-use crate::pmir_person::consumer;
+use crate::pmir_person::{consumer, states, versions};
 use crate::pmir_refusals::apply;
-use crate::pmir_registry::registry;
+use crate::pmir_registry::{decided, registry};
 use crate::pmir_waiting::waiting;
 use ferroehr::service::FerroEhrService;
+use ferroehr::service::demographic::identity_feed::Refusal;
+use ferroehr::service::demographic::identity_feed::apply::Applied;
 use ferroehr::service::demographic::identity_feed::approval::Decided;
+use ihe_iti::pmir::server::notification::Notice;
 
 /// Three looks of the applier at what persons answered, each with the messages it makes.
 async fn looks(svc: &FerroEhrService) {
@@ -129,22 +132,52 @@ async fn an_answer_taken_back_waits_for_no_approval() {
     assert_eq!(waiting(&db).await, 0, "and after the patient is read back");
 }
 
-/// An approval that was given and not worked in yet opens nothing once the answer is taken back.
+/// An approval that was given and not worked in yet, its answer taken back, while the Registry
+/// states what `stated` says: it is refused, and nothing of it is written.
+async fn approved_and_taken_back(
+    db: &testkit::TestDb,
+    svc: &FerroEhrService,
+    stated: impl FnOnce(&Two) -> Vec<Notice>,
+) -> Two {
+    let two = answered_for_the_represented(db, svc).await;
+    looks(svc).await;
+    decided(&stated(&two));
+    let one = shown(svc).await;
+    let approval = match approve(svc, &one).await {
+        Ok(Decided::Approved(approved)) => approved.message_id,
+        other => panic!("it stands as it was shown: {other:?}"),
+    };
+    withdraws(svc, two.ehr).await.expect("taken back");
+    let written = versions(db).await;
+    assert_eq!(
+        apply(svc).await,
+        Some(Applied::Refused(approval, Refusal::ApprovalOutdated)),
+        "the administrator finds it refused"
+    );
+    assert_eq!(versions(db).await, written, "no PERSON is written");
+    assert_eq!(waiting(db).await, 0, "nothing is left to approve");
+    assert_eq!(to_do(svc).await, "open");
+    two
+}
+
+/// An approval of an answer that was taken back opens nothing, then or later.
 #[tokio::test]
 async fn an_approval_of_an_answer_taken_back_opens_nothing() {
     let db = testkit::db().await.expect("testkit database");
     let svc = consumer(&db).await;
-    let two = answered_for_the_represented(&db, &svc).await;
-    looks(&svc).await;
-    let one = shown(&svc).await;
-    let decided = approve(&svc, &one).await.expect("the approval is stored");
-    assert!(matches!(decided, Decided::Approved(_)), "{decided:?}");
-    withdraws(&svc, two.ehr).await.expect("taken back");
-    assert!(apply(&svc).await.is_some(), "the approval has its turn");
+    let two = approved_and_taken_back(&db, &svc, |_| Vec::new()).await;
     looks(&svc).await;
     for reached in two.reached(&svc).await {
         assert!(!reached.contains(&two.ehr), "at neither: {reached:?}");
     }
     assert_eq!(waiting(&db).await, 0, "nothing is left to approve");
     assert_eq!(to_do(&svc).await, "open");
+}
+
+/// Nor does its pseudonym wait once more where the Registry states none for the patient.
+#[tokio::test]
+async fn an_approval_of_an_answer_taken_back_has_no_pseudonym_wait_again() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await;
+    approved_and_taken_back(&db, &svc, |two| vec![states(&two.second, &["NAT-B"], &[])]).await;
 }

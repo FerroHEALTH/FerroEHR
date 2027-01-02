@@ -21,18 +21,20 @@
 //! §2:3.93.4.1.3): our own design.
 
 use serde::Serialize;
+use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::apply::APPLY_LOCK;
 use super::apply::parts::overtaking;
 use super::approval::Waiting;
-use super::claim_ended;
 use super::closed::Closed;
+use super::end_claims::NamedClaim;
 use super::in_doubt::RecordInDoubt;
 use super::merged;
 use super::number::{NumberOfTwo, NumberToGive};
 use super::receive::CHANNEL;
 use super::standing::Standing;
+use super::undone::reasoned;
 use super::{ChangeKind, FeedEvent};
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
@@ -162,6 +164,9 @@ pub struct Settled {
     pub lifted: u64,
     /// The claims on a number of another patient it ended.
     pub claims_ended: u64,
+    /// Each claim of the patients it names, and why it ended or stays; for `end-claims` alone.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub claims: Vec<NamedClaim>,
 }
 
 /// A `pmir_message` row as the list reads it.
@@ -377,8 +382,9 @@ impl FerroEhrService {
     /// # Errors
     /// [`ServiceError::NotFound`] for no such message,
     /// [`ServiceError::Conflict`] for a message the decision cannot settle,
-    /// [`ServiceError::BadRequest`] for an empty or overlong reason or
-    /// outside a request naming its operator, and [`ServiceError`] when the
+    /// [`ServiceError::BadRequest`] for an empty or overlong reason,
+    /// outside a request naming its operator and for [`Decision::EndClaims`], which
+    /// [`Self::pmir_end_claims`] takes, and [`ServiceError`] when the
     /// store or the audit trail refuses.
     pub async fn pmir_settle(
         &self,
@@ -386,51 +392,16 @@ impl FerroEhrService {
         decision: Decision,
         reason: &str,
     ) -> Result<Settled, ServiceError> {
-        let operator = operator()?;
-        let reason = reason.trim();
-        if reason.is_empty() || reason.chars().count() > REASON_LIMIT {
-            return Err(ServiceError::precondition(format!(
-                "a settlement needs a reason of 1 to {REASON_LIMIT} characters"
-            )));
+        if decision == Decision::EndClaims {
+            return Err(ServiceError::precondition(
+                "end-claims ends what was shown with a digest".to_owned(),
+            ));
         }
+        let operator = operator()?;
+        let reason = reasoned(reason)?;
         let mut conn = self.recorded_conn(&self.demographic_pool).await?;
         let mut tx = conn.begin().await.map_err(StorageError::from)?;
-        if decision == Decision::EndClaims {
-            sqlx::query("SELECT pg_advisory_xact_lock($1)")
-                .bind(APPLY_LOCK)
-                .execute(&mut *tx)
-                .await
-                .map_err(StorageError::from)?;
-        }
-        let row: Option<(String, Option<String>, bool)> = sqlx::query_as(
-            "SELECT state, decision, COALESCE(events @> '[{\"kind\": \"unanswered\"}]', false) \
-               FROM pmir_message WHERE message_id = $1 FOR UPDATE",
-        )
-        .bind(message_id)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(StorageError::from)?;
-        let (state, settled, names_unanswered) = row.ok_or_else(|| missing(message_id))?;
-        let lifts_discarded = state == "settled"
-            && settled.as_deref() == Some(Decision::Discard.code())
-            && decision == Decision::LiftSplits;
-        if state != "refused" && !lifts_discarded {
-            return Err(ServiceError::conflict(format!(
-                "the ITI-93 message {message_id} is {state}: only a refused message is settled, \
-                 and a discarded one only has its splits lifted"
-            )));
-        }
-        if decision == Decision::EndClaims && !names_unanswered {
-            return Err(ServiceError::conflict(format!(
-                "the message {message_id} does not name the patients reading back found no answer \
-                 for: only such a one ends what they wait for"
-            )));
-        }
-        let claims_ended = if decision == Decision::EndClaims {
-            claim_ended::end_confirmed(&mut tx, message_id).await?
-        } else {
-            0
-        };
+        to_settle(&mut tx, message_id, decision).await?;
         let lifted = match decision {
             Decision::Discard | Decision::EndClaims => 0,
             Decision::LiftSplits => {
@@ -447,18 +418,7 @@ impl FerroEhrService {
                 lifted
             }
         };
-        sqlx::query(
-            "UPDATE pmir_message SET state = 'settled', events = NULL, decision = $2, \
-             decided_by = $3, decision_reason = $4, settled_at = now(), \
-             leased_by = NULL, leased_until = NULL WHERE message_id = $1",
-        )
-        .bind(message_id)
-        .bind(decision.code())
-        .bind(&operator)
-        .bind(reason)
-        .execute(&mut *tx)
-        .await
-        .map_err(StorageError::from)?;
+        close(&mut tx, message_id, decision, &operator, reason).await?;
         let record = self.party_record(
             EventActionCode::Update,
             format!("{OBJECT}:{message_id}"),
@@ -470,19 +430,70 @@ impl FerroEhrService {
             operator,
             decision = decision.code(),
             lifted,
-            claims_ended,
             "a refused ITI-93 message is settled"
         );
-        if claims_ended > 0 {
-            self.settle_doubt_after().await;
-        }
         Ok(Settled {
             message_id: message_id.to_owned(),
             decision,
             lifted,
-            claims_ended,
+            claims_ended: 0,
+            claims: Vec::new(),
         })
     }
+}
+
+/// Holds that `decision` can settle the message `message_id`, and holds its row.
+///
+/// # Errors
+/// [`ServiceError::NotFound`] for no such message, and [`ServiceError::Conflict`] for one the
+/// decision cannot settle.
+pub(super) async fn to_settle(
+    tx: &mut PgConnection,
+    message_id: &str,
+    decision: Decision,
+) -> Result<(), ServiceError> {
+    let row: Option<(String, Option<String>)> =
+        sqlx::query_as("SELECT state, decision FROM pmir_message WHERE message_id = $1 FOR UPDATE")
+            .bind(message_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(StorageError::from)?;
+    let (state, settled) = row.ok_or_else(|| missing(message_id))?;
+    let lifts_discarded = state == "settled"
+        && settled.as_deref() == Some(Decision::Discard.code())
+        && decision == Decision::LiftSplits;
+    if state == "refused" || lifts_discarded {
+        return Ok(());
+    }
+    Err(ServiceError::conflict(format!(
+        "the ITI-93 message {message_id} is {state}: only a refused message is settled, and a \
+         discarded one only has its splits lifted"
+    )))
+}
+
+/// Marks the message `message_id` settled by `decision` of `operator` for `reason`.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(super) async fn close(
+    tx: &mut PgConnection,
+    message_id: &str,
+    decision: Decision,
+    operator: &str,
+    reason: &str,
+) -> Result<(), StorageError> {
+    sqlx::query(
+        "UPDATE pmir_message SET state = 'settled', events = NULL, decision = $2, \
+         decided_by = $3, decision_reason = $4, settled_at = now(), \
+         leased_by = NULL, leased_until = NULL WHERE message_id = $1",
+    )
+    .bind(message_id)
+    .bind(decision.code())
+    .bind(operator)
+    .bind(reason)
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
 }
 
 /// The prefix of the object id an operator's act on a message is recorded
@@ -497,7 +508,7 @@ const LIST: &str = "admin_pmir_messages_list";
 /// The operation of a retry.
 const RETRY: &str = "admin_pmir_message_retry";
 /// The operation of a settlement.
-const SETTLE: &str = "admin_pmir_message_settle";
+pub(super) const SETTLE: &str = "admin_pmir_message_settle";
 
 /// The operator of the current request: its committer's subject.
 pub(super) fn operator() -> Result<String, ServiceError> {

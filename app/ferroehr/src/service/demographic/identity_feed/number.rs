@@ -68,8 +68,12 @@ pub(super) const IN_A_ROW: usize = 3;
 pub(super) enum Held {
     /// The Registry did not answer.
     RegistrySilent,
-    /// It stated nothing of the patient, or of one they lead to.
+    /// It has the patient not in use.
     PatientUnknown,
+    /// What it answered about the patient does not read.
+    AnswerUnreadable,
+    /// It stated the patient, and nothing that reads of one they lead to.
+    RelatedUnanswered,
     /// What it stated was refused here and waits for an operator.
     ReadBackRefused,
     /// It does not know the domain of the number.
@@ -82,6 +86,8 @@ impl Held {
         match self {
             Self::RegistrySilent => "registry-silent",
             Self::PatientUnknown => "patient-unknown",
+            Self::AnswerUnreadable => "answer-unreadable",
+            Self::RelatedUnanswered => "related-unanswered",
             Self::ReadBackRefused => "read-back-refused",
             Self::DomainUnknown => "domain-unknown",
         }
@@ -113,8 +119,8 @@ pub struct NumberToGive {
     pub asked: i32,
     /// When it is asked again at the earliest.
     pub asked_again_at: jiff::Timestamp,
-    /// Why they still wait: `registry-silent`, `patient-unknown`, `read-back-refused` or
-    /// `domain-unknown`.
+    /// Why they still wait: `registry-silent`, `patient-unknown`, `answer-unreadable`,
+    /// `related-unanswered`, `read-back-refused` or `domain-unknown`.
     pub reason: String,
 }
 
@@ -489,7 +495,7 @@ impl FerroEhrService {
             }
             MadeUp::Stored => {}
             MadeUp::Refused => later(&mut tx, patient, None, Held::ReadBackRefused).await?,
-            MadeUp::Unanswered => later(&mut tx, patient, None, Held::PatientUnknown).await?,
+            MadeUp::Unanswered(held) => later(&mut tx, patient, None, held).await?,
             MadeUp::Overtaken => return Ok(()),
         }
         self.commit_act_recorded(tx, Vec::new()).await?;

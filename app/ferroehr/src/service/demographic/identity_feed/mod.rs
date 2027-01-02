@@ -70,6 +70,7 @@ pub mod approval;
 pub mod ask;
 pub mod closed;
 pub mod config;
+pub mod end_claims;
 pub mod health;
 pub mod in_doubt;
 pub mod left_out;

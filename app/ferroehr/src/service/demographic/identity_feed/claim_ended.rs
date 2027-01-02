@@ -7,8 +7,8 @@
 //! reading back does: a claim keeps the notice on the record of whoever has the number. It
 //! ends only when the Registry answers, has the patient in use and knows the domain, and
 //! states the number for them neither itself nor in a search by it. Otherwise it stays with
-//! its reason, and the Registry is asked again ever less often. What an operator confirms of
-//! a patient the Registry does not have ends it too. No specification governs it: our own
+//! its reason, and the Registry is asked again ever less often. An operator ends those of a
+//! patient it has not in use ([`super::end_claims`]). No specification governs it: our own
 //! design (PMIR 1.6.0 §2:3.93.4.1.3).
 
 use sqlx::PgConnection;
@@ -68,7 +68,7 @@ impl FerroEhrService {
         let own = match self.read_patient(registry, patient).await {
             Ok(Answer::Stands(own)) if own.stands_alone() => Ok(own),
             Ok(Answer::Stands(_) | Answer::NotInUse) => Err(Held::PatientUnknown),
-            Ok(Answer::Unreadable) => Err(Held::RegistrySilent),
+            Ok(Answer::Unreadable) => Err(Held::AnswerUnreadable),
             Err(ReadBackError::Registry(error)) => {
                 silent(&error);
                 Err(Held::RegistrySilent)
@@ -269,26 +269,4 @@ pub(super) async fn settle(
         );
     }
     Ok(read)
-}
-
-/// Ends the claims of the patients the message `message_id` names whom the Registry does not
-/// have in use, as an operator confirms; how many. One it did not answer about keeps theirs.
-///
-/// # Errors
-/// [`StorageError::Database`] on a driver failure.
-pub(super) async fn end_confirmed(
-    tx: &mut PgConnection,
-    message_id: &str,
-) -> Result<u64, StorageError> {
-    let ended = sqlx::query(
-        "DELETE FROM pmir_number_claim c USING pmir_message n \
-          WHERE n.message_id = $1 AND c.pix_id = ANY (n.identities) AND c.reason = $2 \
-            AND NOT EXISTS (SELECT FROM pmir_message m \
-                 WHERE m.state = 'received' AND m.identities && ARRAY[c.pix_id])",
-    )
-    .bind(message_id)
-    .bind(Held::PatientUnknown.code())
-    .execute(&mut *tx)
-    .await?;
-    Ok(ended.rows_affected())
 }

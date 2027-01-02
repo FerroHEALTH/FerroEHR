@@ -9,6 +9,7 @@
 use ferroehr::error::ServiceError;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::identity_feed::ask::{Asked, Round};
+use ferroehr::service::demographic::identity_feed::end_claims::{Because, Ended, ToEnd};
 use ferroehr::service::demographic::identity_feed::number::NotSettled;
 use ferroehr::service::demographic::identity_feed::operator::{Decision, Settled};
 use ferroehr::versioning::committer::with_committer;
@@ -158,6 +159,40 @@ impl Claimed {
             .svc
             .pmir_settle(id, decision, "a steward looked them up");
         with_committer(Some(operator()), work).await
+    }
+
+    /// What an operator is shown before the claims of the message `id` end.
+    async fn shows(&self, id: &str) -> Result<ToEnd, ServiceError> {
+        let work = self.svc.pmir_to_end(id, &self.registry.subscription);
+        with_committer(Some(operator()), work).await
+    }
+
+    /// An operator ends the claims of the message `id` as they were shown with `digest`.
+    async fn ends_shown(&self, id: &str, digest: &str) -> Result<Ended, ServiceError> {
+        let why = "a steward looked them up";
+        let registry = &self.registry.subscription;
+        let work = self.svc.pmir_end_claims(id, digest, why, registry);
+        with_committer(Some(operator()), Box::pin(work)).await
+    }
+
+    /// An operator ends the claims of the message `id` as the Registry answers now.
+    async fn ends(&self, id: &str) -> Result<Settled, ServiceError> {
+        let shown = self.shows(id).await?;
+        match self.ends_shown(id, &shown.digest).await? {
+            Ended::Settled(settled) => Ok(settled),
+            Ended::Changed(now) => panic!("nothing changed since {shown:?}: {now:?}"),
+        }
+    }
+
+    /// The reading back names the other patient alone or with the first one, and keeps why.
+    async fn named_for(&self, reason: &str) -> String {
+        self.reads_back().await;
+        self.assert_claimed(reason).await;
+        let why = [(self.other.clone(), reason.to_owned(), 1)];
+        assert_eq!(self.not_settled().await, why);
+        let (message, named) = self.unanswered().await;
+        assert!(named.contains(&self.other), "{named:?}");
+        message
     }
 
     async fn assert_ended(&self, case: &str) {
@@ -407,7 +442,7 @@ async fn an_operator_ends_the_claim_of_a_patient_the_registry_does_not_have() {
 
     claimed.reads_back().await;
     let (message, _) = claimed.unanswered().await;
-    let closed = claimed.settles(&message, Decision::EndClaims).await;
+    let closed = claimed.ends(&message).await;
     assert_eq!(closed.expect("closed").claims_ended, 1);
     claimed.assert_ended("the operator confirmed it").await;
 }
@@ -420,7 +455,7 @@ async fn an_operator_ends_no_claim_the_registry_can_still_state() {
     silent_about(&claimed.other);
     claimed.reads_back().await;
     let (message, _) = claimed.unanswered().await;
-    let closed = claimed.settles(&message, Decision::EndClaims).await;
+    let closed = claimed.ends(&message).await;
     assert_eq!(closed.expect("closed").claims_ended, 0);
     claimed.assert_claimed("it did not answer").await;
 
@@ -436,7 +471,7 @@ async fn an_operator_ends_no_claim_the_registry_can_still_state() {
     .await;
     applied(&claimed.svc).await;
     assert_eq!(claimed.not_settled().await, [], "the message says it");
-    let closed = claimed.settles(&message, Decision::EndClaims).await;
+    let closed = claimed.ends(&message).await;
     assert_eq!(closed.expect("closed").claims_ended, 0);
     claimed.assert_claimed("stated since").await;
 }
@@ -454,9 +489,125 @@ async fn another_refused_message_ends_no_claim() {
     )
     .await;
     while apply(&claimed.svc).await.is_some() {}
-    let refused = claimed.settles("untyped", Decision::EndClaims).await;
+    let refused = claimed.ends("untyped").await;
     assert!(
         matches!(refused, Err(ServiceError::Conflict(_))),
         "{refused:?}"
     );
+}
+
+/// Why each claim ended or stayed.
+fn because(settled: &Settled) -> Vec<Because> {
+    settled.claims.iter().map(|claim| claim.because).collect()
+}
+
+/// The Registry has the patient in use with the number, and nothing of somebody they lead to:
+/// that is its own reason, and no operator ends the claim.
+#[tokio::test]
+async fn a_claim_stays_when_somebody_the_patient_leads_to_is_not_answered() {
+    let claimed = Claimed::new().await;
+    left_out(&claimed.two.first.0);
+    let message = claimed.named_for("related-unanswered").await;
+    let closed = claimed.ends(&message).await.expect("closed");
+    assert_eq!(closed.claims_ended, 0);
+    assert_eq!(because(&closed), [Because::InUse]);
+    claimed.assert_claimed("in use with the number").await;
+}
+
+/// An answer that does not read is its own reason, and no operator ends the claim.
+#[tokio::test]
+async fn a_claim_stays_when_the_answer_about_the_patient_does_not_read() {
+    let claimed = Claimed::new().await;
+    let mut unsaid = national(&claimed.other, &["NAT-N"]);
+    unsaid.active = None;
+    decided(&[Notice::Updated(Box::new(unsaid))]);
+    let message = claimed.named_for("answer-unreadable").await;
+    let closed = claimed.ends(&message).await.expect("closed");
+    assert_eq!(closed.claims_ended, 0);
+    assert_eq!(because(&closed), [Because::AnswerUnreadable]);
+    claimed.assert_claimed("the answer does not read").await;
+}
+
+/// The Registry is asked at that moment: the patient is in use again since they were read back.
+#[tokio::test]
+async fn an_operator_ends_no_claim_of_a_patient_in_use_again() {
+    let claimed = Claimed::new().await;
+    left_out(&claimed.other);
+    let message = claimed.named_for("patient-unknown").await;
+    decided(&[unrecorded(&claimed.other, &["NAT-N"])]);
+    let closed = claimed.ends(&message).await.expect("closed");
+    assert_eq!(closed.claims_ended, 0);
+    assert_eq!(because(&closed), [Because::InUse]);
+    claimed.assert_claimed("in use again").await;
+}
+
+/// A Registry that does not answer at that moment ends nothing, whatever it said before.
+#[tokio::test]
+async fn an_operator_ends_no_claim_while_the_registry_does_not_answer() {
+    let claimed = Claimed::new().await;
+    left_out(&claimed.other);
+    let message = claimed.named_for("patient-unknown").await;
+    silent_about(&claimed.other);
+    let closed = claimed.ends(&message).await.expect("closed");
+    assert_eq!(closed.claims_ended, 0);
+    assert_eq!(because(&closed), [Because::RegistrySilent]);
+    claimed.assert_claimed("no answer").await;
+}
+
+/// The claims end only as they were shown: what the Registry answers otherwise by then is shown
+/// again, and nothing is written.
+#[tokio::test]
+async fn claims_end_only_as_they_were_shown() {
+    let claimed = Claimed::new().await;
+    left_out(&claimed.other);
+    let message = claimed.named_for("patient-unknown").await;
+    let shown = claimed.shows(&message).await.expect("shown");
+    let [claim] = shown.claims.as_slice() else {
+        panic!("one claim: {shown:?}");
+    };
+    assert_eq!(
+        (&claim.patient, claim.ends, claim.because),
+        (&claimed.other, true, Because::NotInUse)
+    );
+    let written = serde_json::to_string(&shown).expect("it writes");
+    assert!(!written.contains("NAT-"), "no number is shown");
+    claimed.assert_claimed("shown alone").await;
+
+    decided(&[unrecorded(&claimed.other, &["NAT-N"])]);
+    let ended = claimed.ends_shown(&message, &shown.digest).await;
+    let Ok(Ended::Changed(now)) = ended else {
+        panic!("the Registry answers otherwise: {ended:?}");
+    };
+    assert_ne!(now.digest, shown.digest);
+    assert_eq!(now.claims[0].because, Because::InUse);
+    claimed.assert_claimed("not as shown").await;
+    assert_eq!(claimed.unanswered().await.0, message, "it is still refused");
+
+    left_out(&claimed.other);
+    let ended = claimed.ends_shown(&message, &shown.digest).await;
+    assert!(
+        matches!(&ended, Ok(Ended::Settled(settled)) if settled.claims_ended == 1),
+        "{ended:?}"
+    );
+    claimed.assert_ended("as it was shown").await;
+}
+
+/// Of two patients one message names, the one the Registry has not in use waits no longer, and
+/// the other one waits on.
+#[tokio::test]
+async fn an_operator_ends_the_claim_of_one_and_keeps_the_other() {
+    let claimed = Claimed::new().await;
+    let third = unknown();
+    receive(&claimed.svc, "third", &[unrecorded(&third, &["NAT-N"])]).await;
+    applied(&claimed.svc).await;
+    left_out(&claimed.other);
+    let mut unsaid = national(&third, &["NAT-N"]);
+    unsaid.active = None;
+    decided(&[Notice::Updated(Box::new(unsaid))]);
+    claimed.reads_back().await;
+    let (message, _) = claimed.unanswered().await;
+    let closed = claimed.ends(&message).await.expect("closed");
+    assert_eq!(closed.claims_ended, 1);
+    let claim = (Some(claimed.two.first.0.clone()), vec![third]);
+    assert_eq!(both(&claimed.svc).await, [claim], "the third one waits on");
 }

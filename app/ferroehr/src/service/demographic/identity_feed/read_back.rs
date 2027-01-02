@@ -100,8 +100,8 @@ enum Stated {
     /// What the store holds, without a number of a patient who waits to be merged into this
     /// one (#8878).
     LeavesOut(Box<FeedEvent>),
-    /// Nothing that can be read, for the patient or for one it leads to.
-    Unanswered,
+    /// Nothing that can be read, for the patient or for one it leads to, and which of these.
+    Unanswered(Held),
 }
 
 /// What reading one patient back once more came to ([`FerroEhrService::make_up`]).
@@ -113,8 +113,8 @@ pub(super) enum MadeUp {
     Stored,
     /// An operator has the same message before them already.
     Refused,
-    /// The Registry states nothing of the patient, or of one they lead to.
-    Unanswered,
+    /// The Registry states nothing of the patient, or of one they lead to, and which of these.
+    Unanswered(Held),
     /// A message about one of the patients concerned was received since the read began.
     Overtaken,
 }
@@ -124,7 +124,7 @@ impl MadeUp {
     pub(super) const fn answered(self) -> Option<bool> {
         match self {
             Self::Agrees | Self::Stored | Self::Refused => Some(true),
-            Self::Unanswered => Some(false),
+            Self::Unanswered(_) => Some(false),
             Self::Overtaken => None,
         }
     }
@@ -222,22 +222,24 @@ impl FerroEhrService {
         // taken, so no message waits for the Registry.
         let heard = match stated {
             Stated::Same | Stated::LeavesOut(_) => self.ask_claims(tx, registry, patient).await?,
-            Stated::Differs(_) | Stated::Unanswered => Heard::default(),
+            Stated::Differs(_) | Stated::Unanswered(_) => Heard::default(),
         };
-        let answered = match stated {
-            Stated::Same => Some(true),
-            Stated::Unanswered => Some(false),
+        let made_up = match stated {
+            Stated::Same => MadeUp::Agrees,
+            Stated::Unanswered(held) => MadeUp::Unanswered(held),
             Stated::LeavesOut(_) | Stated::Differs(_) => {
-                self.make_up(tx, registry, patient).await?.answered()
+                self.make_up(tx, registry, patient).await?
             }
         };
-        Ok(match answered {
-            None => None,
-            Some(true) => Some(claim_ended::settle(tx, patient, heard).await?),
-            Some(false) => {
-                number::later(tx, patient, None, Held::PatientUnknown).await?;
+        Ok(match made_up {
+            MadeUp::Overtaken => None,
+            MadeUp::Agrees | MadeUp::Stored | MadeUp::Refused => {
+                Some(claim_ended::settle(tx, patient, heard).await?)
+            }
+            MadeUp::Unanswered(held) => {
+                number::later(tx, patient, None, held).await?;
                 Some(OneRead {
-                    open: Some(Held::PatientUnknown),
+                    open: Some(held),
                     ended: false,
                 })
             }
@@ -254,7 +256,7 @@ impl FerroEhrService {
         let newest = newest_received(tx).await?;
         let (events, differs) = match self.stated(&mut *tx, registry, patient).await? {
             Stated::Same => return Ok(MadeUp::Agrees),
-            Stated::Unanswered => return Ok(MadeUp::Unanswered),
+            Stated::Unanswered(held) => return Ok(MadeUp::Unanswered(held)),
             Stated::LeavesOut(own) => (vec![*own], false),
             Stated::Differs(events) => (events, true),
         };
@@ -347,8 +349,10 @@ impl FerroEhrService {
         registry: &Subscription,
         patient: &str,
     ) -> Result<Stated, ReadBackError> {
-        let Answer::Stands(own) = self.read_patient(registry, patient).await? else {
-            return Ok(Stated::Unanswered);
+        let own = match self.read_patient(registry, patient).await? {
+            Answer::Stands(own) => own,
+            Answer::NotInUse => return Ok(Stated::Unanswered(Held::PatientUnknown)),
+            Answer::Unreadable => return Ok(Stated::Unanswered(Held::AnswerUnreadable)),
         };
         let known = plan::identity(tx, patient).await?.unwrap_or_default();
         if !plan::differs(tx, &known, &own).await?
@@ -364,7 +368,7 @@ impl FerroEhrService {
         }
         Ok(match self.concerned(tx, registry, &known, own).await? {
             Some(events) => Stated::Differs(events),
-            None => Stated::Unanswered,
+            None => Stated::Unanswered(Held::RelatedUnanswered),
         })
     }
 
