@@ -12,6 +12,8 @@ use std::collections::BTreeMap;
 use ferroehr::db::acquire::acquire;
 use ferroehr::ids::VoId;
 use ferroehr::service::FerroEhrService;
+use ferroehr::service::content::Content;
+use ferroehr::service::version_update::WriteRequest;
 use ferroehr::storage::erasure::relationships_naming;
 use ferroehr::storage::version_repo::tier::freeze;
 use serde_json::json;
@@ -19,7 +21,7 @@ use sqlx::{Connection as _, PgPool};
 use uuid::Uuid;
 
 use crate::admin_fixture::{party_relationship, person, repository};
-use crate::fixtures::{create_party, create_relationship, if_match, uv};
+use crate::fixtures::{create_party, create_relationship, if_match, uv, written_vo};
 use crate::stated_commit_texts::in_schema;
 
 /// Which version of a relationship names the party.
@@ -104,6 +106,21 @@ async fn covering(svc: &FerroEhrService, ends: (&str, &str), covered: &str) -> V
         .expect("a relationship")
 }
 
+/// A draft whose two ends lack their namespace (RM common master06 §Incomplete Content).
+async fn drafted(svc: &FerroEhrService, source: &str, target: &str) -> VoId {
+    let mut body = party_relationship("contact", source, target);
+    for end in ["source", "target"] {
+        let end = body[end].as_object_mut().expect("a PARTY_REF");
+        end.remove("namespace").expect("a namespace");
+    }
+    let mut draft = WriteRequest::new(Content::Lacking(body));
+    draft.lifecycle_state = Some("553".to_owned());
+    let written = Box::pin(svc.party_relationship_create_content(draft))
+        .await
+        .expect("a draft");
+    written_vo(&written)
+}
+
 /// The ids `ids_named` gives of each body: the root of an id, once, in lower case, for a
 /// source, a target, a relationship inside a party and a `covers_for`, and none for an id
 /// that only contains one.
@@ -164,8 +181,8 @@ fn against(expected: &BTreeMap<Uuid, String>, found: &[Uuid]) -> (Vec<String>, u
 }
 
 /// A commit takes each notation of a party's id, and the erasure of the party takes each
-/// relationship that names it so, at either end, in any version and in both tiers. A
-/// relationship whose ends only contain the id stays.
+/// relationship that names it so, at either end, in any version and in both tiers, a draft
+/// without a namespace too. A relationship whose ends only contain the id stays.
 #[tokio::test]
 async fn an_erased_party_takes_each_relationship_that_names_it() {
     let (_db, pool, svc) = repository().await;
@@ -207,6 +224,17 @@ async fn an_erased_party_takes_each_relationship_that_names_it() {
                     named.insert(vo.0, what);
                 }
             }
+        }
+    }
+    for (source, target) in [(&lower, &one), (&one, &lower)] {
+        for archived in [false, true] {
+            let vo = drafted(&svc, source, target).await;
+            if archived {
+                cold.push(vo);
+            }
+            let what = format!("a draft of {source} to {target}, archived: {archived}");
+            whole.insert(vo.0, what.clone());
+            named.insert(vo.0, what);
         }
     }
     let extended = format!("{one}::{lower}");
@@ -254,7 +282,7 @@ async fn an_erased_party_takes_each_relationship_that_names_it() {
         .await
         .expect("the archive reads");
     assert_eq!(
-        archived, 25,
+        archived, 27,
         "half of them lie in the archive, and one that covers for the party"
     );
 

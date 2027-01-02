@@ -479,8 +479,7 @@ pub async fn relationships_naming(
     // The index finds each body that names the id anywhere (`ids_named`); the two ends say
     // whether the relationship is one of the party.
     const SQL: &str = "SELECT DISTINCT v.vo_id FROM version v \
-         WHERE strpos(v.body, '\"namespace\"') > 0 AND ids_named(v.body) @> ARRAY[$1] \
-           AND v.kind = 'PARTY_RELATIONSHIP' \
+         WHERE v.kind = 'PARTY_RELATIONSHIP' AND ids_named(v.body) @> ARRAY[$1] \
            AND $1::text IN (lower(split_part(v.body::jsonb #>> '{source,id,value}', '::', 1)), \
                             lower(split_part(v.body::jsonb #>> '{target,id,value}', '::', 1)))";
     Ok(sqlx::query_scalar(SQL).bind(party_id).fetch_all(tx).await?)
