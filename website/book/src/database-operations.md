@@ -1104,6 +1104,10 @@ the document from coming back, so it stays (GDPR Art. 5(1)(c) and Art. 17).
 the line of the one leaves the other alone. The plan says `other_kind` for such a line, and nothing
 is left to do for it.
 
+An id has one line. When you erased both the EHR and the document of one id, that line is the
+EHR's, and the replay does not erase the document (read in the code, not tried). When your
+own list of erasures names one id as an EHR and as a document, look for the document after the replay.
+
 **An EHR you brought back with `--bring-back` can lack a document after a restore.** When the backup
 is from before a document was moved into it, the document is in neither record after the replay: the
 line of the document says that it was erased. Keep the dump you brought the EHR back from for
