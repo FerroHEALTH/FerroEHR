@@ -15,6 +15,7 @@ use openehr_rm::v1_2::access::RmObject;
 
 use crate::flat::error::FlatError;
 use crate::flat::typed::Rendered;
+use crate::flat::webtemplate::constraint::FixedName;
 use crate::flat::webtemplate::model::{WebTemplateCodedValue, WebTemplateInput, WebTemplateNode};
 
 /// The most bytes the paths, ids and repeated texts of one Web Template take, its nodes
@@ -34,6 +35,9 @@ const PATHS_OF_A_NODE: usize = 4;
 
 /// How many lists of a node state the path of each of its attributes.
 const PATHS_OF_AN_ATTRIBUTE: usize = 5;
+
+/// How often a name of a closed list is held: by the object, by its id and in the walk.
+const HOLDERS_OF_A_NAME: usize = 3;
 
 /// What one result may still take.
 ///
@@ -105,6 +109,12 @@ impl Room {
     pub(crate) fn options(&self, inputs: &[WebTemplateInput]) -> bool {
         let options = inputs.iter().map(|input| input.list.len()).sum::<usize>();
         self.take(options.saturating_mul(size_of::<WebTemplateCodedValue>()))
+    }
+
+    /// Takes the names in `texts` that an object admits, as often as they are held.
+    pub(crate) fn names(&self, texts: &[String]) -> bool {
+        let length = texts.iter().map(|text| text.len() + size_of::<FixedName>());
+        self.take(length.sum::<usize>().saturating_mul(HOLDERS_OF_A_NAME))
     }
 
     /// Refuses a result that did not fit.
