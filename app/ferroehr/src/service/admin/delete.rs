@@ -235,7 +235,8 @@ impl FerroEhrService {
         erased: &[Moved],
     ) -> Result<Vec<AuditEvent>, ServiceError> {
         if self.outbox_written() {
-            for document in erased.iter().filter(|document| document.stands) {
+            let told = erased.iter().filter(|one| one.stands || one.stopped);
+            for document in told {
                 let envelope = serde_json::json!({
                     "event": "erase",
                     "ehr_id": serde_json::Value::Null,

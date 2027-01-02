@@ -75,6 +75,7 @@ impl FerroEhrService {
                 vo_id: *document,
                 // Every version the archive has of it goes.
                 stands: true,
+                stopped: true,
                 restricted: false,
                 is_modifiable: true,
             };

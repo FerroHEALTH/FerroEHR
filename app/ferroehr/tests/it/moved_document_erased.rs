@@ -18,7 +18,7 @@ use uuid::Uuid;
 use crate::erasure_of_an_archive::{ARCHIVE, archive_of_others, buffers_of};
 use crate::fixtures::{commit_audit, composition, lifecycle};
 use crate::journal_replay::begun;
-use crate::pmir_no_holder::announced;
+use crate::pmir_no_holder::{announced, known};
 use crate::pmir_refusals::consumer;
 use crate::pmir_undone::{delete, document, merge, relocate, review, revise, undo, write};
 use crate::restored_erasures::{Moving, journalled, left, pool_of, restored, told_of};
@@ -463,4 +463,106 @@ async fn a_replay_tells_of_a_document_that_was_brought_back_before_the_backup() 
     restored(&copy, &place, "clinical").await;
     assert_eq!(left(&copy, &[moved]).await, (0, 0));
     assert_eq!(told_of(&copy, moved).await.len(), 1, "the feed is told");
+}
+
+/// Which versions of `document` have content, in their order.
+async fn with_content(db: &testkit::TestDb, document: Uuid) -> Vec<bool> {
+    sqlx::query_scalar(
+        "SELECT body IS NOT NULL FROM clinical.version WHERE vo_id = $1 ORDER BY sys_version",
+    )
+    .bind(document)
+    .fetch_all(&db.pool())
+    .await
+    .expect("its versions")
+}
+
+/// Begins a move of the newest version of `document` from `ehr` to a third person, which
+/// stops before its copy.
+async fn goes_to_a_third(db: &testkit::TestDb, svc: &FerroEhrService, ehr: EhrId, document: Uuid) {
+    let third = known(svc, "C", "NAT-C").await;
+    sqlx::query(
+        "INSERT INTO clinical.undone_merge_decision (merge_id, ehr_id, vo_id, decision, \
+                reason, decided_by, to_ehr_id, moved_from) \
+         VALUES ($1, $2, $3, 'move', 'theirs', 'operator', $4, $5)",
+    )
+    .bind(Uuid::now_v7())
+    .bind(ehr.0)
+    .bind(document)
+    .bind(third.ehr.0)
+    .bind(newest(db, document).await)
+    .execute(&db.pool())
+    .await
+    .expect("the second move begins");
+}
+
+/// The document was moved and brought back, and a move of what was brought back to a third
+/// person stopped. The erasure of the record the first move went to leaves that version.
+#[tokio::test]
+async fn an_erasure_leaves_the_version_another_move_is_to_bring() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db, true).await;
+    let moving = Moving::undone(&svc).await;
+    let ([a, b], moved) = (&moving.both, moving.document);
+    moving.ends(&svc).await;
+    brought_back(&db, &svc, b.ehr, moved).await;
+    goes_to_a_third(&db, &svc, b.ehr, moved).await;
+    svc.admin_ehr_delete(a.ehr).await.expect("erased");
+
+    assert_eq!(with_content(&db, moved).await, [false, false, true]);
+    assert_eq!(told_of(&db, moved).await.len(), 0, "no tombstone");
+}
+
+/// The same where the first move stopped as well and nobody deleted the document.
+#[tokio::test]
+async fn an_erasure_beside_two_moves_that_stopped_takes_its_own_version() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db, true).await;
+    let moving = Moving::undone(&svc).await;
+    let ([a, b], moved) = (&moving.both, moving.document);
+    moving.stops(&db, &svc).await;
+    revise(&svc, b.ehr, &newest(&db, moved).await).await;
+    goes_to_a_third(&db, &svc, b.ehr, moved).await;
+    svc.admin_ehr_delete(a.ehr).await.expect("erased");
+
+    assert_eq!(with_content(&db, moved).await, [false, true]);
+    assert_eq!(told_of(&db, moved).await.len(), 1, "the feed is told");
+}
+
+/// The move stopped after its copy, and then a person deleted the document where it was and
+/// brought it back. The version the move was of goes and the feed is told; the one that was
+/// brought back is of the record it stands in.
+#[tokio::test]
+async fn a_document_a_person_brought_back_after_its_move_stopped_is_told() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db, true).await;
+    let moving = Moving::undone(&svc).await;
+    let ([a, b], moved) = (&moving.both, moving.document);
+    moving.stops(&db, &svc).await;
+    delete(&svc, b.ehr, &newest(&db, moved).await, "By mistake").await;
+    brought_back(&db, &svc, b.ehr, moved).await;
+    svc.admin_ehr_delete(a.ehr).await.expect("erased");
+
+    assert_eq!(with_content(&db, moved).await, [false, false, true]);
+    assert_eq!(told_of(&db, moved).await.len(), 1, "the feed is told");
+}
+
+/// The move stopped between its own deletion and its mark: the audit of the deletion says
+/// whose it is, so this is a move that ended.
+#[tokio::test]
+async fn a_move_that_stopped_after_its_own_deletion_is_told_as_one_that_ended() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db, true).await;
+    let moving = Moving::undone(&svc).await;
+    let ([a, b], moved) = (&moving.both, moving.document);
+    moving.ends(&svc).await;
+    sqlx::query("UPDATE clinical.undone_merge_decision SET done_at = NULL WHERE vo_id = $1")
+        .bind(moved)
+        .execute(&db.pool())
+        .await
+        .expect("the mark is taken back");
+    brought_back(&db, &svc, b.ehr, moved).await;
+    svc.admin_ehr_delete(a.ehr).await.expect("erased");
+
+    assert_eq!(with_content(&db, moved).await, [false, false, true]);
+    assert_eq!(told_of(&db, moved).await.len(), 0, "no tombstone");
 }
