@@ -106,15 +106,16 @@ impl FerroEhrService {
         seen: &Revision,
     ) -> Result<Arc<Verdict>, ServiceError> {
         access.read_in_store(ehr_id, seen);
-        match access.judgement(ehr_id) {
-            Some(judged) if judged.entry.revision == *seen => Ok(judged.verdict),
-            Some(_) => {
-                self.ehr_access.forget(ehr_id).await;
-                let entry = Box::pin(self.ehr_access_entry(ehr_id)).await?;
-                Ok(access.judge_ehr(ehr_id, &entry).await?)
-            }
-            None => self.ehr_verdict(access, ehr_id).await,
+        let verdict = self.ehr_verdict(access, ehr_id).await?;
+        let current = access
+            .judgement(ehr_id)
+            .is_some_and(|judged| judged.entry.revision == *seen);
+        if current {
+            return Ok(verdict);
         }
+        self.ehr_access.forget(ehr_id).await;
+        let entry = Box::pin(self.ehr_access_entry(ehr_id)).await?;
+        Ok(access.judge_ehr(ehr_id, &entry).await?)
     }
 
     /// Reads ahead for `access` whether the caller facts copy holds the
