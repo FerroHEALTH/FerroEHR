@@ -89,7 +89,7 @@ fn only_the_responsible() -> AccessPolicy {
 /// responsible practitioner and under cardiology, P1 under cardiology alone,
 /// P2 under Dr A as a consultant; each record holds one composition.
 struct Ward {
-    _db: testkit::TestDb,
+    db: testkit::TestDb,
     svc: FerroEhrService,
     doctor: VoId,
     /// Each patient's EHR and composition.
@@ -178,7 +178,7 @@ impl Ward {
         }
         svc.grants().refresh().await.expect("the copy reads");
         Self {
-            _db: db,
+            db,
             svc,
             doctor,
             records,
@@ -442,7 +442,7 @@ async fn names_of(pool: &sqlx::PgPool, carer: VoId) -> (i64, i64, i64) {
 async fn the_erasure_of_a_covered_carer_changes_no_access_decision() {
     let ward = Box::pin(Ward::build(true)).await;
     let covered = ward.covered.expect("the relationship covers for Dr B");
-    let pool = ward._db.pool();
+    let pool = ward.db.pool();
     let named = names_of(&pool, covered).await;
     assert!(named.0 > 0 && named.1 > 0 && named.2 == 1, "{named:?}");
     let before = ward.reads(ward.request()).await;

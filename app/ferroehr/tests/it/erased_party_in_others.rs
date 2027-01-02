@@ -40,7 +40,7 @@ async fn holding(svc: &FerroEhrService, held: &[&[(&str, String)]]) -> VoId {
         .await
         .expect("a PERSON");
     let holder = written_vo(&made);
-    let mut head = made.meta.expect("a version").uid;
+    let mut latest = made.meta.expect("a version").uid;
     for relationships in held {
         let mut body = person("Jane Doe", &json!([]));
         let source = holder.to_string();
@@ -49,12 +49,12 @@ async fn holding(svc: &FerroEhrService, held: &[&[(&str, String)]]) -> VoId {
             .map(|(name, target)| party_relationship(name, &source, target))
             .collect();
         body["relationships"] = json!(inside);
-        let version = uv(&body, "251", Some(&head));
+        let version = uv(&body, "251", Some(&latest));
         let written =
-            Box::pin(svc.party_update(PartyKind::Person, holder, if_match(&head), version))
+            Box::pin(svc.party_update(PartyKind::Person, holder, if_match(&latest), version))
                 .await
                 .unwrap_or_else(|error| panic!("{relationships:?} is refused: {error:?}"));
-        head = written.meta.expect("a version").uid;
+        latest = written.meta.expect("a version").uid;
     }
     holder
 }
@@ -114,7 +114,9 @@ fn without(before: &[Stored], gone: VoId) -> Vec<Stored> {
         .iter()
         .cloned()
         .map(|(ordinal, mut body, row)| {
-            if let Some(held) = body["relationships"].as_array_mut() {
+            if let Some(held) = body
+                .get_mut("relationships")
+                .and_then(Value::as_array_mut) {
                 held.retain(|relationship| !names(relationship));
                 if held.is_empty() {
                     body.as_object_mut()
