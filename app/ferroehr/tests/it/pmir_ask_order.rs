@@ -200,12 +200,12 @@ async fn looks_of_a_round(every: Duration) -> i64 {
     let mut round = Round::default();
     let asking = svc.pmir_ask_round(&registry.subscription, &mut round, every);
     let ended = Box::pin(asking).await.expect("the Registry answers");
-    assert_eq!(ended, Asked::All);
+    assert_eq!(ended, Asked::All, "everybody has an answer");
     let looks = statements_like(&pool, "%FROM pmir_question q ORDER BY q.id%").await;
     testkit::statements::assert_statements_kept(&pool, evicted)
         .await
         .expect("no statement was evicted from the count");
-    assert_eq!(both(&svc).await.len(), 2);
+    assert_eq!(both(&svc).await.len(), 2, "each number is of two");
     for ehr in [two.first.2, two.second.2] {
         assert!(told(&svc, ehr).await, "whoever reads either is told");
     }

@@ -177,7 +177,7 @@ impl FerroEhrService {
             .fetch_all(&mut *conn)
             .await?
         };
-        let (mut asked, mut unanswered) = (0, 0);
+        let (mut asked, mut unanswered, mut ended) = (0, 0, false);
         for patient in &due {
             let mut conn = self
                 .recorded_conn(&self.demographic_pool)
@@ -190,6 +190,7 @@ impl FerroEhrService {
             };
             self.commit_act_recorded(tx, Vec::new()).await?;
             asked += 1;
+            ended |= read.ended;
             unanswered = if read.open == Some(Held::RegistrySilent) {
                 unanswered + 1
             } else {
@@ -198,6 +199,9 @@ impl FerroEhrService {
             if unanswered == IN_A_ROW {
                 break;
             }
+        }
+        if ended {
+            self.settle_doubt_after().await;
         }
         Ok(asked)
     }
