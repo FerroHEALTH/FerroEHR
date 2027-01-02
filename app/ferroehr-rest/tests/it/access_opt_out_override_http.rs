@@ -206,6 +206,16 @@ async fn a_query_whose_text_names_no_ehr_of_the_store_records_no_override() {
     assert_eq!(overrides(&pool).await, Vec::new());
 }
 
+/// The problem details `body` without `instance`, the id of the one occurrence (RFC 9457 §3.1.5).
+fn problem(body: &str) -> Value {
+    let mut problem: Value = serde_json::from_str(body).expect("problem details");
+    let occurrence = problem
+        .as_object_mut()
+        .and_then(|members| members.remove("instance"));
+    assert!(occurrence.is_some(), "{body}");
+    problem
+}
+
 /// A query whose result cannot say whom it served is refused in an emergency that may lift an
 /// opt-out, the same whether or not anybody opted out, and answered without the emergency.
 #[tokio::test]
@@ -229,12 +239,13 @@ async fn an_emergency_query_that_cannot_say_whom_it_served_is_refused_by_its_sha
             "`e/ehr_id/value` without DISTINCT",
         ];
         assert!(told.iter().all(|part| body.contains(part)), "{aql}: {body}");
-        before.push(body);
+        before.push(problem(&body));
     }
     let (_, vo) = opted_out(&app).await;
     for (aql, before) in shapes.into_iter().zip(before) {
         let (status, body) = query(&app, aql, "ETREAT").await;
-        assert_eq!((status, body), (StatusCode::BAD_REQUEST, before), "{aql}");
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{aql}: {body}");
+        assert_eq!(problem(&body), before, "{aql}");
     }
     let (status, body) = query(&app, shapes[0], "TREAT").await;
     assert_eq!(status, StatusCode::OK, "{body}");
