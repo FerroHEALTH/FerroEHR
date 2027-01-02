@@ -542,6 +542,11 @@ async fn staff_reading_their_own_record_as_a_professional_are_refused_conflict()
     let (status, body) = send(&app, "GET", &read, "nurse", None, None).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(refusal(&body).0, json!("refused-conflict"), "{body}");
+    let lookup = format!("{BASE}/ehr?subject_id={nurse}&subject_namespace=demographic");
+    let (status, body) = send(&app, "GET", &lookup, "nurse", None, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "the look-up: {body}");
+    assert_eq!(refusal(&body).0, json!("refused-conflict"), "{body}");
+    assert!(!body.contains(&own), "{body}");
     let rows = queried(&app, "nurse", None).await;
     assert!(
         !rows.contains(&vo),

@@ -25,9 +25,9 @@ use crate::versioning::contribution::PlannedVersion;
 /// `notices` of `ehr_id` as the running request that reads it is told them.
 ///
 /// Of a doubt learns whoever may read the EHR, on any ground, an emergency among them: a
-/// document that is missing or is another patient's does most harm there (#8877). A look-up by
-/// the subject also names an EHR to who may not read it, and they learn nothing. No openEHR
-/// spec governs it: our own design.
+/// document that is missing or is another patient's does most harm there (#8877). Who may read
+/// some data of an EHR and not the EHR as a whole learns nothing of it. No openEHR spec governs
+/// it: our own design.
 pub(in crate::service) fn told(ehr_id: EhrId, notices: RecordNotices) -> RecordNotices {
     RecordNotices {
         in_doubt_since: notices.in_doubt_since.filter(|_| {

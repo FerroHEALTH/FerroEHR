@@ -27,6 +27,7 @@ use http::{Request, StatusCode};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
+use crate::access_evaluator_http::{directive, naming};
 use crate::access_evaluator_patient_http::{Answer, status};
 use crate::access_evaluator_patient_routes_http::{concrete, ehr_routes};
 use crate::common;
@@ -39,9 +40,11 @@ use crate::representation_http::{
 struct Walk {
     _db: testkit::TestDb,
     pool: PgPool,
+    svc: Arc<FerroEhrService>,
     app: Router,
     child: String,
     subject: String,
+    representative: String,
     stranger: String,
 }
 
@@ -63,13 +66,15 @@ async fn walk() -> Walk {
     let stranger = ehr(&svc, Some(STRANGER)).await;
     stored(&svc, &family).await;
     let source = Arc::new(Recorded::of(&family));
-    let app = router(svc, source).await;
+    let app = router(Arc::clone(&svc), source).await;
     Walk {
         _db: db,
         pool,
+        svc,
         app,
         child,
         subject: family.child,
+        representative: family.representative,
         stranger,
     }
 }
@@ -237,6 +242,36 @@ async fn a_lookup_by_subject_finds_only_the_represented_ehr() {
     assert_eq!(ehr["ehr_id"]["value"], json!(walk.child));
     let (stranger, _, body) = common::send(&walk.app, lookup(STRANGER)).await;
     assert_eq!(stranger, StatusCode::NOT_FOUND, "{body}");
+}
+
+/// A representative whom the represented subject's record excludes by name is refused its
+/// look-up by subject as the read by id.
+#[tokio::test]
+async fn a_lookup_by_subject_refuses_the_representative_the_record_excludes() {
+    let walk = walk().await;
+    let person = walk.representative.parse().expect("a PERSON");
+    let about = json!({ "applies_to": naming(person) });
+    let mut excluding = common::access_settings("open", &[]);
+    excluding["exclusions"] = json!([directive("exclusion", "deny", &about)]);
+    let child = walk.child.parse().expect("an EHR id");
+    common::commit_access_settings(&walk.svc, child, excluding).await;
+    for uri in [
+        format!("/ehr/{}", walk.child),
+        format!(
+            "/ehr?subject_id={}&subject_namespace=demographic",
+            walk.subject
+        ),
+    ] {
+        let asked = as_representative(&walk.child, "GET", &uri)
+            .header("accept", "application/json")
+            .body(Body::empty())
+            .expect("request");
+        let refused = Answer {
+            status: StatusCode::FORBIDDEN,
+            refusal: json!("refused-excluded"),
+        };
+        assert_eq!(status(&walk.app, asked).await, refused, "{uri}");
+    }
 }
 
 /// A `POST /message/export` manifest naming `ehr_ids`.
