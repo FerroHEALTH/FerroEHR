@@ -138,7 +138,7 @@ pub async fn marked(
     };
     if let DocumentMark::AccessDelay(hours) = mark {
         let copy = (copied.ehr_id, copied.vo_id);
-        copied.held = hold_goes_along(tx, &[vo_id], copy, hours).await?;
+        copied.held = hold_goes_along(tx, (vo_id, None), copy, hours).await?;
         return Ok(Some(copied));
     }
     sqlx::query(
@@ -161,8 +161,9 @@ pub async fn marked(
     Ok(Some(copied))
 }
 
-/// Holds `copy` from its patient when a professional holds back one of the documents `before`
-/// it, and notes on their moves until when. It answers whether the hold was placed.
+/// Holds `copy` from its patient as [`hold_alike`] says for the document it was moved `from`
+/// and its `original`, and notes on their moves until when it is held, by its category too.
+/// It answers whether a hold was placed here.
 ///
 /// `hours` is how long the register lets one last; `None` where it is off. The moves are kept
 /// already on `tx`, which holds the locks of a move.
@@ -171,22 +172,25 @@ pub async fn marked(
 /// [`StorageError::Database`] on a driver failure.
 pub async fn hold_goes_along(
     tx: &mut PgConnection,
-    before: &[VoId],
+    (from, original): (VoId, Option<VoId>),
     copy: (EhrId, VoId),
     hours: Option<i32>,
 ) -> Result<bool, StorageError> {
-    let until = hold_alike(&mut *tx, before, copy, hours).await?;
-    if until.is_some() {
-        sqlx::query(
-            "UPDATE undone_merge_decision SET copy_held_until = $2 \
-              WHERE vo_id = ANY ($1) AND decision = 'move' AND moved_to IS NOT NULL",
-        )
-        .bind(before)
-        .bind(until)
-        .execute(tx)
-        .await?;
-    }
-    Ok(until.is_some())
+    let placed = hold_alike(&mut *tx, (from, original), copy, hours).await?;
+    sqlx::query(
+        "UPDATE undone_merge_decision u SET copy_held_until = held.until \
+           FROM (SELECT max(d.withheld_until) AS until FROM access_delay d \
+                  WHERE d.vo_id = $3 AND d.released_at IS NULL \
+                    AND d.withheld_until > now()) AS held \
+          WHERE u.vo_id IN ($1, $2) AND u.decision = 'move' AND u.moved_to IS NOT NULL \
+            AND held.until IS NOT NULL",
+    )
+    .bind(from)
+    .bind(original)
+    .bind(copy.1)
+    .execute(tx)
+    .await?;
+    Ok(placed.is_some())
 }
 
 /// The marks of the move `u` of the document `h` that are still to set on its copy: a mark
@@ -229,7 +233,7 @@ pub struct Uncovered {
     pub ehr_id: EhrId,
     /// The marks still to set on the copy, by their words.
     pub marks: Vec<String>,
-    /// Until when the copy is held from the patient because the document is.
+    /// Until when the copy is held from the patient.
     pub copy_held_until: Option<jiff_sqlx::Timestamp>,
     /// The record the copy is in.
     pub copy_ehr_id: EhrId,
@@ -265,7 +269,7 @@ pub async fn uncovered(pool: &PgPool, merge: Uuid) -> Result<Vec<Uncovered>, Sto
                 (SELECT max(d.withheld_until) FROM access_delay d \
                   WHERE u.copy_held_until > now() AND d.ehr_id = c.to_ehr_id \
                     AND d.vo_id::text = split_part(c.moved_to, '::', 1) \
-                    AND d.basis = 'professional' AND d.released_at IS NULL \
+                    AND d.released_at IS NULL \
                     AND d.withheld_until > now()) AS copy_held_until, ",
         still_to_set!(),
         " AS marks \

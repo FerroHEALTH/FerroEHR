@@ -34,7 +34,7 @@ use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::service::ehr::scope::Unscoped;
 use crate::service::version_update::{WriteRequest, change_type_coded, plain_text};
-use crate::storage::access_delay::professional_holds;
+use crate::storage::access_delay::held_until;
 use crate::storage::error::StorageError;
 use crate::storage::left_behind::stays_behind;
 use crate::storage::marked_after_move::hold_goes_along;
@@ -230,8 +230,8 @@ impl FerroEhrService {
         self.undone_merge(id).await
     }
 
-    /// Notes on each of `documents` that stands until when a professional holds it back from the
-    /// patient: the end alone, never what was said.
+    /// Notes on each of `documents` that stands until when it is held from the patient:
+    /// the end alone, never why.
     pub(in crate::service::demographic::identity_feed) async fn note_holds(
         &self,
         documents: &mut [Document],
@@ -241,7 +241,7 @@ impl FerroEhrService {
         if objects.is_empty() {
             return Ok(());
         }
-        let holds = professional_holds(&self.pool, &objects).await?;
+        let holds = held_until(&self.pool, &objects).await?;
         for document in documents {
             document.held_from_patient_until = holds.get(&document.object_id).copied();
         }
@@ -441,7 +441,7 @@ impl FerroEhrService {
         }
         let mut records = vec![self.mark_record(EventActionCode::Create, to, Some(copy), REGISTER)];
         let hours = self.access_delay_hours();
-        if hold_goes_along(&mut tx, &[object], (to, copy), hours).await? {
+        if hold_goes_along(&mut tx, (object, None), (to, copy), hours).await? {
             records.push(self.hold_record(EventActionCode::Create, (to, copy)));
         }
         self.commit_act_recorded(tx, records).await?;

@@ -264,7 +264,7 @@ pub struct Document {
     /// half way, in words.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub what_to_do: Option<&'static str>,
-    /// Until when a professional holds it back from the patient, which a move takes along.
+    /// Until when it is held from the patient's own access; absent when it is not.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub held_from_patient_until: Option<jiff::Timestamp>,
     /// What was decided; absent until somebody does.

@@ -100,7 +100,7 @@ pub struct DoubtfulDocument {
     /// What a person can do about one that is not moved from here, in words.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub what_to_do: Option<&'static str>,
-    /// Until when a professional holds it back from the patient, which a move takes along.
+    /// Until when it is held from the patient's own access; absent when it is not.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub held_from_patient_until: Option<jiff::Timestamp>,
     /// The move of it; absent until somebody moves it.
@@ -474,7 +474,11 @@ impl FerroEhrService {
         let copying =
             self.moving_audit(change_type::CREATION, &format!("{FROM}{version}. {reason}"));
         let copying = self.commit_audit(Some(&copying), change_type::CREATION, "a move")?;
-        let signing = leaving.signing;
+        let mut signing = leaving.signing;
+        if one.was.is_some() {
+            // What comes back is no new document to its patient: the original decides below.
+            signing.access_delay = None;
+        }
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await.map_err(StorageError::from)?;
         for ehr_id in BTreeSet::from([from, to]) {
@@ -522,11 +526,8 @@ impl FerroEhrService {
             self.mark_record(EventActionCode::Create, to, Some(copied.vo_id), REGISTER),
             self.mark_record(EventActionCode::Delete, from, Some(object), REGISTER),
         ];
-        // A release where the document did not belong explained nothing to this patient, so the
-        // hold on the document that comes back counts as well.
-        let before: Vec<VoId> = std::iter::once(object).chain(one.was).collect();
         let copy = (to, copied.vo_id);
-        if hold_goes_along(&mut tx, &before, copy, self.access_delay_hours()).await? {
+        if hold_goes_along(&mut tx, (object, one.was), copy, self.access_delay_hours()).await? {
             records.push(self.hold_record(EventActionCode::Create, copy));
         }
         self.commit_act_recorded(tx, records).await?;

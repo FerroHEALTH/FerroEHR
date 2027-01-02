@@ -767,8 +767,8 @@ operator carries it out and names them:
 1. `ferroehr pmir list --operator NAME` names the record (`ehr_id`). After the answer it is
    not in the list any more; take the `ehr_id` from the record itself.
 2. `ferroehr pmir record-in-doubt EHR_ID --operator NAME` prints its documents, the name
-   and the template of each version, who wrote each, what a move leaves behind (`left_behind`), until when a professional
-   holds one back from the patient (`held_from_patient_until`), and under `move_to` the other records of
+   and the template of each version, who wrote each, what a move leaves behind (`left_behind`), until when one is held
+   from the patient's own access (`held_from_patient_until`), and under `move_to` the other records of
    the patients it can be of. A patient without one gets their EHR first, under the
    pseudonym the index gives them. `patients` and `move_to` name each patient by the index's
    `Patient.id` alone: **look that id up at the index and compare who it is with what the
@@ -851,11 +851,15 @@ does stop it: lift that one first, and set it again on the copy.
 back** (EHDS Art. 3(3)): the copy is held from its patient from its first moment, until the same
 time and never past the copy's own limit, the `max_delay` of the register. `held_from_patient_until`
 says before the move when the hold ends, and not why it was placed. A hold that has ended or is
-released by the time of the move is not placed on the copy. On the way back the hold on the
-document as it stood here counts as well, and the later end applies: what was explained to the
-other patient was not explained to this one. The register and the access log of the record the
-document goes to name the hold on the copy, and nothing of the other patient. A hold by category
-is placed on the copy anew, as on any new document.
+released by the time of the move is not placed on the copy. A hold by category is placed on the copy anew, as on any
+new document, since nobody explained it to this patient yet. The register and the access log of the
+record the document goes to name the hold that came along, and nothing of the other patient.
+
+**On the way back the document as it stood here decides.** While it is held here, what comes back
+is held until the same end, also when it was explained to the other patient. Once that hold has ended
+or is released, its patient reads what comes back, with no new hold by category. Only a hold that a
+professional placed themself on the copy at the other patient counts as well, and the later end
+applies.
 
 **A restriction or a retention hold set after the move does not reach the copy.** It stays on
 the document here, for its earlier versions. A hold on the patient's own access is placed on the
