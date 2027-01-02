@@ -97,6 +97,33 @@ The sender states that time (`commit_audit.time_committed`), and nothing here ca
 it. A result stated as older than `max_delay`, or longer than that on its way, is open to
 the person at once, explained or not. A professional can still hold it by hand.
 
+**A professional's hold goes with the extract.** With the register on, an extract lists the
+compositions in it that a professional holds from the person, each with the end of its hold.
+The list is an `ITEM_TREE` of the archetype
+`openEHR-EHR-ITEM_TREE.ferroehr_person_access_holds.v1` in
+`specification.other_details`. It has no note and does not say who placed the hold. A hold
+that a category placed is not listed, because the receiver's own register decides which
+categories are delayed there. A list that an `EXTRACT_SPEC` request brings is never passed on.
+
+An import stores a listed hold when it brings the version that is then the latest of the
+composition. The hold ends when it ends at the sender, and no later than this server's
+`max_delay` after the import. Three things stay readable: a composition whose latest version
+was written here, one a professional here has released, and what the person or a
+representative wrote. An import by the person stores no hold either.
+
+With the register off, the hold is stored and withholds nothing. The answer then counts it
+(`ferroehr-notices: holds-not-in-force=1`), and `GET
+/ferroehr/rest/extensions/v1/admin/access-delay?ehr_id=…` lists it.
+
+The import is refused with **400**, and stores nothing, when the list is malformed, names a
+composition twice, or names one of which the extract carries no version. Otherwise the person
+could read at once what the list meant to hold. An extract without this list, or with another
+archetype in `other_details`, is imported as it is.
+
+The extract tells of the holds at the moment it was made. A hold you place or release later
+does not reach the receiver, so tell them. No openEHR specification governs the list: it is
+FerroEHR's own design.
+
 **What an import says of them.** The import checks each composition against its
 template and refuses nothing for it. Its answer counts what it found, and leaves the header out when
 there is nothing:
@@ -111,6 +138,7 @@ ferroehr-notices: template-missing=2, template-refused=1, not-checked=1
 | `template-refused` | a composition a commit would refuse; its list names each violation |
 | `not-checked` | a code [nobody could check](../using-the-api/resources.md#codes-nobody-could-check), or one whose value set only your terminology server knows |
 | `image-missing` | an image the version names by a `uri` of this server's own bucket, which its [object store](s3-multimedia.md) does not hold; its list names the `uri` |
+| `holds-not-in-force` | a professional's hold that came with the extract and withholds nothing, because the access-delay register is off |
 
 **Images come by name.** An extract of FerroEHR names each stored image by its `uri` and
 does not hold its bytes, so copy the bucket too when you move records to another server.

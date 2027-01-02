@@ -139,6 +139,7 @@ mod example_http;
 mod exchanged_patient_token_http;
 mod exclusion_conflict_http;
 mod extensions_openapi;
+mod extract_holds_http;
 mod federation_http;
 mod fixture_smoke;
 mod flat_http;

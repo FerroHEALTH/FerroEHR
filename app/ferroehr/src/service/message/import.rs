@@ -188,7 +188,7 @@ impl FerroEhrService {
         brought.never_erased(&mut tx, ehr_id, false).await?;
         let touches_ehr_access = containers.iter().any(|c| c.kind == Kind::EhrAccess);
         let landed: Vec<VoId> = containers.iter().map(|c| c.vo_id).collect();
-        commit_import(&mut tx, &signing, &self.privacy, ehr_id, &audit, containers)
+        let waiting = commit_import(&mut tx, &signing, &self.privacy, ehr_id, &audit, containers)
             .await
             .map_err(ServiceError::flattened)?;
         // An EHR is created as "a root EHR object, an EHR Status object, and an
@@ -211,7 +211,7 @@ impl FerroEhrService {
         if touches_ehr_access {
             crate::service::ehr::access_projection::project_current(&mut tx, ehr_id).await?;
         }
-        let (named, notices) = checking.recorded(&mut tx).await?;
+        let (named, notices) = checking.recorded(&mut tx, waiting).await?;
         let records = self.import_record(&mut tx, ehr_id, &landed, named).await;
         self.commit_act_recorded(tx, records).await?;
         // NOTE: our own design (#5879), the connection goes back before the next read, which
@@ -316,7 +316,7 @@ impl FerroEhrService {
             None
         };
         let folders = self.folders_before(&mut tx, an_ehr_id, &containers).await?;
-        commit_import(
+        let waiting = commit_import(
             &mut tx,
             &signing,
             &self.privacy,
@@ -345,7 +345,7 @@ impl FerroEhrService {
                 kept.unchanged_by(current.as_ref())?;
             }
         }
-        let (named, mut notices) = checking.recorded(&mut tx).await?;
+        let (named, mut notices) = checking.recorded(&mut tx, waiting).await?;
         notices.in_doubt_since = still_in_doubt(&mut tx, an_ehr_id).await?;
         let mut records = self.import_record(&mut tx, an_ehr_id, &landed, named).await;
         self.tell_dropped(&mut tx, an_ehr_id, folders, &mut notices, &mut records)

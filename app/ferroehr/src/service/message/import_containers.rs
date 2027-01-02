@@ -31,6 +31,7 @@ pub(super) fn push_version(
         vo_id,
         kind,
         versions: Vec::new(),
+        told_until: None,
     });
     if container.kind != kind {
         return Err(ServiceError::precondition(format!(

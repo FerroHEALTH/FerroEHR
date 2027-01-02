@@ -164,7 +164,8 @@ impl Checking {
 
     /// Writes the notices of every version on `tx`, the transaction that holds
     /// those versions, once the last check has ended: how many images the import names
-    /// without bringing their bytes, and the count over all.
+    /// without bringing their bytes, and the count over all, with the `waiting`
+    /// holds that are not in force.
     ///
     /// # Errors
     /// [`ServiceError::Internal`] when the runtime shuts down first, and a
@@ -172,12 +173,14 @@ impl Checking {
     pub(super) async fn recorded(
         self,
         tx: &mut PgConnection,
+        waiting: usize,
     ) -> Result<(usize, ImportNotices), ServiceError> {
         let (party_images, named_images) = (self.party_images, self.named_images);
         let found = self.found().await?;
         crate::storage::version_notice::record_imported(tx, &found).await?;
         let mut counted = ImportNotices::of(&found);
         counted.image_missing += party_images;
+        counted.holds_not_in_force = waiting;
         Ok((named_images, counted))
     }
 

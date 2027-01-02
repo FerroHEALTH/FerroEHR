@@ -225,6 +225,55 @@ pub async fn hold_alike(
     Ok(until)
 }
 
+/// Holds the COMPOSITION `vo_id` until `until`, when a professional holds it where the import
+/// of the CONTRIBUTION `contribution_id` came from, and answers whether it did.
+///
+/// The hold ends no later than `hours` after the first hold of its latest version, which is
+/// the import. Nothing is held when that version came otherwise, when a professional ever
+/// released the object here, when one holds it that long already, or when the end has passed.
+/// No openEHR spec governs it: our own design (#8837).
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn hold_as_told(
+    tx: &mut PgConnection,
+    (ehr_id, vo_id): (EhrId, VoId),
+    contribution_id: Uuid,
+    until: jiff::Timestamp,
+    hours: i32,
+) -> Result<bool, StorageError> {
+    let held = sqlx::query(concat!(
+        "INSERT INTO access_delay (ehr_id, vo_id, basis, withheld_until, note) \
+         SELECT $1, $2, 'professional', least($3::timestamptz, own.ends), \
+                'placed with the hold an EHR Extract told of' \
+           FROM ",
+        own_limit!(),
+        " own \
+           JOIN vo_head l ON l.vo_id = $2 \
+           JOIN version b ON b.tier = l.tier AND b.vo_id = l.vo_id \
+            AND b.sys_version = l.trunk_head_sys_version \
+          WHERE b.contribution_id = $5 \
+            AND least($3::timestamptz, own.ends) > now() \
+            AND NOT EXISTS (SELECT FROM access_delay o \
+                  WHERE o.vo_id = $2 AND (o.released_at IS NOT NULL \
+                     OR (o.basis = 'professional' \
+                         AND o.withheld_until >= least($3::timestamptz, own.ends))))"
+    ))
+    .bind(ehr_id)
+    .bind(vo_id)
+    .bind(jiff_sqlx::Timestamp::from(until))
+    .bind(hours)
+    .bind(contribution_id)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected()
+        > 0;
+    if held {
+        refresh_marks(tx, &[vo_id]).await?;
+    }
+    Ok(held)
+}
+
 /// Writes `row`, a hold a professional placed, into the register under its own id, or its
 /// release when the register holds it, and refreshes the mark: how a restored store gets
 /// back a hold it lost (#8361).
@@ -304,21 +353,23 @@ pub async fn is_withheld(conn: &mut PgConnection, vo_id: VoId) -> Result<bool, S
     Ok(withheld.unwrap_or(false))
 }
 
-/// Until when each of `objects` is held from the person; one that is not held now is not
-/// among them.
+/// Until when each of `objects` is held from the person on one of the `bases` of a hold; one
+/// that is not held so now is not among them.
 ///
 /// # Errors
 /// [`StorageError`] when no connection is free or the read fails.
 pub async fn held_until(
     pool: &PgPool,
     objects: &[Uuid],
+    bases: &[&str],
 ) -> Result<BTreeMap<Uuid, jiff::Timestamp>, StorageError> {
     let holds: Vec<(Uuid, jiff_sqlx::Timestamp)> = sqlx::query_as(
         "SELECT vo_id, max(withheld_until) FROM access_delay \
-          WHERE vo_id = ANY ($1) AND released_at IS NULL AND withheld_until > now() \
+          WHERE vo_id = ANY ($1) AND basis = ANY ($2) AND released_at IS NULL AND withheld_until > now() \
           GROUP BY vo_id",
     )
     .bind(objects)
+    .bind(bases)
     .fetch_all(&mut *acquire(pool).await?)
     .await?;
     Ok(holds

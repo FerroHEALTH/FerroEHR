@@ -93,7 +93,8 @@ impl FerroEhrService {
         operation: Operation,
         scope: &dyn ScopeJudge,
     ) -> Result<(Vec<ImportContainer>, Vec<ImportContainer>), ServiceError> {
-        let (containers, parties) = super::import::parse_import_containers(extract)?;
+        let (mut containers, parties) = super::import::parse_import_containers(extract)?;
+        super::extract_holds::note_told(extract, &mut containers)?;
         super::import_scope::check_parties(&parties, scope)?;
         self.admit_import(&containers, &parties, operation).await?;
         self.check_imported_directive_parties(&containers, &parties)

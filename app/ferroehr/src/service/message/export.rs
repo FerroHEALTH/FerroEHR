@@ -711,7 +711,7 @@ impl FerroEhrService {
             },
             "system_id": { "_type": "HIER_OBJECT_ID", "value": self.effective_system_id() },
             "sequence_nr": 1,
-            "specification": specification,
+            "specification": self.with_holds(specification, &referenced).await?,
         }))
     }
 

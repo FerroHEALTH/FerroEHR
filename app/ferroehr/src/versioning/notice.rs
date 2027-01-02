@@ -294,6 +294,9 @@ pub struct ImportNotices {
     pub references_not_judged: usize,
     /// The version before the import of each `FOLDER` of `references_dropped`.
     pub former_folders: Vec<String>,
+    /// The holds of a professional the extract told of that are stored and withhold nothing,
+    /// because the access-delay register is off (#8837).
+    pub holds_not_in_force: usize,
     /// Since when nobody knows which of two patients the EHR is of, for a caller who is
     /// told it (#8847).
     pub in_doubt_since: Option<jiff::Timestamp>,

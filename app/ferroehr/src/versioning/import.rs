@@ -50,7 +50,7 @@ use crate::storage::compact::RootIdentity;
 use crate::storage::node_write::write_nodes;
 use crate::storage::render::Decomposed;
 use crate::storage::version_repo::stated::Stated;
-use crate::versioning::access_delay::hold_on_first_content;
+use crate::versioning::access_delay::hold_from_the_person;
 use crate::versioning::audit::AuditInput;
 use crate::versioning::import_parties::judge_party;
 use crate::versioning::latest::{Place, made_in_order};
@@ -194,6 +194,8 @@ pub(crate) struct ImportContainer {
     pub(crate) vo_id: VoId,
     pub(crate) kind: Kind,
     pub(crate) versions: Vec<ImportVersion>,
+    /// Until when the extract says a professional holds the object from the person.
+    pub(crate) told_until: Option<jiff::Timestamp>,
 }
 
 impl ImportContainer {
@@ -214,8 +216,8 @@ impl ImportContainer {
 /// Replay a set of received `ORIGINAL_VERSION`s into an EHR as
 /// `IMPORTED_VERSION`s under **one** local import CONTRIBUTION (master06
 /// §Copying, §Committal and Audits). The `import_audit` records the local act
-/// of committal (`249|creation|`, master06 §Contributions "import of item"). Returns the
-/// local import contribution id.
+/// of committal (`249|creation|`, master06 §Contributions "import of item"). Answers how
+/// many of the holds the extract tells of wait for the access-delay register, which is off.
 ///
 /// # Errors
 /// The [`commit_import_scoped`] conflicts: a duplicated version identity within
@@ -229,7 +231,7 @@ pub(crate) async fn commit_import(
     ehr_id: EhrId,
     import_audit: &AuditInput,
     containers: Vec<ImportContainer>,
-) -> Result<Uuid, ServiceError> {
+) -> Result<usize, ServiceError> {
     commit_import_scoped(
         tx,
         ctx,
@@ -487,8 +489,8 @@ async fn land_first_receipt(
 }
 
 /// Derives from the landed versions of `container` what the store keeps beside them:
-/// its head row, the person's hold of a composition whose content is `new` here, and
-/// the index of a party.
+/// its head row, the person's hold of a composition, whose content may be `new` here,
+/// and the index of a party. Answers how many holds the register, being off, leaves waiting.
 ///
 /// # Errors
 /// Storage errors from the derived rows.
@@ -497,13 +499,12 @@ async fn settle_container(
     act: &ImportAct<'_>,
     container: &ImportContainer,
     new: bool,
-) -> Result<(), ServiceError> {
+) -> Result<usize, ServiceError> {
     // The head row is a pure function of the version rows, so a whole
     // container recomputes it once at the end rather than per version.
     crate::storage::version_repo::import::sync_heads(tx, &[container.vo_id]).await?;
-    if new {
-        hold_on_first_content(tx, act.ctx, act.ehr_id, container).await?;
-    }
+    let held = (act.ehr_id, act.contribution_id);
+    let waiting = hold_from_the_person(tx, act.ctx, held, container, new).await?;
     crate::party_binding::store::reindex_imported(
         tx,
         act.ctx.binding,
@@ -512,7 +513,7 @@ async fn settle_container(
         container.vo_id,
     )
     .await?;
-    Ok(())
+    Ok(waiting)
 }
 
 /// Replays one received original as an `IMPORTED_VERSION` row (plus its nodes
@@ -671,8 +672,8 @@ fn order_as_made(versions: &mut Vec<ImportVersion>) {
     versions.extend(made.into_iter().map(|(_, version)| version));
 }
 
-/// Replays the containers under one local import CONTRIBUTION, returning its
-/// id.
+/// Replays the containers under one local import CONTRIBUTION, answering
+/// what [`commit_import`] does.
 ///
 /// Each container's lock is taken before its state is read, so a concurrent
 /// writer numbers its versions after these, and a re-import is refused
@@ -694,7 +695,7 @@ pub(super) async fn commit_import_scoped(
     import_audit: &AuditInput,
     containers: Vec<ImportContainer>,
     skip_existing: bool,
-) -> Result<Uuid, ServiceError> {
+) -> Result<usize, ServiceError> {
     crate::storage::version_repo::import::lock_containers(
         tx,
         containers.iter().map(|container| container.vo_id),
@@ -738,6 +739,7 @@ pub(super) async fn commit_import_scoped(
         change_type: &import_audit.change_type,
     };
     let mut outbox_versions: Vec<Value> = Vec::new();
+    let mut waiting = 0;
 
     for mut container in containers {
         if container.versions.is_empty() {
@@ -780,7 +782,7 @@ pub(super) async fn commit_import_scoped(
             ordinal += 1;
             outbox_versions.push(import_one_version(tx, &act, &cursor, index, ordinal).await?);
         }
-        settle_container(tx, &act, &container, !state.has_content).await?;
+        waiting += settle_container(tx, &act, &container, !state.has_content).await?;
     }
     if ctx.outbox_enabled && !outbox_versions.is_empty() {
         crate::storage::version_repo::commit::write_outbox(
@@ -792,5 +794,5 @@ pub(super) async fn commit_import_scoped(
         )
         .await?;
     }
-    Ok(contribution_id)
+    Ok(waiting)
 }

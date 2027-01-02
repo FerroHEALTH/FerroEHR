@@ -25,7 +25,7 @@ use crate::common::EXT;
 use crate::smart_extract_http::{extract, item, received, unheld};
 
 /// The extract of the whole record `ehr`, as the professional exports it.
-async fn exported(app: &Router, ehr: &str) -> Value {
+pub(crate) async fn exported(app: &Router, ehr: &str) -> Value {
     let uri = format!("{EXT}/message/export/{ehr}");
     let (status, body) = send(app, "GET", &uri, &professional(), None).await;
     assert_eq!(status, StatusCode::OK, "export: {body}");
@@ -33,7 +33,7 @@ async fn exported(app: &Router, ehr: &str) -> Value {
 }
 
 /// `extract` with its compositions alone, for an EHR that has its own `EHR_STATUS`.
-fn compositions_of(mut extract: Value) -> Value {
+pub(crate) fn compositions_of(mut extract: Value) -> Value {
     extract["chapters"][0]["items"]
         .as_array_mut()
         .expect("the items of the chapter")
@@ -54,13 +54,13 @@ async fn import(app: &Router, path: &str, extract: &Value) -> (StatusCode, Strin
 }
 
 /// The EHR of the person at this server; its id.
-async fn own_record(app: &Router, pool: &PgPool) -> String {
+pub(crate) async fn own_record(app: &Router, pool: &PgPool) -> String {
     let person = common::patient_person(pool, PATIENTS, PATIENT).await;
     ehr_as(app, &professional(), Some(&common::person_status(person))).await
 }
 
 /// The rows of the access-delay register for `ehr`.
-async fn holds(app: &Router, ehr: &str) -> Vec<Value> {
+pub(crate) async fn holds(app: &Router, ehr: &str) -> Vec<Value> {
     let uri = format!("{EXT}/admin/access-delay?ehr_id={ehr}");
     let (status, body) = send(app, "GET", &uri, &professional(), None).await;
     assert_eq!(status, StatusCode::OK, "the register: {body}");
@@ -179,17 +179,17 @@ async fn an_import_where_the_delay_is_off_withholds_nothing() {
 }
 
 /// The limit of the register [`app`] turns on.
-const LIMIT: SignedDuration = SignedDuration::from_hours(72);
+pub(crate) const LIMIT: SignedDuration = SignedDuration::from_hours(72);
 
 /// The moment `hours` before now, in whole seconds.
-fn ago(hours: i64) -> Timestamp {
+pub(crate) fn ago(hours: i64) -> Timestamp {
     let now = Timestamp::now().as_second();
     Timestamp::from_second(now - hours * 3600).expect("a moment")
 }
 
 /// The version `number` of the object `first` names, committed at the source at `made`:
 /// a result, or a deletion without one.
-fn version(first: &str, number: u8, made: Timestamp, result: bool) -> Value {
+pub(crate) fn version(first: &str, number: u8, made: Timestamp, result: bool) -> Value {
     let uid = first.replace("::1", &format!("::{number}"));
     let mut data = common::ips_canonical_composition();
     data.as_object_mut().expect("a composition").remove("uid");

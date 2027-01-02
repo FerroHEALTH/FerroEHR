@@ -740,6 +740,8 @@ default, so the person's access stays immediate.
   open at once. What the person or a representative committed at the source (a
   committer `PARTY_SELF` or `PARTY_RELATED`) is not held from them, nor is what they
   import themself.
+  A hold that a professional placed at the source [comes with the
+  extract](beyond-core/messaging.md).
 - **Who it is held from.** A request that may be the person's own: a bearer
   token the party binding binds as the person or a representative. Such a
   token is treated as the
@@ -780,7 +782,7 @@ default, so the person's access stays immediate.
   too. Art. 3(3) names no figure, so the register has no default; that the
   period counts from the first hold is our own design.
 - **The record.** Placing a hold by hand, releasing one and its expiry are each an
-  access record; a hold a category places has none of its own. The release names the
+  access record; a hold that a category places or that comes with an extract has none of its own. The release names the
   professional who made it, and the server writes the expiry record within a minute of the limit passing.
 - **The person's access trail (Art. 9).** A record about a held composition
   would tell the person a result exists. The subject-scoped ITI-81 read, the
@@ -792,7 +794,8 @@ default, so the person's access stays immediate.
   all times.
 
 Turning the section off makes every held composition readable to the person at
-once: the holds stay in the register, and no new one can be placed.
+once: the holds stay in the register, and no new one can be placed. One that comes with an EHR
+Extract is stored, and withholds nothing while the register is off.
 
 ## RBAC (role-based, coarse)
 

@@ -14,10 +14,12 @@
 
 use serde_json::Value;
 use sqlx::PgConnection;
+use uuid::Uuid;
 
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
 use crate::ids::{EhrId, VoId};
+use crate::policy_register::access_delay::MAX_HOURS;
 use crate::versioning::change::Committed;
 use crate::versioning::import::{ImportContainer, ImportVersion};
 use crate::versioning::latest::{Place, made_in_order};
@@ -67,6 +69,28 @@ pub(crate) async fn hold_on_creation(
     Ok(())
 }
 
+/// Hold what an import landed in `container`, whose content may be `new` here, inside the
+/// import's transaction: by category ([`hold_on_first_content`]), and as the extract tells of a
+/// professional's hold ([`hold_as_told`]).
+///
+/// It answers how many holds are stored that withhold nothing while the register is off.
+///
+/// # Errors
+/// [`ServiceError::Storage`] when a hold cannot be written.
+pub(crate) async fn hold_from_the_person(
+    tx: &mut PgConnection,
+    ctx: &SigningCtx<'_>,
+    (ehr_id, contribution_id): (Option<EhrId>, Uuid),
+    container: &ImportContainer,
+    new: bool,
+) -> Result<usize, ServiceError> {
+    if new {
+        hold_on_first_content(tx, ctx, ehr_id, container).await?;
+    }
+    let told = hold_as_told(tx, ctx, (ehr_id, contribution_id), container).await?;
+    Ok(usize::from(told && ctx.access_delay.is_none()))
+}
+
 /// Hold a COMPOSITION whose content this store first receives in an import, inside
 /// the import's transaction, when the configured categories cover it.
 ///
@@ -79,7 +103,7 @@ pub(crate) async fn hold_on_creation(
 ///
 /// # Errors
 /// [`ServiceError::Storage`] when the hold cannot be written.
-pub(crate) async fn hold_on_first_content(
+async fn hold_on_first_content(
     tx: &mut PgConnection,
     ctx: &SigningCtx<'_>,
     ehr_id: Option<EhrId>,
@@ -118,6 +142,47 @@ pub(crate) async fn hold_on_first_content(
     )
     .await?;
     Ok(())
+}
+
+/// Hold a COMPOSITION as the extract says a professional holds it at the source, when the
+/// import of the CONTRIBUTION brought its latest version and nobody released it here.
+///
+/// The hold ends when the source ends it, and no later than this server's limit after the
+/// import; with the register off, no later than the longest limit it can state. What the
+/// person or who acts for them wrote or imports is not held, as in
+/// [`hold_on_first_content`].
+///
+/// # Errors
+/// [`ServiceError::Storage`] when the hold cannot be written.
+async fn hold_as_told(
+    tx: &mut PgConnection,
+    ctx: &SigningCtx<'_>,
+    (ehr_id, contribution_id): (Option<EhrId>, Uuid),
+    container: &ImportContainer,
+) -> Result<bool, ServiceError> {
+    let (Some(ehr_id), Some(until)) = (ehr_id, container.told_until) else {
+        return Ok(false);
+    };
+    let content = latest_content(container);
+    if content.is_none_or(|(version, _)| by_the_person(version))
+        || crate::system_log::access_context::access_delay_enforced_on(ehr_id)
+    {
+        return Ok(false);
+    }
+    let hours = match ctx.access_delay.as_deref() {
+        Some(policy) => policy.hours(),
+        None => i32::try_from(MAX_HOURS).unwrap_or(i32::MAX),
+    };
+    let held = crate::storage::access_delay::hold_as_told(
+        tx,
+        (ehr_id, container.vo_id),
+        contribution_id,
+        // An instant the store cannot hold is long past, as the epoch is.
+        until.max(jiff::Timestamp::UNIX_EPOCH),
+        hours,
+    )
+    .await?;
+    Ok(held)
 }
 
 /// The version with content that was made last, and when, no earlier than the versions

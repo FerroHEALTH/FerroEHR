@@ -26,6 +26,7 @@ mod export;
 mod export_objects;
 mod export_parties;
 mod export_versions;
+mod extract_holds;
 mod extract_type;
 mod import;
 mod import_beside;

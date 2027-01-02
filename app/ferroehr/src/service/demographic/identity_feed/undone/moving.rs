@@ -241,7 +241,7 @@ impl FerroEhrService {
         if objects.is_empty() {
             return Ok(());
         }
-        let holds = held_until(&self.pool, &objects).await?;
+        let holds = held_until(&self.pool, &objects, &["category", "professional"]).await?;
         for document in documents {
             document.held_from_patient_until = holds.get(&document.object_id).copied();
         }

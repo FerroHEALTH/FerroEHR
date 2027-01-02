@@ -63,6 +63,7 @@ pub(crate) fn set_import_notices(resp: &mut Response, notices: &ImportNotices) {
         ("image-missing", notices.image_missing),
         ("references-dropped", notices.references_dropped),
         ("references-not-judged", notices.references_not_judged),
+        ("holds-not-in-force", notices.holds_not_in_force),
     ]);
     told.extend(in_doubt(notices.in_doubt_since));
     tell(resp, told);

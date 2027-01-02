@@ -229,15 +229,20 @@ guarded_handler! {
                                  lists its own at \
                                  `/ehr/{ehr_id}/composition/{version_uid}/notices`. A \
                                  kind with none is left out; absent when there is \
-                                 none at all.")
+                                 none at all. \
+                                 `holds-not-in-force=<count>` counts the holds of a \
+                                 professional that the extract told of and that \
+                                 withhold nothing, because the access-delay \
+                                 register is off.")
              ),
              body = serde_json::Value,
              example = json!({ "uid": "7d44b88c-4199-4bad-97dc-d78268e01398" })),
             (status = 400, description = "The body is not a well-formed `EXTRACT`, \
                                           it carries no `EHR_STATUS` versioned \
                                           object, it names no source EHR id while \
-                                          `ehr_id` is absent, or a content item / \
-                                          `ORIGINAL_VERSION` is malformed.",
+                                          `ehr_id` is absent, or a content item, an \
+                                          `ORIGINAL_VERSION` or the list of holds in \
+                                          the `specification` is malformed.",
              body = serde_json::Value),
             NoCredential,
             (status = 403, description = "The authenticated principal carries the \
@@ -304,6 +309,10 @@ guarded_handler! {
                                  got a new latest version, on every such import \
                                  where this server decides what a caller may read: \
                                  whether another reference went is not told. \
+                                 `holds-not-in-force=<count>` counts the holds of a \
+                                 professional that the extract told of and that \
+                                 withhold nothing, because the access-delay \
+                                 register is off. \
                                  `record-in-doubt=<date>`: nobody knows yet which of \
                                  two patients the EHR is of."),
                  ("Link" = String,
@@ -315,7 +324,8 @@ guarded_handler! {
              )),
             (status = 400, description = "The body is not a well-formed `EXTRACT`, \
                                           `ehr_id` is not a well-formed UUID, or a \
-                                          content item / `ORIGINAL_VERSION` is \
+                                          content item, an `ORIGINAL_VERSION` or the \
+                                          list of holds in the `specification` is \
                                           malformed.",
              body = serde_json::Value),
             NoCredential,

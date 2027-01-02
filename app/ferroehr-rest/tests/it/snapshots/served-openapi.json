@@ -4326,7 +4326,7 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "OUR EXTENSION (no openEHR spec governs it): what no template checked, as `template-missing=<count>` for the COMPOSITION versions whose operational template this server does not hold, `template-refused=<count>` for those a commit would refuse, `not-checked=<count>` for the codes nobody could check, and `image-missing=<count>` for the images the object store of this server does not hold. They are stored as the source committed them (RM common `master06` §Copying), and each version lists its own at `/ehr/{ehr_id}/composition/{version_uid}/notices`. A kind with none is left out; absent when there is none at all."
+                "description": "OUR EXTENSION (no openEHR spec governs it): what no template checked, as `template-missing=<count>` for the COMPOSITION versions whose operational template this server does not hold, `template-refused=<count>` for those a commit would refuse, `not-checked=<count>` for the codes nobody could check, and `image-missing=<count>` for the images the object store of this server does not hold. They are stored as the source committed them (RM common `master06` §Copying), and each version lists its own at `/ehr/{ehr_id}/composition/{version_uid}/notices`. A kind with none is left out; absent when there is none at all. `holds-not-in-force=<count>` counts the holds of a professional that the extract told of and that withhold nothing, because the access-delay register is off."
               }
             },
             "content": {
@@ -4339,7 +4339,7 @@
             }
           },
           "400": {
-            "description": "The body is not a well-formed `EXTRACT`, it carries no `EHR_STATUS` versioned object, it names no source EHR id while `ehr_id` is absent, or a content item / `ORIGINAL_VERSION` is malformed.",
+            "description": "The body is not a well-formed `EXTRACT`, it carries no `EHR_STATUS` versioned object, it names no source EHR id while `ehr_id` is absent, or a content item, an `ORIGINAL_VERSION` or the list of holds in the `specification` is malformed.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4436,12 +4436,12 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "OUR EXTENSION (no openEHR spec governs it): what no template checked, as `template-missing=<count>` for the COMPOSITION versions whose operational template this server does not hold, `template-refused=<count>` for those a commit would refuse, `not-checked=<count>` for the codes nobody could check, and `image-missing=<count>` for the images the object store of this server does not hold. They are stored as the source committed them (RM common `master06` §Copying), and each version lists its own at `/ehr/{ehr_id}/composition/{version_uid}/notices`. A kind with none is left out; absent when there is none at all. `references-dropped=<count>` counts the references a FOLDER lost to the import that the caller may read, and `references-not-judged=<count>` the FOLDERs that got a new latest version, on every such import where this server decides what a caller may read: whether another reference went is not told. `record-in-doubt=<date>`: nobody knows yet which of two patients the EHR is of."
+                "description": "OUR EXTENSION (no openEHR spec governs it): what no template checked, as `template-missing=<count>` for the COMPOSITION versions whose operational template this server does not hold, `template-refused=<count>` for those a commit would refuse, `not-checked=<count>` for the codes nobody could check, and `image-missing=<count>` for the images the object store of this server does not hold. They are stored as the source committed them (RM common `master06` §Copying), and each version lists its own at `/ehr/{ehr_id}/composition/{version_uid}/notices`. A kind with none is left out; absent when there is none at all. `references-dropped=<count>` counts the references a FOLDER lost to the import that the caller may read, and `references-not-judged=<count>` the FOLDERs that got a new latest version, on every such import where this server decides what a caller may read: whether another reference went is not told. `holds-not-in-force=<count>` counts the holds of a professional that the extract told of and that withhold nothing, because the access-delay register is off. `record-in-doubt=<date>`: nobody knows yet which of two patients the EHR is of."
               }
             }
           },
           "400": {
-            "description": "The body is not a well-formed `EXTRACT`, `ehr_id` is not a well-formed UUID, or a content item / `ORIGINAL_VERSION` is malformed.",
+            "description": "The body is not a well-formed `EXTRACT`, `ehr_id` is not a well-formed UUID, or a content item, an `ORIGINAL_VERSION` or the list of holds in the `specification` is malformed.",
             "content": {
               "application/problem+json": {
                 "schema": {
