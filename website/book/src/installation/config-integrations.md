@@ -1281,6 +1281,8 @@ What this rule does not cover:
   restore is not asked about: a sign-in or a representation can come back as the journal says it
   stood, and `standing_merges` lists its merge without `approved_by`.
 
+## `[record.change_feed]`
+
 The commit-event outbox and its cursor feed. Off until a reader is granted:
 a reader is the `reader` element of a `read_change_feed` grant in the CDR, not
 a key ([Operational policy](../operational-policy.md#what-the-grants-decide)).
