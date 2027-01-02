@@ -45,8 +45,8 @@ fn findings(rm_type: &str, constraint: &str, value: &str) -> Vec<ValidationMessa
         own.is_empty(),
         "{constraint}: its example is refused: {own:?}"
     );
-    first(&mut record["content"], "ELEMENT")
-        .unwrap_or_else(|| panic!("{constraint}: no such element"))["value"] =
+    let element = first(&mut record, "ELEMENT");
+    element.unwrap_or_else(|| panic!("{constraint}: no such element"))["value"] =
         json!({ "_type": rm_type, "value": value });
     validate_archetype_conformance(&record, &wt)
 }
@@ -321,7 +321,10 @@ fn a_timezone_validity_sees_the_zone_of_a_compact_time() {
             [ValidationKind::PatternError],
             "{constraint} with {refused}: {found:?}"
         );
-        assert!(!found[0].message.contains(refused), "{found:?}");
+        assert!(
+            found.iter().all(|m| !m.message.contains(refused)),
+            "{found:?}"
+        );
     }
 }
 
