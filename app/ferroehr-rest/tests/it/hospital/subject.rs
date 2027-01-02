@@ -162,6 +162,10 @@ async fn who_opens_the_record_is_told_what_holds_of_the_whole_of_it() {
     let routes = [
         format!("{BASE}/ehr/{}", world.ehr),
         format!("{BASE}/ehr/{}/ehr_status", world.ehr),
+        format!(
+            "{BASE}/ehr?subject_id={}&subject_namespace=demographic",
+            world.eva
+        ),
     ];
     for route in &routes {
         let opened = read(&world, "jansen", route).await;
