@@ -733,6 +733,13 @@ default, so the person's access stays immediate.
   is held: a composition the person has already seen stays visible when it is
   amended, and a professional holds an amendment by hand if it needs
   explaining. A composition the person commits is never held from them.
+  An EHR Extract import holds a composition of these categories when no version of it
+  with content was here before, and leaves it open when a later version arrives. The
+  hold ends `max_delay` after the source committed the latest version with content, or
+  after the import when that time lies ahead, so a result older than `max_delay` is
+  open at once. What the person or a representative committed at the source (a
+  committer `PARTY_SELF` or `PARTY_RELATED`) is not held from them, nor is what they
+  import themself.
 - **Who it is held from.** A request that may be the person's own: a bearer
   token the party binding binds as the person or a representative. Such a
   token is treated as the
@@ -772,9 +779,9 @@ default, so the person's access stays immediate.
   composition is held then. A version the person has already read may be held
   too. Art. 3(3) names no figure, so the register has no default; that the
   period counts from the first hold is our own design.
-- **The record.** Placing a hold, releasing it and its expiry are each an
-  access record: the release names the professional who made it, and the
-  server writes the expiry record within a minute of the limit passing.
+- **The record.** Placing a hold by hand, releasing one and its expiry are each an
+  access record; a hold a category places has none of its own. The release names the
+  professional who made it, and the server writes the expiry record within a minute of the limit passing.
 - **The person's access trail (Art. 9).** A record about a held composition
   would tell the person a result exists. The subject-scoped ITI-81 read, the
   one an app serves the person's own trail from, leaves out every

@@ -50,6 +50,7 @@ use crate::storage::compact::RootIdentity;
 use crate::storage::node_write::write_nodes;
 use crate::storage::render::Decomposed;
 use crate::storage::version_repo::stated::Stated;
+use crate::versioning::access_delay::hold_on_first_content;
 use crate::versioning::audit::AuditInput;
 use crate::versioning::import_parties::judge_party;
 use crate::versioning::latest::{Place, made_in_order};
@@ -75,6 +76,8 @@ pub(super) struct ContainerState {
     max_trunk: i32,
     /// The highest storage ordinal currently held.
     max_ordinal: i32,
+    /// Whether any version held has content, which a deletion has not.
+    has_content: bool,
 }
 
 /// Read + map the container state through the storage row I/O; an existing
@@ -95,6 +98,7 @@ pub(super) async fn container_state(
         owner: row.owner,
         max_trunk: row.max_trunk,
         max_ordinal: row.max_ordinal,
+        has_content: row.has_content,
     })
 }
 
@@ -162,19 +166,22 @@ impl ImportVersion {
         }
     }
 
+    /// When the source committed it, as its own audit states.
+    pub(super) fn committed_at(&self) -> Option<jiff::Timestamp> {
+        self.commit_audit
+            .pointer("/time_committed/value")
+            .and_then(Value::as_str)
+            .and_then(|made| made.parse().ok())
+    }
+
     /// Its place in the tree and when it was made.
-    fn place(&self) -> Place {
+    pub(super) fn place(&self) -> Place {
         Place {
             tree: self.tree,
             system: self.creating_system_id.clone(),
             // NOTE: `parse_wrapped_commit_audit` refuses an audit without an instant, so none
             // here is legitimately the earliest time, which keeps the tree's order.
-            made: self
-                .commit_audit
-                .pointer("/time_committed/value")
-                .and_then(Value::as_str)
-                .and_then(|made| made.parse().ok())
-                .unwrap_or(jiff::Timestamp::MIN),
+            made: self.committed_at().unwrap_or(jiff::Timestamp::MIN),
         }
     }
 }
@@ -479,6 +486,35 @@ async fn land_first_receipt(
     Ok(())
 }
 
+/// Derives from the landed versions of `container` what the store keeps beside them:
+/// its head row, the person's hold of a composition whose content is `new` here, and
+/// the index of a party.
+///
+/// # Errors
+/// Storage errors from the derived rows.
+async fn settle_container(
+    tx: &mut PgConnection,
+    act: &ImportAct<'_>,
+    container: &ImportContainer,
+    new: bool,
+) -> Result<(), ServiceError> {
+    // The head row is a pure function of the version rows, so a whole
+    // container recomputes it once at the end rather than per version.
+    crate::storage::version_repo::import::sync_heads(tx, &[container.vo_id]).await?;
+    if new {
+        hold_on_first_content(tx, act.ctx, act.ehr_id, container).await?;
+    }
+    crate::party_binding::store::reindex_imported(
+        tx,
+        act.ctx.binding,
+        &act.ctx.access_policy,
+        container.kind,
+        container.vo_id,
+    )
+    .await?;
+    Ok(())
+}
+
 /// Replays one received original as an `IMPORTED_VERSION` row (plus its nodes
 /// and attestations), returning the PHI-free outbox entry announcing it.
 ///
@@ -744,17 +780,7 @@ pub(super) async fn commit_import_scoped(
             ordinal += 1;
             outbox_versions.push(import_one_version(tx, &act, &cursor, index, ordinal).await?);
         }
-        // The head row is a pure function of the version rows, so a whole
-        // container recomputes it once at the end rather than per version.
-        crate::storage::version_repo::import::sync_heads(tx, &[container.vo_id]).await?;
-        crate::party_binding::store::reindex_imported(
-            tx,
-            ctx.binding,
-            &ctx.access_policy,
-            container.kind,
-            container.vo_id,
-        )
-        .await?;
+        settle_container(tx, &act, &container, !state.has_content).await?;
     }
     if ctx.outbox_enabled && !outbox_versions.is_empty() {
         crate::storage::version_repo::commit::write_outbox(

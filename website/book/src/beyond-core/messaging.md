@@ -86,6 +86,17 @@ Upload the templates first: compare the `template_id`s the extract names with `G
 says whether the CDR holds the EHR already, and `GET /ehr` with `subject_id` and
 `subject_namespace` whether it holds one of the subject.
 
+**What an import holds from the person.** With the [access-delay
+register](../installation/config-auth.md#the-access-delay-register) on, a composition of a
+listed category whose content this CDR did not have is held from the person, until
+`max_delay` after the source committed it ([delayed access by the
+person](../access-control.md#delayed-access-by-the-person-ehds-art-33)). That counts also
+for a result a professional already explained at the source, so release it here.
+
+The sender states that time (`commit_audit.time_committed`), and nothing here can check
+it. A result stated as older than `max_delay`, or longer than that on its way, is open to
+the person at once, explained or not. A professional can still hold it by hand.
+
 **What an import says of them.** The import checks each composition against its
 template and refuses nothing for it. Its answer counts what it found, and leaves the header out when
 there is nothing:
