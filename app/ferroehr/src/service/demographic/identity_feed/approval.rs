@@ -114,28 +114,49 @@ const WAITING: &str = "SELECT id, pix_id, person_id, survivor_pix, survivor_pers
          WHERE n.waiting_id = pmir_waiting.id) AS number_unsure_since \
      FROM pmir_waiting WHERE $1::uuid IS NULL OR id = $1 ORDER BY since, id";
 
-/// The policy party among the two `PERSON`s of the merge `wait`, which the feed never
-/// writes: no approval makes that merge. `None` without one, and for a pseudonym.
+/// What an administrator does about the merge `wait` when a `PERSON` of it is a policy party,
+/// which the feed never writes: no approval makes that merge. `None` without one, and for a
+/// pseudonym.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
-async fn policy_party(conn: &mut PgConnection, wait: &Wait) -> Result<Option<Uuid>, StorageError> {
+async fn past_policy_party(
+    conn: &mut PgConnection,
+    wait: &Wait,
+) -> Result<Option<String>, StorageError> {
     let Some(survivor) = wait.survivor_person else {
         return Ok(None);
     };
-    let marked = policy_mark::marked_among(conn, &[VoId(wait.person_id), VoId(survivor)]).await?;
-    Ok(marked.first().map(|party| party.0))
-}
-
-/// What an administrator does about a merge the policy party `person` stands in the way of.
-fn past_policy_party(person: Uuid) -> String {
-    format!(
-        "PERSON {person} is a policy party, which the feed never writes, so this merge cannot be \
-         approved, and a PERSON that was a policy party once stays one. Have the merge undone at \
-         the Registry, or erase that PERSON: it leaves this list by itself. When it is the \
-         survivor's, the Registry can also state the merge into another patient, which waits in \
-         its place. Until then the two stay apart."
-    )
+    let merged = wait.person_id;
+    let marked = policy_mark::marked_among(conn, &[VoId(merged), VoId(survivor)]).await?;
+    let (who, erased, otherwise) = match (
+        marked.contains(&VoId(merged)),
+        marked.contains(&VoId(survivor)),
+    ) {
+        (false, false) => return Ok(None),
+        (true, true) => (
+            format!("PERSON {merged} and PERSON {survivor} are policy parties"),
+            "one of them",
+            "",
+        ),
+        (true, false) => (
+            format!("PERSON {merged} is a policy party"),
+            "that PERSON",
+            "",
+        ),
+        (false, true) => (
+            format!("PERSON {survivor} is a policy party"),
+            "that PERSON",
+            " The Registry can also state the merge into another patient whose PERSON is no policy \
+             party: that one is made, or waits in its place when one of the two has a sign-in or a \
+             representation.",
+        ),
+    };
+    Ok(Some(format!(
+        "{who}. The feed never writes a policy party, so this merge cannot be approved, and a \
+         PERSON that was one once stays one. Have the merge undone at the Registry, or erase \
+         {erased}: it leaves this list by itself.{otherwise} Until then the two stay apart."
+    )))
 }
 
 /// Refuses the approval of a merge whose survivor is merged into another patient by now: the
@@ -255,7 +276,7 @@ impl FerroEhrService {
                 Some(READ),
             )
             .await?;
-            let in_the_way = policy_party(&mut conn, &row.wait).await?;
+            let in_the_way = past_policy_party(&mut conn, &row.wait).await?;
             let after_approval = shown.after_approval();
             let (patient, survivor) = (shown.patient, shown.survivor);
             waiting.push(Waiting {
@@ -285,7 +306,7 @@ impl FerroEhrService {
                     ),
                 },
                 otherwise: match (in_the_way, &survivor) {
-                    (Some(person), _) => past_policy_party(person),
+                    (Some(ways_out), _) => ways_out,
                     (None, Some(_)) => {
                         "When the merge is wrong, have it undone at the Registry: it \
                                         leaves this list by itself."
@@ -371,8 +392,8 @@ impl FerroEhrService {
                  one is applied next, and a refused one is retried or settled"
             )));
         }
-        if let Some(person) = policy_party(&mut tx, &wait).await? {
-            return Err(ServiceError::conflict(past_policy_party(person)));
+        if let Some(ways_out) = past_policy_party(&mut tx, &wait).await? {
+            return Err(ServiceError::conflict(ways_out));
         }
         survivor_stands(&mut tx, &wait).await?;
         if self.pmir_shown(&mut tx, &wait).await?.digest != digest {

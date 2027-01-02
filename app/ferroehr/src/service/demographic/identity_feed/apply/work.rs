@@ -597,7 +597,11 @@ impl Work<'_> {
     ) -> Result<(), ApplyError> {
         self.merges_into(tx, event).await?;
         for (waits, row) in left_out::take_withdrawn(tx, event).await? {
-            self.remove(waits, row).await?;
+            // NOTE: our own design (#8970), the feed takes nothing off a policy party, so the number
+            // stays closed there and the patient `event` states is worked in all the same.
+            if !self.is_policy_party(tx, waits).await? {
+                self.remove(waits, row).await?;
+            }
         }
         let known = plan::identity(tx, &event.id).await?;
         let bound = known.as_ref().is_some_and(|known| known.person.is_some());
