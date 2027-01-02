@@ -137,6 +137,8 @@ mod server;
 #[cfg(test)]
 mod sign_in;
 #[cfg(test)]
+mod stated;
+#[cfg(test)]
 mod status;
 #[cfg(test)]
 mod stored;

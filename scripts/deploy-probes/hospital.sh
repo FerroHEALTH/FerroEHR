@@ -1272,6 +1272,7 @@ probes_hospital() {
   hospital_viewer_form
   hospital_viewer_states
   hospital_viewer_allergies
+  hospital_viewer_stated
   hospital_viewer_versions
   hospital_log
   hospital_pixm
@@ -2183,6 +2184,41 @@ h_allergy_second() {
           ($status | coded("local"; $s) | element("at0063"; "Verification status")),
           root("CLUSTER"; "openEHR-EHR-CLUSTER.adverse_reaction_event.v1"; "Adverse reaction event")
             + {items:["Hives" | coded("probe"; "hives") | element("at0006"; "Manifestation")]}]}}]}]')"
+}
+
+# What a record states is not there or not known (#8788), from the patient
+# summary of the corpus: an exclusion names adverse reactions in the code of its
+# element's name, and an absence of information names nothing by a code. It
+# follows the allergies of the same record, which the statement stands beside.
+hospital_viewer_stated() {
+  probe "P-HOSP-VIEWER-STATED" "$PROBE_WORKING" "server" "#8788" \
+    "the summary shows an exclusion of adverse reactions beside the allergies, and what is stated as not available, in their own words"
+  local ehr
+  ehr="$(hv ehr_several)"
+  h_commit_values c_stated "$ehr" "$(jq -c '
+    def of($id): map(select(.archetype_node_id == "openEHR-EHR-EVALUATION." + $id));
+    .content |= [.[] | if .name.value == "Allergies & Intolerances" then .items |= of("exclusion_global.v1")
+      elif .name.value == "Medication Summary" then .items |= of("absence.v2")
+      elif .name.value == "Problem List" then .items |= of("exclusion_global.v1")
+      else empty end]' corpus/templates/ckm/international-patient-summary.example.json)"
+  if ! h_viewer_sign_in carla; then
+    probe_fail "Dr. Smit signed in to the viewer" "the sign-in stopped"
+    probe_done
+    return 0
+  fi
+  h_viewer_page "/patients/$ehr"
+  assert_eq "200 read No known allergies dated under Allergies & Intolerances" \
+    "$H_CODE $(h_viewer_prop '.props.summary.stated | "\(.state) \([.value.allergies[]
+      | "\(.words) \(if .start // .committed then "dated" else "undated" end) under \(.sections // [] | join("/"))"] | join(", "))"')" \
+    "the exclusion of adverse reactions, and no exclusion of problems"
+  assert_eq "read No information about medications" \
+    "$(h_viewer_prop '.props.summary.stated | "\(.state) \([.value.unavailable[].words] | sort | join(", "))"')" \
+    "what is stated as not available"
+  assert_eq "read Kiwi, Latex, Peanut" \
+    "$(h_viewer_prop '.props.summary.allergies | "\(.state) \([.value[].title] | sort | join(", "))"')" \
+    "the allergies beside the statement"
+  h_viewer_leave
+  probe_done
 }
 
 # The medication orders and the vital signs of the older versions of their
