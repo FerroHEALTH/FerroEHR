@@ -56,18 +56,15 @@ pub async fn lock_objects(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), 
 
 /// The statement of [`delete_ehrs`]: the node rows and the notices have no foreign
 /// key into `version` (#5969), so it deletes them through the versions the cascade
-/// removes, each version's rows by their primary key, and the events withheld from
-/// a feed reader by their EHR. The attestations go in it too: the cascade reaches the
-/// CONTRIBUTIONs before the versions, and an attestation holds its CONTRIBUTION. The
-/// decisions on an undone merge have no foreign key into `ehr`, whose cascade is one
-/// more statement for every EHR. A move into an erased EHR, one that stopped half way too,
-/// stays decided in every record its document passed, unnamed, which empties the document
-/// there (`moved_document_erased`). Each of those documents goes into the register of erased
-/// ones and is named for the journal, also when its first record is gone or goes now. The
-/// move of one that went on to an EHR that stays, and into no erased one after, names that
-/// EHR (`moved_through`).
-/// The statement also writes the deletion register, reads whether the journal takes a line
-/// and whether a restriction is in force, and answers the commit audits.
+/// removes, and the events withheld from a feed reader by their EHR. The attestations go in
+/// it too, as each holds its CONTRIBUTION, which the cascade reaches first. A move into an
+/// erased EHR, one that stopped half way too, stays decided in every record its document
+/// passed, unnamed, which empties the document there (`moved_document_erased`). Each of those
+/// goes into the register of erased documents and is named for the journal, also when its
+/// first record is gone or goes now. The move of one that went on to an EHR that stays, and
+/// into no erased one after, names that EHR (`moved_through`). It also writes the deletion
+/// register, reads whether the journal takes a line and whether a restriction is in force,
+/// and answers the commit audits.
 macro_rules! delete_ehrs {
     () => {
         // NOTE: our own design (#8670), an EHR restored and erased again has its row; ON CONFLICT
