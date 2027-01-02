@@ -188,6 +188,18 @@ export type ProblemStanding =
 /** The names of the sections around an entry, or `null` when they are not known. */
 export type Sections = string[] | null;
 
+/** What a record states is not there or not known (`views::record::stated::Statement`). */
+export type Statement = {
+    about: About | null;
+    composition: string | null;
+    draft: Draft | null;
+    words: string | null;
+    details: string[];
+    start: string | null;
+    committed: string | null;
+    sections: Sections;
+};
+
 /** A medication order of a record (`views::record::Order`). */
 export type Order = {
     about: About | null;

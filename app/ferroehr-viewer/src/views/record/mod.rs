@@ -10,6 +10,7 @@ pub mod order;
 pub mod problem;
 pub mod reading;
 pub mod result;
+pub mod stated;
 pub mod writer;
 
 use std::fmt;
@@ -25,6 +26,7 @@ use crate::views::record::about::About;
 use crate::views::record::order::Order;
 use crate::views::record::problem::Problem;
 use crate::views::record::reading::Reading;
+use crate::views::record::stated::Stated;
 use crate::views::record::writer::Writer;
 
 /// A composition of the summary's recent list.
@@ -133,6 +135,10 @@ pub struct Item {
     pub details: Vec<String>,
     /// What its status says.
     pub certainty: Option<Certainty>,
+    /// When the context of its composition started.
+    pub start: Option<String>,
+    /// When that version was committed.
+    pub committed: Option<String>,
     /// The names of the sections around it, `None` when they are not known.
     pub sections: Option<Vec<String>>,
 }
@@ -150,6 +156,7 @@ impl From<Entry> for Item {
         let (title, reaction) = (next(), next());
         let (code, status) = (next(), next());
         let (event, id, activity) = (next(), next(), next());
+        let (start, committed) = (next(), next());
         let certainty = Certainty::of(id.as_deref(), code.as_deref(), activity.as_deref());
         Self {
             about: entry.subject.as_ref().and_then(About::other),
@@ -164,6 +171,8 @@ impl From<Entry> for Item {
             .flatten()
             .collect(),
             certainty,
+            start,
+            committed,
             sections: names(entry.headings),
         }
     }
@@ -236,6 +245,8 @@ pub struct Summary {
     pub unnamed_steps: usize,
     /// The allergies and intolerances.
     pub allergies: Part<Vec<Item>>,
+    /// The statements that something is not there or not known.
+    pub stated: Part<Stated>,
     /// The latest reading of each vital sign the record holds.
     pub vitals: Part<Vec<Reading>>,
 }
