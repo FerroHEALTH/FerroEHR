@@ -251,7 +251,11 @@ impl FerroEhrService {
             .subject_records(&[person])
             .await
             .map_err(Failure::analysis)?;
-        let ehrs = records.remove(&person).unwrap_or_default();
+        let ehrs: Vec<EhrId> = records
+            .remove(&person)
+            .unwrap_or_default()
+            .into_keys()
+            .collect();
         if (own.launch_only || log_alone) && !ehrs.is_empty() {
             return Ok(Cow::Owned(LogStanding::Refused));
         }

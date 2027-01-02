@@ -41,7 +41,7 @@ use crate::party_binding::grants::operation::{Operation, PROVIDER};
 use crate::party_binding::policy_mark::carries;
 use crate::service::FerroEhrService;
 use crate::service::demographic::care_relationship::{Revealed, not_care};
-use crate::storage::access_projection::EhrSubject;
+use crate::storage::access_projection::{EhrSubject, Revision};
 use crate::versioning::object_version_id::parse_uid_based_id;
 use crate::versioning::tree::Tree;
 
@@ -57,8 +57,9 @@ pub(crate) struct Listed {
     pub(crate) provider: ProviderKey,
 }
 
-/// The EHRs of each subject, by its `PERSON`; a subject with none is absent.
-pub(crate) type Records = BTreeMap<Uuid, Vec<EhrId>>;
+/// The EHRs of each subject, by its `PERSON`, each with the revision of its
+/// access settings in the store; a subject with none is absent.
+pub(crate) type Records = BTreeMap<Uuid, BTreeMap<EhrId, Revision>>;
 
 impl FerroEhrService {
     /// Of `rows`, those the running request may read, in their order, and the
@@ -94,16 +95,16 @@ impl FerroEhrService {
         let owners = self.subject_references(persons).await?;
         let references: Vec<EhrSubject> = owners.keys().cloned().collect();
         let mut records = Records::new();
-        for (subject, ehr) in
-            crate::storage::subject_ehrs::ehrs_of_subjects(&self.pool, &references).await?
+        for (ehr, revision) in
+            crate::storage::subject_ehrs::revisions_of_subjects(&self.pool, &references).await?
         {
-            if let Some(person) = owners.get(&subject) {
-                records.entry(*person).or_default().push(ehr);
+            let person = revision
+                .subject
+                .as_ref()
+                .and_then(|subject| owners.get(subject));
+            if let Some(person) = person {
+                records.entry(*person).or_default().insert(ehr, revision);
             }
-        }
-        for ehrs in records.values_mut() {
-            ehrs.sort_unstable();
-            ehrs.dedup();
         }
         Ok(records)
     }
@@ -137,8 +138,8 @@ impl FerroEhrService {
     }
 
     /// The subjects of `persons` whose record the running request may read:
-    /// each of their EHRs is admitted, as a read of that EHR is judged; every
-    /// subject outside a request.
+    /// each of their EHRs is admitted, as a read of that EHR is judged, on the
+    /// access settings the store holds; every subject outside a request.
     pub(super) async fn readable_subjects(
         &self,
         persons: &[Uuid],
@@ -153,8 +154,8 @@ impl FerroEhrService {
                 continue;
             };
             let mut admitted = true;
-            for ehr in ehrs {
-                let verdict = self.ehr_verdict(&access, *ehr).await?;
+            for (ehr, revision) in ehrs {
+                let verdict = self.ehr_verdict_at(&access, *ehr, revision).await?;
                 admitted &= matches!(verdict.outcome(&Item::Ehr), Outcome::Admit);
             }
             if admitted {
@@ -299,7 +300,7 @@ pub(crate) fn reveal(visible: &[Listed], records: &Records) -> Revealed {
     let mut revealed = Revealed::default();
     for (person, count) in counts {
         match records.get(&person).filter(|ehrs| !ehrs.is_empty()) {
-            Some(ehrs) => revealed.ehrs.extend(ehrs.iter().map(|ehr| (*ehr, count))),
+            Some(ehrs) => revealed.ehrs.extend(ehrs.keys().map(|ehr| (*ehr, count))),
             None => revealed.persons.push(person),
         }
     }
